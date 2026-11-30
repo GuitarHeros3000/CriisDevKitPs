@@ -134,7 +134,11 @@ falta:
   asi que sigue sin verse si la descarga de build-tools de AGP sabria usarlo. Si
   falla ahi, `-BuildTools <la que pida>` lo resuelve por el kit.
 - **El emulador con los recursos de ese equipo** las siguientes veces: cuanto tarda
-  con el snapshot, y si es llevadero mientras compila Gradle.
+  con el snapshot, y si es llevadero mientras compila Gradle. El kit ya crea la sesion
+  guardada al instalar (`Initialize-AndroidSnapshot`: arranca el telefono sin ventana,
+  espera a que cargue y lo cierra en limpio; aqui, 31 s), para que la primera vez de
+  verdad reanude en segundos en vez de arrancar entero (~2 min). Falta medir alli ese
+  arranque con snapshot.
 - **El aviso "Detected ADB" del emulador** ("Could not automatically detect an ADB
   binary"), que salia alli cada vez que arranca. El emulador comprueba adb ejecutando
   `adb version`; si no le contesta a tiempo (medido ~340 ms alli y ~30 ms aqui, como
