@@ -1077,6 +1077,91 @@ Describe "Quitar: cerrar lo que corre desde las carpetas" {
     finally { if (-not $p.HasExited) { $p.Kill() } }
 }
 
+Describe "La cache de la lista de clases de VS Code" {
+
+    $proy = Join-Path $RaizTmp 'cache-proy'
+    New-Item -ItemType Directory -Path (Join-Path $proy 'app'), (Join-Path $proy 'app\build\x'), (Join-Path $proy '.gradle') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $proy 'build.gradle'), 'raiz')
+    [IO.File]::WriteAllText((Join-Path $proy 'settings.gradle'), 'incluye app')
+    [IO.File]::WriteAllText((Join-Path $proy 'app\build.gradle'), 'dependencies { }')
+    [IO.File]::WriteAllText((Join-Path $proy 'app\build\x\build.gradle'), 'generado, no cuenta')
+    [IO.File]::WriteAllText((Join-Path $proy '.gradle\build.gradle'), 'cache, no cuenta')
+
+    # Un jar y una carpeta de verdad, que la cache comprueba que sigan existiendo.
+    $jar = Join-Path $RaizTmp 'cache-libs\android.jar'
+    $src = Join-Path $proy 'app\src\main\java'
+    New-Item -ItemType Directory -Path (Split-Path $jar), $src -Force | Out-Null
+    [IO.File]::WriteAllText($jar, 'x')
+    $cache = Join-Path $RaizTmp 'cache.json'
+
+    It "Get-AndroidWorkspaceHash: 6 hex, estable, sin distinguir mayusculas, distinto por ruta" {
+        $h = Get-AndroidWorkspaceHash -Proyecto 'C:\Proyectos\App'
+        $h | Should Match '^[0-9a-f]{6}$'
+        Get-AndroidWorkspaceHash -Proyecto 'c:\proyectos\app\' | Should Be $h
+        Get-AndroidWorkspaceHash -Proyecto 'C:\Proyectos\Otra' | Should Not Be $h
+    }
+
+    It "Get-AndroidBuildFingerprint: coge los build/settings/properties, no lo de build\ ni .gradle\" {
+        $f = Get-AndroidBuildFingerprint -Proyecto $proy
+        $f | Should Match 'build\.gradle'
+        $f | Should Match 'settings\.gradle'
+        $f | Should Not Match '\\build\\'
+        $f | Should Not Match '\\\.gradle\\'
+    }
+
+    It "la huella cambia si cambia un archivo de build" {
+        $antes = Get-AndroidBuildFingerprint -Proyecto $proy
+        [IO.File]::WriteAllText((Join-Path $proy 'app\build.gradle'), 'dependencies { implementation "otra" }')
+        (Get-AndroidBuildFingerprint -Proyecto $proy) | Should Not Be $antes
+    }
+
+    Context "con Gradle simulado" {
+        Mock Get-AndroidClasspath {
+            [PSCustomObject]@{ Ok = $true; Fuentes = @($src); Jars = @($jar); Java = '1.8'; Detalle = $null }
+        }
+
+        It "la primera vez pregunta a Gradle y guarda la cache" {
+            Remove-Item -LiteralPath $cache -Force -ErrorAction SilentlyContinue
+            $r = Get-AndroidClasspathCached -Proyecto $proy -Jdk 'C:\jdk' -Cache $cache
+            $r.Ok | Should Be $true
+            $r.DeCache | Should Be $false
+            Test-Path -LiteralPath $cache | Should Be $true
+            Assert-MockCalled Get-AndroidClasspath -Times 1 -Scope It
+        }
+
+        It "la segunda vez, sin cambios, no vuelve a preguntar a Gradle" {
+            $r = Get-AndroidClasspathCached -Proyecto $proy -Jdk 'C:\jdk' -Cache $cache
+            $r.DeCache | Should Be $true
+            $r.Jars | Should Be $jar
+            Assert-MockCalled Get-AndroidClasspath -Times 0 -Scope It
+        }
+
+        It "si cambia un build.gradle, recalcula" {
+            [IO.File]::WriteAllText((Join-Path $proy 'app\build.gradle'), 'dependencies { implementation "nueva" }')
+            $r = Get-AndroidClasspathCached -Proyecto $proy -Jdk 'C:\jdk' -Cache $cache
+            $r.DeCache | Should Be $false
+            Assert-MockCalled Get-AndroidClasspath -Times 1 -Scope It
+        }
+
+        It "si falta un jar de la cache, recalcula" {
+            # La cache quedo recien escrita y valida; al borrar el jar, ya no vale.
+            Remove-Item -LiteralPath $jar -Force
+            $r = Get-AndroidClasspathCached -Proyecto $proy -Jdk 'C:\jdk' -Cache $cache
+            $r.DeCache | Should Be $false
+            Assert-MockCalled Get-AndroidClasspath -Times 1 -Scope It
+            [IO.File]::WriteAllText($jar, 'x')  # restaurar para otras pruebas
+        }
+    }
+
+    It "si Gradle falla, no guarda cache" {
+        Remove-Item -LiteralPath $cache -Force -ErrorAction SilentlyContinue
+        Mock Get-AndroidClasspath { [PSCustomObject]@{ Ok = $false; Fuentes = @(); Jars = @(); Java = $null; Detalle = 'Gradle: error' } }
+        $r = Get-AndroidClasspathCached -Proyecto $proy -Jdk 'C:\jdk' -Cache $cache
+        $r.Ok | Should Be $false
+        Test-Path -LiteralPath $cache | Should Be $false
+    }
+}
+
 Describe "Filtrar el registro de la app" {
 
     function Linea { param([string]$Nivel, [string]$Etiqueta, [string]$Msg = 'hola')

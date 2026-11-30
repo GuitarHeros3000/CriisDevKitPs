@@ -128,6 +128,12 @@ tarea solo para esa ejecucion: las carpetas de codigo, las que genera la compila
 las librerias, ya sacados de sus `.aar`. Con el proyecto de 2019: 4 carpetas y 46 jar,
 en unos segundos.
 
+Esa consulta a Gradle (~6 s) se guarda en cache (`Android\vscode\<proyecto>-<hash>.classpath.json`),
+asi que la depuracion de cada dia no la repite: se recalcula sola **solo cuando cambian
+los archivos que deciden las librerias** (`build.gradle`, `settings.gradle`,
+`gradle.properties`, los catalogos `*.versions.toml`) o cuando algun jar de la cache ya
+no esta (por ejemplo tras limpiar la cache de Gradle).
+
 Lo que se probo antes de llegar aqui, para no repetirlo:
 
 - **Darle a VS Code el JDK del proyecto** (`java.import.gradle.java.home`): Gradle
@@ -143,8 +149,8 @@ Lo que se probo antes de llegar aqui, para no repetirlo:
 
 Lo que no da: el disenador de layouts ni la ayuda en los XML de Android, que siguen
 siendo de Android Studio. Si anades un recurso, la 60 lo compila y VS Code lo ve; si
-anades una **libreria**, vuelve a pasar por la 63, que es cuando se rehace la lista.
-Con Kotlin no ayuda: la extension de Java no lee Kotlin.
+anades una **libreria**, la 63 lo detecta sola (cambia un `build.gradle`) y rehace la
+lista. Con Kotlin no ayuda: la extension de Java no lee Kotlin.
 
 ### La depuracion
 
