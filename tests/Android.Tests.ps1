@@ -1077,6 +1077,44 @@ Describe "Quitar: cerrar lo que corre desde las carpetas" {
     finally { if (-not $p.HasExited) { $p.Kill() } }
 }
 
+Describe "El modo rapido (daemon de Gradle)" {
+
+    It "Get-AndroidGradleOpts: sin daemon por defecto, con daemon si se pide, y el resto igual" {
+        $sin = Get-AndroidGradleOpts
+        $con = Get-AndroidGradleOpts -ConDaemon
+        $sin | Should Match 'org\.gradle\.daemon=false'
+        $sin | Should Not Match 'daemon=true'
+        $con | Should Match 'org\.gradle\.daemon=true'
+        # Lo demas (memoria, procesos) no cambia entre los dos.
+        foreach ($o in $sin, $con) { $o | Should Match 'Xmx1536m'; $o | Should Match 'workers\.max=2' }
+    }
+
+    # Que el flag llegue de verdad a Gradle: un gradlew falso que escupe su
+    # GRADLE_OPTS. Asi se prueba el cableado, no solo la funcion.
+    $p = Join-Path $RaizTmp 'daemon-proy'
+    New-Item -ItemType Directory -Path $p -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $p 'gradlew.bat'), "@echo off`r`necho GRADLE_OPTS=%GRADLE_OPTS%`r`nexit /b 0`r`n")
+
+    function OptsDe { param([switch]$ConDaemon)
+        $l = New-Object System.Collections.Generic.List[string]
+        Invoke-AndroidGradle -Proyecto $p -Jdk 'C:\no-hace-falta' -Sdk 'C:\no-hace-falta' -ConDaemon:$ConDaemon -Argumentos @('tarea') -Linea { param($x) $l.Add($x) } | Out-Null
+        return ($l -join "`n")
+    }
+
+    It "por defecto, Gradle recibe daemon=false" {
+        OptsDe | Should Match 'GRADLE_OPTS=.*org\.gradle\.daemon=false'
+    }
+
+    It "con -ConDaemon, Gradle recibe daemon=true" {
+        OptsDe -ConDaemon | Should Match 'GRADLE_OPTS=.*org\.gradle\.daemon=true'
+    }
+
+    # android-shell.bat (la consola a mano) se queda sin daemon, como siempre.
+    It "la consola generada sigue sin daemon" {
+        $AndroidGradleOpts | Should Match 'org\.gradle\.daemon=false'
+    }
+}
+
 Describe "La cache de la lista de clases de VS Code" {
 
     $proy = Join-Path $RaizTmp 'cache-proy'
