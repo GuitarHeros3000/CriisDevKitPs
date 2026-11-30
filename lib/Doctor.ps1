@@ -1239,11 +1239,33 @@ function Test-AndroidInstall {
         Write-Detail "Gradle no compila sin ella. Reejecuta:  .\bin\setup\Setup-AndroidEnv.bat"
     }
 
+    # Cualquier JDK del kit sirve segun el AGP del proyecto: el 8 para los de
+    # antes de 2020, un 17+ para los de ahora. Solo es un fallo no tener
+    # ninguno. Antes avisaba si no habia un 17+, y en un equipo con solo el 8
+    # -el de un proyecto antiguo- era un susto en falso.
     $jdk = Get-KitJdkForAndroid
-    if ($jdk) { Write-Check "JDK para Gradle" (Split-Path -Leaf $jdk) 'ok' }
+    $jdkLineas = @(Get-KitJdkLines)
+    if ($jdkLineas.Count -eq 0) {
+        Write-Check "JDK para Gradle" "no hay ningun JDK del kit" 'warn'
+        Write-Detail "Gradle no compila sin un JDK. La opcion 60 pone el que pida el proyecto, o:  .\bin\setup\Setup-JavaEnv.bat -JavaVersion 21"
+    }
     else {
-        Write-Check "JDK para Gradle" "no hay un JDK 17 o superior del kit" 'warn'
-        Write-Detail "El plugin de Android para Gradle lo pide:  .\bin\setup\Setup-JavaEnv.bat -JavaVersion 21"
+        Write-Check "JDK para Gradle" (($jdkLineas | ForEach-Object { "jdk-$_" }) -join ', ') 'ok'
+        if (-not $jdk) { Write-Detail "Para un AGP 8 o mas nuevo hace falta un JDK 17+:  .\bin\setup\Setup-JavaEnv.bat -JavaVersion 21" }
+    }
+
+    # La CA de la empresa en el JDK: si la red abre el HTTPS (hay una CA
+    # guardada) y un JDK no la tiene, Gradle falla con PKIX. Se dice aqui, en la
+    # seccion de Android, ademas de en "Red corporativa"; la pone la opcion 60 al
+    # compilar, o el Diagnostico y reparar (31). Sin CA guardada no se dice nada:
+    # no se sabe si la red intercepta, y seria ruido en la mayoria de equipos.
+    if ((Test-Path -LiteralPath $CorpCaFile) -and $jdkLineas.Count -gt 0) {
+        $sinCa = @($jdkLineas | Where-Object { (Get-JdkTrustedAliases -JdkPath (Join-Path (Join-Path $WorkspaceRoot 'Java') "jdk-$_")) -notcontains 'criisdevkit-corp' })
+        if ($sinCa.Count -eq 0) { Write-Check "CA de la empresa en el JDK" "puesta" 'ok' }
+        else {
+            Write-Check "CA de la empresa en el JDK" ("falta en " + (($sinCa | ForEach-Object { "jdk-$_" }) -join ', ')) 'warn'
+            Write-Detail "Sin ella, Gradle falla con 'PKIX path building failed'. Se pone al compilar (opcion 60) o con el Diagnostico y reparar (ver 'Red corporativa')."
+        }
     }
 
     # ANDROID_HOME apuntando a OTRO SDK que existe es una eleccion (el de un

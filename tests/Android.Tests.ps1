@@ -898,10 +898,15 @@ Describe "Doctor: la seccion de Android" {
     Mock Get-HypervisorPlatformState { [PSCustomObject]@{ Activada = $true; Hipervisor = $true } }
     Mock Test-AndroidEmulatorAccel { [PSCustomObject]@{ Ok = $true; Texto = 'WHPX is installed and usable.' } }
     Mock Get-KitJdkForAndroid { 'C:\kit\Java\jdk-21' }
+    Mock Get-KitJdkLines { @('21') }
 
     $AndroidRoot = Join-Path $RaizTmp 'doctor'
     $AndroidSdk = Join-Path $AndroidRoot 'sdk'
     $AndroidAvdHome = Join-Path $RaizTmp 'doctor-avd'
+    # La CA de la empresa: por defecto el archivo no existe, asi que esa seccion
+    # no sale (como en casa). Las pruebas de la CA lo crean y lo borran.
+    $CorpCaFile = Join-Path $RaizTmp 'doctor-ca.cer'
+    Remove-Item -LiteralPath $CorpCaFile -Force -ErrorAction SilentlyContinue
 
     It "sin SDK: lo dice, y si este equipo podria con el emulador" {
         Reset-Doctor
@@ -970,9 +975,69 @@ Describe "Doctor: la seccion de Android" {
     It "sin la licencia aceptada es un fallo: Gradle no compilaria" {
         Reset-Doctor
         Mock Get-AndroidUserHome { $AndroidSdk }
+        [IO.File]::WriteAllText((Join-Path $AndroidSdk 'licenses\android-sdk-license'), "`r`nabc")
         Remove-Item -LiteralPath (Join-Path $AndroidSdk 'licenses\android-sdk-license')
         Test-AndroidInstall
         (Check 'Licencia del SDK').estado | Should Be 'fail'
+    }
+
+    # Paso: con solo el JDK 8 (el de un proyecto antiguo) avisaba "no hay un
+    # JDK 17 o superior", un susto en falso. Cualquier JDK del kit sirve segun
+    # el AGP del proyecto.
+    It "solo jdk-8 (proyecto antiguo): el JDK para Gradle esta bien, no es un fallo" {
+        Reset-Doctor
+        Mock Get-AndroidUserHome { $AndroidSdk }
+        Mock Get-KitJdkLines { @('8') }
+        Mock Get-KitJdkForAndroid { $null }
+        Test-AndroidInstall
+        (Check 'JDK para Gradle').estado | Should Be 'ok'
+        (Check 'JDK para Gradle').valor | Should Match 'jdk-8'
+        @($script:JsonSections | Where-Object { $_.titulo -eq 'Android' })[0].comprobaciones |
+            Where-Object { $_.etiqueta.Trim() -eq 'JDK para Gradle' } | ForEach-Object { $_.estado } | Should Be 'ok'
+    }
+
+    It "sin ningun JDK del kit: eso si es un aviso" {
+        Reset-Doctor
+        Mock Get-AndroidUserHome { $AndroidSdk }
+        Mock Get-KitJdkLines { @() }
+        Mock Get-KitJdkForAndroid { $null }
+        Test-AndroidInstall
+        (Check 'JDK para Gradle').estado | Should Be 'warn'
+    }
+
+    # La CA de la empresa en el JDK, visible en la seccion de Android.
+    It "sin CA guardada no se dice nada de la CA" {
+        Reset-Doctor
+        Mock Get-AndroidUserHome { $AndroidSdk }
+        Mock Get-KitJdkLines { @('21') }           # con JDK: lo unico que calla la CA es que no hay archivo
+        Mock Get-JdkTrustedAliases { @('otra') }
+        Remove-Item -LiteralPath $CorpCaFile -Force -ErrorAction SilentlyContinue
+        Test-AndroidInstall
+        Check 'CA de la empresa en el JDK' | Should BeNullOrEmpty
+    }
+
+    It "con CA guardada y el JDK la tiene: en verde" {
+        Reset-Doctor
+        Mock Get-AndroidUserHome { $AndroidSdk }
+        Mock Get-KitJdkLines { @('21') }
+        [IO.File]::WriteAllText($CorpCaFile, 'x')
+        Mock Get-JdkTrustedAliases { @('criisdevkit-corp') }
+        try { Test-AndroidInstall; (Check 'CA de la empresa en el JDK').estado | Should Be 'ok' }
+        finally { Remove-Item -LiteralPath $CorpCaFile -Force -ErrorAction SilentlyContinue }
+    }
+
+    It "con CA guardada pero el JDK no la tiene: aviso y como se arregla" {
+        Reset-Doctor
+        Mock Get-AndroidUserHome { $AndroidSdk }
+        Mock Get-KitJdkLines { @('21') }
+        [IO.File]::WriteAllText($CorpCaFile, 'x')
+        Mock Get-JdkTrustedAliases { @('otra') }
+        try {
+            Test-AndroidInstall
+            (Check 'CA de la empresa en el JDK').estado | Should Be 'warn'
+            ((Check 'CA de la empresa en el JDK').detalles -join ' ') | Should Match 'PKIX'
+        }
+        finally { Remove-Item -LiteralPath $CorpCaFile -Force -ErrorAction SilentlyContinue }
     }
 }
 

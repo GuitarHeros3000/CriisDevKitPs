@@ -217,6 +217,11 @@ Si no la encuentra, el certificado raiz lo da IT (un `.cer`):
 .\bin\start\Start-AndroidApp.bat -Path C:\ruta\del\proyecto -Certificado C:\ruta\empresa.cer
 ```
 
+El **Diagnostico** (menu 30, y el 31 lo repara) tambien lo cubre: en la seccion de
+Android dice si la CA de la empresa esta en el JDK, y avisa si falta antes de que
+Gradle reviente con PKIX. Ahi mismo comprueba el SDK, la licencia, el JDK (cualquiera
+del kit sirve segun el AGP, ya no avisa en falso con solo el 8) y los telefonos.
+
 Paso en el primer equipo del trabajo, y de paso salio que con el **JDK 8** nunca habria
 funcionado: su almacen esta en `jre\lib\security\cacerts`, no en `lib\security\cacerts`
 como en los de ahora, y el kit solo miraba lo segundo. Comprobado aqui sobre un JDK 8
