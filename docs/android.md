@@ -200,6 +200,14 @@ registro.
 Sin daemon, cada compilacion arranca Java de nuevo (unos segundos mas), pero a cambio
 la memoria se libera al terminar, que en un equipo justo es justo lo que hace falta.
 
+Para quien compila muchas veces seguidas y su firewall se lo permite, hay un **modo
+rapido** que enciende el daemon: `Start-AndroidApp.bat -Rapido`. Entre compilaciones no
+rearranca la JVM de Gradle, asi que la segunda y las siguientes van bastante mas
+rapidas, a cambio de que la primera vez puede saltar el aviso del firewall para
+`java.exe` (si sale, Cancelar) y de que un `java.exe` se queda en memoria. Es opcional
+y nunca el modo por defecto; antes de fiarte de el, comprueba que en tu equipo no abre
+ningun aviso.
+
 ## La red de la empresa abre el HTTPS
 
 En muchas empresas el proxy abre las conexiones HTTPS y las vuelve a firmar con un

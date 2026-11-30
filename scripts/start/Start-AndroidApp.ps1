@@ -37,6 +37,12 @@
     El certificado raiz de la empresa (.cer o .crt, el que da IT), para cuando
     la red abre el HTTPS y el kit no lo encuentra solo. Normalmente no hace
     falta: si Gradle falla por eso, el kit lo busca, lo pone y lo reintenta.
+.PARAMETER Rapido
+    Enciende el daemon de Gradle: la segunda compilacion y las siguientes son
+    bastante mas rapidas, a cambio de que la primera puede hacer saltar el aviso
+    del firewall para java.exe y de que un java.exe se queda en memoria. Por
+    defecto va sin daemon (sin ese aviso). Usalo solo si compilas muchas veces
+    seguidas y tu firewall te lo permite.
 .EXAMPLE
     .\Start-AndroidApp.ps1 -Path C:\proyectos\mi-app
 .EXAMPLE
@@ -54,7 +60,9 @@ param(
 
     [int]$Puerto = 5005,
 
-    [string]$Certificado
+    [string]$Certificado,
+
+    [switch]$Rapido
 )
 
 $ErrorActionPreference = "Stop"
@@ -130,8 +138,11 @@ if ($Certificado) {
 # Los package.xml de un kit de antes llevaban un campo que un AGP antiguo no
 # conoce, y por el que suelta trazas largas: tambien al abrir el proyecto en VS Code.
 Repair-AndroidPackageXml -Sdk $AndroidSdk | Out-Null
+if ($Rapido) {
+    Write-Log "Modo rapido: con el daemon de Gradle. La primera vez puede saltar el aviso del firewall para java.exe (dale a Cancelar); un java.exe se queda en memoria entre compilaciones." "WARN"
+}
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$r = Invoke-AndroidBuild -Proyecto $Path -Jdk $plan.Jdk
+$r = Invoke-AndroidBuild -Proyecto $Path -Jdk $plan.Jdk -ConDaemon:$Rapido
 if (-not $r) { Write-Log "El proyecto no trae gradlew.bat, y es lo que fija su version de Gradle." "ERROR"; exit 1 }
 
 # La red de la empresa abre el HTTPS con su propio certificado: Windows lo
@@ -144,7 +155,7 @@ if (-not $r.Ok -and $r.Certificado) {
     if ($ca.Estado -eq 'puesta') {
         Write-Log "Puesto: $($ca.Detalle)" "SUCCESS"
         Write-Log "Compilando otra vez..."
-        $r = Invoke-AndroidBuild -Proyecto $Path -Jdk $plan.Jdk
+        $r = Invoke-AndroidBuild -Proyecto $Path -Jdk $plan.Jdk -ConDaemon:$Rapido
         if (-not $r.Ok -and $r.Certificado) {
             Write-Log "Sigue sin fiarse del HTTPS: el certificado que se encontro no es el que hace falta." "ERROR"
             Write-Log "  Pide a IT el certificado RAIZ de la empresa (.cer) y:  Start-AndroidApp.bat -Certificado C:\ruta\empresa.cer" "WARN"

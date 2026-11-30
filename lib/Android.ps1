@@ -77,7 +77,11 @@ $AndroidBuildToolsAgp = $AndroidAgpRequisitos[0].BuildTools
 # y con Gradle 9), y la memoria se libera al terminar. -Xmx va igual en la JVM
 # que arranca y en org.gradle.jvmargs: si no coinciden, Gradle abre otra JVM
 # aparte para respetar los segundos.
-$AndroidGradleOpts = '-Xmx1536m -Dorg.gradle.jvmargs=-Xmx1536m -Dorg.gradle.workers.max=2 -Dorg.gradle.daemon=false'
+$AndroidGradleOptsBase = '-Xmx1536m -Dorg.gradle.jvmargs=-Xmx1536m -Dorg.gradle.workers.max=2'
+# Por defecto sin daemon (el modo normal). El "modo rapido" (Start-AndroidApp
+# -Rapido) lo enciende, para quien compila muchas veces seguidas y su firewall
+# lo permite: ver Get-AndroidGradleOpts.
+$AndroidGradleOpts = "$AndroidGradleOptsBase -Dorg.gradle.daemon=false"
 
 # El ultimo proyecto que se compilo con Start-AndroidApp: el menu lo ofrece.
 $AndroidUltimoProyecto = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-proyecto.txt'
@@ -865,12 +869,27 @@ function Select-GradleLine {
     return $null
 }
 
+function Get-AndroidGradleOpts {
+    <#
+        Las opciones de Gradle (GRADLE_OPTS) con o sin daemon. Por defecto SIN:
+        el daemon se queda vivo en segundo plano entre compilaciones y la
+        primera vez que arranca puede hacer saltar el aviso del firewall para
+        java.exe. -ConDaemon lo enciende: la segunda compilacion y las siguientes
+        son bastante mas rapidas (no rearranca la JVM de Gradle), a cambio de ese
+        posible aviso y de un java.exe que se queda en memoria. Para quien
+        compila muchas veces seguidas y su firewall se lo permite.
+    #>
+    param([switch]$ConDaemon)
+    return "$AndroidGradleOptsBase -Dorg.gradle.daemon=$(if ($ConDaemon) { 'true' } else { 'false' })"
+}
+
 function Invoke-AndroidGradle {
     <#
         El gradlew del proyecto con el JDK que se le diga y el mismo entorno
-        que android-shell.bat: sin daemon (sin avisos del firewall) y con el
-        proxy del kit. Cada linea de la salida va a -Linea. Deja las variables
-        del proceso como estaban. Devuelve el codigo de salida, o $null si el
+        que android-shell.bat: con el proxy del kit y, por defecto, sin daemon
+        (sin avisos del firewall). Con -ConDaemon enciende el daemon (modo
+        rapido). Cada linea de la salida va a -Linea. Deja las variables del
+        proceso como estaban. Devuelve el codigo de salida, o $null si el
         proyecto no trae gradlew.bat.
     #>
     param(
@@ -878,7 +897,8 @@ function Invoke-AndroidGradle {
         [Parameter(Mandatory=$true)][string]$Jdk,
         [string]$Sdk = $AndroidSdk,
         [Parameter(Mandatory=$true)][string[]]$Argumentos,
-        [Parameter(Mandatory=$true)][scriptblock]$Linea
+        [Parameter(Mandatory=$true)][scriptblock]$Linea,
+        [switch]$ConDaemon
     )
 
     $gw = Join-Path $Proyecto 'gradlew.bat'
@@ -892,7 +912,7 @@ function Invoke-AndroidGradle {
     try {
         foreach ($k in $entorno.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $entorno.Variables[$k] }
         $env:PATH = (@($entorno.Rutas) -join ';') + ';' + $env:PATH
-        $env:GRADLE_OPTS = ("$AndroidGradleOpts $(Get-GradleProxyProps)").Trim()
+        $env:GRADLE_OPTS = ("$(Get-AndroidGradleOpts -ConDaemon:$ConDaemon) $(Get-GradleProxyProps)").Trim()
 
         # Continue y no Stop: la salida de error de Gradle llega como registros
         # de error de PowerShell, y con Stop el primero cortaria la compilacion.
@@ -922,11 +942,12 @@ function Invoke-AndroidBuild {
         [Parameter(Mandatory=$true)][string]$Proyecto,
         [Parameter(Mandatory=$true)][string]$Jdk,
         [string]$Sdk = $AndroidSdk,
-        [string]$Tarea = 'assembleDebug'
+        [string]$Tarea = 'assembleDebug',
+        [switch]$ConDaemon
     )
 
     $estado = @{ EnTraza = $false; Avisado = $false; Certificado = $false }
-    $codigo = Invoke-AndroidGradle -Proyecto $Proyecto -Jdk $Jdk -Sdk $Sdk -Argumentos @($Tarea, '--console=plain') -Linea {
+    $codigo = Invoke-AndroidGradle -Proyecto $Proyecto -Jdk $Jdk -Sdk $Sdk -ConDaemon:$ConDaemon -Argumentos @($Tarea, '--console=plain') -Linea {
         param($l)
         $v = Select-GradleLine -Linea $l -Estado $estado
         if ($null -ne $v) { Write-Host $v }
