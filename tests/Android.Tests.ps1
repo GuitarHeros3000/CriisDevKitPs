@@ -1012,6 +1012,47 @@ Describe "Quitar: cerrar lo que corre desde las carpetas" {
     finally { if (-not $p.HasExited) { $p.Kill() } }
 }
 
+Describe "Filtrar el registro de la app" {
+
+    function Linea { param([string]$Nivel, [string]$Etiqueta, [string]$Msg = 'hola')
+        ConvertFrom-LogcatLine -Linea "11-30 15:04:05.123  3263  3263 $Nivel ${Etiqueta}: $Msg" }
+
+    It "sin filtros, cualquier linea pasa" {
+        Test-LogcatLinea -Linea (Linea 'D' 'X') | Should Be $true
+        Test-LogcatLinea -Linea (Linea 'E' 'X') | Should Be $true
+    }
+
+    It "por nivel, de ese para arriba por gravedad (W deja W/E/F, no D/I)" {
+        Test-LogcatLinea -Linea (Linea 'I' 'X') -NivelMin 'W' | Should Be $false
+        Test-LogcatLinea -Linea (Linea 'D' 'X') -NivelMin 'W' | Should Be $false
+        Test-LogcatLinea -Linea (Linea 'W' 'X') -NivelMin 'W' | Should Be $true
+        Test-LogcatLinea -Linea (Linea 'E' 'X') -NivelMin 'W' | Should Be $true
+        Test-LogcatLinea -Linea (Linea 'F' 'X') -NivelMin 'W' | Should Be $true
+    }
+
+    It "el nivel no distingue mayusculas" {
+        Test-LogcatLinea -Linea (Linea 'E' 'X') -NivelMin 'e' | Should Be $true
+        Test-LogcatLinea -Linea (Linea 'W' 'X') -NivelMin 'e' | Should Be $false
+    }
+
+    It "por etiqueta, por trozo y sin distinguir mayusculas" {
+        Test-LogcatLinea -Linea (Linea 'I' 'MiActivity') -Etiqueta 'activity' | Should Be $true
+        Test-LogcatLinea -Linea (Linea 'I' 'MiActivity') -Etiqueta 'Otra'     | Should Be $false
+    }
+
+    It "los dos filtros a la vez: tiene que cumplir ambos" {
+        Test-LogcatLinea -Linea (Linea 'E' 'MiActivity') -NivelMin 'W' -Etiqueta 'activity' | Should Be $true
+        Test-LogcatLinea -Linea (Linea 'I' 'MiActivity') -NivelMin 'W' -Etiqueta 'activity' | Should Be $false
+        Test-LogcatLinea -Linea (Linea 'E' 'Otra')       -NivelMin 'W' -Etiqueta 'activity' | Should Be $false
+    }
+
+    It "Test-LogcatNivel: V D I W E F A valen (en cualquier caja), lo demas no" {
+        foreach ($n in 'V', 'D', 'I', 'W', 'E', 'F', 'A', 'w', 'e') { "$n=$(Test-LogcatNivel -Nivel $n)" | Should Be "$n=True" }
+        Test-LogcatNivel -Nivel 'X' | Should Be $false
+        Test-LogcatNivel -Nivel ''  | Should Be $false
+    }
+}
+
 Describe "Preparar el telefono para que arranque rapido" {
 
     $sdk = Join-Path $RaizTmp 'snap\sdk'

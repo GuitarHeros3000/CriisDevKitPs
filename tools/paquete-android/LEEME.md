@@ -49,6 +49,10 @@ La opcion **2** abre solo el telefono. La **5** quita todo lo que se instalo.
 errores) en directo, en color y sin el resto de Android. La sigue aunque se cierre y
 se vuelva a abrir. Ctrl+C para volver al menu.
 
+Desde una consola en esta carpeta se puede acotar y guardar: `-Nivel E` (solo errores),
+`-Etiqueta MiActivity` (solo esa etiqueta) y `-Archivo C:\temp\log.txt` (lo guarda para
+un ticket). Por ejemplo: `bin\start\Start-AndroidLog.bat -Nivel E -Archivo C:\temp\log.txt`.
+
 **Opcion 4, VS Code:** compila, instala y abre la app **parada**, esperando al
 depurador, y abre VS Code con el proyecto preparado para que lo **entienda**:
 autocompleta las clases de Android y de tus librerias, y no marca en rojo lo que
