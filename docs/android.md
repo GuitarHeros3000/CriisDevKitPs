@@ -296,6 +296,12 @@ audio, sin camaras y sin Play Store, y con la barra de navegacion en pantalla (s
 ella, Android 8 mostraba "System UI has stopped"). Y arranque rapido: la segunda vez
 reanuda donde se quedo en vez de arrancar Android entero.
 
+Para que esa ventaja valga ya desde la primera vez, al instalar el kit **calienta el
+telefono una vez** (`Initialize-AndroidSnapshot`): lo arranca sin ventana, espera a
+que cargue y lo cierra en limpio, que es cuando se guarda la sesion. Asi el primer uso
+de verdad reanuda en segundos y no arranca entero (~2 min). Se paga en la instalacion,
+que ya tarda, y si no cuaja no es grave: la primera vez arrancara entero como antes.
+
 Medido en un portatil de casa:
 
 | | |

@@ -318,6 +318,17 @@ if ($conEmulador -and ($fallos -notcontains 'emulator') -and ($fallos -notcontai
         $tagNombre = $imagen.Nodo.'type-details'.tag.display
         New-AndroidAvd -Nombre $avd -AvdHome $AndroidAvdHome -ImagePath $imagen.Path -TagNombre $tagNombre | Out-Null
         Write-Log "Telefono virtual creado: $avd" "SUCCESS"
+        # Que la PRIMERA vez que se use reanude en segundos y no arranque entero
+        # (unos dos minutos): se calienta una vez ahora, con la instalacion que
+        # de todas formas ya tarda. Si no cuaja, no es grave.
+        if ($acc.Ok) {
+            Write-Log "Preparando el telefono para que arranque rapido (un par de minutos, una sola vez)..." "INFO"
+            switch (Initialize-AndroidSnapshot -Avd $avd -Sdk $AndroidSdk) {
+                'listo'   { Write-Log "Telefono preparado: la primera vez reanudara en segundos." "SUCCESS" }
+                'ya-tiene' { }
+                default   { Write-Log "No se pudo preparar ahora; la primera vez arrancara entero (sin mas consecuencias)." "INFO" }
+            }
+        }
     }
     else { Write-Log "Telefono virtual $avd ya existe" "SUCCESS" }
 }

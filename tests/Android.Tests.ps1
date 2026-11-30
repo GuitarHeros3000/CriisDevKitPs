@@ -1012,6 +1012,56 @@ Describe "Quitar: cerrar lo que corre desde las carpetas" {
     finally { if (-not $p.HasExited) { $p.Kill() } }
 }
 
+Describe "Preparar el telefono para que arranque rapido" {
+
+    $sdk = Join-Path $RaizTmp 'snap\sdk'
+    New-Item -ItemType Directory -Path (Join-Path $sdk 'emulator'), (Join-Path $sdk 'platform-tools') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $sdk 'emulator\emulator.exe'), '')
+    [IO.File]::WriteAllText((Join-Path $sdk 'platform-tools\adb.exe'), '')
+    $avdHome = Join-Path $RaizTmp 'snap\avd'
+    New-Item -ItemType Directory -Path (Join-Path $avdHome 'kit-api26.avd') -Force | Out-Null
+
+    It "los argumentos: sin ventana, sin ruido, y guardando la sesion (no lleva -no-snapshot-save)" {
+        $a = Get-AndroidSnapshotWarmupArgs -Avd 'kit-api26'
+        $a -contains '-no-window' | Should Be $true
+        $a -contains '-no-audio' | Should Be $true
+        $a -contains '-no-boot-anim' | Should Be $true
+        $a -contains '-no-snapshot-save' | Should Be $false
+        ($a -join ' ') | Should Match '-avd kit-api26'
+    }
+
+    It "Test-AndroidHasSnapshot: true solo si existe la carpeta default_boot" {
+        Test-AndroidHasSnapshot -Avd 'kit-api26' -AvdHome $avdHome | Should Be $false
+        New-Item -ItemType Directory -Path (Join-Path $avdHome 'kit-api26.avd\snapshots\default_boot') -Force | Out-Null
+        Test-AndroidHasSnapshot -Avd 'kit-api26' -AvdHome $avdHome | Should Be $true
+        Remove-Item -LiteralPath (Join-Path $avdHome 'kit-api26.avd\snapshots') -Recurse -Force
+    }
+
+    It "si no esta el emulador, no intenta nada" {
+        $vacio = Join-Path $RaizTmp 'snap-sin-emu'
+        New-Item -ItemType Directory -Path $vacio -Force | Out-Null
+        Initialize-AndroidSnapshot -Avd 'kit-api26' -Sdk $vacio -AvdHome $avdHome -Lanzar { throw 'no deberia arrancar' } | Should Be 'sin-emulador'
+    }
+
+    It "si el telefono ya tiene sesion, no lo calienta otra vez" {
+        New-Item -ItemType Directory -Path (Join-Path $avdHome 'kit-api26.avd\snapshots\default_boot') -Force | Out-Null
+        Mock Test-AndroidEmulatorAccel { [PSCustomObject]@{ Ok = $true; Texto = 'ok' } }
+        Initialize-AndroidSnapshot -Avd 'kit-api26' -Sdk $sdk -AvdHome $avdHome -Lanzar { throw 'no deberia arrancar' } | Should Be 'ya-tiene'
+        Remove-Item -LiteralPath (Join-Path $avdHome 'kit-api26.avd\snapshots') -Recurse -Force
+    }
+
+    It "sin aceleracion no arranca nada (no serviria y tardaria)" {
+        Mock Test-AndroidEmulatorAccel { [PSCustomObject]@{ Ok = $false; Texto = 'no' } }
+        Initialize-AndroidSnapshot -Avd 'kit-api26' -Sdk $sdk -AvdHome $avdHome -Lanzar { throw 'no deberia arrancar' } | Should Be 'sin-aceleracion'
+    }
+
+    It "con aceleracion arranca; si cuaja, listo; si no, no-cuajo" {
+        Mock Test-AndroidEmulatorAccel { [PSCustomObject]@{ Ok = $true; Texto = 'ok' } }
+        Initialize-AndroidSnapshot -Avd 'kit-api26' -Sdk $sdk -AvdHome $avdHome -Lanzar { $true }  | Should Be 'listo'
+        Initialize-AndroidSnapshot -Avd 'kit-api26' -Sdk $sdk -AvdHome $avdHome -Lanzar { $false } | Should Be 'no-cuajo'
+    }
+}
+
 Describe "El adb del emulador (el aviso Detected ADB)" {
 
     # Una clave de registro de usar y tirar: nunca el ajuste real del usuario.
