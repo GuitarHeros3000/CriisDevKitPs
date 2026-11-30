@@ -185,7 +185,8 @@ if ($Depurar) {
     # Que VS Code entienda el proyecto y pueda depurarlo, sin escribir nada
     # dentro de el: todo va a Android\vscode (ver Write-AndroidVsCodeWorkspace).
     Write-Log "Preparando VS Code: las clases de Android y de las librerias del proyecto..."
-    $cp = Get-AndroidClasspath -Proyecto $Path -Jdk $plan.Jdk -Modulo $modulo
+    $cp = Get-AndroidClasspathCached -Proyecto $Path -Jdk $plan.Jdk -Modulo $modulo
+    if ($cp.Ok -and $cp.DeCache) { Write-Log "  (la lista no cambio desde la ultima vez: sin recalcular)" "INFO" }
     if (-not $cp.Ok) {
         # Depurar si se podra; entender el proyecto, solo a medias: su codigo y android.jar.
         Write-Log "  No se pudo sacar la lista ($($cp.Detalle)). VS Code podra depurar, pero no conocera las librerias." "WARN"

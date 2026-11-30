@@ -1030,6 +1030,79 @@ function Get-AndroidClasspath {
     return [PSCustomObject]@{ Ok = $true; Fuentes = $r.Fuentes; Jars = $r.Jars; Java = $r.Java; Detalle = $null }
 }
 
+function Get-AndroidWorkspaceHash {
+    <# Un hash corto y estable de la ruta del proyecto (sin distinguir
+       mayusculas), para nombrar sus archivos en Android\vscode sin que dos
+       proyectos con el mismo nombre de carpeta se pisen. #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto)
+    $sha = [Security.Cryptography.SHA1]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Proyecto.TrimEnd('\').ToLowerInvariant()))) -replace '-', '').Substring(0, 6).ToLowerInvariant() }
+    finally { $sha.Dispose() }
+}
+
+function Get-AndroidBuildFingerprint {
+    <#
+        Una huella de los archivos que deciden las librerias del proyecto
+        -build.gradle(.kts), settings.gradle(.kts), gradle.properties y los
+        catalogos *.versions.toml-: su ruta, su tamano y su fecha. Si cambia,
+        las librerias pueden haber cambiado y hay que recalcular la lista para
+        VS Code. No mira dentro de build\ ni de .gradle\, que son resultados.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto)
+    $nombres = @('build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts', 'gradle.properties')
+    $archivos = @(Get-ChildItem -LiteralPath $Proyecto -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { ($_.Name -in $nombres -or $_.Name -like '*.versions.toml') -and $_.FullName -notmatch '\\(build|\.gradle)\\' })
+    return (@($archivos | Sort-Object FullName | ForEach-Object {
+        "$($_.FullName.Substring($Proyecto.Length))|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }) -join "`n")
+}
+
+function Get-AndroidClasspathCached {
+    <#
+        Como Get-AndroidClasspath, pero guardando el resultado para no volver a
+        preguntarle a Gradle (unos 6 s) en cada depuracion. Se recalcula solo
+        cuando cambian los archivos que deciden las librerias (su huella) o
+        cuando alguno de los jar o carpetas que guardo ya no existe (p. ej. tras
+        limpiar la cache de Gradle).
+
+        La cache es un .json junto al espacio de trabajo, en Android\vscode.
+        Devuelve lo mismo que Get-AndroidClasspath y, ademas, DeCache ($true si
+        no hizo falta recalcular).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [Parameter(Mandatory=$true)][string]$Jdk,
+        [string]$Modulo = 'app',
+        [string]$Sdk = $AndroidSdk,
+        [string]$Cache
+    )
+
+    $Proyecto = $Proyecto.TrimEnd('\')
+    if (-not $Cache) {
+        $Cache = Join-Path (Join-Path $AndroidRoot 'vscode') ("{0}-{1}.classpath.json" -f (Split-Path -Leaf $Proyecto), (Get-AndroidWorkspaceHash -Proyecto $Proyecto))
+    }
+    $huella = Get-AndroidBuildFingerprint -Proyecto $Proyecto
+
+    if (Test-Path -LiteralPath $Cache) {
+        try {
+            $g = Get-Content -LiteralPath $Cache -Raw | ConvertFrom-Json
+            $existenJars = @(@($g.Jars) | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0
+            $existenFuentes = @(@($g.Fuentes) | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0
+            if ($g.Huella -eq $huella -and $existenJars -and $existenFuentes) {
+                return [PSCustomObject]@{ Ok = $true; Fuentes = @($g.Fuentes); Jars = @($g.Jars); Java = $g.Java; Detalle = $null; DeCache = $true }
+            }
+        }
+        catch { }
+    }
+
+    $r = Get-AndroidClasspath -Proyecto $Proyecto -Jdk $Jdk -Modulo $Modulo -Sdk $Sdk
+    if ($r.Ok) {
+        New-Item -ItemType Directory -Path (Split-Path -Parent $Cache) -Force | Out-Null
+        $guardar = [ordered]@{ Huella = $huella; Fuentes = @($r.Fuentes); Jars = @($r.Jars); Java = $r.Java }
+        [IO.File]::WriteAllText($Cache, ($guardar | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    }
+    return [PSCustomObject]@{ Ok = $r.Ok; Fuentes = $r.Fuentes; Jars = $r.Jars; Java = $r.Java; Detalle = $r.Detalle; DeCache = $false }
+}
+
 function Sync-AndroidCorpCa {
     <#
         Que el JDK con el que compila el proyecto conozca la CA de la empresa,
@@ -1279,9 +1352,7 @@ function Write-AndroidVsCodeWorkspace {
 
     $Proyecto = $Proyecto.TrimEnd('\')
     $nombre = Split-Path -Leaf $Proyecto
-    $sha = [Security.Cryptography.SHA1]::Create()
-    try { $hash = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Proyecto.ToLowerInvariant()))) -replace '-', '').Substring(0, 6).ToLowerInvariant() }
-    finally { $sha.Dispose() }
+    $hash = Get-AndroidWorkspaceHash -Proyecto $Proyecto
     $sombra = Join-Path $Destino "$nombre-$hash"
     $archivo = Join-Path $Destino "$nombre.code-workspace"
     if (Test-Path -LiteralPath $archivo) {
