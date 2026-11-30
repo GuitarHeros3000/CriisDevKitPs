@@ -136,15 +136,12 @@ falta:
 - **El emulador con los recursos de ese equipo** las siguientes veces: cuanto tarda
   con el snapshot, y si es llevadero mientras compila Gradle.
 - **El aviso "Detected ADB" del emulador** ("Could not automatically detect an ADB
-  binary"), que sale alli cada vez que arranca, tambien tras reinstalar. El emulador
-  comprueba adb ejecutando `adb version` (busca "Android Debug Bridge version" en la
-  respuesta); si no le contesta a tiempo, avisa. No afecta al kit, que usa su propio
-  adb (instalo y abrio la app igual); solo a funciones del emulador como arrastrar
-  una APK a la ventana. Medido: `adb version` tarda unos 340 ms alli y 30 ms aqui,
-  diez veces mas, como cuando el antivirus revisa cada arranque. Mientras arranca el
-  emulador, con el equipo cargado, tardara mas. Probar alli a fijar la ruta de adb en
-  los ajustes del emulador (Extended Controls, Settings, quitar "Use detected ADB
-  location").
+  binary"), que salia alli cada vez que arranca. El emulador comprueba adb ejecutando
+  `adb version`; si no le contesta a tiempo (medido ~340 ms alli y ~30 ms aqui, como
+  cuando el antivirus revisa cada arranque), avisa. Ya **resuelto**: el kit le fija el
+  adb del kit en sus ajustes antes de arrancar (`Set-AndroidEmulatorAdbPath`), lo mismo
+  que quitar "Use detected ADB location" a mano, y lo revierte al desinstalar. Falta
+  solo confirmar alli que, con eso, el aviso ya no sale.
 - **Que no salga ningun aviso del firewall.** Aqui ya no sale: el daemon de Gradle y
   el mDNS de adb eran lo que abria puertos hacia fuera, y el kit va ahora sin los
   dos (ver [Android](android.md#sin-avisos-del-firewall)). Alli puede haber otra

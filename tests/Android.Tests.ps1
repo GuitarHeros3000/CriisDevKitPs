@@ -1012,4 +1012,46 @@ Describe "Quitar: cerrar lo que corre desde las carpetas" {
     finally { if (-not $p.HasExited) { $p.Kill() } }
 }
 
+Describe "El adb del emulador (el aviso Detected ADB)" {
+
+    # Una clave de registro de usar y tirar: nunca el ajuste real del usuario.
+    $claveRaiz = "HKCU:\Software\CriisDevKit-Test-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $clave = Join-Path $claveRaiz 'set'
+    $sdk = Join-Path $RaizTmp 'emu-adb\sdk'
+    New-Item -ItemType Directory -Path (Join-Path $sdk 'platform-tools') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $sdk 'platform-tools\adb.exe'), '')
+    $adb = Join-Path $sdk 'platform-tools\adb.exe'
+
+    It "crea la clave si no existe, apaga la busqueda y fija el adb" {
+        (Set-AndroidEmulatorAdbPath -Sdk $sdk -Clave $clave) | Should Be 'puesto'
+        $k = Get-ItemProperty -LiteralPath $clave
+        $k.autoFindAdb | Should Be 'false'
+        $k.adbPath | Should Be $adb
+        # Como texto, no DWord: es lo que el emulador espera ahi.
+        (Get-Item -LiteralPath $clave).GetValueKind('autoFindAdb') | Should Be 'String'
+    }
+
+    It "si ya esta puesto, no vuelve a escribir" {
+        (Set-AndroidEmulatorAdbPath -Sdk $sdk -Clave $clave) | Should Be 'ya-estaba'
+    }
+
+    It "con -Quitar vuelve a buscar solo y borra la ruta" {
+        (Set-AndroidEmulatorAdbPath -Clave $clave -Quitar) | Should Be 'quitado'
+        $k = Get-ItemProperty -LiteralPath $clave
+        $k.autoFindAdb | Should Be 'true'
+        $k.PSObject.Properties.Name -contains 'adbPath' | Should Be $false
+    }
+
+    # Sin adb no hay nada que fijar: no se inventa la ruta ni toca la clave.
+    It "sin adb en el SDK no hace nada" {
+        $vacio = Join-Path $RaizTmp 'emu-sin-adb'
+        New-Item -ItemType Directory -Path $vacio -Force | Out-Null
+        $claveLimpia = Join-Path $claveRaiz 'set-limpia'
+        (Set-AndroidEmulatorAdbPath -Sdk $vacio -Clave $claveLimpia) | Should Be 'sin-adb'
+        Test-Path -LiteralPath $claveLimpia | Should Be $false
+    }
+
+    Remove-Item -LiteralPath $claveRaiz -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

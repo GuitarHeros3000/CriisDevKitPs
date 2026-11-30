@@ -128,6 +128,9 @@ if ($Quitar) {
     }
     if ($ConJava) { Remove-UserPathEntry -UnderFolder $javaRoot | Out-Null }
 
+    # El emulador no se queda apuntando a un adb que vamos a borrar.
+    Set-AndroidEmulatorAdbPath -Quitar | Out-Null
+
     # Una carpeta que no se deja borrar no para las demas: antes se quedaba a
     # medias, con el PATH ya quitado y el resto en su sitio.
     $quedan = @()
