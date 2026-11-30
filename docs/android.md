@@ -78,6 +78,17 @@ La sigue aunque se cierre y se vuelva a abrir, que cambia de proceso: se entera 
 los avisos del propio sistema y lo dice (`--- la app se cerro`, `--- la app arranca`).
 Con varios telefonos abiertos mira el del kit que tenga la app. Ctrl+C para salir.
 
+Se puede acotar y guardar:
+
+```
+.\bin\start\Start-AndroidLog.bat -Nivel E                 solo errores (por gravedad: V D I W E F)
+.\bin\start\Start-AndroidLog.bat -Etiqueta MiActivity     solo esa etiqueta (por trozo, sin mayusculas)
+.\bin\start\Start-AndroidLog.bat -Archivo C:\temp\log.txt  ademas, lo guarda (para un ticket)
+```
+
+`-Nivel W` deja los avisos y los errores; `-Nivel E`, solo errores. Se combinan entre
+si. El filtro lo decide `Test-LogcatLinea`, cubierto con pruebas y mutacion.
+
 ## Depurar en VS Code (63)
 
 ```powershell

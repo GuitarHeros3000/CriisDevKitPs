@@ -20,10 +20,19 @@
     El nombre de la app (com.empresa.app), en vez de sacarlo del proyecto.
 .PARAMETER Todo
     Todo el registro, sin filtrar por la app.
+.PARAMETER Nivel
+    Ensena de ese nivel para arriba, por gravedad: V D I W E F (con W salen los
+    avisos y los errores; con E, solo errores).
+.PARAMETER Etiqueta
+    Solo las lineas de esa etiqueta (por trozo, sin distinguir mayusculas).
+.PARAMETER Archivo
+    Ademas de mostrarlo, lo guarda en ese archivo (para un ticket).
 .EXAMPLE
     .\Start-AndroidLog.ps1
 .EXAMPLE
-    .\Start-AndroidLog.ps1 -Paquete com.empresa.app
+    .\Start-AndroidLog.ps1 -Nivel E
+.EXAMPLE
+    .\Start-AndroidLog.ps1 -Etiqueta MiActivity -Archivo C:\temp\registro.txt
 #>
 
 param(
@@ -31,7 +40,13 @@ param(
 
     [string]$Paquete,
 
-    [switch]$Todo
+    [switch]$Todo,
+
+    [string]$Nivel,
+
+    [string]$Etiqueta,
+
+    [string]$Archivo
 )
 
 $ErrorActionPreference = "Stop"
@@ -44,6 +59,9 @@ $ProgressPreference = "SilentlyContinue"
 
 $adb = Join-Path $AndroidSdk 'platform-tools\adb.exe'
 if (-not (Test-Path -LiteralPath $adb)) { Write-Log "No esta adb: compila y abre la app primero (Start-AndroidApp)." "ERROR"; exit 1 }
+if ($Nivel -and -not (Test-LogcatNivel -Nivel $Nivel)) {
+    Write-Log "Nivel no valido: '$Nivel'. Usa uno de V D I W E F (por gravedad)." "ERROR"; exit 1
+}
 $e = Get-AndroidEnvironment -Sdk $AndroidSdk
 foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
 
@@ -83,25 +101,51 @@ if (-not $Todo) {
     foreach ($m in [regex]::Matches([string]$o, '\d+')) { $procesos[[int]$m.Value] = $true }
 }
 
+# Si se pide, ademas de mostrarlo se guarda a un archivo (para un ticket). Se
+# escritura al vuelo (AutoFlush) para no perder lo ultimo si se corta con Ctrl+C.
+$escritor = $null
+if ($Archivo) {
+    $dir = Split-Path -Parent $Archivo
+    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    try { $escritor = New-Object System.IO.StreamWriter($Archivo, $false, (New-Object System.Text.UTF8Encoding($false))) }
+    catch { Write-Log "No se puede escribir en $Archivo : $($_.Exception.Message)" "ERROR"; exit 1 }
+    $escritor.AutoFlush = $true
+}
+
+$filtros = @()
+if ($Nivel) { $filtros += "nivel $($Nivel.ToUpperInvariant())+" }
+if ($Etiqueta) { $filtros += "etiqueta '$Etiqueta'" }
+if ($Archivo) { $filtros += "guardando en $Archivo" }
+
 Write-Host ""
 Write-Host "  Registro de $(if ($Todo) { 'todo el telefono' } else { $Paquete }) en $serie   (Ctrl+C para salir)" -ForegroundColor Cyan
+if ($filtros.Count) { Write-Host "  Filtros: $($filtros -join ', ')" -ForegroundColor DarkGray }
 if (-not $Todo -and -not $procesos.Count) { Write-Host "  La app no esta abierta: en cuanto se abra, sale aqui." -ForegroundColor DarkGray }
 Write-Host ""
 
 $colores = @{ 'V' = 'DarkGray'; 'D' = 'Gray'; 'I' = 'White'; 'W' = 'Yellow'; 'E' = 'Red'; 'F' = 'Red'; 'A' = 'Red' }
 
+function Escribe { param([string]$Texto, [string]$Color)
+    Write-Host $Texto -ForegroundColor $Color
+    if ($escritor) { $escritor.WriteLine($Texto) }
+}
+
 # Continue y no Stop: si adb escribe algo por su salida de error, con Stop
 # cortaria el registro.
 $ErrorActionPreference = 'Continue'
-& $adb -s $serie logcat -v threadtime -T 300 2>&1 | ForEach-Object {
-    $l = ConvertFrom-LogcatLine -Linea "$_"
-    if (-not $l) { return }
-    if (-not $Todo) {
-        $ev = Get-LogcatAppProcess -Mensaje $l.Mensaje -Paquete $Paquete
-        if ($ev -and $ev.Evento -eq 'arranca') { $procesos[$ev.Pid] = $true; Write-Host "  --- la app arranca (proceso $($ev.Pid)) ---" -ForegroundColor Cyan; return }
-        if ($ev -and $ev.Evento -eq 'muere') { $procesos.Remove($ev.Pid); Write-Host "  --- la app se cerro (proceso $($ev.Pid)) ---" -ForegroundColor Cyan; return }
-        if (-not $procesos.ContainsKey($l.Pid)) { return }
+try {
+    & $adb -s $serie logcat -v threadtime -T 300 2>&1 | ForEach-Object {
+        $l = ConvertFrom-LogcatLine -Linea "$_"
+        if (-not $l) { return }
+        if (-not $Todo) {
+            $ev = Get-LogcatAppProcess -Mensaje $l.Mensaje -Paquete $Paquete
+            if ($ev -and $ev.Evento -eq 'arranca') { $procesos[$ev.Pid] = $true; Escribe "  --- la app arranca (proceso $($ev.Pid)) ---" 'Cyan'; return }
+            if ($ev -and $ev.Evento -eq 'muere') { $procesos.Remove($ev.Pid); Escribe "  --- la app se cerro (proceso $($ev.Pid)) ---" 'Cyan'; return }
+            if (-not $procesos.ContainsKey($l.Pid)) { return }
+        }
+        if (-not (Test-LogcatLinea -Linea $l -NivelMin $Nivel -Etiqueta $Etiqueta)) { return }
+        Escribe ("{0} {1} {2}: {3}" -f $l.Hora, $l.Nivel, $l.Etiqueta, $l.Mensaje) $colores[$l.Nivel]
     }
-    Write-Host ("{0} {1} {2}: {3}" -f $l.Hora, $l.Nivel, $l.Etiqueta, $l.Mensaje) -ForegroundColor $colores[$l.Nivel]
 }
+finally { if ($escritor) { $escritor.Dispose() } }
 exit 0

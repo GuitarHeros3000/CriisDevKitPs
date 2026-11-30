@@ -1204,6 +1204,37 @@ function Get-LogcatAppProcess {
     return $null
 }
 
+function Test-LogcatLinea {
+    <#
+        Si una linea del registro (ya partida por ConvertFrom-LogcatLine) pasa
+        los filtros. -NivelMin la ensena de ese nivel para arriba, por gravedad
+        (con W salen W, E y F: lo que importa al buscar un problema). -Etiqueta,
+        solo las de esa etiqueta, por trozo y sin distinguir mayusculas. Sin
+        filtros, todo pasa.
+    #>
+    param(
+        [Parameter(Mandatory=$true)]$Linea,
+        [string]$NivelMin,
+        [string]$Etiqueta
+    )
+    # Por gravedad, no alfabetico: A (Assert) es el mas grave.
+    $rango = @{ V = 0; D = 1; I = 2; W = 3; E = 4; F = 5; A = 6 }
+    if ($NivelMin) {
+        $min = $rango["$NivelMin".ToUpperInvariant()]
+        $este = $rango["$($Linea.Nivel)".ToUpperInvariant()]
+        # Un nivel desconocido no recorta de mas: si no esta en la tabla, pasa.
+        if ($null -ne $min -and $null -ne $este -and $este -lt $min) { return $false }
+    }
+    if ($Etiqueta -and ("$($Linea.Etiqueta)" -notmatch [regex]::Escape($Etiqueta))) { return $false }
+    return $true
+}
+
+function Test-LogcatNivel {
+    <# Si una letra es un nivel de logcat valido (para avisar antes de empezar). #>
+    param([string]$Nivel)
+    return ("$Nivel".ToUpperInvariant() -in @('V', 'D', 'I', 'W', 'E', 'F', 'A'))
+}
+
 $AndroidDepurarNombre = 'Android: depurar la app (kit)'
 
 function Write-AndroidVsCodeWorkspace {
