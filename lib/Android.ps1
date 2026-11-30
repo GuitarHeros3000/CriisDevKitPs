@@ -539,6 +539,52 @@ function Get-AndroidEnvironment {
     return [PSCustomObject]@{ Variables = $vars; Rutas = $rutas }
 }
 
+function Set-AndroidEmulatorAdbPath {
+    <#
+        Que el emulador use el adb del kit en vez de buscarlo solo. Al arrancar,
+        el emulador comprueba adb con "adb version"; si no le contesta a tiempo
+        (equipo cargado, o el antivirus revisando cada arranque: medido ~340 ms
+        en el equipo del trabajo frente a ~30 ms aqui), avisa con "Detected ADB:
+        Could not automatically detect an ADB binary". No afecta al kit, que usa
+        su propio adb, pero asusta a quien lo ve.
+
+        Es el mismo ajuste que Extended Controls > Settings > General > quitar
+        "Use detected ADB location" y elegir el adb: el emulador lo guarda en el
+        registro del usuario (QSettings), como texto. Se apaga la busqueda y se
+        fija la ruta.
+
+        Con -Quitar vuelve a buscar solo: al desinstalar, el adb del kit ya no
+        existe y no se puede dejar apuntando ahi.
+
+        Devuelve puesto | ya-estaba | quitado | sin-adb.
+    #>
+    param(
+        [string]$Sdk = $AndroidSdk,
+        [switch]$Quitar,
+        # Aparte para que las pruebas no toquen el ajuste real del usuario.
+        [string]$Clave = 'HKCU:\Software\Android Open Source Project\Emulator\set'
+    )
+
+    if ($Quitar) {
+        if (Test-Path -LiteralPath $Clave) {
+            Set-ItemProperty -LiteralPath $Clave -Name 'autoFindAdb' -Value 'true'
+            Remove-ItemProperty -LiteralPath $Clave -Name 'adbPath' -ErrorAction SilentlyContinue
+        }
+        return 'quitado'
+    }
+
+    $adb = Join-Path $Sdk 'platform-tools\adb.exe'
+    if (-not (Test-Path -LiteralPath $adb)) { return 'sin-adb' }
+    if (-not (Test-Path -LiteralPath $Clave)) { New-Item -Path $Clave -Force | Out-Null }
+
+    $k = Get-ItemProperty -LiteralPath $Clave -ErrorAction SilentlyContinue
+    if ($k.autoFindAdb -eq 'false' -and $k.adbPath -eq $adb) { return 'ya-estaba' }
+    # Como texto, que es lo que el emulador espera ahi (no un booleano ni DWord).
+    Set-ItemProperty -LiteralPath $Clave -Name 'autoFindAdb' -Value 'false' -Type String
+    Set-ItemProperty -LiteralPath $Clave -Name 'adbPath' -Value $adb -Type String
+    return 'puesto'
+}
+
 function Write-AndroidShell {
     <#
         android-shell.bat: una consola con todo puesto. Gradle va con un tope de

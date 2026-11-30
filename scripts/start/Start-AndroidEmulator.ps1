@@ -117,6 +117,10 @@ if ($serie) {
     Write-Log "Ya estaba abierto: $Avd ($serie)" "SUCCESS"
 }
 else {
+    # Que no avise de que no encuentra adb: le fijamos el del kit.
+    if ((Set-AndroidEmulatorAdbPath -Sdk $AndroidSdk) -eq 'puesto') {
+        Write-Log "El emulador usara el adb del kit (sin el aviso 'Detected ADB')." "INFO"
+    }
     $args_ = @('-avd', $Avd, '-no-boot-anim', '-no-audio', '-netdelay', 'none', '-netspeed', 'full')
     if ($EnFrio) { $args_ += '-no-snapshot-load' }
     if ($Borrar) { $args_ += '-wipe-data' }
