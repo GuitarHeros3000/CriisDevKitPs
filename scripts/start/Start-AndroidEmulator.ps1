@@ -187,6 +187,12 @@ if ($Apk) {
             Write-Log "  Si sigue igual, arrancalo de cero:  -EnFrio" "WARN"
             exit 1
         }
+        # Una APK de release sin firmar no se puede instalar.
+        if ($r.Output -match 'NO_CERTIFICATES|not signed') {
+            Write-Log "Esa APK no esta firmada (un release sin firma no se puede instalar)." "ERROR"
+            Write-Log "  Para solo generarla:  Start-AndroidApp.bat -Release -SoloCompilar. Para instalarla, hay que firmarla." "WARN"
+            exit 1
+        }
         Write-Log "No se pudo instalar: $($r.Output.Trim())" "ERROR"
         exit 1
     }

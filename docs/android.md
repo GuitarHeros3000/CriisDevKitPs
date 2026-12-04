@@ -57,10 +57,19 @@ Desde una consola es lo mismo:
 .\bin\start\Start-AndroidApp.bat                      El de la ultima vez
 .\bin\start\Start-AndroidApp.bat -Api 30              En un telefono con Android 11
 .\bin\start\Start-AndroidApp.bat -SoloCompilar        Sin el telefono
+.\bin\start\Start-AndroidApp.bat -Apk C:\ruta\app.apk Una APK ya hecha, sin compilar
+.\bin\start\Start-AndroidApp.bat -Release             En modo release (assembleRelease)
 ```
 
 El telefono es Android 8 (API 26) salvo que la app pida uno mas alto (su `minSdk`):
 entonces, ese.
+
+- **`-Apk <ruta>`**: instala y abre una APK que ya tienes (la que te pasaron), sin
+  proyecto ni compilar. Elige el telefono segun lo que esa APK pida. No se puede
+  depurar asi (no hay codigo fuente); para depurar, compila el proyecto con `-Depurar`.
+- **`-Release`**: compila `assembleRelease` en vez de debug. La APK de release sin
+  firmar no se puede instalar; con `-SoloCompilar` solo se genera (para firmarla y
+  repartirla). Se combina con `-SoloCompilar`.
 
 ## Ver lo que escribe la app (62)
 

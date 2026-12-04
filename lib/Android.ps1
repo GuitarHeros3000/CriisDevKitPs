@@ -744,13 +744,19 @@ function Set-AndroidUserEnv {
 }
 
 function ConvertFrom-AaptBadging {
-    <# Del "aapt2 dump badging" de un APK: su paquete y la actividad con la que arranca. #>
+    <#
+        Del "aapt2 dump badging" de un APK: su paquete, la actividad con la que
+        arranca y el minSdk (la version minima de Android que lo admite, para
+        elegir un telefono que lo pueda instalar).
+    #>
     param([AllowEmptyString()][string]$Texto)
     $p = [regex]::Match($Texto, "(?m)^package: name='([^']+)'")
     $a = [regex]::Match($Texto, "(?m)^launchable-activity: name='([^']+)'")
+    $s = [regex]::Match($Texto, "(?m)^sdkVersion:'(\d+)'")
     return [PSCustomObject]@{
         Paquete   = if ($p.Success) { $p.Groups[1].Value } else { $null }
         Actividad = if ($a.Success) { $a.Groups[1].Value } else { $null }
+        MinSdk    = if ($s.Success) { [int]$s.Groups[1].Value } else { $null }
     }
 }
 
@@ -772,6 +778,23 @@ function Get-AndroidApkInfo {
         if ($info.Paquete) { return $info }
     }
     return $null
+}
+
+function Get-AndroidBuildTask {
+    <# La tarea de Gradle: assembleDebug normalmente, assembleRelease con -Release. #>
+    param([switch]$Release)
+    return $(if ($Release) { 'assembleRelease' } else { 'assembleDebug' })
+}
+
+function Get-AndroidApiForApp {
+    <#
+        La API del telefono para una app: Android 8 (26) es el minimo con el que
+        trabaja el kit; si la app pide uno mas alto (su minSdk), ese, o no se
+        podria instalar. Devuelve el numero como texto, para los nombres
+        kit-apiNN.
+    #>
+    param([int]$MinSdk = 0)
+    return "$(if ($MinSdk -gt 26) { $MinSdk } else { 26 })"
 }
 
 # --------------------------------------------------------------------------
