@@ -481,6 +481,24 @@ Describe "Lo demas" {
         ((Get-AndroidScreenrecordArgs -DevicePath '/sdcard/x.mp4' -Segundos 0) -join ' ') | Should Match '--time-limit 1(\s|$)'
     }
 
+    It "la tarea de pruebas es la variante debug (la rapida)" {
+        Get-AndroidTestTask | Should Be 'testDebugUnitTest'
+    }
+
+    It "resumen de pruebas: suma por testsuite y lista los que fallan (failure o error)" {
+        $xml1 = '<testsuite name="com.x.AddTest" tests="3" skipped="1" failures="1" errors="0"><testcase name="suma" classname="com.x.AddTest"/><testcase name="resta" classname="com.x.AddTest"><failure message="esperaba 2">traza</failure></testcase><testcase name="salta" classname="com.x.AddTest"><skipped/></testcase></testsuite>'
+        $xml2 = '<testsuite name="com.x.MulTest" tests="2" skipped="0" failures="0" errors="1"><testcase name="ok" classname="com.x.MulTest"/><testcase name="boom" classname="com.x.MulTest"><error message="NPE">traza</error></testcase></testsuite>'
+        $s = Get-AndroidTestSummary -Xml @($xml1, $xml2)
+        $s.Total | Should Be 5
+        $s.Fallos | Should Be 1
+        $s.Errores | Should Be 1
+        $s.Saltados | Should Be 1
+        (@($s.Fallidos) -join ',') | Should Be 'com.x.AddTest.resta,com.x.MulTest.boom'
+        # Sin resultados: todo a cero, sin reventar.
+        (Get-AndroidTestSummary -Xml @()).Total | Should Be 0
+        (Get-AndroidTestSummary -Xml @('')).Fallidos.Count | Should Be 0
+    }
+
     It "el JDK para Gradle: el mas alto de 17 o mas, o el que se pida" {
         $WorkspaceRoot = Join-Path $RaizTmp 'ws-jdk'
         foreach ($v in '8', '17', '21') { New-Item -ItemType Directory -Path (Join-Path $WorkspaceRoot "Java\jdk-$v\bin") -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $WorkspaceRoot "Java\jdk-$v\bin\java.exe"), '') }

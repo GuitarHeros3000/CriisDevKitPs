@@ -56,6 +56,10 @@
 .PARAMETER Release
     Compila en modo release (gradlew assembleRelease) en vez de debug. La APK de
     release sin firmar no se puede instalar; con -SoloCompilar solo se genera.
+.PARAMETER Pruebas
+    Ejecuta las pruebas unitarias del proyecto (gradlew testDebugUnitTest) y
+    ensena un resumen: cuantas pasan, cuantas fallan y cuales, y donde esta el
+    informe. No compila la app ni la abre; no hace falta el telefono.
 .EXAMPLE
     .\Start-AndroidApp.ps1 -Path C:\proyectos\mi-app
 .EXAMPLE
@@ -83,7 +87,9 @@ param(
 
     [string]$Apk,
 
-    [switch]$Release
+    [switch]$Release,
+
+    [switch]$Pruebas
 )
 
 $ErrorActionPreference = "Stop"
@@ -95,8 +101,15 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
 Write-Log "========================================" "INFO"
-Write-Log "  Compilar y probar una app de Android" "INFO"
+Write-Log $(if ($Pruebas) { "  Pruebas de una app de Android" } else { "  Compilar y probar una app de Android" }) "INFO"
 Write-Log "========================================" "INFO"
+
+# -Pruebas solo ejecuta las pruebas unitarias: no abre nada, no es para una APK
+# ya hecha ni para depurar, y no usa el telefono.
+if ($Pruebas -and ($Apk -or $Depurar -or $SoloCompilar -or $Release -or $Usb)) {
+    Write-Log "-Pruebas va solo (ejecuta las pruebas y termina): no se combina con -Apk, -Depurar, -SoloCompilar, -Release ni -Usb." "ERROR"
+    exit 1
+}
 
 # --------------------------------------------------------------------------
 # Una APK ya hecha (la que te pasaron): instalar y abrir, sin compilar.
@@ -152,11 +165,14 @@ if (-not $info) {
 # mas alto, el telefono tiene que ser ese o no la podria instalar.
 if (-not $Api) { $Api = Get-AndroidApiForApp -MinSdk $(if ($info.MinSdk) { [int]$info.MinSdk } else { 0 }) }
 
-$plan = Get-AndroidAppPlan -Info $info -Api $Api -SoloCompilar:$SoloCompilar -Usb:$Usb
+# Para las pruebas no hace falta el telefono: el plan se pide como -SoloCompilar.
+$sinTelefono = $SoloCompilar -or $Pruebas
+$plan = Get-AndroidAppPlan -Info $info -Api $Api -SoloCompilar:$sinTelefono -Usb:$Usb
 Write-Host ""
 Write-Host "  Proyecto : $Path" -ForegroundColor White
 Write-Host ("  Pide     : {0}JDK {1}, android-{2}{3}" -f $(if ($info.Agp) { "AGP $($info.Agp), " } else { '' }), $plan.JdkMayor, $(if ($info.CompileSdk) { $info.CompileSdk } else { '(la mas reciente)' }), $(if ($plan.BuildTools) { ", build-tools $($plan.BuildTools)" } else { '' })) -ForegroundColor Gray
-if ($Usb) { Write-Host "  Telefono : el que tengas conectado por USB" -ForegroundColor Gray }
+if ($Pruebas) { Write-Host "  Pruebas  : unitarias (sin telefono)" -ForegroundColor Gray }
+elseif ($Usb) { Write-Host "  Telefono : el que tengas conectado por USB" -ForegroundColor Gray }
 elseif (-not $SoloCompilar) { Write-Host "  Telefono : Android API $Api (kit-api$Api)" -ForegroundColor Gray }
 Write-Host ""
 
@@ -171,17 +187,17 @@ if ($plan.Faltan.Count -gt 0) {
     $a = $plan.SetupArgs
     & (Resolve-KitScript -Nombre 'Setup-AndroidEnv.ps1') @a
     if ($LASTEXITCODE -ne 0) { Write-Log "No se pudo instalar lo que falta (arriba esta por que)." "ERROR"; exit 1 }
-    $plan = Get-AndroidAppPlan -Info $info -Api $Api -SoloCompilar:$SoloCompilar -Usb:$Usb
+    $plan = Get-AndroidAppPlan -Info $info -Api $Api -SoloCompilar:$sinTelefono -Usb:$Usb
 }
 if (-not $plan.Jdk) { Write-Log "Sigue faltando el JDK $($plan.JdkMayor); sin el no se compila." "ERROR"; exit 1 }
 
 # --------------------------------------------------------------------------
-# 2. Compilar
+# 2. Compilar (o ejecutar las pruebas, con -Pruebas)
 # --------------------------------------------------------------------------
 
-$tarea = Get-AndroidBuildTask -Release:$Release
+$tarea = if ($Pruebas) { Get-AndroidTestTask } else { Get-AndroidBuildTask -Release:$Release }
 Write-Host ""
-Write-Log "Compilando (gradlew $tarea, con el JDK $($plan.JdkMayor))..."
+Write-Log "$(if ($Pruebas) { 'Ejecutando las pruebas' } else { 'Compilando' }) (gradlew $tarea, con el JDK $($plan.JdkMayor))..."
 if (-not (Test-Path -LiteralPath (Join-Path $Path 'build')) -and -not (Test-Path -LiteralPath (Join-Path $Path 'app\build'))) {
     Write-Log "  La primera vez Gradle baja su version y las librerias del proyecto: unos minutos, a ratos sin escribir nada." "INFO"
 }
@@ -223,6 +239,38 @@ if (-not $r.Ok -and $r.Certificado) {
         exit 1
     }
 }
+
+# -Pruebas: no se compila una app, se ejecutan las pruebas. El codigo de salida
+# de Gradle es distinto de cero tanto si algo no compilo como si una prueba
+# fallo, asi que no vale fiarse de el: se miran los resultados (los XML de
+# JUnit). Si no hay ninguno, es que no llego a ejecutarlas (no compilo, o no hay
+# pruebas), y ahi si vale la pista del error.
+if ($Pruebas) {
+    Set-AndroidLastProject -Ruta $Path
+    $modulo = Split-Path -Parent $info.Fuente
+    $resultados = Join-Path $Path (Join-Path $modulo 'build\test-results')
+    $xml = @(Get-ChildItem -LiteralPath $resultados -Recurse -Filter '*.xml' -File -ErrorAction SilentlyContinue | ForEach-Object { [IO.File]::ReadAllText($_.FullName) })
+    if (-not $xml.Count) {
+        Write-Log "No se ejecutaron pruebas: no compilaron, o el proyecto no tiene pruebas unitarias." "ERROR"
+        $pista = Get-GradleErrorHint -Texto $r.Salida
+        if ($pista) { Write-Log "  Pista: $pista" "WARN" }
+        exit 1
+    }
+    $s = Get-AndroidTestSummary -Xml $xml
+    $malas = $s.Fallos + $s.Errores
+    Write-Host ""
+    if ($malas -eq 0) {
+        Write-Log ("Todas pasan: {0} prueba(s){1}, en {2:N0} s" -f $s.Total, $(if ($s.Saltados) { ", $($s.Saltados) saltada(s)" } else { '' }), $sw.Elapsed.TotalSeconds) "SUCCESS"
+    }
+    else {
+        Write-Log ("Fallan {0} de {1} prueba(s):" -f $malas, $s.Total) "ERROR"
+        foreach ($f in $s.Fallidos) { Write-Host "    - $f" -ForegroundColor Red }
+    }
+    $html = Join-Path $Path (Join-Path $modulo 'build\reports\tests\testDebugUnitTest\index.html')
+    if (Test-Path -LiteralPath $html) { Write-Log "  Informe (abrelo en el navegador): $html" "INFO" }
+    exit $(if ($malas -gt 0) { 1 } else { 0 })
+}
+
 if (-not $r.Ok) {
     Write-Log "No compilo (codigo $($r.Codigo)). Arriba, tras 'What went wrong', esta el motivo." "ERROR"
     $pista = Get-GradleErrorHint -Texto $r.Salida

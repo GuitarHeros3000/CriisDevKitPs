@@ -52,6 +52,7 @@ while ($true) {
     Write-Host "    6  Limpiar la cache de Gradle (si una compilacion se queda rara)"
     Write-Host "    7  Quitar la app del telefono"
     Write-Host "    8  Captura o video de la pantalla"
+    Write-Host "    9  Ejecutar las pruebas de la app"
     Write-Host ""
     Write-Host "    q  Salir" -ForegroundColor DarkGray
     Write-Host ""
@@ -94,6 +95,12 @@ while ($true) {
                 if ($s -match '^\d+$') { $a += @('-Segundos', $s) }
             }
             Invoke-PaqueteScript -Nombre 'Start-AndroidCapture.ps1' -Argumentos $a
+        }
+        '9' {
+            Write-Host "   La carpeta del proyecto: la que tiene gradlew.bat. Ejecuta las pruebas unitarias." -ForegroundColor DarkGray
+            $p = if ($ultimo) { Read-Host "   Carpeta del proyecto [$ultimo]" } else { Read-Host "   Carpeta del proyecto" }
+            if ([string]::IsNullOrWhiteSpace($p)) { $p = $ultimo }
+            if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidApp.ps1' -Argumentos @('-Path', $p.Trim().Trim('"'), '-Pruebas') }
         }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }

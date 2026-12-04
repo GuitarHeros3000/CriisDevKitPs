@@ -82,6 +82,7 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
     64  Limpiar la cache de Gradle
     65  Quitar la app del telefono
     66  Captura o video de la pantalla
+    67  Ejecutar las pruebas de la app
 
     q  Salir
 ```
