@@ -53,6 +53,7 @@ while ($true) {
     Write-Host "    7  Quitar la app del telefono"
     Write-Host "    8  Captura o video de la pantalla"
     Write-Host "    9  Ejecutar las pruebas de la app"
+    Write-Host "   10  Inspeccionar una APK (sin instalar)"
     Write-Host ""
     Write-Host "    q  Salir" -ForegroundColor DarkGray
     Write-Host ""
@@ -101,6 +102,11 @@ while ($true) {
             $p = if ($ultimo) { Read-Host "   Carpeta del proyecto [$ultimo]" } else { Read-Host "   Carpeta del proyecto" }
             if ([string]::IsNullOrWhiteSpace($p)) { $p = $ultimo }
             if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidApp.ps1' -Argumentos @('-Path', $p.Trim().Trim('"'), '-Pruebas') }
+        }
+        '10' {
+            Write-Host "   La APK a mirar (un .apk; no se instala, solo se lee)." -ForegroundColor DarkGray
+            $p = ([string](Read-Host "   Ruta de la APK")).Trim().Trim('"')
+            if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidApkInfo.ps1' -Argumentos @('-Apk', $p) }
         }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }

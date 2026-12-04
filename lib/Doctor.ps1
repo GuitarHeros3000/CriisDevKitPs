@@ -2025,6 +2025,8 @@ function Test-KitIntegrity {
         "bin\start\Start-AndroidLog.bat",
         "scripts\start\Start-AndroidCapture.ps1",
         "bin\start\Start-AndroidCapture.bat",
+        "scripts\start\Start-AndroidApkInfo.ps1",
+        "bin\start\Start-AndroidApkInfo.bat",
         "scripts\start\Clear-AndroidGradle.ps1",
         "bin\start\Clear-AndroidGradle.bat",
         "bin\kit\Doctor-Env.bat",

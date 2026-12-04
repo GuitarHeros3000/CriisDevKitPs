@@ -979,17 +979,32 @@ function Set-AndroidUserEnv {
 function ConvertFrom-AaptBadging {
     <#
         Del "aapt2 dump badging" de un APK: su paquete, la actividad con la que
-        arranca y el minSdk (la version minima de Android que lo admite, para
-        elegir un telefono que lo pueda instalar).
+        arranca, el minSdk (la version minima de Android que lo admite, para
+        elegir un telefono que lo pueda instalar) y, para inspeccionarla sin
+        instalarla, su version, el targetSdk, el nombre visible, los permisos y
+        las arquitecturas de codigo nativo que trae.
     #>
     param([AllowEmptyString()][string]$Texto)
-    $p = [regex]::Match($Texto, "(?m)^package: name='([^']+)'")
-    $a = [regex]::Match($Texto, "(?m)^launchable-activity: name='([^']+)'")
-    $s = [regex]::Match($Texto, "(?m)^sdkVersion:'(\d+)'")
+    $p  = [regex]::Match($Texto, "(?m)^package: name='([^']+)'")
+    $a  = [regex]::Match($Texto, "(?m)^launchable-activity: name='([^']+)'")
+    $s  = [regex]::Match($Texto, "(?m)^sdkVersion:'(\d+)'")
+    $ts = [regex]::Match($Texto, "(?m)^targetSdkVersion:'(\d+)'")
+    $vc = [regex]::Match($Texto, "(?m)^package:[^\r\n]*\bversionCode='(\d+)'")
+    $vn = [regex]::Match($Texto, "(?m)^package:[^\r\n]*\bversionName='([^']*)'")
+    $lb = [regex]::Match($Texto, "(?m)^application-label:'([^']*)'")
+    $perms = @([regex]::Matches($Texto, "(?m)^uses-permission: name='([^']+)'") | ForEach-Object { $_.Groups[1].Value })
+    $nc = [regex]::Match($Texto, "(?m)^native-code: (.+)$")
+    $abis = if ($nc.Success) { @([regex]::Matches($nc.Groups[1].Value, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value }) } else { @() }
     return [PSCustomObject]@{
-        Paquete   = if ($p.Success) { $p.Groups[1].Value } else { $null }
-        Actividad = if ($a.Success) { $a.Groups[1].Value } else { $null }
-        MinSdk    = if ($s.Success) { [int]$s.Groups[1].Value } else { $null }
+        Paquete     = if ($p.Success) { $p.Groups[1].Value } else { $null }
+        Actividad   = if ($a.Success) { $a.Groups[1].Value } else { $null }
+        MinSdk      = if ($s.Success) { [int]$s.Groups[1].Value } else { $null }
+        TargetSdk   = if ($ts.Success) { [int]$ts.Groups[1].Value } else { $null }
+        VersionCode = if ($vc.Success) { $vc.Groups[1].Value } else { $null }
+        VersionName = if ($vn.Success) { $vn.Groups[1].Value } else { $null }
+        Etiqueta    = if ($lb.Success) { $lb.Groups[1].Value } else { $null }
+        Permisos    = @($perms)
+        Abis        = @($abis)
     }
 }
 
