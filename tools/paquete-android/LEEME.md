@@ -41,7 +41,8 @@ aceptar la licencia de Google: se escribe `SI`. Tarda unos minutos y descarga ha
 
 **Las siguientes veces**, opcion **1** e **Intro**: recuerda la carpeta, no instala
 nada, compila y abre la version nueva en el telefono, que se queda abierto entre una
-y otra. Cambiar el codigo, 1, Intro: menos de un minuto.
+y otra. Cambiar el codigo, 1, Intro: menos de un minuto. Si la app compilada sale
+**igual** que la que ya tiene el telefono, ni siquiera la reinstala: solo la abre.
 
 La opcion **2** abre solo el telefono. La **5** quita todo lo que se instalo. La **6**
 limpia la cache de Gradle si una compilacion se queda rara (la siguiente tarda un poco

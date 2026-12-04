@@ -86,6 +86,11 @@ $AndroidGradleOpts = "$AndroidGradleOptsBase -Dorg.gradle.daemon=false"
 # El ultimo proyecto que se compilo con Start-AndroidApp: el menu lo ofrece.
 $AndroidUltimoProyecto = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-proyecto.txt'
 
+# El hash de la ultima APK instalada en cada telefono, por serie y paquete: si la
+# nueva es identica y la app sigue ahi, no hace falta reinstalar (ver
+# Test-AndroidApkSinCambios).
+$AndroidInstallHashes = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-apk-instaladas.txt'
+
 $script:AndroidIndexCache = @{}
 
 function Get-AndroidIndex {
@@ -1350,6 +1355,69 @@ function Set-AndroidLastProject {
     param([Parameter(Mandatory=$true)][string]$Ruta, [string]$Archivo = $AndroidUltimoProyecto)
     New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
     [IO.File]::WriteAllText($Archivo, $Ruta)
+}
+
+function Test-AndroidApkSinCambios {
+    <#
+        Decide si la APK que se va a instalar ya esta puesta igual en el
+        telefono, para saltarse el reinstalar (un "1, Intro" sin tocar el
+        codigo se vuelve casi instantaneo).
+
+        Solo es cierto cuando se cumplen las DOS cosas:
+          - el hash de la APK coincide con el que se guardo la ultima vez, y
+          - la app sigue de verdad en el telefono (la salida de
+            "adb shell pm path <paquete>" trae una linea "package:...").
+
+        Si falta cualquiera de las dos (la APK cambio, o alguien borro la app o
+        reseteo el telefono), hay que instalar.
+    #>
+    param(
+        [AllowEmptyString()][string]$HashApk,
+        [AllowEmptyString()][string]$HashGuardado,
+        [AllowEmptyString()][string]$SalidaPmPath
+    )
+    if ([string]::IsNullOrWhiteSpace($HashApk)) { return $false }
+    if ($HashApk -ne $HashGuardado) { return $false }
+    return ("$SalidaPmPath" -match '(?im)^\s*package:')
+}
+
+function Get-AndroidInstalledHash {
+    <#
+        El hash de la ultima APK que se instalo de -Paquete en el telefono
+        -Serie, o cadena vacia si no hay nota. Cada linea del archivo es
+        "serie<TAB>paquete<TAB>hash".
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [Parameter(Mandatory=$true)][string]$Paquete,
+        [string]$Archivo = $AndroidInstallHashes
+    )
+    if (-not (Test-Path -LiteralPath $Archivo)) { return '' }
+    $clave = "$Serie`t$Paquete`t"
+    foreach ($linea in [IO.File]::ReadAllLines($Archivo)) {
+        if ($linea.StartsWith($clave, [StringComparison]::Ordinal)) {
+            return $linea.Substring($clave.Length).Trim()
+        }
+    }
+    return ''
+}
+
+function Set-AndroidInstalledHash {
+    <# Apunta que de -Paquete se instalo la APK con -Hash en el telefono -Serie. #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [Parameter(Mandatory=$true)][string]$Paquete,
+        [Parameter(Mandatory=$true)][string]$Hash,
+        [string]$Archivo = $AndroidInstallHashes
+    )
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    $clave = "$Serie`t$Paquete`t"
+    $otras = @()
+    if (Test-Path -LiteralPath $Archivo) {
+        $otras = @([IO.File]::ReadAllLines($Archivo) | Where-Object { $_ -and -not $_.StartsWith($clave, [StringComparison]::Ordinal) })
+    }
+    $todas = @($otras) + @("$clave$Hash")
+    [IO.File]::WriteAllText($Archivo, (($todas -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false)))
 }
 
 function Get-ProcessUnder {

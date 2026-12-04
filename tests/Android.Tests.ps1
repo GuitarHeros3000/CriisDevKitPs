@@ -326,6 +326,34 @@ Describe "Lo demas" {
         Get-AndroidUninstallResult -Salida '' | Should Be 'error'
     }
 
+    It "saltarse el reinstalar solo si la APK es identica Y la app sigue en el telefono" {
+        $hay = "package:/data/app/~~abc==/com.x-1/base.apk"
+        # Identica y presente: se salta la instalacion.
+        Test-AndroidApkSinCambios -HashApk 'AAA' -HashGuardado 'AAA' -SalidaPmPath $hay | Should Be $true
+        # Hash distinto (se toco el codigo): hay que instalar.
+        Test-AndroidApkSinCambios -HashApk 'AAA' -HashGuardado 'BBB' -SalidaPmPath $hay | Should Be $false
+        # Igual, pero ya no esta en el telefono (la borraron o se reseteo): instalar.
+        Test-AndroidApkSinCambios -HashApk 'AAA' -HashGuardado 'AAA' -SalidaPmPath '' | Should Be $false
+        # Sin hash (no se pudo leer la APK): por si acaso, instalar.
+        Test-AndroidApkSinCambios -HashApk '' -HashGuardado '' -SalidaPmPath $hay | Should Be $false
+    }
+
+    It "el hash de la APK instalada se guarda y se lee por serie y paquete" {
+        $f = Join-Path $RaizTmp 'apk-hashes.txt'
+        Remove-Item $f -ErrorAction SilentlyContinue
+        Get-AndroidInstalledHash -Serie 'emulator-5554' -Paquete 'com.x' -Archivo $f | Should Be ''
+        Set-AndroidInstalledHash -Serie 'emulator-5554' -Paquete 'com.x' -Hash 'H1' -Archivo $f
+        Set-AndroidInstalledHash -Serie 'emulator-5554' -Paquete 'com.y' -Hash 'H2' -Archivo $f
+        Get-AndroidInstalledHash -Serie 'emulator-5554' -Paquete 'com.x' -Archivo $f | Should Be 'H1'
+        Get-AndroidInstalledHash -Serie 'emulator-5554' -Paquete 'com.y' -Archivo $f | Should Be 'H2'
+        # Reinstalar la misma: se reemplaza su nota, no se duplica.
+        Set-AndroidInstalledHash -Serie 'emulator-5554' -Paquete 'com.x' -Hash 'H3' -Archivo $f
+        Get-AndroidInstalledHash -Serie 'emulator-5554' -Paquete 'com.x' -Archivo $f | Should Be 'H3'
+        @(Get-Content $f | Where-Object { $_ -match 'com\.x' }).Count | Should Be 1
+        # Otro telefono, mismo paquete: nota aparte.
+        Get-AndroidInstalledHash -Serie 'emulator-5556' -Paquete 'com.x' -Archivo $f | Should Be ''
+    }
+
     It "el JDK para Gradle: el mas alto de 17 o mas, o el que se pida" {
         $WorkspaceRoot = Join-Path $RaizTmp 'ws-jdk'
         foreach ($v in '8', '17', '21') { New-Item -ItemType Directory -Path (Join-Path $WorkspaceRoot "Java\jdk-$v\bin") -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $WorkspaceRoot "Java\jdk-$v\bin\java.exe"), '') }
