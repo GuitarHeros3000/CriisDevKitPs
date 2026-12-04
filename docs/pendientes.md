@@ -150,6 +150,11 @@ falta:
   el mDNS de adb eran lo que abria puertos hacia fuera, y el kit va ahora sin los
   dos (ver [Android](android.md#sin-avisos-del-firewall)). Alli puede haber otra
   directiva; si sale alguno, anotar de que programa es.
+- **Probar en un telefono de verdad por USB** (`Start-AndroidApp -Usb`). Aqui se
+  comprobo la deteccion sobre un telefono real conectado (lo reconoce y lo elige, no
+  lo confunde con un emulador); instalar, abrir y depurar van por el mismo codigo que
+  el emulador. Falta verlo entero con un movil (instalar + F5) y, sobre todo, que el
+  equipo del trabajo permita usar el USB para depuracion.
 
 ```powershell
 .\bin\start\Start-AndroidApp.bat -Path C:\ruta\del\proyecto

@@ -788,7 +788,11 @@ function Get-AndroidAppPlan {
         Devuelve JdkMayor, Jdk (la ruta, o $null), BuildTools, Faltan (para
         decirlo) y SetupArgs (lo que hay que pasarle a Setup-AndroidEnv).
     #>
-    param([Parameter(Mandatory=$true)]$Info, [string]$Api = '26', [switch]$SoloCompilar, [string]$Sdk = $AndroidSdk)
+    param([Parameter(Mandatory=$true)]$Info, [string]$Api = '26', [switch]$SoloCompilar, [switch]$Usb, [string]$Sdk = $AndroidSdk)
+
+    # Con -Usb (telefono de verdad) o -SoloCompilar no hace falta el emulador ni
+    # su telefono virtual; adb y lo de compilar, si.
+    $sinEmulador = $SoloCompilar -or $Usb
 
     $req = Get-AgpRequirements -Agp $Info.Agp
     $jdkMayor = if ($req) { $req.Jdk } else { 17 }
@@ -805,7 +809,7 @@ function Get-AndroidAppPlan {
     }
     elseif (-not @($inst.Keys | Where-Object { $_ -like 'platforms;*' }).Count) { $faltan += 'una plataforma' }
     if ($bt -and -not $inst["build-tools;$bt"]) { $faltan += "las build-tools $bt" }
-    if (-not $SoloCompilar) {
+    if (-not $sinEmulador) {
         if (-not $inst['emulator']) { $faltan += 'el emulador' }
         if (-not @($inst.Keys | Where-Object { $_ -match "^system-images;android-$([regex]::Escape($Api))(\.0)?;default;(x86_64|x86)$" }).Count) { $faltan += "Android API $Api para el telefono" }
         if ((Get-AndroidAvds) -notcontains "kit-api$Api") { $faltan += "el telefono kit-api$Api" }
@@ -815,7 +819,7 @@ function Get-AndroidAppPlan {
     if ($Info.CompileSdk) { $a['Plataforma'] = $Info.CompileSdk }
     if ($bt) { $a['BuildTools'] = $bt }
     if ($jdkMayor -lt 17) { $a['Jdk'] = $jdkMayor }
-    if (-not $SoloCompilar) { $a['Emulador'] = $true; $a['Api'] = $Api }
+    if (-not $sinEmulador) { $a['Emulador'] = $true; $a['Api'] = $Api }
     $a['SinResumen'] = $true
     return [PSCustomObject]@{ JdkMayor = $jdkMayor; Jdk = $jdk; BuildTools = $bt; Faltan = $faltan; SetupArgs = $a }
 }
@@ -1260,6 +1264,60 @@ function Get-AndroidEmulators {
         $ruta = @(($r.Output -split "`r?`n") | Where-Object { $_.Trim() -and $_.Trim() -ne 'OK' })[0]
         [PSCustomObject]@{ Serie = $s; Avd = $(if ($ruta) { $ruta.Trim().TrimEnd('\') } else { $null }) }
     }
+}
+
+function Get-AndroidUsbDevices {
+    <#
+        Los telefonos de verdad conectados por USB -no los emuladores-, de
+        "adb devices -l": Serie, Estado (device = listo; unauthorized = falta
+        aceptar el aviso en el telefono; offline = conectado pero sin responder)
+        y Modelo. Un emulador se reconoce por su serie "emulator-NNNN" y aqui no
+        cuenta.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Adb)
+    $o = (Invoke-NativeCommand -FilePath $Adb -Arguments @('devices', '-l') -Quiet).Output
+    $res = @()
+    foreach ($linea in @([string]$o -split "`r?`n")) {
+        $m = [regex]::Match($linea, '^(\S+)\s+(device|unauthorized|offline)\b(.*)$')
+        if (-not $m.Success) { continue }
+        $serie = $m.Groups[1].Value
+        if ($serie -match '^emulator-\d+$') { continue }
+        $modelo = if ($m.Groups[3].Value -match 'model:(\S+)') { $Matches[1] -replace '_', ' ' } else { $null }
+        $res += [PSCustomObject]@{ Serie = $serie; Estado = $m.Groups[2].Value; Modelo = $modelo }
+    }
+    return $res
+}
+
+function Select-AndroidUsbDevice {
+    <#
+        Elige el telefono USB con el que trabajar, o explica por que no se puede.
+        Con -Serie, ese (tiene que estar listo). Si no, el unico que haya listo;
+        con varios, pide que se diga cual. Si no hay ninguno listo, distingue
+        "conectado pero sin autorizar" de "no hay telefono".
+
+        Devuelve Serie (la elegida, o $null) y Motivo (el mensaje para el usuario
+        cuando Serie es $null).
+    #>
+    param([object[]]$Dispositivos = @(), [string]$Serie)
+
+    $listos = @($Dispositivos | Where-Object { $_.Estado -eq 'device' })
+    $sinAutorizar = @($Dispositivos | Where-Object { $_.Estado -eq 'unauthorized' })
+
+    if ($Serie) {
+        $d = @($listos | Where-Object { $_.Serie -eq $Serie })[0]
+        if ($d) { return [PSCustomObject]@{ Serie = $d.Serie; Motivo = $null } }
+        $hay = if ($listos.Count) { ($listos | ForEach-Object { $_.Serie }) -join ', ' } else { 'ninguno' }
+        return [PSCustomObject]@{ Serie = $null; Motivo = "No hay un telefono USB listo con la serie '$Serie'. Conectados y listos: $hay." }
+    }
+    if ($listos.Count -eq 1) { return [PSCustomObject]@{ Serie = $listos[0].Serie; Motivo = $null } }
+    if ($listos.Count -gt 1) {
+        $lista = ($listos | ForEach-Object { "$($_.Serie)$(if ($_.Modelo) { " ($($_.Modelo))" })" }) -join ', '
+        return [PSCustomObject]@{ Serie = $null; Motivo = "Hay varios telefonos USB listos ($lista). Di cual con -Serie." }
+    }
+    if ($sinAutorizar.Count) {
+        return [PSCustomObject]@{ Serie = $null; Motivo = "El telefono esta conectado pero sin autorizar: en su pantalla, acepta 'Permitir depuracion por USB' (marca la casilla de siempre si quieres) y reintenta." }
+    }
+    return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono por USB. Conectalo con el cable, activa 'Depuracion por USB' en las Opciones de desarrollador, y acepta el aviso que sale en la pantalla." }
 }
 
 function ConvertFrom-LogcatLine {

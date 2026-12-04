@@ -64,6 +64,7 @@ $tal = [ordered]@{
 $cambios = [ordered]@{
     'Menu.bat, opcion 60'                                  = 'Android.bat, opcion 1'
     '.\bin\setup\Setup-AndroidEnv.bat -Emulador'           = 'Android.bat, opcion 1'
+    '.\bin\setup\Setup-AndroidEnv.bat'                     = 'Android.bat, opcion 1'
     'Diagnostico de la red:  .\bin\kit\Doctor-Env.bat'     = "Mira 'Si algo falla' en LEEME.md (el proxy de la empresa)"
     'el diagnostico:  .\bin\kit\Doctor-Env.bat'            = "mira 'Si algo falla' en LEEME.md"
     'Comprueba con: .\bin\kit\Doctor-Env.bat'              = "Si algo falla: LEEME.md"
