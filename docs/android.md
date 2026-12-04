@@ -103,6 +103,7 @@ Se puede acotar y guardar:
 .\bin\start\Start-AndroidLog.bat -Nivel E                 solo errores (por gravedad: V D I W E F)
 .\bin\start\Start-AndroidLog.bat -Etiqueta MiActivity     solo esa etiqueta (por trozo, sin mayusculas)
 .\bin\start\Start-AndroidLog.bat -Archivo C:\temp\log.txt  ademas, lo guarda (para un ticket)
+.\bin\start\Start-AndroidLog.bat -Crash                   solo el ultimo crash (FATAL EXCEPTION) y su traza
 ```
 
 `-Nivel W` deja los avisos y los errores; `-Nivel E`, solo errores. Se combinan entre

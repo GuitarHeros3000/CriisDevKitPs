@@ -1526,6 +1526,40 @@ function Test-LogcatNivel {
     return ("$Nivel".ToUpperInvariant() -in @('V', 'D', 'I', 'W', 'E', 'F', 'A'))
 }
 
+function Get-LogcatLastCrash {
+    <#
+        El ultimo crash del registro (de "adb logcat -b crash"): el bloque que
+        empieza en "FATAL EXCEPTION" y sigue con su traza (lineas de
+        AndroidRuntime seguidas). Con -Paquete, el ultimo de esa app. Devuelve
+        el texto del crash (sin la cabecera de cada linea, solo lo que importa),
+        o $null si no hay ninguno.
+    #>
+    param([AllowEmptyString()][string]$Texto, [string]$Paquete)
+
+    $crashes = New-Object System.Collections.Generic.List[object]
+    $actual = $null
+    foreach ($linea in @("$Texto" -split "`r?`n")) {
+        $l = ConvertFrom-LogcatLine -Linea $linea
+        if ($l -and $l.Etiqueta -eq 'AndroidRuntime' -and $l.Mensaje -match '^FATAL EXCEPTION') {
+            $actual = [PSCustomObject]@{ Proceso = $null; Lineas = (New-Object System.Collections.Generic.List[string]) }
+            [void]$actual.Lineas.Add($l.Mensaje)
+            [void]$crashes.Add($actual)
+        }
+        elseif ($actual -and $l -and $l.Etiqueta -eq 'AndroidRuntime') {
+            if ($l.Mensaje -match '^Process:\s*([^,]+)') { $actual.Proceso = $Matches[1].Trim() }
+            [void]$actual.Lineas.Add($l.Mensaje)
+        }
+        else { $actual = $null }  # cualquier otra linea cierra el bloque
+    }
+
+    # El @() envuelve TODO el if/else: si no, un resultado de un solo elemento se
+    # colapsa a escalar y $cands[-1] falla. Y .ToArray() en vez de @($crashes),
+    # que @() sobre un List[object] falla en PS 5.1.
+    $cands = @(if ($Paquete) { $crashes.ToArray() | Where-Object { $_.Proceso -eq $Paquete } } else { $crashes.ToArray() })
+    if (-not $cands.Count) { return $null }
+    return ($cands[-1].Lineas -join "`n")
+}
+
 $AndroidDepurarNombre = 'Android: depurar la app (kit)'
 
 function Write-AndroidVsCodeWorkspace {

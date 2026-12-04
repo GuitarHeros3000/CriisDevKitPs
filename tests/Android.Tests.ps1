@@ -1238,6 +1238,41 @@ Describe "Limpiar la cache de Gradle" {
     }
 }
 
+Describe "El ultimo crash de la app" {
+
+    # Como lo escribe "adb logcat -b crash -v threadtime": dos crashes, de apps
+    # distintas, el de com.b el mas reciente.
+    $buffer = @(
+        '12-04 10:00:00.100  1111  1111 E AndroidRuntime: FATAL EXCEPTION: main'
+        '12-04 10:00:00.100  1111  1111 E AndroidRuntime: Process: com.a, PID: 1111'
+        '12-04 10:00:00.100  1111  1111 E AndroidRuntime: java.lang.RuntimeException: boom A'
+        '12-04 10:00:00.100  1111  1111 E AndroidRuntime:     at com.a.Main.onCreate(Main.java:10)'
+        '12-04 10:05:00.200  2222  2222 E AndroidRuntime: FATAL EXCEPTION: main'
+        '12-04 10:05:00.200  2222  2222 E AndroidRuntime: Process: com.b, PID: 2222'
+        '12-04 10:05:00.200  2222  2222 E AndroidRuntime: java.lang.NullPointerException: boom B'
+        '12-04 10:05:00.200  2222  2222 E AndroidRuntime:     at com.b.Main.onCreate(Main.java:20)'
+    ) -join "`n"
+
+    It "sin paquete: el ultimo crash (com.b), con su traza y sin la cabecera de cada linea" {
+        $c = Get-LogcatLastCrash -Texto $buffer
+        $c | Should Match 'NullPointerException: boom B'
+        $c | Should Match 'at com\.b\.Main\.onCreate'
+        $c | Should Not Match 'boom A'
+        $c | Should Match '^FATAL EXCEPTION'   # empieza por el FATAL, sin la hora/pid delante
+    }
+
+    It "con -Paquete, el ultimo crash de esa app" {
+        (Get-LogcatLastCrash -Texto $buffer -Paquete 'com.a') | Should Match 'boom A'
+        (Get-LogcatLastCrash -Texto $buffer -Paquete 'com.a') | Should Not Match 'boom B'
+    }
+
+    It "si esa app no crasheo, o no hay crash, devuelve nulo" {
+        Get-LogcatLastCrash -Texto $buffer -Paquete 'com.x' | Should BeNullOrEmpty
+        Get-LogcatLastCrash -Texto '' | Should BeNullOrEmpty
+        Get-LogcatLastCrash -Texto '12-04 10:00:00.1  1  1 I Otra: nada que ver' | Should BeNullOrEmpty
+    }
+}
+
 Describe "Traducir los errores de Gradle" {
 
     It "SDK no encontrado -> apunta a ANDROID_HOME / Doctor" {
