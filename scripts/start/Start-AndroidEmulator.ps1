@@ -214,29 +214,50 @@ else {
 }  # fin del "else" de -Usb
 
 if ($Apk) {
-    Write-Log "Instalando $(Split-Path -Leaf $Apk)..."
-    $r = Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'install', '-r', '-t', $Apk) -Quiet
-    if ($r.ExitCode -ne 0 -or $r.Output -notmatch 'Success') {
-        # El telefono esta abierto pero su Android se ha caido por dentro
-        # (paso con uno encendido horas, con otro al lado): no hay servicio que
-        # instale nada hasta que se reinicie.
-        if ($r.Output -match "Can't find service") {
-            Write-Log "El Android del telefono no responde por dentro: cierralo (la X de su ventana) y vuelve a intentarlo." "ERROR"
-            Write-Log "  Si sigue igual, arrancalo de cero:  -EnFrio" "WARN"
-            exit 1
-        }
-        # Una APK de release sin firmar no se puede instalar.
-        if ($r.Output -match 'NO_CERTIFICATES|not signed') {
-            Write-Log "Esa APK no esta firmada (un release sin firma no se puede instalar)." "ERROR"
-            Write-Log "  Para solo generarla:  Start-AndroidApp.bat -Release -SoloCompilar. Para instalarla, hay que firmarla." "WARN"
-            exit 1
-        }
-        Write-Log "No se pudo instalar: $($r.Output.Trim())" "ERROR"
-        exit 1
-    }
-    Write-Log "Instalada" "SUCCESS"
-
     $info = Get-AndroidApkInfo -Apk $Apk -Sdk $AndroidSdk
+
+    # Si la APK es identica a la que ya tiene el telefono (mismo hash) y la app
+    # sigue ahi, instalar no cambiaria nada: un "1, Intro" sin tocar el codigo
+    # se salta el paso lento y es casi instantaneo.
+    $hashApk = $null
+    try { $hashApk = (Get-FileHash -LiteralPath $Apk -Algorithm SHA256).Hash } catch { }
+    $sinCambios = $false
+    if ($hashApk -and $info -and $info.Paquete) {
+        $guardado = Get-AndroidInstalledHash -Serie $serie -Paquete $info.Paquete
+        $enTelefono = (Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'shell', 'pm', 'path', $info.Paquete) -Quiet).Output
+        $sinCambios = Test-AndroidApkSinCambios -HashApk $hashApk -HashGuardado $guardado -SalidaPmPath $enTelefono
+    }
+
+    if ($sinCambios) {
+        Write-Log "Sin cambios desde la ultima vez: no hace falta reinstalar." "SUCCESS"
+    }
+    else {
+        Write-Log "Instalando $(Split-Path -Leaf $Apk)..."
+        $r = Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'install', '-r', '-t', $Apk) -Quiet
+        if ($r.ExitCode -ne 0 -or $r.Output -notmatch 'Success') {
+            # El telefono esta abierto pero su Android se ha caido por dentro
+            # (paso con uno encendido horas, con otro al lado): no hay servicio que
+            # instale nada hasta que se reinicie.
+            if ($r.Output -match "Can't find service") {
+                Write-Log "El Android del telefono no responde por dentro: cierralo (la X de su ventana) y vuelve a intentarlo." "ERROR"
+                Write-Log "  Si sigue igual, arrancalo de cero:  -EnFrio" "WARN"
+                exit 1
+            }
+            # Una APK de release sin firmar no se puede instalar.
+            if ($r.Output -match 'NO_CERTIFICATES|not signed') {
+                Write-Log "Esa APK no esta firmada (un release sin firma no se puede instalar)." "ERROR"
+                Write-Log "  Para solo generarla:  Start-AndroidApp.bat -Release -SoloCompilar. Para instalarla, hay que firmarla." "WARN"
+                exit 1
+            }
+            Write-Log "No se pudo instalar: $($r.Output.Trim())" "ERROR"
+            exit 1
+        }
+        Write-Log "Instalada" "SUCCESS"
+        # Para la proxima: si no cambia, se la saltara.
+        if ($hashApk -and $info -and $info.Paquete) {
+            Set-AndroidInstalledHash -Serie $serie -Paquete $info.Paquete -Hash $hashApk
+        }
+    }
 
     if ($Depurar) {
         if (-not $info -or -not $info.Actividad) {

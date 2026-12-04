@@ -47,6 +47,12 @@ Las siguientes veces la carpeta ya sale por defecto: **Intro**, y en menos de un
 minuto la version nueva esta abierta en el telefono, que se queda abierto entre una
 y otra. El ciclo de trabajo es ese: cambiar el codigo, opcion 60, Intro.
 
+Si compilas y la APK sale **identica** a la que ya tiene el telefono (compilaste sin
+tocar nada, o solo cambiaste un comentario), se **salta el instalar** y solo la abre:
+compara el hash de la APK con el de la ultima vez y, si coincide y la app sigue ahi,
+no reinstala. Se guarda por telefono y paquete en
+`%LOCALAPPDATA%\CriisDevKit\android-apk-instaladas.txt`.
+
 La opcion **61** abre solo el telefono, sin compilar nada. La **62** y la **63**, mas
 abajo: ver lo que escribe la app, y depurarla en VS Code. La **64** limpia la cache de
 Gradle (`Clear-AndroidGradle.bat`) cuando una compilacion se queda rara: para los
