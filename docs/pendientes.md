@@ -155,6 +155,13 @@ falta:
   lo confunde con un emulador); instalar, abrir y depurar van por el mismo codigo que
   el emulador. Falta verlo entero con un movil (instalar + F5) y, sobre todo, que el
   equipo del trabajo permita usar el USB para depuracion.
+- **Reusar el SDK de Android Studio** (`Setup-AndroidEnv -SdkExterno`, o automatico si
+  se detecta). La decision esta cubierta por pruebas con mutacion (`Test-AndroidSdkCubre`,
+  `Select-AndroidInstalledImage`, `Find-AndroidExistingSdk`), pero aqui no hay Android
+  Studio: falta ver en un equipo que lo tenga que, con un SDK que ya traiga la plataforma,
+  las build-tools, el emulador y una imagen `default` x86 de esa Api, el kit **no baja
+  nada**, compila contra ese SDK y monta el telefono sobre su imagen. Y que con
+  `-SinSdkExterno` vuelve a bajar el suyo. El kit nunca escribe dentro del SDK externo.
 
 ```powershell
 .\bin\start\Start-AndroidApp.bat -Path C:\ruta\del\proyecto

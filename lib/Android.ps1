@@ -18,7 +18,28 @@
 
 $AndroidRepoBase = 'https://dl.google.com/android/repository/'
 $AndroidRoot     = Join-Path $WorkspaceRoot 'Android'
-$AndroidSdk      = Join-Path $AndroidRoot 'sdk'
+# El SDK propio del kit (donde instala lo que baja): no cambia nunca.
+$AndroidSdkKit   = Join-Path $AndroidRoot 'sdk'
+
+# Un SDK de Android ya instalado (p. ej. el de Android Studio) que el usuario
+# eligio reutilizar: se apunta su ruta aqui y el kit lo usa en vez de bajar el
+# suyo (ver Set-AndroidExternalSdk / Get-AndroidExternalSdk y la resolucion de
+# $AndroidSdk justo debajo).
+$AndroidSdkExterno = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-sdk-externo.txt'
+
+# $AndroidSdk es el SDK que usa el kit: el externo elegido, si sigue valiendo, o
+# el propio. Se resuelve al cargar, y asi todos los scripts (Start-*, Doctor) y
+# los valores por defecto "$Sdk = $AndroidSdk" lo cogen sin cambiar nada. Setup
+# instala siempre en $AndroidSdkKit, no aqui. La comprobacion va en linea (no por
+# Test-AndroidSdkDir) porque esa funcion aun no esta definida en este punto.
+$AndroidSdk = $AndroidSdkKit
+if (Test-Path -LiteralPath $AndroidSdkExterno) {
+    $__ext = ([IO.File]::ReadAllText($AndroidSdkExterno)).Trim()
+    if ($__ext -and (Test-Path -LiteralPath (Join-Path $__ext 'platform-tools')) -and (Test-Path -LiteralPath (Join-Path $__ext 'platforms'))) {
+        $AndroidSdk = $__ext
+    }
+    Remove-Variable __ext -ErrorAction SilentlyContinue
+}
 
 # Los telefonos virtuales escriben gigas mientras funcionan. Van fuera de la
 # carpeta de trabajo, que puede estar en OneDrive, y fuera del perfil movil.
@@ -366,6 +387,123 @@ function Get-InstalledAndroidPackages {
         $res += [PSCustomObject]@{ Path = $p.Groups[1].Value; Version = (@($v) -join '.'); Carpeta = $f.DirectoryName }
     }
     return $res
+}
+
+function Test-AndroidSdkDir {
+    <# Si -Ruta parece un SDK de Android de verdad: tiene platform-tools y
+       platforms. No comprueba que este completo, solo que no es cualquier carpeta. #>
+    param([AllowEmptyString()][string]$Ruta)
+    if ([string]::IsNullOrWhiteSpace($Ruta)) { return $false }
+    return ((Test-Path -LiteralPath (Join-Path $Ruta 'platform-tools')) -and (Test-Path -LiteralPath (Join-Path $Ruta 'platforms')))
+}
+
+function Find-AndroidExistingSdk {
+    <#
+        Busca un SDK de Android ya instalado en el equipo (el de Android Studio,
+        normalmente) para poder reutilizarlo en vez de bajar el del kit. Mira,
+        en orden: ANDROID_HOME, ANDROID_SDK_ROOT y la ruta por defecto de Android
+        Studio (%LOCALAPPDATA%\Android\Sdk). Devuelve la primera que parece un SDK
+        de verdad y no es el propio del kit, o cadena vacia.
+
+        Los candidatos se pueden pasar (-Candidatos) para las pruebas; si no, se
+        leen del equipo.
+    #>
+    param(
+        [string[]]$Candidatos,
+        [string]$Excluir = $AndroidSdkKit
+    )
+    if (-not $PSBoundParameters.ContainsKey('Candidatos')) {
+        $Candidatos = @(
+            [Environment]::GetEnvironmentVariable('ANDROID_HOME', 'User')
+            [Environment]::GetEnvironmentVariable('ANDROID_HOME', 'Process')
+            [Environment]::GetEnvironmentVariable('ANDROID_SDK_ROOT', 'User')
+            [Environment]::GetEnvironmentVariable('ANDROID_SDK_ROOT', 'Process')
+            (Join-Path $env:LOCALAPPDATA 'Android\Sdk')
+        )
+    }
+    $excl = if ($Excluir) { $Excluir.TrimEnd('\') } else { '' }
+    foreach ($c in $Candidatos) {
+        if ([string]::IsNullOrWhiteSpace($c)) { continue }
+        $r = $c.Trim().TrimEnd('\')
+        if ($excl -and $r.Equals($excl, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        if (Test-AndroidSdkDir -Ruta $r) { return $r }
+    }
+    return ''
+}
+
+function Test-AndroidSdkCubre {
+    <#
+        Si un SDK externo ya trae todos los paquetes de -Plan (lo que el kit
+        instalaria para este proyecto), para no bajarlos. Cada paquete del plan
+        esta cubierto si el SDK externo tiene uno con el mismo Path y una version
+        igual o mas nueva (misma cuenta que usa Setup para "falta"). Devuelve
+        Cubre ($true si no falta ninguno) y Faltan (los Path que no estan).
+
+        -Instalado: lo que devuelve Get-InstalledAndroidPackages del SDK externo.
+        -Plan: objetos con Path y Orden (la version minima, [version]).
+    #>
+    param(
+        [AllowEmptyCollection()][object[]]$Instalado = @(),
+        [AllowEmptyCollection()][object[]]$Plan = @()
+    )
+    $tiene = @{}
+    foreach ($i in $Instalado) { if ($i -and $i.Path) { $tiene[$i.Path] = $i.Version } }
+    $faltan = @()
+    foreach ($p in $Plan) {
+        if (-not $p -or -not $p.Path) { continue }
+        if (-not $tiene.ContainsKey($p.Path)) { $faltan += $p.Path; continue }
+        $vInst = [version]((($tiene[$p.Path] -split '\.') + @('0', '0'))[0..2] -join '.')
+        if ($p.Orden -and $vInst -lt $p.Orden) { $faltan += $p.Path }
+    }
+    return [PSCustomObject]@{ Cubre = ($faltan.Count -eq 0); Faltan = @($faltan) }
+}
+
+function Select-AndroidInstalledImage {
+    <#
+        La imagen de sistema ya instalada en un SDK externo que sirve para montar
+        el telefono virtual del kit de -Api y -Tipo: la x86_64 (o x86), que es con
+        la que lo monta. Devuelve su Path o cadena vacia.
+
+        Tiene que ser de esa Api, ese Tipo y ABI x86: es justo lo que pide
+        Get-AndroidAppPlan (telefono "kit-api<Api>"). Una de otra Api, otro tipo u
+        otro ABI no vale: el kit la daria por ausente y volveria a instalar.
+
+        -Instalado: lo que devuelve Get-InstalledAndroidPackages del SDK externo.
+    #>
+    param(
+        [AllowEmptyCollection()][object[]]$Instalado = @(),
+        [Parameter(Mandatory=$true)][string]$Api,
+        [string]$Tipo = 'default'
+    )
+    $paths = @($Instalado | Where-Object { $_ -and $_.Path } | ForEach-Object { $_.Path })
+    foreach ($abi in @('x86_64', 'x86')) {
+        $m = @($paths | Where-Object { $_ -match "^system-images;android-$([regex]::Escape($Api))(\.0)?;$([regex]::Escape($Tipo));$abi$" })
+        if ($m.Count) { return $m[0] }
+    }
+    return ''
+}
+
+function Get-AndroidExternalSdk {
+    <# La ruta del SDK externo elegido, si sigue existiendo y parece un SDK; si
+       no, cadena vacia. #>
+    param([string]$Archivo = $AndroidSdkExterno)
+    if (-not (Test-Path -LiteralPath $Archivo)) { return '' }
+    $r = ([IO.File]::ReadAllText($Archivo)).Trim()
+    if (Test-AndroidSdkDir -Ruta $r) { return $r }
+    return ''
+}
+
+function Set-AndroidExternalSdk {
+    <# Apunta que el kit use el SDK externo -Ruta en vez del suyo. #>
+    param([Parameter(Mandatory=$true)][string]$Ruta, [string]$Archivo = $AndroidSdkExterno)
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::WriteAllText($Archivo, $Ruta.Trim())
+}
+
+function Clear-AndroidExternalSdk {
+    <# Deja de reutilizar un SDK externo: el kit vuelve a usar el suyo. #>
+    param([string]$Archivo = $AndroidSdkExterno)
+    if (Test-Path -LiteralPath $Archivo) { Remove-Item -LiteralPath $Archivo -Force -ErrorAction SilentlyContinue }
 }
 
 function Write-AndroidLicenses {

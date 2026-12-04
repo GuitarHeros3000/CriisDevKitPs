@@ -39,6 +39,10 @@ emulador y un telefono con Android 8), compila la app y la abre en el telefono. 
 aceptar la licencia de Google: se escribe `SI`. Tarda unos minutos y descarga hasta
 1,3 GB, mas lo que Gradle baje para el proyecto.
 
+Si ya tienes **Android Studio** y su SDK trae lo que el proyecto necesita, el paquete
+lo usa tal cual y **no descarga nada** (ni lo toca: solo lo lee). En ese caso la
+primera vez es tan rapida como las siguientes.
+
 **Las siguientes veces**, opcion **1** e **Intro**: recuerda la carpeta, no instala
 nada, compila y abre la version nueva en el telefono, que se queda abierto entre una
 y otra. Cambiar el codigo, 1, Intro: menos de un minuto. Si la app compilada sale

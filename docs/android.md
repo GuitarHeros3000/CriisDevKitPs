@@ -290,6 +290,20 @@ Comprobado ya alli: puso la raiz del proxy y compilo a la segunda.
 Cada telefono virtual es una version de Android distinta, y se pueden tener varios:
 el segundo solo baja su imagen.
 
+### Si ya tienes Android Studio: no se baja nada
+
+Antes de bajar su propio SDK, el kit mira si ya hay uno instalado (el de Android
+Studio): `ANDROID_HOME`, `ANDROID_SDK_ROOT` y `%LOCALAPPDATA%\Android\Sdk`. Si ese SDK
+**ya trae todo lo que el proyecto necesita** -la plataforma del `compileSdk`, las
+build-tools, `platform-tools` y, para el telefono, el emulador y una imagen `default`
+x86 de esa Api-, el kit **lo usa tal cual y no descarga nada** (se ahorran hasta ~1,3 GB):
+compila contra ese SDK y monta su telefono virtual sobre su imagen.
+
+El kit **nunca escribe dentro de ese SDK**: solo lo lee. Si le falta algo, no se
+reutiliza y se baja el del kit entero (no se mezclan). Para no reutilizarlo aunque
+este, `Setup-AndroidEnv -SinSdkExterno`; para indicar uno concreto,
+`-SdkExterno C:\ruta\del\sdk`. El Doctor dice cual se esta usando.
+
 ## Varias versiones a la vez
 
 Todo convive en el mismo SDK, y lo que ya esta no se vuelve a bajar:
