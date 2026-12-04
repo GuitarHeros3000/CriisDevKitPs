@@ -24,7 +24,7 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 
 ## Por donde entrar: `Menu.bat`
 
-El kit tiene 39 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
+El kit tiene 40 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
 pantalla que ademas responde la pregunta con la que uno llega: **que hay instalado**.
 
 ```
@@ -81,6 +81,7 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
     63  Depurar la app en VS Code
     64  Limpiar la cache de Gradle
     65  Quitar la app del telefono
+    66  Captura o video de la pantalla
 
     q  Salir
 ```
