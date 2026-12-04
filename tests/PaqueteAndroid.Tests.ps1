@@ -49,7 +49,12 @@ Describe "El paquete de Android" {
         $kit = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib') -Filter '*.ps1' | ForEach-Object {
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$null).FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) }).Count
         $hay | Should BeGreaterThan 50
-        $hay | Should BeLessThan ($kit / 2)
+        # El paquete deja fuera lo que no es de Android (CorpNet, Update, Python,
+        # VCRuntime...), que es a lo que apunta esta prueba. Android es ya la
+        # parte mas grande del kit, asi que el corte no es "menos de la mitad"
+        # sino con holgura por debajo de todo: menos de dos tercios. Si el recorte
+        # fallara y se colara la libreria entera, $hay rozaria $kit y saltaria.
+        $hay | Should BeLessThan ($kit * 2 / 3)
     }
 
     # No es una funcion a la que se llame, sino algo que la libreria hace al

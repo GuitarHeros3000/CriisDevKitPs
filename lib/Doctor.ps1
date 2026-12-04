@@ -1204,6 +1204,15 @@ function Test-AndroidInstall {
     $hv = Get-HypervisorPlatformState
     $hvOk = ($hv.Activada -and $hv.Hipervisor)
 
+    # Si el kit esta reutilizando un SDK externo (Android Studio), lo demas de
+    # esta seccion mira ESE SDK ($AndroidSdk ya apunta a el).
+    $sdkExterno = if (Get-Command Get-AndroidExternalSdk -ErrorAction SilentlyContinue) { Get-AndroidExternalSdk } else { '' }
+    if ($sdkExterno) {
+        Write-Check "SDK" "tu SDK ya instalado (Android Studio), no el del kit" 'ok'
+        Write-Detail "$sdkExterno"
+        Write-Detail "Para volver al del kit:  .\bin\setup\Setup-AndroidEnv.bat -SinSdkExterno"
+    }
+
     if (-not (Test-Path -LiteralPath $AndroidSdk)) {
         Write-Check "Instalado" "no ($AndroidSdk no existe)" 'info'
         Write-Detail "Instala con:  .\bin\setup\Setup-AndroidEnv.bat   (con el emulador: -Emulador)"
@@ -1271,7 +1280,7 @@ function Test-AndroidInstall {
     # ANDROID_HOME apuntando a OTRO SDK que existe es una eleccion (el de un
     # Android Studio, por ejemplo): se dice, no se repara.
     $ah = Get-AndroidUserHome
-    if ($ah -and $ah.TrimEnd('\') -eq $AndroidSdk.TrimEnd('\')) { Write-Check "ANDROID_HOME" "el del kit" 'ok' }
+    if ($ah -and $ah.TrimEnd('\') -eq $AndroidSdk.TrimEnd('\')) { Write-Check "ANDROID_HOME" $(if ($sdkExterno) { "tu SDK (el que reutiliza el kit)" } else { "el del kit" }) 'ok' }
     elseif ($ah -and (Test-Path -LiteralPath $ah)) {
         Write-Check "ANDROID_HOME" "otro SDK: $ah" 'info'
         Write-Detail "Gradle usara ese. Para el del kit:  .\bin\setup\Setup-AndroidEnv.bat -Force"

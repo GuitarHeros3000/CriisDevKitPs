@@ -50,6 +50,12 @@
     Con -Quitar, tambien los JDK del kit (la carpeta Java) y sus rutas del
     PATH. Para quien instalo Java solo para Android, como con el paquete de
     Android: sin esto, quitar Android dejaba el JDK 8 puesto.
+.PARAMETER SdkExterno
+    Reusa un SDK de Android ya instalado (el de Android Studio) en vez de bajar
+    el del kit, si ya trae lo que hace falta. Con una ruta, ese SDK; sin ella,
+    el kit lo busca (ANDROID_HOME, ANDROID_SDK_ROOT y la ruta de Android Studio).
+.PARAMETER SinSdkExterno
+    No reusa ningun SDK externo aunque lo haya: baja e instala el del kit.
 .EXAMPLE
     .\Setup-AndroidEnv.ps1
 .EXAMPLE
@@ -82,7 +88,13 @@ param(
 
     [switch]$ConJava,
 
-    [switch]$SinResumen
+    [switch]$SinResumen,
+
+    # Reusar un SDK de Android ya instalado (Android Studio) en vez de bajar el
+    # del kit. Sin ruta, el kit lo busca solo. -SinSdkExterno fuerza el del kit.
+    [string]$SdkExterno,
+
+    [switch]$SinSdkExterno
 )
 
 $ErrorActionPreference = "Stop"
@@ -130,6 +142,10 @@ if ($Quitar) {
 
     # El emulador no se queda apuntando a un adb que vamos a borrar.
     Set-AndroidEmulatorAdbPath -Quitar | Out-Null
+
+    # Si se estaba reutilizando un SDK externo (Android Studio), solo se olvida
+    # la nota: ese SDK no es del kit y no se toca.
+    Clear-AndroidExternalSdk
 
     # Una carpeta que no se deja borrar no para las demas: antes se quedaba a
     # medias, con el PATH ya quitado y el resto en su sitio.
@@ -248,19 +264,65 @@ if ($Emulador) {
 }
 $plan = @($plan | Where-Object { $_ })
 
+# --------------------------------------------------------------------------
+# Reusar un SDK ya instalado (Android Studio), si trae lo que hace falta
+# --------------------------------------------------------------------------
+
+# Para compilar basta platform-tools, build-tools y la plataforma; el emulador
+# y la imagen se miran aparte (abajo). El SDK externo tiene que traerlo todo o
+# no se reutiliza (el kit no instala nada dentro de un SDK que no es suyo).
+$planCompilar = @($plan | Where-Object { $_.Path -ne 'emulator' -and $_.Path -notlike 'system-images;*' })
+
+$sdkUsar     = $AndroidSdkKit
+$usarExterno = $false
+$imagenReuso = ''
+
+$candidato = if ($SdkExterno) { $SdkExterno.Trim().Trim('"') } elseif (-not $SinSdkExterno) { Find-AndroidExistingSdk } else { '' }
+if ($candidato) {
+    if (-not (Test-AndroidSdkDir -Ruta $candidato)) {
+        Write-Log "Ese no parece un SDK de Android (sin platform-tools/platforms): $candidato. Se usa el del kit." "WARN"
+    }
+    else {
+        $extInst = @(Get-InstalledAndroidPackages -Sdk $candidato)
+        $cob = Test-AndroidSdkCubre -Instalado $extInst -Plan $planCompilar
+        $faltan = @($cob.Faltan)
+        if ($conEmulador) {
+            if (-not (@($extInst | Where-Object { $_.Path -eq 'emulator' }).Count)) { $faltan += 'emulator' }
+            $imagenReuso = Select-AndroidInstalledImage -Instalado $extInst -Api $Api -Tipo $Tipo
+            if (-not $imagenReuso) { $faltan += "una imagen x86 de Android $Api ($Tipo)" }
+        }
+        if ($faltan.Count -eq 0) {
+            $usarExterno = $true
+            $sdkUsar = $candidato
+        }
+        else {
+            Write-Log "Tu SDK de Android no trae todo lo necesario (falta: $($faltan -join ', ')): se baja el del kit." "WARN"
+            Write-Log "  $candidato" "INFO"
+            $imagenReuso = ''
+        }
+    }
+}
+
 $instalados = @{}
-foreach ($i in @(Get-InstalledAndroidPackages -Sdk $AndroidSdk)) { $instalados[$i.Path] = $i.Version }
-$falta = @($plan | Where-Object { $Force -or -not $instalados.ContainsKey($_.Path) -or ([version]((($instalados[$_.Path] -split '\.') + @('0', '0'))[0..2] -join '.')) -lt $_.Orden })
+foreach ($i in @(Get-InstalledAndroidPackages -Sdk $sdkUsar)) { $instalados[$i.Path] = $i.Version }
+$falta = if ($usarExterno) { @() } else { @($plan | Where-Object { $Force -or -not $instalados.ContainsKey($_.Path) -or ([version]((($instalados[$_.Path] -split '\.') + @('0', '0'))[0..2] -join '.')) -lt $_.Orden }) }
 
 Write-Host ""
-Write-Host "SDK de Android en $AndroidSdk" -ForegroundColor Yellow
-foreach ($p in $plan) {
-    $estado = if ($falta -contains $p) { "{0,7:N0} MB" -f ($p.Bytes / 1MB) } else { "  ya esta" }
-    Write-Host ("  {0}  {1,-44} {2}" -f $estado, $p.Path, $p.Version)
+if ($usarExterno) {
+    Write-Host "SDK de Android: tu SDK ya instalado (no se baja nada)" -ForegroundColor Yellow
+    Write-Host "  $sdkUsar" -ForegroundColor Gray
+    if ($conEmulador) { Write-Host "  Imagen para el telefono: $imagenReuso" -ForegroundColor Gray }
 }
-$total = ($falta | Measure-Object Bytes -Sum).Sum
-Write-Host ("  Total a descargar: {0:N0} MB" -f ($total / 1MB)) -ForegroundColor Gray
-if ($conEmulador) { Write-Host "  Telefono virtual: kit-api$Api$(if ($Tipo -ne 'default') { "-$Tipo" }) (1,5 GB de RAM, 720x1280)" }
+else {
+    Write-Host "SDK de Android en $sdkUsar" -ForegroundColor Yellow
+    foreach ($p in $plan) {
+        $estado = if ($falta -contains $p) { "{0,7:N0} MB" -f ($p.Bytes / 1MB) } else { "  ya esta" }
+        Write-Host ("  {0}  {1,-44} {2}" -f $estado, $p.Path, $p.Version)
+    }
+    $total = ($falta | Measure-Object Bytes -Sum).Sum
+    Write-Host ("  Total a descargar: {0:N0} MB" -f ($total / 1MB)) -ForegroundColor Gray
+    if ($conEmulador) { Write-Host "  Telefono virtual: kit-api$Api$(if ($Tipo -ne 'default') { "-$Tipo" }) (1,5 GB de RAM, 720x1280)" }
+}
 Write-Host ""
 
 if ($WhatIf) {
@@ -286,44 +348,56 @@ if ($falta.Count -gt 0 -and -not $AceptarLicencias) {
 }
 
 # --------------------------------------------------------------------------
-# Instalar
+# Instalar (nada que instalar si se reutiliza un SDK externo)
 # --------------------------------------------------------------------------
 
 $fallos = @()
 foreach ($p in $falta) {
     Write-Log "$($p.Nombre), version $($p.Version)..."
-    if (Install-AndroidPackage -Paquete $p -Sdk $AndroidSdk -Licencias $licencias) { Write-Log "  instalado" "SUCCESS" }
+    if (Install-AndroidPackage -Paquete $p -Sdk $sdkUsar -Licencias $licencias) { Write-Log "  instalado" "SUCCESS" }
     else { $fallos += $p.Path }
 }
 
-$lic = Write-AndroidLicenses -Sdk $AndroidSdk -Licencias $licencias -Ids @($plan | ForEach-Object { $_.Licencia })
-if ($lic.Cambiadas.Count -gt 0) {
-    Write-Log "Google ha cambiado el texto de: $($lic.Cambiadas -join ', ')." "WARN"
-    Write-Log "  El kit no escribe una aceptacion que ya no corresponde. Si Gradle la pide, acepta la licencia" "WARN"
-    Write-Log "  desde Android Studio, o avisa para actualizar el kit." "WARN"
+# Las licencias solo en el SDK del kit: en un SDK externo (Android Studio) no se
+# escribe nada; ya trae las suyas aceptadas.
+if (-not $usarExterno) {
+    $lic = Write-AndroidLicenses -Sdk $sdkUsar -Licencias $licencias -Ids @($plan | ForEach-Object { $_.Licencia })
+    if ($lic.Cambiadas.Count -gt 0) {
+        Write-Log "Google ha cambiado el texto de: $($lic.Cambiadas -join ', ')." "WARN"
+        Write-Log "  El kit no escribe una aceptacion que ya no corresponde. Si Gradle la pide, acepta la licencia" "WARN"
+        Write-Log "  desde Android Studio, o avisa para actualizar el kit." "WARN"
+    }
 }
 
-$e = Get-AndroidEnvironment -Sdk $AndroidSdk -Jdk $jdkShell
+if ($usarExterno) { Set-AndroidExternalSdk -Ruta $sdkUsar; Write-Log "El kit usa tu SDK de Android ya instalado: $sdkUsar" "SUCCESS" }
+else { Clear-AndroidExternalSdk }
+
+$e = Get-AndroidEnvironment -Sdk $sdkUsar -Jdk $jdkShell
 foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
 
-if ($conEmulador -and ($fallos -notcontains 'emulator') -and ($fallos -notcontains $imagen.Path)) {
-    $acc = Test-AndroidEmulatorAccel -Sdk $AndroidSdk
+if ($conEmulador -and ($fallos -notcontains 'emulator') -and ($usarExterno -or ($fallos -notcontains $imagen.Path))) {
+    $acc = Test-AndroidEmulatorAccel -Sdk $sdkUsar
     if ($acc.Ok) { Write-Log "Aceleracion del emulador: $($acc.Texto)" "SUCCESS" }
     else {
         Write-Log "El emulador dice que no puede acelerar: $($acc.Texto)" "WARN"
         Write-Log "  Sin aceleracion no arranca. Lo que hay que activar pide admin (ver Doctor)." "WARN"
     }
+    # Con un SDK externo se monta sobre su imagen; es de la misma Api y Tipo
+    # (Select-AndroidInstalledImage lo exige), asi que el nombre es el de siempre.
+    $imgPath = if ($usarExterno) { $imagenReuso } else { $imagen.Path }
+    $tagNombre = if ($usarExterno) {
+        switch ($Tipo) { 'google_apis' { 'Google APIs' } 'google_apis_playstore' { 'Google Play' } default { 'Default Android System Image' } }
+    } else { $imagen.Nodo.'type-details'.tag.display }
     $avd = "kit-api$Api$(if ($Tipo -ne 'default') { "-$Tipo" })"
     if ((Get-AndroidAvds) -notcontains $avd -or $Force) {
-        $tagNombre = $imagen.Nodo.'type-details'.tag.display
-        New-AndroidAvd -Nombre $avd -AvdHome $AndroidAvdHome -ImagePath $imagen.Path -TagNombre $tagNombre | Out-Null
+        New-AndroidAvd -Nombre $avd -AvdHome $AndroidAvdHome -ImagePath $imgPath -TagNombre $tagNombre | Out-Null
         Write-Log "Telefono virtual creado: $avd" "SUCCESS"
         # Que la PRIMERA vez que se use reanude en segundos y no arranque entero
         # (unos dos minutos): se calienta una vez ahora, con la instalacion que
         # de todas formas ya tarda. Si no cuaja, no es grave.
         if ($acc.Ok) {
             Write-Log "Preparando el telefono para que arranque rapido (un par de minutos, una sola vez)..." "INFO"
-            switch (Initialize-AndroidSnapshot -Avd $avd -Sdk $AndroidSdk) {
+            switch (Initialize-AndroidSnapshot -Avd $avd -Sdk $sdkUsar) {
                 'listo'   { Write-Log "Telefono preparado: la primera vez reanudara en segundos." "SUCCESS" }
                 'ya-tiene' { }
                 default   { Write-Log "No se pudo preparar ahora; la primera vez arrancara entero (sin mas consecuencias)." "INFO" }
@@ -339,13 +413,13 @@ if ($conEmulador -and ($fallos -notcontains 'emulator') -and ($fallos -notcontai
 # esa, y el dia que llegue un JDK 21 la de por defecto cambia y esta no.
 $otrosJdk = @(Get-AndroidShellJdks)
 if ($Jdk -and $jdkProyecto) { $otrosJdk += $Jdk }
-$shell = Write-AndroidShell -Sdk $AndroidSdk -Jdk $jdkShell -OtrosJdk $otrosJdk
-$env2 = Set-AndroidUserEnv -Sdk $AndroidSdk -Force:$Force
-if ($env2.Puesto) { Write-Log "ANDROID_HOME de usuario: $AndroidSdk" "SUCCESS" }
+$shell = Write-AndroidShell -Sdk $sdkUsar -Jdk $jdkShell -OtrosJdk $otrosJdk
+$env2 = Set-AndroidUserEnv -Sdk $sdkUsar -Force:$Force
+if ($env2.Puesto) { Write-Log "ANDROID_HOME de usuario: $sdkUsar" "SUCCESS" }
 else {
     Write-Log "ANDROID_HOME ya apunta a otro SDK ($($env2.Habia)); se deja. Para cambiarlo: -Force" "WARN"
 }
-Add-UserPathEntry -Path @((Join-Path $AndroidSdk 'platform-tools'), (Join-Path $AndroidSdk 'emulator'))
+Add-UserPathEntry -Path @((Join-Path $sdkUsar 'platform-tools'), (Join-Path $sdkUsar 'emulator'))
 
 # Start-AndroidApp sigue (compila y abre la app): un "ANDROID LISTO" con
 # instrucciones a medio camino hacia creer que habia terminado.

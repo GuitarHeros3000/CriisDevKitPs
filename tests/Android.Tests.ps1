@@ -354,6 +354,90 @@ Describe "Lo demas" {
         Get-AndroidInstalledHash -Serie 'emulator-5556' -Paquete 'com.x' -Archivo $f | Should Be ''
     }
 
+    It "parece un SDK de Android solo si tiene platform-tools Y platforms" {
+        $base = Join-Path $RaizTmp 'sdkdir'
+        New-Item -ItemType Directory -Path (Join-Path $base 'solopt\platform-tools') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $base 'ambos\platform-tools') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $base 'ambos\platforms') -Force | Out-Null
+        Test-AndroidSdkDir -Ruta (Join-Path $base 'ambos')  | Should Be $true
+        Test-AndroidSdkDir -Ruta (Join-Path $base 'solopt') | Should Be $false
+        Test-AndroidSdkDir -Ruta (Join-Path $base 'no-existe') | Should Be $false
+        Test-AndroidSdkDir -Ruta '' | Should Be $false
+    }
+
+    It "buscar un SDK externo: el primer candidato que vale y no es el del kit" {
+        $base = Join-Path $RaizTmp 'buscar'
+        $kit = Join-Path $base 'kit'
+        $as  = Join-Path $base 'studio'
+        foreach ($d in @($kit, $as)) { New-Item -ItemType Directory -Path (Join-Path $d 'platform-tools') -Force | Out-Null; New-Item -ItemType Directory -Path (Join-Path $d 'platforms') -Force | Out-Null }
+        # Salta el vacio, salta el del kit, salta lo que no es SDK, y coge Studio.
+        Find-AndroidExistingSdk -Excluir $kit -Candidatos @('', $kit, (Join-Path $base 'nada'), $as) | Should Be $as
+        # Si no hay ninguno valido, cadena vacia.
+        Find-AndroidExistingSdk -Excluir $kit -Candidatos @($kit, (Join-Path $base 'nada')) | Should Be ''
+    }
+
+    It "un SDK externo cubre el plan solo si trae cada paquete con version suficiente" {
+        $plan = @(
+            [PSCustomObject]@{ Path = 'platform-tools'; Orden = [version]'34.0.0' }
+            [PSCustomObject]@{ Path = 'build-tools;34.0.0'; Orden = [version]'34.0.0' }
+            [PSCustomObject]@{ Path = 'platforms;android-34'; Orden = [version]'1.0.0' }
+        )
+        $completo = @(
+            [PSCustomObject]@{ Path = 'platform-tools'; Version = '35.0.1' }
+            [PSCustomObject]@{ Path = 'build-tools;34.0.0'; Version = '34.0.0' }
+            [PSCustomObject]@{ Path = 'platforms;android-34'; Version = '3' }
+        )
+        (Test-AndroidSdkCubre -Instalado $completo -Plan $plan).Cubre | Should Be $true
+        # Falta un paquete: no cubre, y lo dice.
+        $sinBt = @($completo | Where-Object { $_.Path -ne 'build-tools;34.0.0' })
+        $r = Test-AndroidSdkCubre -Instalado $sinBt -Plan $plan
+        $r.Cubre | Should Be $false
+        $r.Faltan | Should Be @('build-tools;34.0.0')
+        # Lo tiene, pero una version mas vieja que la que pide el plan: no cubre.
+        $viejo = @(
+            [PSCustomObject]@{ Path = 'platform-tools'; Version = '33.0.0' }
+            [PSCustomObject]@{ Path = 'build-tools;34.0.0'; Version = '34.0.0' }
+            [PSCustomObject]@{ Path = 'platforms;android-34'; Version = '3' }
+        )
+        (Test-AndroidSdkCubre -Instalado $viejo -Plan $plan).Cubre | Should Be $false
+    }
+
+    It "la imagen reusable: solo la default (o el tipo pedido) x86/x86_64 de esa Api" {
+        $inst = @(
+            [PSCustomObject]@{ Path = 'system-images;android-34;default;x86_64' }
+            [PSCustomObject]@{ Path = 'system-images;android-30;default;x86' }
+            [PSCustomObject]@{ Path = 'system-images;android-33;google_apis;x86_64' }
+            [PSCustomObject]@{ Path = 'system-images;android-29;default;arm64-v8a' }
+        )
+        Select-AndroidInstalledImage -Instalado $inst -Api '34' | Should Be 'system-images;android-34;default;x86_64'
+        Select-AndroidInstalledImage -Instalado $inst -Api '30' | Should Be 'system-images;android-30;default;x86'
+        # google_apis cuando se pide ese tipo.
+        Select-AndroidInstalledImage -Instalado $inst -Api '33' -Tipo 'google_apis' | Should Be 'system-images;android-33;google_apis;x86_64'
+        # No hay default x86 de 33 -> vacia (la de google_apis no vale para 'default').
+        Select-AndroidInstalledImage -Instalado $inst -Api '33' | Should Be ''
+        # Solo hay arm de 29 -> no vale (el kit monta x86).
+        Select-AndroidInstalledImage -Instalado $inst -Api '29' | Should Be ''
+        # Api que no esta.
+        Select-AndroidInstalledImage -Instalado $inst -Api '26' | Should Be ''
+    }
+
+    It "reutilizar un SDK externo: se apunta, se lee y se olvida" {
+        $f = Join-Path $RaizTmp 'sdk-externo.txt'
+        $ext = Join-Path $RaizTmp 'studio-sdk'
+        New-Item -ItemType Directory -Path (Join-Path $ext 'platform-tools') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $ext 'platforms') -Force | Out-Null
+        Remove-Item $f -ErrorAction SilentlyContinue
+        Get-AndroidExternalSdk -Archivo $f | Should Be ''
+        Set-AndroidExternalSdk -Ruta $ext -Archivo $f
+        Get-AndroidExternalSdk -Archivo $f | Should Be $ext
+        # Si lo apuntado ya no parece un SDK, se ignora (como si no hubiera nota).
+        [IO.File]::WriteAllText($f, (Join-Path $RaizTmp 'no-existe'))
+        Get-AndroidExternalSdk -Archivo $f | Should Be ''
+        Set-AndroidExternalSdk -Ruta $ext -Archivo $f
+        Clear-AndroidExternalSdk -Archivo $f
+        Get-AndroidExternalSdk -Archivo $f | Should Be ''
+    }
+
     It "el JDK para Gradle: el mas alto de 17 o mas, o el que se pida" {
         $WorkspaceRoot = Join-Path $RaizTmp 'ws-jdk'
         foreach ($v in '8', '17', '21') { New-Item -ItemType Directory -Path (Join-Path $WorkspaceRoot "Java\jdk-$v\bin") -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $WorkspaceRoot "Java\jdk-$v\bin\java.exe"), '') }
@@ -958,6 +1042,8 @@ Describe "Doctor: la seccion de Android" {
     Mock Test-AndroidEmulatorAccel { [PSCustomObject]@{ Ok = $true; Texto = 'WHPX is installed and usable.' } }
     Mock Get-KitJdkForAndroid { 'C:\kit\Java\jdk-21' }
     Mock Get-KitJdkLines { @('21') }
+    # Sin SDK externo reutilizado (hermetico: no depender del estado del equipo).
+    Mock Get-AndroidExternalSdk { '' }
 
     $AndroidRoot = Join-Path $RaizTmp 'doctor'
     $AndroidSdk = Join-Path $AndroidRoot 'sdk'
