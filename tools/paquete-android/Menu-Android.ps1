@@ -50,6 +50,7 @@ while ($true) {
     Write-Host ""
     Write-Host "    5  Quitar Android (y el Java que instalo)"
     Write-Host "    6  Limpiar la cache de Gradle (si una compilacion se queda rara)"
+    Write-Host "    7  Quitar la app del telefono"
     Write-Host ""
     Write-Host "    q  Salir" -ForegroundColor DarkGray
     Write-Host ""
@@ -77,6 +78,11 @@ while ($true) {
         }
         '5' { Invoke-PaqueteScript -Nombre 'Setup-AndroidEnv.ps1' -Argumentos @('-Quitar', '-ConJava') }
         '6' { Invoke-PaqueteScript -Nombre 'Clear-AndroidGradle.ps1' }
+        '7' {
+            Write-Host "   El telefono tiene que estar abierto. El nombre es el paquete (com.empresa.app)." -ForegroundColor DarkGray
+            $p = Read-Host "   Nombre de la app"
+            if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidEmulator.ps1' -Argumentos @('-Desinstalar', '-Paquete', $p.Trim()) }
+        }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }
 

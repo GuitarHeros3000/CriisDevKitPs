@@ -318,6 +318,14 @@ Describe "Lo demas" {
         Get-AndroidApiForApp -MinSdk 30 | Should Be '30'
     }
 
+    It "el resultado de 'adb uninstall': ok, no-estaba (no es fallo) o error" {
+        Get-AndroidUninstallResult -Salida 'Success' | Should Be 'ok'
+        Get-AndroidUninstallResult -Salida 'Failure [DELETE_FAILED_INTERNAL_ERROR]: not installed for 0' | Should Be 'no-estaba'
+        Get-AndroidUninstallResult -Salida 'Unknown package: com.empresa.app' | Should Be 'no-estaba'
+        Get-AndroidUninstallResult -Salida 'Failure [DELETE_FAILED_DEVICE_POLICY_MANAGER]' | Should Be 'error'
+        Get-AndroidUninstallResult -Salida '' | Should Be 'error'
+    }
+
     It "el JDK para Gradle: el mas alto de 17 o mas, o el que se pida" {
         $WorkspaceRoot = Join-Path $RaizTmp 'ws-jdk'
         foreach ($v in '8', '17', '21') { New-Item -ItemType Directory -Path (Join-Path $WorkspaceRoot "Java\jdk-$v\bin") -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $WorkspaceRoot "Java\jdk-$v\bin\java.exe"), '') }

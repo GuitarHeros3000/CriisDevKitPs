@@ -30,6 +30,7 @@ Doble clic en **`Android.bat`**:
 
     5  Quitar Android (y el Java que instalo)
     6  Limpiar la cache de Gradle
+    7  Quitar la app del telefono
 ```
 
 **La primera vez**, opcion **1** y la carpeta del proyecto (la que tiene
