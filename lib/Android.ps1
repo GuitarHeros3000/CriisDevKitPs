@@ -624,6 +624,47 @@ function Get-AndroidGpuForHost {
     return Get-AndroidEmulatorGpuMode -Controladores $controladores -Remoto ([bool]$remoto)
 }
 
+function Get-AndroidCaptureFile {
+    <#
+        La ruta donde guardar una captura del telefono. -Salida puede ser:
+          - vacio: se usa -BaseDir y un nombre con la fecha (android-AAAAMMDD-HHMMSS).
+          - una carpeta (sin extension): ahi dentro, con ese mismo nombre por fecha.
+          - un archivo (con extension): se usa tal cual.
+        La extension es .mp4 con -Video (grabacion) y .png para una foto. -Ahora
+        se pasa aparte para poder probarlo.
+    #>
+    param(
+        [AllowEmptyString()][string]$Salida,
+        [switch]$Video,
+        [string]$BaseDir = (Join-Path ([Environment]::GetFolderPath('MyPictures')) 'CriisDevKit-Android'),
+        [datetime]$Ahora = (Get-Date)
+    )
+    $ext = if ($Video) { '.mp4' } else { '.png' }
+    $nombre = 'android-' + $Ahora.ToString('yyyyMMdd-HHmmss') + $ext
+    # [IO.Path]::Combine y no Join-Path: Join-Path falla si la unidad (D:) no
+    # existe al momento, y esto solo arma la ruta (la carpeta se crea despues).
+    if ([string]::IsNullOrWhiteSpace($Salida)) { return ([IO.Path]::Combine($BaseDir, $nombre)) }
+    $s = $Salida.Trim().Trim('"')
+    if ([IO.Path]::GetExtension($s)) { return $s }
+    return ([IO.Path]::Combine($s, $nombre))
+}
+
+function Get-AndroidScreenrecordArgs {
+    <#
+        Los argumentos de "adb shell screenrecord" para grabar la pantalla a
+        -DevicePath (un .mp4 dentro del telefono). -Segundos es el tope:
+        screenrecord no graba mas de 180 s de una vez, asi que se recorta ahi (y
+        minimo 1). -BitRate en bits por segundo.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$DevicePath,
+        [int]$Segundos = 30,
+        [int]$BitRate = 4000000
+    )
+    $tope = [Math]::Max(1, [Math]::Min(180, $Segundos))
+    return @('shell', 'screenrecord', '--time-limit', "$tope", '--bit-rate', "$BitRate", $DevicePath)
+}
+
 function Test-AndroidHasSnapshot {
     <# Si el telefono ya tiene una sesion guardada (la carpeta default_boot):
        entonces no hace falta calentarlo. #>

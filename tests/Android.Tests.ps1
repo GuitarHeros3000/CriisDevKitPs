@@ -460,6 +460,27 @@ Describe "Lo demas" {
         (Get-AndroidSnapshotWarmupArgs -Avd 'kit-api34') -join ' ' | Should Not Match '-gpu'
     }
 
+    It "la ruta de la captura: carpeta por fecha, o el archivo que se diga, .png o .mp4" {
+        $t = [datetime]'2026-12-04T15:30:45'
+        # Sin -Salida: en la carpeta base, con la fecha; foto .png, video .mp4.
+        Get-AndroidCaptureFile -Salida '' -BaseDir 'C:\caps' -Ahora $t | Should Be 'C:\caps\android-20261204-153045.png'
+        Get-AndroidCaptureFile -Salida '' -Video -BaseDir 'C:\caps' -Ahora $t | Should Be 'C:\caps\android-20261204-153045.mp4'
+        # -Salida una carpeta (sin extension): ahi dentro, con la fecha.
+        Get-AndroidCaptureFile -Salida 'D:\tickets' -Ahora $t | Should Be 'D:\tickets\android-20261204-153045.png'
+        # -Salida un archivo (con extension): tal cual.
+        Get-AndroidCaptureFile -Salida 'D:\tickets\bug.png' -Ahora $t | Should Be 'D:\tickets\bug.png'
+        Get-AndroidCaptureFile -Salida 'D:\tickets\bug.mp4' -Video -Ahora $t | Should Be 'D:\tickets\bug.mp4'
+    }
+
+    It "screenrecord: recorta a 180 s (y minimo 1), y graba al archivo del telefono" {
+        $a = Get-AndroidScreenrecordArgs -DevicePath '/sdcard/x.mp4' -Segundos 20
+        $a -join ' ' | Should Be 'shell screenrecord --time-limit 20 --bit-rate 4000000 /sdcard/x.mp4'
+        # Pasado de 180: se queda en 180.
+        ((Get-AndroidScreenrecordArgs -DevicePath '/sdcard/x.mp4' -Segundos 999) -join ' ') | Should Match '--time-limit 180(\s|$)'
+        # Cero o menos: minimo 1.
+        ((Get-AndroidScreenrecordArgs -DevicePath '/sdcard/x.mp4' -Segundos 0) -join ' ') | Should Match '--time-limit 1(\s|$)'
+    }
+
     It "el JDK para Gradle: el mas alto de 17 o mas, o el que se pida" {
         $WorkspaceRoot = Join-Path $RaizTmp 'ws-jdk'
         foreach ($v in '8', '17', '21') { New-Item -ItemType Directory -Path (Join-Path $WorkspaceRoot "Java\jdk-$v\bin") -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $WorkspaceRoot "Java\jdk-$v\bin\java.exe"), '') }

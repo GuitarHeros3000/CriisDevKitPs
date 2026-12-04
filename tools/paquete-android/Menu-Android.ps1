@@ -51,6 +51,7 @@ while ($true) {
     Write-Host "    5  Quitar Android (y el Java que instalo)"
     Write-Host "    6  Limpiar la cache de Gradle (si una compilacion se queda rara)"
     Write-Host "    7  Quitar la app del telefono"
+    Write-Host "    8  Captura o video de la pantalla"
     Write-Host ""
     Write-Host "    q  Salir" -ForegroundColor DarkGray
     Write-Host ""
@@ -82,6 +83,17 @@ while ($true) {
             Write-Host "   El telefono tiene que estar abierto. El nombre es el paquete (com.empresa.app)." -ForegroundColor DarkGray
             $p = Read-Host "   Nombre de la app"
             if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidEmulator.ps1' -Argumentos @('-Desinstalar', '-Paquete', $p.Trim()) }
+        }
+        '8' {
+            Write-Host "   El telefono tiene que estar abierto. Intro = una foto; 'v' = grabar un video." -ForegroundColor DarkGray
+            $r = ([string](Read-Host "   Foto [Intro] o video (v)")).Trim()
+            $a = @()
+            if ($r -and $r.ToLower().StartsWith('v')) {
+                $a = @('-Video')
+                $s = ([string](Read-Host "   Segundos de video [30]")).Trim()
+                if ($s -match '^\d+$') { $a += @('-Segundos', $s) }
+            }
+            Invoke-PaqueteScript -Nombre 'Start-AndroidCapture.ps1' -Argumentos $a
         }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }

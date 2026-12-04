@@ -115,6 +115,25 @@ Se puede acotar y guardar:
 `-Nivel W` deja los avisos y los errores; `-Nivel E`, solo errores. Se combinan entre
 si. El filtro lo decide `Test-LogcatLinea`, cubierto con pruebas y mutacion.
 
+## Captura o video de la pantalla (66)
+
+Guarda lo que se ve en el telefono en un archivo, para un ticket o para ensenar un
+fallo: una foto (PNG) al instante, o una grabacion (MP4).
+
+```powershell
+.\bin\start\Start-AndroidCapture.bat                      una foto
+.\bin\start\Start-AndroidCapture.bat -Video -Segundos 20  un video de hasta 20 s
+.\bin\start\Start-AndroidCapture.bat -Salida C:\temp\bug.png   a un archivo concreto
+.\bin\start\Start-AndroidCapture.bat -Usb                 en un telefono de verdad
+```
+
+Por defecto lo deja en `Imagenes\CriisDevKit-Android` con un nombre por la fecha
+(`android-AAAAMMDD-HHMMSS.png`); con `-Salida` se elige la carpeta o el archivo. El
+video no pasa de 180 s (el tope del propio telefono). La foto usa `adb exec-out
+screencap` (los bytes tal cual, sin que Windows corrompa el PNG); el video, `adb
+screenrecord` dentro del telefono y luego lo trae. La ruta y el recorte los deciden
+`Get-AndroidCaptureFile` y `Get-AndroidScreenrecordArgs`, cubiertos con pruebas y mutacion.
+
 ## Depurar en VS Code (63)
 
 ```powershell

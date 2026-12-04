@@ -31,6 +31,7 @@ Doble clic en **`Android.bat`**:
     5  Quitar Android (y el Java que instalo)
     6  Limpiar la cache de Gradle
     7  Quitar la app del telefono
+    8  Captura o video de la pantalla
 ```
 
 **La primera vez**, opcion **1** y la carpeta del proyecto (la que tiene
@@ -62,6 +63,11 @@ Desde una consola en esta carpeta se puede acotar y guardar: `-Nivel E` (solo er
 `-Etiqueta MiActivity` (solo esa etiqueta), `-Archivo C:\temp\log.txt` (lo guarda para
 un ticket) y `-Crash` (solo el ultimo crash de la app, con su traza). Por ejemplo:
 `bin\start\Start-AndroidLog.bat -Crash`.
+
+**Opcion 8, captura o video:** guarda lo que se ve en el telefono en un archivo, para
+un ticket: Intro para una foto (PNG), o `v` para grabar un video (MP4). Queda en tu
+carpeta de Imagenes, en `CriisDevKit-Android`. Desde consola: `-Video -Segundos 20`,
+o `-Salida C:\temp\bug.png` para elegir el archivo.
 
 **Opcion 4, VS Code:** compila, instala y abre la app **parada**, esperando al
 depurador, y abre VS Code con el proyecto preparado para que lo **entienda**:
