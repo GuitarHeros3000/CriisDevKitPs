@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 40 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 41 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -116,6 +116,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 65; Grupo = 'ANDROID';   Texto = 'Quitar la app del telefono'; Bat = 'Start-AndroidEmulator.bat'; Clave = $null; Pide = 'android-desinstalar' }
     $ops += [PSCustomObject]@{ Num = 66; Grupo = 'ANDROID';   Texto = 'Captura o video de la pantalla'; Bat = 'Start-AndroidCapture.bat'; Clave = $null; Pide = 'android-captura' }
     $ops += [PSCustomObject]@{ Num = 67; Grupo = 'ANDROID';   Texto = 'Ejecutar las pruebas de la app'; Bat = 'Start-AndroidApp.bat'; Clave = $null; Pide = 'android-pruebas' }
+    $ops += [PSCustomObject]@{ Num = 68; Grupo = 'ANDROID';   Texto = 'Inspeccionar una APK (sin instalar)'; Bat = 'Start-AndroidApkInfo.bat'; Clave = $null; Pide = 'android-apk-info' }
 
     return $ops
 }
@@ -308,6 +309,13 @@ function Invoke-Opcion {
             $r = Read-Texto -Prompt "   Nombre de la app"
             if (-not $r) { return }
             $argumentos = @('-Desinstalar', '-Paquete', $r.Trim())
+        }
+        'android-apk-info' {
+            Write-Host ""
+            Write-Host "   La APK a mirar (un .apk; no se instala, solo se lee)." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Ruta de la APK"
+            if (-not $r) { return }
+            $argumentos = @('-Apk', $r.Trim().Trim('"'))
         }
         'android-captura' {
             Write-Host ""

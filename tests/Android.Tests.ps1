@@ -306,6 +306,32 @@ Describe "Lo demas" {
         (ConvertFrom-AaptBadging -Texto "package: name='x'").MinSdk | Should BeNullOrEmpty
     }
 
+    It "del badging tambien saca version, targetSdk, nombre, permisos y arquitecturas (inspeccionar)" {
+        $t = @(
+            "package: name='com.empresa.app' versionCode='12' versionName='1.3.0' compileSdkVersion='34'"
+            "sdkVersion:'24'"
+            "targetSdkVersion:'34'"
+            "uses-permission: name='android.permission.INTERNET'"
+            "uses-permission: name='android.permission.CAMERA'"
+            "application-label:'Mi App'"
+            "application-label-es:'Mi Aplicacion'"
+            "launchable-activity: name='com.empresa.app.Main'  label='' icon=''"
+            "native-code: 'arm64-v8a' 'x86_64'"
+        ) -join "`n"
+        $i = ConvertFrom-AaptBadging -Texto $t
+        $i.VersionName | Should Be '1.3.0'
+        $i.VersionCode | Should Be '12'
+        $i.MinSdk | Should Be 24
+        $i.TargetSdk | Should Be 34
+        $i.Etiqueta | Should Be 'Mi App'
+        @($i.Permisos) -join ',' | Should Be 'android.permission.INTERNET,android.permission.CAMERA'
+        @($i.Abis) -join ',' | Should Be 'arm64-v8a,x86_64'
+        # Una APK sin permisos ni codigo nativo: listas vacias, no nulo.
+        $v = ConvertFrom-AaptBadging -Texto "package: name='x'"
+        $v.Permisos.Count | Should Be 0
+        $v.Abis.Count | Should Be 0
+    }
+
     It "la tarea de Gradle: assembleDebug normal, assembleRelease con -Release" {
         Get-AndroidBuildTask | Should Be 'assembleDebug'
         Get-AndroidBuildTask -Release | Should Be 'assembleRelease'

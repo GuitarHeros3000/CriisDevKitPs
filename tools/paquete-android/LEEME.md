@@ -33,6 +33,7 @@ Doble clic en **`Android.bat`**:
     7  Quitar la app del telefono
     8  Captura o video de la pantalla
     9  Ejecutar las pruebas de la app
+   10  Inspeccionar una APK (sin instalar)
 ```
 
 **La primera vez**, opcion **1** y la carpeta del proyecto (la que tiene
@@ -73,6 +74,10 @@ o `-Salida C:\temp\bug.png` para elegir el archivo.
 **Opcion 9, las pruebas:** ejecuta las pruebas unitarias del proyecto y ensena cuantas
 pasan y cuantas fallan (y cuales), con el informe para abrirlo en el navegador. No
 abre el telefono.
+
+**Opcion 10, inspeccionar una APK:** dice que es una APK (la que te pasaron) sin
+instalarla: el paquete, la version, desde que Android funciona y para cual esta
+pensada, el tamano y los permisos que pide.
 
 **Opcion 4, VS Code:** compila, instala y abre la app **parada**, esperando al
 depurador, y abre VS Code con el proyecto preparado para que lo **entienda**:

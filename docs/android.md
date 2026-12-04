@@ -150,6 +150,19 @@ El resultado sale de los XML de JUnit que deja Gradle (`build\test-results`): el
 y la lista de fallos los calcula `Get-AndroidTestSummary`, cubierto con pruebas y
 mutacion. El codigo de salida es 0 si todas pasan y 1 si alguna falla (para un script).
 
+## Inspeccionar una APK, sin instalarla (68)
+
+```powershell
+.\bin\start\Start-AndroidApkInfo.bat -Apk C:\descargas\app.apk
+```
+
+Dice que es una APK (la que te pasaron, o la que compilaste) sin tocarla ni meterla en
+el telefono: el paquete, la version (nombre y codigo), el nombre que se ve, desde que
+Android funciona (`minSdk`) y para cual esta pensada (`targetSdk`), las arquitecturas
+de codigo nativo que trae, el tamano y los permisos que pide. La lee con `aapt` de las
+build-tools del SDK, asi que hace falta tener Android instalado. Lo que saca de la
+salida de `aapt` lo decide `ConvertFrom-AaptBadging`, cubierto con pruebas y mutacion.
+
 ## Depurar en VS Code (63)
 
 ```powershell
