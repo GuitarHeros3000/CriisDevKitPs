@@ -53,8 +53,9 @@ errores) en directo, en color y sin el resto de Android. La sigue aunque se cier
 se vuelva a abrir. Ctrl+C para volver al menu.
 
 Desde una consola en esta carpeta se puede acotar y guardar: `-Nivel E` (solo errores),
-`-Etiqueta MiActivity` (solo esa etiqueta) y `-Archivo C:\temp\log.txt` (lo guarda para
-un ticket). Por ejemplo: `bin\start\Start-AndroidLog.bat -Nivel E -Archivo C:\temp\log.txt`.
+`-Etiqueta MiActivity` (solo esa etiqueta), `-Archivo C:\temp\log.txt` (lo guarda para
+un ticket) y `-Crash` (solo el ultimo crash de la app, con su traza). Por ejemplo:
+`bin\start\Start-AndroidLog.bat -Crash`.
 
 **Opcion 4, VS Code:** compila, instala y abre la app **parada**, esperando al
 depurador, y abre VS Code con el proyecto preparado para que lo **entienda**:

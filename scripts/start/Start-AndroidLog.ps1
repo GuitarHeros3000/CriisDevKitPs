@@ -27,10 +27,15 @@
     Solo las lineas de esa etiqueta (por trozo, sin distinguir mayusculas).
 .PARAMETER Archivo
     Ademas de mostrarlo, lo guarda en ese archivo (para un ticket).
+.PARAMETER Crash
+    En vez del registro en directo, ensena solo el ultimo crash de la app (el
+    ultimo FATAL EXCEPTION con su traza) y termina. Con -Archivo, lo guarda.
 .EXAMPLE
     .\Start-AndroidLog.ps1
 .EXAMPLE
     .\Start-AndroidLog.ps1 -Nivel E
+.EXAMPLE
+    .\Start-AndroidLog.ps1 -Crash
 .EXAMPLE
     .\Start-AndroidLog.ps1 -Etiqueta MiActivity -Archivo C:\temp\registro.txt
 #>
@@ -50,7 +55,9 @@ param(
 
     [switch]$Usb,
 
-    [string]$Serie
+    [string]$Serie,
+
+    [switch]$Crash
 )
 
 $ErrorActionPreference = "Stop"
@@ -102,6 +109,29 @@ else {
             if ((Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $c.Serie, 'shell', 'pidof', $Paquete) -Quiet).Output -match '\d') { $serie = $c.Serie; break }
         }
     }
+}
+
+# Solo el ultimo crash: se saca del buffer de crash (que guarda los FATAL
+# EXCEPTION), se ensena y se termina. No sigue en directo.
+if ($Crash) {
+    $o = (Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'logcat', '-b', 'crash', '-d', '-v', 'threadtime') -Quiet).Output
+    $c = Get-LogcatLastCrash -Texto ([string]$o) -Paquete $(if ($Todo) { $null } else { $Paquete })
+    if (-not $c) {
+        Write-Log "No hay ningun crash reciente$(if (-not $Todo) { " de $Paquete" }) en el registro." "SUCCESS"
+        exit 0
+    }
+    Write-Host ""
+    Write-Host "  Ultimo crash$(if (-not $Todo) { " de $Paquete" }) en $serie" -ForegroundColor Cyan
+    Write-Host ""
+    foreach ($linea in @($c -split "`n")) { Write-Host "  $linea" -ForegroundColor Red }
+    if ($Archivo) {
+        $dir = Split-Path -Parent $Archivo
+        if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        [IO.File]::WriteAllText($Archivo, $c, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host ""
+        Write-Log "Guardado en $Archivo" "SUCCESS"
+    }
+    exit 0
 }
 
 # Los procesos de la app que ya esten en marcha. Los que vengan despues los
