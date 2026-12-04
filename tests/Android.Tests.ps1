@@ -1177,6 +1177,67 @@ Describe "Telefono por USB" {
     }
 }
 
+Describe "Limpiar la cache de Gradle" {
+
+    $gh = Join-Path $RaizTmp 'gradle-home'
+    $proy = Join-Path $RaizTmp 'clean-proy'
+    foreach ($d in (Join-Path $gh 'caches'), (Join-Path $gh 'daemon'), (Join-Path $gh 'wrapper\dists\gradle-5.1.1-all'),
+                    (Join-Path $proy '.gradle'), (Join-Path $proy 'build'), (Join-Path $proy 'app\build'),
+                    (Join-Path $proy 'app\src'), (Join-Path $proy '.gradle\build')) {
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+    }
+
+    Context "Get-AndroidGradleCacheTargets" {
+        It "por defecto: caches y daemon, NO las distribuciones de Gradle" {
+            $t = @(Get-AndroidGradleCacheTargets -GradleHome $gh)
+            ($t -join '|') | Should Match 'caches'
+            ($t -join '|') | Should Match 'daemon'
+            ($t -join '|') | Should Not Match 'dists'
+        }
+        It "-ConGradle: tambien las distribuciones de Gradle" {
+            (@(Get-AndroidGradleCacheTargets -GradleHome $gh -ConGradle) -join '|') | Should Match '\\dists'
+        }
+        It "-Proyecto: su .gradle y los build (del proyecto y los modulos), nunca uno bajo .gradle" {
+            $t = @(Get-AndroidGradleCacheTargets -GradleHome $gh -Proyecto $proy)
+            ($t -join '|') | Should Match ([regex]::Escape((Join-Path $proy '.gradle')))
+            @($t | Where-Object { $_ -eq (Join-Path $proy 'build') }).Count | Should Be 1
+            @($t | Where-Object { $_ -eq (Join-Path $proy 'app\build') }).Count | Should Be 1
+            @($t | Where-Object { $_ -match '\\\.gradle\\build$' }).Count | Should Be 0
+        }
+        It "solo lo que existe" {
+            @(Get-AndroidGradleCacheTargets -GradleHome (Join-Path $RaizTmp 'no-existe-gh')).Count | Should Be 0
+        }
+    }
+
+    Context "Clear-AndroidGradleCache" {
+        Mock Stop-GradleDaemons { 0 }   # no tocar los daemon de verdad de la maquina
+
+        It "borra caches y daemon, conserva las distribuciones, y dice cuanto libero" {
+            $g = Join-Path $RaizTmp 'gh-clear'
+            foreach ($d in (Join-Path $g 'caches'), (Join-Path $g 'daemon'), (Join-Path $g 'wrapper\dists')) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+            [IO.File]::WriteAllText((Join-Path $g 'caches\a.bin'), ('x' * (2 * 1MB)))
+            $r = Clear-AndroidGradleCache -GradleHome $g
+            Test-Path -LiteralPath (Join-Path $g 'caches') | Should Be $false
+            Test-Path -LiteralPath (Join-Path $g 'daemon') | Should Be $false
+            Test-Path -LiteralPath (Join-Path $g 'wrapper\dists') | Should Be $true
+            @($r.Borradas).Count | Should Be 2
+            $r.LiberadoMb | Should BeGreaterThan 0
+        }
+
+        It "lo que algo tiene abierto sale en NoSePudo; lo demas se borra igual" {
+            $g = Join-Path $RaizTmp 'gh-lock'
+            New-Item -ItemType Directory -Path (Join-Path $g 'caches'), (Join-Path $g 'daemon') -Force | Out-Null
+            $lock = [IO.File]::Open((Join-Path $g 'caches\abierto.bin'), 'Create', 'ReadWrite', 'None')
+            try {
+                $r = Clear-AndroidGradleCache -GradleHome $g
+                @($r.NoSePudo | Where-Object { $_ -match 'caches' }).Count | Should Be 1
+                Test-Path -LiteralPath (Join-Path $g 'daemon') | Should Be $false
+            }
+            finally { $lock.Dispose() }
+        }
+    }
+}
+
 Describe "El modo rapido (daemon de Gradle)" {
 
     It "Get-AndroidGradleOpts: sin daemon por defecto, con daemon si se pide, y el resto igual" {

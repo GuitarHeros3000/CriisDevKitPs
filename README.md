@@ -24,7 +24,7 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 
 ## Por donde entrar: `Menu.bat`
 
-El kit tiene 38 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
+El kit tiene 39 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
 pantalla que ademas responde la pregunta con la que uno llega: **que hay instalado**.
 
 ```
@@ -79,6 +79,7 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
     61  Abrir el telefono
     62  Ver el registro de la app
     63  Depurar la app en VS Code
+    64  Limpiar la cache de Gradle
 
     q  Salir
 ```
@@ -99,7 +100,7 @@ del trabajo, no la ventana**.
 CriisDevKitPs/
 ├── Empezar.bat               Empieza por aqui en un equipo nuevo
 ├── Menu.bat                  Todo lo que sabe hacer el kit
-├── bin/                      Los 38 comandos, agrupados igual que scripts/
+├── bin/                      Los 39 comandos, agrupados igual que scripts/
 │   ├── setup/                Setup-*.bat   instalar un runtime (y el SDK de Android)
 │   ├── start/                Start-*.bat   abrir su shell (y el emulador, y una app de Android)
 │   ├── env/                  Export, Import, Restore, Setup-Project, Uninstall,

@@ -48,7 +48,12 @@ minuto la version nueva esta abierta en el telefono, que se queda abierto entre 
 y otra. El ciclo de trabajo es ese: cambiar el codigo, opcion 60, Intro.
 
 La opcion **61** abre solo el telefono, sin compilar nada. La **62** y la **63**, mas
-abajo: ver lo que escribe la app, y depurarla en VS Code.
+abajo: ver lo que escribe la app, y depurarla en VS Code. La **64** limpia la cache de
+Gradle (`Clear-AndroidGradle.bat`) cuando una compilacion se queda rara: para los
+daemon de Gradle y borra `~/.gradle/caches`, `~/.gradle/daemon` y el `build\` del
+proyecto; conserva las distribuciones de Gradle (no las vuelve a bajar) salvo
+`-ConGradle`. La siguiente compilacion tarda algo mas porque vuelve a resolver las
+dependencias.
 
 Desde una consola es lo mismo:
 

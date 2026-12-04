@@ -797,6 +797,84 @@ function Get-AndroidApiForApp {
     return "$(if ($MinSdk -gt 26) { $MinSdk } else { 26 })"
 }
 
+function Get-AndroidGradleCacheTargets {
+    <#
+        Las carpetas que "limpiar la cache de Gradle" borraria, de las que
+        existen. Por defecto solo lo que se corrompe o se atasca:
+        ~/.gradle/caches y ~/.gradle/daemon. Con -Proyecto, ademas el .gradle\ y
+        los build\ (del proyecto y de sus modulos). Con -ConGradle, tambien
+        ~/.gradle/wrapper/dists (las distribuciones de Gradle) -que NO se tocan
+        por defecto: volver a bajar Gradle por el proxy de la empresa es lento-.
+    #>
+    param([string]$Proyecto, [switch]$ConGradle, [string]$GradleHome = (Join-Path $env:USERPROFILE '.gradle'))
+
+    $t = New-Object System.Collections.Generic.List[string]
+    foreach ($sub in 'caches', 'daemon') {
+        $p = Join-Path $GradleHome $sub
+        if (Test-Path -LiteralPath $p) { [void]$t.Add($p) }
+    }
+    if ($ConGradle) {
+        $p = Join-Path $GradleHome 'wrapper\dists'
+        if (Test-Path -LiteralPath $p) { [void]$t.Add($p) }
+    }
+    if ($Proyecto) {
+        $Proyecto = $Proyecto.TrimEnd('\')
+        $g = Join-Path $Proyecto '.gradle'
+        if (Test-Path -LiteralPath $g) { [void]$t.Add($g) }
+        # El build\ del proyecto y el de cada modulo (un nivel), nunca uno que
+        # cuelgue de .gradle\.
+        foreach ($b in @(Get-ChildItem -LiteralPath $Proyecto -Directory -Recurse -Depth 1 -Filter 'build' -ErrorAction SilentlyContinue |
+                    Where-Object { $_.FullName -notmatch '\\\.gradle\\' })) {
+            [void]$t.Add($b.FullName)
+        }
+    }
+    return $t.ToArray()
+}
+
+function Stop-GradleDaemons {
+    <#
+        Para los daemon de Gradle en marcha: bloquean los archivos de la cache y
+        no dejarian borrarla. Son java.exe cuya linea de comandos es la de un
+        daemon de Gradle. Devuelve cuantos cerro.
+    #>
+    $procs = @(Get-CimInstance Win32_Process -Filter "Name='java.exe' or Name='javaw.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -match 'GradleDaemon|org\.gradle\.launcher\.daemon' })
+    foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+    if ($procs.Count) { Wait-Process -Id @($procs | ForEach-Object { $_.ProcessId }) -Timeout 10 -ErrorAction SilentlyContinue }
+    return @($procs).Count
+}
+
+function Clear-AndroidGradleCache {
+    <#
+        Borra la cache de Gradle (ver Get-AndroidGradleCacheTargets), tras parar
+        los daemon que la tienen bloqueada. La siguiente compilacion vuelve a
+        resolver las dependencias (las baja otra vez, por el proxy si lo hay);
+        las distribuciones de Gradle se conservan salvo -ConGradle.
+
+        Devuelve Borradas, NoSePudo (lo que algo tenia abierto), LiberadoMb y
+        DaemonsParados.
+    #>
+    param([string]$Proyecto, [switch]$ConGradle, [string]$GradleHome = (Join-Path $env:USERPROFILE '.gradle'))
+
+    $parados = Stop-GradleDaemons
+    $targets = @(Get-AndroidGradleCacheTargets -Proyecto $Proyecto -ConGradle:$ConGradle -GradleHome $GradleHome)
+    $bytes = 0
+    foreach ($d in $targets) {
+        $bytes += (@(Get-ChildItem -LiteralPath $d -Recurse -File -Force -ErrorAction SilentlyContinue) | Measure-Object -Property Length -Sum).Sum
+    }
+    $borradas = @(); $quedan = @()
+    foreach ($d in $targets) {
+        try { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction Stop; $borradas += $d }
+        catch { $quedan += $d }
+    }
+    return [PSCustomObject]@{
+        Borradas       = $borradas
+        NoSePudo       = $quedan
+        LiberadoMb     = [math]::Round($bytes / 1MB, 0)
+        DaemonsParados = $parados
+    }
+}
+
 # --------------------------------------------------------------------------
 # Start-AndroidApp: de la carpeta del proyecto a la app abierta en el telefono
 # --------------------------------------------------------------------------

@@ -51,11 +51,13 @@ $tal = [ordered]@{
     'scripts\start\Start-AndroidApp.ps1'      = 'scripts\start\Start-AndroidApp.ps1'
     'scripts\start\Start-AndroidEmulator.ps1' = 'scripts\start\Start-AndroidEmulator.ps1'
     'scripts\start\Start-AndroidLog.ps1'      = 'scripts\start\Start-AndroidLog.ps1'
+    'scripts\start\Clear-AndroidGradle.ps1'   = 'scripts\start\Clear-AndroidGradle.ps1'
     'scripts\setup\Setup-AndroidEnv.ps1'      = 'scripts\setup\Setup-AndroidEnv.ps1'
     'scripts\setup\Setup-JavaEnv.ps1'         = 'scripts\setup\Setup-JavaEnv.ps1'
     'bin\start\Start-AndroidApp.bat'          = 'bin\start\Start-AndroidApp.bat'
     'bin\start\Start-AndroidEmulator.bat'     = 'bin\start\Start-AndroidEmulator.bat'
     'bin\start\Start-AndroidLog.bat'          = 'bin\start\Start-AndroidLog.bat'
+    'bin\start\Clear-AndroidGradle.bat'       = 'bin\start\Clear-AndroidGradle.bat'
 }
 
 # Lo que dicen los scripts del kit completo y en el paquete es otra cosa: un
