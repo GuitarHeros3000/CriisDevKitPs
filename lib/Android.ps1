@@ -1459,6 +1459,18 @@ function Select-AndroidUsbDevice {
     return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono por USB. Conectalo con el cable, activa 'Depuracion por USB' en las Opciones de desarrollador, y acepta el aviso que sale en la pantalla." }
 }
 
+function Get-AndroidUninstallResult {
+    <#
+        Como leer la salida de "adb uninstall": ok (se quito), no-estaba (la app
+        no estaba instalada en el telefono: no es un fallo) o error (otra cosa).
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    $t = "$Salida"
+    if ($t -match '(?im)^\s*Success') { return 'ok' }
+    if ($t -match '(?i)not installed|Unknown package') { return 'no-estaba' }
+    return 'error'
+}
+
 function ConvertFrom-LogcatLine {
     <#
         Una linea de "adb logcat -v threadtime" por partes: Hora, Pid, Nivel

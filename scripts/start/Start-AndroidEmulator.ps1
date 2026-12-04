@@ -34,6 +34,11 @@
     "Depuracion por USB" activada). Instala, abre y depura igual.
 .PARAMETER Serie
     Con -Usb y varios telefonos conectados, cual (su serie de "adb devices").
+.PARAMETER Desinstalar
+    Quita del telefono la app -Paquete (adb uninstall) y termina. No arranca
+    nada: usa el telefono que ya este abierto o conectado. No toca el SDK.
+.PARAMETER Paquete
+    Con -Desinstalar, la app que quitar (com.empresa.app).
 .EXAMPLE
     .\Start-AndroidEmulator.ps1
 .EXAMPLE
@@ -63,7 +68,11 @@ param(
 
     [switch]$Usb,
 
-    [string]$Serie
+    [string]$Serie,
+
+    [switch]$Desinstalar,
+
+    [string]$Paquete
 )
 
 $ErrorActionPreference = "Stop"
@@ -99,6 +108,35 @@ if ($Apk) {
 # ANDROID_SDK_ROOT y los telefonos en ANDROID_AVD_HOME.
 $e = Get-AndroidEnvironment -Sdk $AndroidSdk -Jdk (Get-KitJdkForAndroid)
 foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
+
+# Quitar una app del telefono: ni se arranca ni se instala nada; se usa el
+# telefono que ya este abierto o conectado.
+if ($Desinstalar) {
+    if ([string]::IsNullOrWhiteSpace($Paquete)) {
+        Write-Log "Di que app quitar:  -Desinstalar -Paquete com.empresa.app" "ERROR"; exit 1
+    }
+    $Paquete = $Paquete.Trim()
+    if ($Usb) {
+        $sel = Select-AndroidUsbDevice -Dispositivos @(Get-AndroidUsbDevices -Adb $adb) -Serie $Serie
+        if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
+        $serie = $sel.Serie
+    }
+    else {
+        $emus = @(Get-AndroidEmulators -Adb $adb)
+        $casa = $AndroidAvdHome.TrimEnd('\') + '\'
+        $nuestros = @($emus | Where-Object { $_.Avd -and $_.Avd.StartsWith($casa, [StringComparison]::OrdinalIgnoreCase) })
+        $pick = if ($nuestros.Count) { $nuestros } else { $emus }
+        $serie = $pick[0].Serie
+        if (-not $serie) { Write-Log "No hay ningun telefono abierto. Abrelo primero (opcion 61), o si es un movil por USB usa -Usb." "ERROR"; exit 1 }
+    }
+    Write-Log "Quitando $Paquete de $serie..."
+    $r = Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'uninstall', $Paquete) -Quiet
+    switch (Get-AndroidUninstallResult -Salida ([string]$r.Output)) {
+        'ok'        { Write-Log "Quitada del telefono: $Paquete" "SUCCESS"; exit 0 }
+        'no-estaba' { Write-Log "La app $Paquete no estaba instalada en ese telefono." "WARN"; exit 0 }
+        default     { Write-Log "No se pudo quitar: $($r.Output.Trim())" "ERROR"; exit 1 }
+    }
+}
 
 if ($Usb) {
     # Un telefono de verdad: no se arranca nada, solo se elige el conectado.

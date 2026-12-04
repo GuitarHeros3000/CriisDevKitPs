@@ -337,6 +337,8 @@ la app y la abre. Si el emulador ya estaba abierto lo reutiliza.
 
 - **`-EnFrio`**: arranca Android de cero, pero conserva las apps y sus datos.
 - **`-Borrar`**: deja el telefono como recien comprado.
+- **`-Desinstalar -Paquete com.empresa.app`** (opcion 65): quita solo esa app del
+  telefono que ya este abierto o conectado, sin tocar el SDK. Con `-Usb`, de un movil.
 
 ### En un telefono de verdad, por USB
 
