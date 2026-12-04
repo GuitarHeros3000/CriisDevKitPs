@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 38 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 39 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -112,6 +112,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 61; Grupo = 'ANDROID';   Texto = 'Abrir el telefono';         Bat = 'Start-AndroidEmulator.bat'; Clave = $null; Pide = $null }
     $ops += [PSCustomObject]@{ Num = 62; Grupo = 'ANDROID';   Texto = 'Ver el registro de la app'; Bat = 'Start-AndroidLog.bat'; Clave = $null; Pide = $null }
     $ops += [PSCustomObject]@{ Num = 63; Grupo = 'ANDROID';   Texto = 'Depurar la app en VS Code'; Bat = 'Start-AndroidApp.bat'; Clave = $null; Pide = 'android-depurar' }
+    $ops += [PSCustomObject]@{ Num = 64; Grupo = 'ANDROID';   Texto = 'Limpiar la cache de Gradle'; Bat = 'Clear-AndroidGradle.bat'; Clave = $null; Pide = $null }
 
     return $ops
 }

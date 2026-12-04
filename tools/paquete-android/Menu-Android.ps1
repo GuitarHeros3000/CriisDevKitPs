@@ -49,6 +49,7 @@ while ($true) {
     Write-Host "    4  Depurar la app en VS Code"
     Write-Host ""
     Write-Host "    5  Quitar Android (y el Java que instalo)"
+    Write-Host "    6  Limpiar la cache de Gradle (si una compilacion se queda rara)"
     Write-Host ""
     Write-Host "    q  Salir" -ForegroundColor DarkGray
     Write-Host ""
@@ -75,6 +76,7 @@ while ($true) {
             Invoke-PaqueteScript -Nombre 'Start-AndroidLog.ps1'
         }
         '5' { Invoke-PaqueteScript -Nombre 'Setup-AndroidEnv.ps1' -Argumentos @('-Quitar', '-ConJava') }
+        '6' { Invoke-PaqueteScript -Nombre 'Clear-AndroidGradle.ps1' }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }
 

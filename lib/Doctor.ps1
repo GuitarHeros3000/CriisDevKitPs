@@ -2001,6 +2001,8 @@ function Test-KitIntegrity {
         "bin\start\Start-AndroidApp.bat",
         "scripts\start\Start-AndroidLog.ps1",
         "bin\start\Start-AndroidLog.bat",
+        "scripts\start\Clear-AndroidGradle.ps1",
+        "bin\start\Clear-AndroidGradle.bat",
         "bin\kit\Doctor-Env.bat",
         "bin\env\Uninstall-Env.bat",
         "bin\kit\Run-Tests.bat",

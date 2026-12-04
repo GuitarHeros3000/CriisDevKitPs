@@ -29,6 +29,7 @@ Doble clic en **`Android.bat`**:
     4  Depurar la app en VS Code
 
     5  Quitar Android (y el Java que instalo)
+    6  Limpiar la cache de Gradle
 ```
 
 **La primera vez**, opcion **1** y la carpeta del proyecto (la que tiene
@@ -41,7 +42,9 @@ aceptar la licencia de Google: se escribe `SI`. Tarda unos minutos y descarga ha
 nada, compila y abre la version nueva en el telefono, que se queda abierto entre una
 y otra. Cambiar el codigo, 1, Intro: menos de un minuto.
 
-La opcion **2** abre solo el telefono. La **5** quita todo lo que se instalo.
+La opcion **2** abre solo el telefono. La **5** quita todo lo que se instalo. La **6**
+limpia la cache de Gradle si una compilacion se queda rara (la siguiente tarda un poco
+mas porque vuelve a bajar lo del proyecto).
 
 ## Ver lo que hace la app, y depurarla
 
