@@ -296,11 +296,26 @@ Describe "El telefono virtual" {
 
 Describe "Lo demas" {
 
-    It "del badging de un APK saca su paquete y la actividad con que arranca" {
+    It "del badging de un APK saca su paquete, la actividad con que arranca y el minSdk" {
         $t = "package: name='com.empresa.app' versionCode='1' versionName='1.0'`nsdkVersion:'26'`nlaunchable-activity: name='com.empresa.app.MainActivity'  label='App'"
         $i = ConvertFrom-AaptBadging -Texto $t
         $i.Paquete | Should Be 'com.empresa.app'
         $i.Actividad | Should Be 'com.empresa.app.MainActivity'
+        $i.MinSdk | Should Be 26
+        # Sin sdkVersion, MinSdk queda en nulo (no se inventa).
+        (ConvertFrom-AaptBadging -Texto "package: name='x'").MinSdk | Should BeNullOrEmpty
+    }
+
+    It "la tarea de Gradle: assembleDebug normal, assembleRelease con -Release" {
+        Get-AndroidBuildTask | Should Be 'assembleDebug'
+        Get-AndroidBuildTask -Release | Should Be 'assembleRelease'
+    }
+
+    It "la API del telefono: 26 de minimo, o el minSdk de la app si pide mas" {
+        Get-AndroidApiForApp -MinSdk 0  | Should Be '26'
+        Get-AndroidApiForApp -MinSdk 24 | Should Be '26'
+        Get-AndroidApiForApp -MinSdk 26 | Should Be '26'
+        Get-AndroidApiForApp -MinSdk 30 | Should Be '30'
     }
 
     It "el JDK para Gradle: el mas alto de 17 o mas, o el que se pida" {
@@ -659,6 +674,14 @@ Describe "Start-AndroidApp: que falta y donde quedo la app" {
         (Get-Item (Join-Path $mod 'debug\vieja.apk')).LastWriteTime = (Get-Date).AddYears(-5)
         (Get-Item (Join-Path $mod 'androidTest\debug\pruebas.apk')).LastWriteTime = (Get-Date).AddMinutes(5)
         (Get-AndroidBuiltApk -Proyecto (Join-Path $RaizTmp 'proy') -Modulo 'app').Name | Should Be 'app-debug.apk'
+    }
+
+    # Con -Release, la APK esta en apk\release\: el mismo buscador la encuentra.
+    It "tambien encuentra la APK de release (la mas reciente)" {
+        $mod = Join-Path $RaizTmp 'proy-rel\app\build\outputs\apk'
+        New-Item -ItemType Directory -Path (Join-Path $mod 'release') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $mod 'release\app-release-unsigned.apk'), 'x')
+        (Get-AndroidBuiltApk -Proyecto (Join-Path $RaizTmp 'proy-rel') -Modulo 'app').Name | Should Be 'app-release-unsigned.apk'
     }
 
     It "se acuerda del proyecto, y olvida uno que ya no existe" {

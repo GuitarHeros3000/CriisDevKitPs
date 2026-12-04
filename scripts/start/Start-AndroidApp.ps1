@@ -49,6 +49,13 @@
     emulador. Depurar (-Depurar) funciona igual.
 .PARAMETER Serie
     Con -Usb y varios telefonos conectados, cual (su serie de "adb devices").
+.PARAMETER Apk
+    Instala y abre una APK ya hecha (la que te pasaron), sin compilar ni
+    proyecto. Elige el telefono segun lo que la APK pida (su minSdk). No se puede
+    depurar asi: para depurar hace falta el codigo fuente.
+.PARAMETER Release
+    Compila en modo release (gradlew assembleRelease) en vez de debug. La APK de
+    release sin firmar no se puede instalar; con -SoloCompilar solo se genera.
 .EXAMPLE
     .\Start-AndroidApp.ps1 -Path C:\proyectos\mi-app
 .EXAMPLE
@@ -72,7 +79,11 @@ param(
 
     [switch]$Usb,
 
-    [string]$Serie
+    [string]$Serie,
+
+    [string]$Apk,
+
+    [switch]$Release
 )
 
 $ErrorActionPreference = "Stop"
@@ -86,6 +97,38 @@ $ProgressPreference = "SilentlyContinue"
 Write-Log "========================================" "INFO"
 Write-Log "  Compilar y probar una app de Android" "INFO"
 Write-Log "========================================" "INFO"
+
+# --------------------------------------------------------------------------
+# Una APK ya hecha (la que te pasaron): instalar y abrir, sin compilar.
+# --------------------------------------------------------------------------
+if ($Apk) {
+    if ($Depurar) { Write-Log "Una APK ya hecha (-Apk) no se puede depurar: no hay codigo fuente. Para depurar, compila el proyecto con -Depurar." "ERROR"; exit 1 }
+    $Apk = $Apk.Trim().Trim('"')
+    if (-not (Test-Path -LiteralPath $Apk -PathType Leaf)) { Write-Log "No existe la APK: $Apk" "ERROR"; exit 1 }
+    $Apk = (Resolve-Path -LiteralPath $Apk).ProviderPath
+
+    $datos = Get-AndroidApkInfo -Apk $Apk -Sdk $AndroidSdk
+    if ($datos -and $datos.Paquete) {
+        Write-Log "APK: $($datos.Paquete)$(if ($datos.MinSdk) { " (necesita Android $($datos.MinSdk) o mas)" })" "INFO"
+    }
+
+    $global:LASTEXITCODE = 0
+    if ($Usb) {
+        & (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Usb -Serie $Serie -Apk $Apk
+        exit $LASTEXITCODE
+    }
+
+    $Api = Get-AndroidApiForApp -MinSdk $(if ($datos) { [int]$datos.MinSdk } else { 0 })
+    # El telefono para esa API, si falta: se crea, como la opcion normal.
+    if (-not (Test-Path -LiteralPath (Join-Path $AndroidSdk 'emulator\emulator.exe')) -or (Get-AndroidAvds) -notcontains "kit-api$Api") {
+        Write-Log "Preparando el telefono (Android API $Api)..."
+        & (Resolve-KitScript -Nombre 'Setup-AndroidEnv.ps1') -Emulador -Api $Api -SinResumen
+        if ($LASTEXITCODE -ne 0) { Write-Log "No se pudo preparar el telefono (arriba esta por que)." "ERROR"; exit 1 }
+    }
+    $global:LASTEXITCODE = 0
+    & (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Api $Api -Apk $Apk
+    exit $LASTEXITCODE
+}
 
 if ([string]::IsNullOrWhiteSpace($Path)) { $Path = Get-AndroidLastProject }
 if ([string]::IsNullOrWhiteSpace($Path)) {
@@ -107,7 +150,7 @@ if (-not $info) {
 
 # Android 8 (API 26) es el minimo con el que se trabaja; si la app pide uno
 # mas alto, el telefono tiene que ser ese o no la podria instalar.
-if (-not $Api) { $Api = if ($info.MinSdk -and [int]$info.MinSdk -gt 26) { $info.MinSdk } else { '26' } }
+if (-not $Api) { $Api = Get-AndroidApiForApp -MinSdk $(if ($info.MinSdk) { [int]$info.MinSdk } else { 0 }) }
 
 $plan = Get-AndroidAppPlan -Info $info -Api $Api -SoloCompilar:$SoloCompilar -Usb:$Usb
 Write-Host ""
@@ -136,8 +179,9 @@ if (-not $plan.Jdk) { Write-Log "Sigue faltando el JDK $($plan.JdkMayor); sin el
 # 2. Compilar
 # --------------------------------------------------------------------------
 
+$tarea = Get-AndroidBuildTask -Release:$Release
 Write-Host ""
-Write-Log "Compilando (gradlew assembleDebug, con el JDK $($plan.JdkMayor))..."
+Write-Log "Compilando (gradlew $tarea, con el JDK $($plan.JdkMayor))..."
 if (-not (Test-Path -LiteralPath (Join-Path $Path 'build')) -and -not (Test-Path -LiteralPath (Join-Path $Path 'app\build'))) {
     Write-Log "  La primera vez Gradle baja su version y las librerias del proyecto: unos minutos, a ratos sin escribir nada." "INFO"
 }
@@ -153,7 +197,7 @@ if ($Rapido) {
     Write-Log "Modo rapido: con el daemon de Gradle. La primera vez puede saltar el aviso del firewall para java.exe (dale a Cancelar); un java.exe se queda en memoria entre compilaciones." "WARN"
 }
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$r = Invoke-AndroidBuild -Proyecto $Path -Jdk $plan.Jdk -ConDaemon:$Rapido
+$r = Invoke-AndroidBuild -Proyecto $Path -Jdk $plan.Jdk -Tarea $tarea -ConDaemon:$Rapido
 if (-not $r) { Write-Log "El proyecto no trae gradlew.bat, y es lo que fija su version de Gradle." "ERROR"; exit 1 }
 
 # La red de la empresa abre el HTTPS con su propio certificado: Windows lo
@@ -166,7 +210,7 @@ if (-not $r.Ok -and $r.Certificado) {
     if ($ca.Estado -eq 'puesta') {
         Write-Log "Puesto: $($ca.Detalle)" "SUCCESS"
         Write-Log "Compilando otra vez..."
-        $r = Invoke-AndroidBuild -Proyecto $Path -Jdk $plan.Jdk -ConDaemon:$Rapido
+        $r = Invoke-AndroidBuild -Proyecto $Path -Jdk $plan.Jdk -Tarea $tarea -ConDaemon:$Rapido
         if (-not $r.Ok -and $r.Certificado) {
             Write-Log "Sigue sin fiarse del HTTPS: el certificado que se encontro no es el que hace falta." "ERROR"
             Write-Log "  Pide a IT el certificado RAIZ de la empresa (.cer) y:  Start-AndroidApp.bat -Certificado C:\ruta\empresa.cer" "WARN"
