@@ -29,7 +29,7 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
 
 ```
   ============================================================
-   CriisDevKit v2.5.0   -   entornos de desarrollo sin admin
+   CriisDevKit v2.6.0   -   entornos de desarrollo sin admin
   ============================================================
 
    Instalado: python 3.12
