@@ -108,7 +108,7 @@ Ninguno es un error; el telefono arranca igual.
 
 | Aviso | Que es |
 |---|---|
-| `unsupported Vulkan API level` | El driver de graficos del equipo es antiguo para lo que pide el emulador, y dibuja con el procesador. Funciona, algo mas lento. Lo arreglaria actualizar el driver (IT). |
+| `unsupported Vulkan API level` | El driver de graficos es antiguo para el Vulkan que pide el emulador. El paquete arranca el emulador usando la tarjeta por Direct3D (ANGLE), que no necesita ese Vulkan; si no hay tarjeta usable, dibuja con el procesador (funciona, algo mas lento). |
 | `Failed to load snapshot 'default_boot'` y `does not have the requested snapshot` | Es la primera vez: todavia no hay donde se quedo. Si lo cierras con la X, la siguiente arranca en segundos y no sale. |
 | `Failed to process .ini file` | Un archivo de ajustes que aun no existe; se crea solo. |
 | `Failed to load opengl32sw` | Busca una pieza de graficos que no trae, y usa la de Windows. |

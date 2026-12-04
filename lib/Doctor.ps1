@@ -1321,6 +1321,19 @@ function Test-AndroidInstall {
     $acc = Test-AndroidEmulatorAccel -Sdk $AndroidSdk
     Write-Check "  aceleracion" $acc.Texto $(if ($acc.Ok) { 'ok' } else { 'fail' })
 
+    # Con que graficos arrancaria el kit el emulador en este equipo.
+    if (Get-Command Get-AndroidGpuForHost -ErrorAction SilentlyContinue) {
+        $modo = Get-AndroidGpuForHost
+        $comoSoftware = ($modo -eq 'swiftshader_indirect')
+        Write-Check "  graficos" $(switch ($modo) {
+            'host' { 'la tarjeta (host OpenGL)' }
+            'angle_indirect' { 'la tarjeta (ANGLE / Direct3D 11)' }
+            'swiftshader_indirect' { 'por software (sin tarjeta usable; mas lento)' }
+            default { $modo }
+        }) $(if ($comoSoftware) { 'info' } else { 'ok' })
+        if ($comoSoftware) { Write-Detail "Para forzar la tarjeta:  .\bin\start\Start-AndroidEmulator.bat -Gpu host" }
+    }
+
     $avds = @(Get-AndroidAvds)
     if (-not $avds.Count) {
         Write-Check "  telefonos virtuales" "ninguno" 'warn'

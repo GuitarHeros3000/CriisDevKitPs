@@ -72,7 +72,13 @@ param(
 
     [switch]$Desinstalar,
 
-    [string]$Paquete
+    [string]$Paquete,
+
+    # El modo de graficos del emulador (-gpu). Por defecto el kit elige el mejor
+    # para este equipo (ver Get-AndroidEmulatorGpuMode); 'auto' lo deja al
+    # emulador, 'host'/'angle_indirect'/'swiftshader_indirect' lo fuerzan.
+    [ValidateSet('', 'auto', 'host', 'angle_indirect', 'swiftshader_indirect', 'guest')]
+    [string]$Gpu = ''
 )
 
 $ErrorActionPreference = "Stop"
@@ -184,10 +190,11 @@ else {
     if ((Set-AndroidEmulatorAdbPath -Sdk $AndroidSdk) -eq 'puesto') {
         Write-Log "El emulador usara el adb del kit (sin el aviso 'Detected ADB')." "INFO"
     }
-    $args_ = @('-avd', $Avd, '-no-boot-anim', '-no-audio', '-netdelay', 'none', '-netspeed', 'full')
+    $modoGpu = if ($Gpu) { $Gpu } else { Get-AndroidGpuForHost }
+    $args_ = @('-avd', $Avd, '-no-boot-anim', '-no-audio', '-netdelay', 'none', '-netspeed', 'full', '-gpu', $modoGpu)
     if ($EnFrio) { $args_ += '-no-snapshot-load' }
     if ($Borrar) { $args_ += '-wipe-data' }
-    Write-Log "Arrancando $Avd..."
+    Write-Log "Arrancando $Avd (graficos: $modoGpu)..."
     Start-Process -FilePath $emu -ArgumentList $args_ -WorkingDirectory (Split-Path -Parent $emu) | Out-Null
 
     $limite = (Get-Date).AddSeconds($Espera)

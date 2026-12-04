@@ -139,6 +139,13 @@ falta:
   espera a que cargue y lo cierra en limpio; aqui, 31 s), para que la primera vez de
   verdad reanude en segundos en vez de arrancar entero (~2 min). Falta medir alli ese
   arranque con snapshot.
+- **El modo de graficos elegido (`angle_indirect`) en el equipo del trabajo.** Ese
+  equipo tiene una Intel integrada con un driver Vulkan viejo, y con `auto` el emulador
+  caia a software. El kit ahora fuerza `-gpu angle_indirect` (la tarjeta por Direct3D 11,
+  que no usa Vulkan). La decision esta cubierta por pruebas con mutacion
+  (`Get-AndroidEmulatorGpuMode`), pero falta ver alli que con ANGLE el telefono va mas
+  fluido que con el software de antes, y que arranca sin pantalla negra. Si diera
+  problemas, `-Gpu swiftshader_indirect` vuelve al software, o `-Gpu host` prueba OpenGL.
 - **El aviso "Detected ADB" del emulador** ("Could not automatically detect an ADB
   binary"), que salia alli cada vez que arranca. El emulador comprueba adb ejecutando
   `adb version`; si no le contesta a tiempo (medido ~340 ms alli y ~30 ms aqui, como
