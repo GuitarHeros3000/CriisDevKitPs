@@ -571,9 +571,57 @@ function Get-AndroidSnapshotWarmupArgs {
         ventana y sin nada que gaste (audio, animacion), con un arranque limpio.
         NO lleva -no-snapshot-save a proposito: lo que tiene que hacer es
         justamente guardar la sesion al salir.
+
+        -Gpu: el modo de graficos, el mismo con el que luego arrancara de verdad,
+        para que la sesion guardada le sirva (si no coincide, el emulador la
+        descarta y arranca entero).
     #>
-    param([Parameter(Mandatory=$true)][string]$Avd)
-    return @('-avd', $Avd, '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot-load', '-no-metrics')
+    param([Parameter(Mandatory=$true)][string]$Avd, [string]$Gpu)
+    $a = @('-avd', $Avd, '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot-load', '-no-metrics')
+    if ($Gpu) { $a += @('-gpu', $Gpu) }
+    return $a
+}
+
+function Get-AndroidEmulatorGpuMode {
+    <#
+        El modo de graficos (-gpu) con el que conviene arrancar el emulador en
+        este equipo. Por su cuenta (auto) a veces se cae a software aunque la
+        tarjeta pueda por Direct3D (paso en el equipo del trabajo, con un driver
+        Vulkan viejo): elegirlo a mano lo deja mas fluido.
+
+          - swiftshader_indirect (software): cuando no hay tarjeta usable -un
+            adaptador basico de Windows, o una sesion remota (RDP)-, donde forzar
+            la tarjeta daria pantalla negra. Lento, pero seguro.
+          - host (la tarjeta, por OpenGL): con una tarjeta dedicada (NVIDIA / AMD /
+            Intel Arc), que es donde host rinde mejor.
+          - angle_indirect (la tarjeta, por Direct3D 11): el resto -las Intel y AMD
+            integradas-, que con ANGLE van por hardware y aguantan drivers viejos
+            mejor que host.
+
+        -Controladores: los nombres de Win32_VideoController. -Remoto: si se esta
+        en una sesion remota. Se pasan aparte para poder probarlo.
+    #>
+    param(
+        [AllowEmptyCollection()][string[]]$Controladores = @(),
+        [bool]$Remoto = $false
+    )
+    if ($Remoto) { return 'swiftshader_indirect' }
+    $reales = @($Controladores | Where-Object { $_ -and $_ -notmatch '(?i)basic (display|render)|microsoft basic|remotefx|remote display|citrix|vmware svga|standard vga|software adapter|meta virtual' })
+    if (-not $reales.Count) { return 'swiftshader_indirect' }
+    if (@($reales | Where-Object { $_ -match '(?i)nvidia|geforce|quadro|\brtx\b|\bgtx\b|radeon|\bamd\b|\barc\b' }).Count) { return 'host' }
+    return 'angle_indirect'
+}
+
+function Get-AndroidGpuForHost {
+    <#
+        El modo de graficos para este equipo de verdad: lee las tarjetas
+        (Win32_VideoController) y si la sesion es remota, y decide con
+        Get-AndroidEmulatorGpuMode. Si no se puede leer, el modo seguro (software).
+    #>
+    $controladores = @()
+    try { $controladores = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { $_.Name }) } catch { }
+    $remoto = ($env:SESSIONNAME -and $env:SESSIONNAME -notmatch '^(?i)console$')
+    return Get-AndroidEmulatorGpuMode -Controladores $controladores -Remoto ([bool]$remoto)
 }
 
 function Test-AndroidHasSnapshot {
@@ -605,6 +653,7 @@ function Initialize-AndroidSnapshot {
         [string]$Sdk = $AndroidSdk,
         [string]$AvdHome = $AndroidAvdHome,
         [int]$Espera = 180,
+        [string]$Gpu,
         [scriptblock]$Lanzar
     )
 
@@ -619,7 +668,7 @@ function Initialize-AndroidSnapshot {
             param($Emu, $Adb, $Nombre, $AvdHomeL, $EsperaL)
             $quiero = (Join-Path $AvdHomeL "$Nombre.avd").TrimEnd('\')
             $env:ANDROID_AVD_HOME = $AvdHomeL
-            Start-Process -FilePath $Emu -ArgumentList (Get-AndroidSnapshotWarmupArgs -Avd $Nombre) -WorkingDirectory (Split-Path -Parent $Emu) | Out-Null
+            Start-Process -FilePath $Emu -ArgumentList (Get-AndroidSnapshotWarmupArgs -Avd $Nombre -Gpu $Gpu) -WorkingDirectory (Split-Path -Parent $Emu) | Out-Null
             $limite = (Get-Date).AddSeconds($EsperaL)
             $serie = $null; $listo = $false
             do {

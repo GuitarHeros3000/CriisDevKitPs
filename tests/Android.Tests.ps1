@@ -438,6 +438,28 @@ Describe "Lo demas" {
         Get-AndroidExternalSdk -Archivo $f | Should Be ''
     }
 
+    It "el modo de graficos del emulador segun la tarjeta del equipo" {
+        # Sesion remota: software, aunque haya tarjeta.
+        Get-AndroidEmulatorGpuMode -Controladores @('NVIDIA GeForce RTX 3060') -Remoto $true | Should Be 'swiftshader_indirect'
+        # Tarjeta dedicada: por la tarjeta (host).
+        Get-AndroidEmulatorGpuMode -Controladores @('NVIDIA GeForce RTX 3060') | Should Be 'host'
+        Get-AndroidEmulatorGpuMode -Controladores @('AMD Radeon RX 6700') | Should Be 'host'
+        # Intel integrada (como la del equipo del trabajo): ANGLE / Direct3D 11.
+        Get-AndroidEmulatorGpuMode -Controladores @('Intel(R) UHD Graphics 620') | Should Be 'angle_indirect'
+        # Solo un adaptador basico de Windows: software.
+        Get-AndroidEmulatorGpuMode -Controladores @('Microsoft Basic Display Adapter') | Should Be 'swiftshader_indirect'
+        # Sin tarjetas: software.
+        Get-AndroidEmulatorGpuMode -Controladores @() | Should Be 'swiftshader_indirect'
+        # Basica + Intel: vale la Intel.
+        Get-AndroidEmulatorGpuMode -Controladores @('Microsoft Basic Display Adapter', 'Intel(R) Iris(R) Xe Graphics') | Should Be 'angle_indirect'
+    }
+
+    It "el calentamiento del snapshot lleva el mismo -gpu que el arranque, si se da" {
+        (Get-AndroidSnapshotWarmupArgs -Avd 'kit-api34' -Gpu 'angle_indirect') -join ' ' | Should Match '(?<=\s)-gpu angle_indirect(\s|$)'
+        # Sin -Gpu, no se mete la opcion.
+        (Get-AndroidSnapshotWarmupArgs -Avd 'kit-api34') -join ' ' | Should Not Match '-gpu'
+    }
+
     It "el JDK para Gradle: el mas alto de 17 o mas, o el que se pida" {
         $WorkspaceRoot = Join-Path $RaizTmp 'ws-jdk'
         foreach ($v in '8', '17', '21') { New-Item -ItemType Directory -Path (Join-Path $WorkspaceRoot "Java\jdk-$v\bin") -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $WorkspaceRoot "Java\jdk-$v\bin\java.exe"), '') }
@@ -1044,6 +1066,8 @@ Describe "Doctor: la seccion de Android" {
     Mock Get-KitJdkLines { @('21') }
     # Sin SDK externo reutilizado (hermetico: no depender del estado del equipo).
     Mock Get-AndroidExternalSdk { '' }
+    # Graficos fijos (hermetico: no depender de la tarjeta del equipo de pruebas).
+    Mock Get-AndroidGpuForHost { 'host' }
 
     $AndroidRoot = Join-Path $RaizTmp 'doctor'
     $AndroidSdk = Join-Path $AndroidRoot 'sdk'

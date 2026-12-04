@@ -387,6 +387,16 @@ audio, sin camaras y sin Play Store, y con la barra de navegacion en pantalla (s
 ella, Android 8 mostraba "System UI has stopped"). Y arranque rapido: la segunda vez
 reanuda donde se quedo en vez de arrancar Android entero.
 
+**El modo de graficos lo elige el kit** segun la tarjeta del equipo, en vez de dejarlo
+en `auto` (que a veces se cae a software aunque la tarjeta pueda): una tarjeta dedicada
+(NVIDIA / AMD / Intel Arc) va por `host` (OpenGL); una Intel o AMD integrada -lo normal
+en un portatil de trabajo- por `angle_indirect` (Direct3D 11, que aguanta drivers viejos
+mejor que `host`); y sin tarjeta usable (un adaptador basico, o una sesion remota) por
+`swiftshader_indirect` (software, mas lento pero seguro). El `Doctor` dice cual saldria.
+Para forzarlo: `Start-AndroidEmulator.bat -Gpu host` (o `angle_indirect`,
+`swiftshader_indirect`, o `auto` para dejarselo al emulador). El telefono se "calienta"
+con el mismo modo con el que luego arranca, para que la sesion guardada le sirva.
+
 Para que esa ventaja valga ya desde la primera vez, al instalar el kit **calienta el
 telefono una vez** (`Initialize-AndroidSnapshot`): lo arranca sin ventana, espera a
 que cargue y lo cierra en limpio, que es cuando se guarda la sesion. Asi el primer uso

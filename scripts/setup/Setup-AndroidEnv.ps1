@@ -397,7 +397,9 @@ if ($conEmulador -and ($fallos -notcontains 'emulator') -and ($usarExterno -or (
         # de todas formas ya tarda. Si no cuaja, no es grave.
         if ($acc.Ok) {
             Write-Log "Preparando el telefono para que arranque rapido (un par de minutos, una sola vez)..." "INFO"
-            switch (Initialize-AndroidSnapshot -Avd $avd -Sdk $sdkUsar) {
+            # El mismo modo de graficos con el que luego arrancara de verdad: si
+            # no, la sesion guardada no le valdria y arrancaria entero igual.
+            switch (Initialize-AndroidSnapshot -Avd $avd -Sdk $sdkUsar -Gpu (Get-AndroidGpuForHost)) {
                 'listo'   { Write-Log "Telefono preparado: la primera vez reanudara en segundos." "SUCCESS" }
                 'ya-tiene' { }
                 default   { Write-Log "No se pudo preparar ahora; la primera vez arrancara entero (sin mas consecuencias)." "INFO" }
