@@ -1,0 +1,112 @@
+#Requires -Version 5.1
+<#
+    Pruebas de lib\Php.ps1: elegir la build de PHP y el Composer del indice, y
+    preparar el php.ini (extensiones y la CA de la empresa).
+
+    Sin red: indices fabricados con la forma de los de verdad
+    (windows.php.net/releases.json y getcomposer.org/versions).
+#>
+
+$KitRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $KitRoot "lib\Common.ps1")
+. (Join-Path $KitRoot "lib\Php.ps1")
+
+$RaizTmp = Join-Path ([IO.Path]::GetTempPath()) ("php-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $RaizTmp -Force | Out-Null
+
+Describe "PHP: elegir del indice" {
+
+    # releases.json: por rama, version y una build por tipo. La clave del build
+    # lleva el compilador (vs16/vs17...), que cambia por rama: por eso el kit no
+    # la compone, la busca.
+    $releases = @'
+{
+  "8.3": {
+    "version": "8.3.37",
+    "ts-vs16-x64":  { "zip": { "path": "php-8.3.37-Win32-vs16-x64.zip", "sha256": "bbb222" } },
+    "nts-vs16-x64": { "zip": { "path": "php-8.3.37-nts-Win32-vs16-x64.zip", "sha256": "aaa111" } }
+  },
+  "8.4": {
+    "version": "8.4.14",
+    "nts-vs17-x64": { "zip": { "path": "php-8.4.14-nts-Win32-vs17-x64.zip", "sha256": "ccc333" } },
+    "nts-vs17-x86": { "zip": { "path": "php-8.4.14-nts-Win32-vs17-x86.zip", "sha256": "ddd444" } }
+  }
+}
+'@ | ConvertFrom-Json
+
+    It "elige la build NTS x64 de la rama pedida, con su version, url y sha" {
+        $b = Select-PhpWindowsBuild -Json $releases -Linea '8.4'
+        $b.Version  | Should Be '8.4.14'
+        $b.FileName | Should Be 'php-8.4.14-nts-Win32-vs17-x64.zip'
+        $b.Sha256   | Should Be 'ccc333'
+        $b.Url      | Should Be 'https://windows.php.net/downloads/releases/php-8.4.14-nts-Win32-vs17-x64.zip'
+        # No la TS, aunque este antes en la rama.
+        (Select-PhpWindowsBuild -Json $releases -Linea '8.3').FileName | Should Be 'php-8.3.37-nts-Win32-vs16-x64.zip'
+        # Rama que no esta: nulo.
+        Select-PhpWindowsBuild -Json $releases -Linea '9.9' | Should BeNullOrEmpty
+    }
+
+    It "del /versions de Composer saca el ultimo estable y su url" {
+        $v = @'
+{ "stable": [ { "path": "/download/2.11.3/composer.phar", "version": "2.11.3" },
+              { "path": "/download/2.11.2/composer.phar", "version": "2.11.2" } ],
+  "preview": [ { "path": "/download/2.12.0-RC1/composer.phar", "version": "2.12.0-RC1" } ] }
+'@ | ConvertFrom-Json
+        $c = Select-ComposerStable -Json $v
+        $c.Version | Should Be '2.11.3'
+        $c.Url     | Should Be 'https://getcomposer.org/download/2.11.3/composer.phar'
+        $c.ShaUrl  | Should Be 'https://getcomposer.org/download/2.11.3/composer.phar.sha256sum'
+    }
+}
+
+Describe "PHP: php.ini" {
+
+    It "una directiva se pone descomentando la que hubiera, o anadiendo si no esta" {
+        $ini = ";openssl.cafile=`r`nmemory_limit=128M`r`n"
+        $r = Set-PhpIniDirective -Texto $ini -Clave 'openssl.cafile' -Valor '"C:\x\cacert.pem"'
+        $r | Should Match '(?m)^openssl\.cafile="C:\\x\\cacert\.pem"\r?$'
+        $r | Should Not Match '(?m)^;openssl\.cafile'
+        # Lo que no tocaba, intacto.
+        $r | Should Match 'memory_limit=128M'
+        # El CRLF se conserva (no se queda a medias).
+        $r | Should Match 'cacert\.pem"\r\n'
+        # Si no estaba, se anade.
+        (Set-PhpIniDirective -Texto 'x=1' -Clave 'curl.cainfo' -Valor 'y') | Should Match '(?m)^curl\.cainfo=y\r?$'
+    }
+
+    It "una extension se activa descomentando ';extension=curl'" {
+        $ini = ";extension=curl`r`n;extension=gd`r`nextension=mbstring`r`n"
+        $r = Enable-PhpExtension -Texto $ini -Nombre 'curl'
+        $r | Should Match '(?m)^extension=curl\r?$'
+        # gd sigue comentada (no se tocan otras).
+        $r | Should Match '(?m)^;extension=gd\r?$'
+        # Una que ya estaba activa se deja igual (no se duplica).
+        (Enable-PhpExtension -Texto $ini -Nombre 'mbstring') | Should Be $ini
+    }
+}
+
+Describe "PHP: la CA de la empresa en el bundle" {
+
+    $php = Join-Path $RaizTmp 'php-8.4'
+    New-Item -ItemType Directory -Path (Join-Path $php 'extras\ssl') -Force | Out-Null
+    $cafile = Join-Path $php 'extras\ssl\cacert.pem'
+    [IO.File]::WriteAllText($cafile, "# raices publicas`r`n-----BEGIN CERTIFICATE-----`r`nPUBLICA==`r`n-----END CERTIFICATE-----`r`n")
+    $pem = Join-Path $RaizTmp 'corp.pem'
+    [IO.File]::WriteAllText($pem, "-----BEGIN CERTIFICATE-----`r`nEMPRESAXYZ==`r`n-----END CERTIFICATE-----`r`n")
+
+    It "anade la CA de la empresa al bundle sin perder las raices, y no duplica" {
+        Get-PhpCorpCa -PhpPath $php -PemPath $pem | Should Be $false
+        Set-PhpCorpCa -PhpPath $php -PemPath $pem | Should Be $true
+        $t = [IO.File]::ReadAllText($cafile)
+        $t | Should Match 'PUBLICA=='      # las publicas siguen
+        $t | Should Match 'EMPRESAXYZ=='   # y esta la de la empresa
+        Get-PhpCorpCa -PhpPath $php -PemPath $pem | Should Be $true
+        # Segunda vez: no la mete dos veces.
+        Set-PhpCorpCa -PhpPath $php -PemPath $pem | Should Be $true
+        ([regex]::Matches([IO.File]::ReadAllText($cafile), 'EMPRESAXYZ==')).Count | Should Be 1
+    }
+
+    It "sin PEM de la empresa, no hace nada" {
+        Set-PhpCorpCa -PhpPath $php -PemPath (Join-Path $RaizTmp 'no-existe.pem') | Should Be $false
+    }
+}

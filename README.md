@@ -18,13 +18,14 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 | [Llevarse el entorno](docs/portabilidad.md) | El bundle para una maquina sin internet, y reproducir un entorno con `devenv.json` |
 | [Install-NoAdmin](docs/install-noadmin.md) | Instalar software de terceros en modo portable |
 | [Android](docs/android.md) | Compilar una app y abrirla en un telefono virtual ligero, de una vez: sin admin, sin Android Studio y sin avisos del firewall |
+| [PHP y Composer](docs/php.md) | PHP portable y Composer sin admin, con su shell y la CA de la empresa en php.ini para que el HTTPS y Composer funcionen en la red del trabajo |
 | [Runtime de Visual C++](docs/vcruntime.md) | Las DLL que pide un programa ajeno (2012, 2013 o 2015-2022), junto a el y sin admin; y por que no arranca un programa |
 | [Trabajar en el kit](docs/desarrollo.md) | Las pruebas, el CI y como anadir un runtime nuevo |
 | [Pendientes y decisiones](docs/pendientes.md) | Lo que falta comprobar en otra maquina, y lo que se decidio NO hacer |
 
 ## Por donde entrar: `Menu.bat`
 
-El kit tiene 41 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
+El kit tiene 43 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
 pantalla que ademas responde la pregunta con la que uno llega: **que hay instalado**.
 
 ```
@@ -84,6 +85,10 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
     66  Captura o video de la pantalla
     67  Ejecutar las pruebas de la app
     68  Inspeccionar una APK (sin instalar)
+
+   PHP
+    70  Instalar PHP y Composer
+    71  Abrir PHP (shell)
 
     q  Salir
 ```

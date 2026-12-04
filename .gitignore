@@ -20,6 +20,7 @@ softwares_locked/
 /Apps/
 /VCRuntime/
 /Android/
+/Php/
 
 # El espejo interno de la empresa (lib\Proxy.ps1 lo lee de la raiz del kit):
 # lleva URLs internas, y puede que credenciales. El que se sube es el .ejemplo.

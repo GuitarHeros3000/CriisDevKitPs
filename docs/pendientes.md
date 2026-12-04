@@ -174,6 +174,24 @@ falta:
 .\bin\start\Start-AndroidApp.bat -Path C:\ruta\del\proyecto
 ```
 
+### 8. PHP y Composer en un equipo de verdad
+
+Las partes testeables estan cubiertas con mutacion (elegir la build del indice, el
+`php.ini`, anadir la CA de la empresa al bundle), pero aqui no se instala PHP, asi que
+falta verlo de punta a punta en un equipo:
+
+```powershell
+.\bin\setup\Setup-PhpEnv.bat
+.\bin\start\Start-PhpEnv.bat
+```
+
+Que comprobar: que baja PHP (NTS x64) y Composer contra su SHA-256, que `php --version`
+y `composer --version` responden en el shell, que `composer install` en un proyecto de
+prueba funciona, y -en la red del trabajo- que con la CA de la empresa en el bundle
+(`extras\ssl\cacert.pem`, `openssl.cafile`/`curl.cainfo` en `php.ini`, `COMPOSER_CAFILE`
+en el shell) Composer no da "SSL certificate problem". El indice de windows.php.net
+redirige a downloads.php.net; confirmar que el proxy del trabajo deja ambos.
+
 ## Decisiones tomadas
 
 ### No hay manifiesto de hashes de lo instalado
