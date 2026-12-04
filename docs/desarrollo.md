@@ -38,6 +38,7 @@ porque la sintaxis de asercion cambio (`Should Be` paso a `Should -Be`).
 | `KitUpdate.Tests.ps1` | Poner una version nueva del kit sin tocar lo del usuario, dejar pendientes los `.bat` en marcha, volver atras, y que el zip que publica el CI sea el que busca `Update-Kit` |
 | `Project.Tests.ps1` | Que pide un proyecto: la linea de Python de un `requires-python`, las dependencias de `pyproject.toml` (con corchetes dentro), el JDK de un `pom.xml` y un `.venv` roto |
 | `PaqueteAndroid.Tests.ps1` | Que el zip de Android para repartir (`tools\Build-PaqueteAndroid.ps1`) se genere, arranque y lleve solo lo de Android: ni Doctor, ni Update-Kit, ni las demas librerias enteras, ni el menu del kit |
+| `Php.Tests.ps1` | Elegir la build NTS x64 de PHP y el Composer estable del indice, preparar el `php.ini` (descomentar extensiones y poner la CA), y anadir la CA de la empresa al bundle sin duplicarla |
 | `Proxy.Tests.ps1` | Enmascarado de la clave, reglas de espejo y la URL del proxy |
 | `Referencias.Tests.ps1` | Que ningun archivo mencione un comando que no esta donde dice |
 | `Runtimes.Tests.ps1` | Resolver la version de Git y de los JDK, y el shell por cada JDK |

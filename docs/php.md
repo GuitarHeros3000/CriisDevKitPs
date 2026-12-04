@@ -1,0 +1,66 @@
+# PHP y Composer
+
+PHP portable y Composer, sin permisos de administrador, y preparados para la red de
+la empresa.
+
+> Parte de la documentacion de **CriisDevKit**. Vuelta al [README](../README.md).
+
+## Como se usa
+
+Menu (`Menu.bat`), opciones **70** (instalar) y **71** (abrir el shell). O desde una
+consola:
+
+```powershell
+.\bin\setup\Setup-PhpEnv.bat               la ultima estable de la linea por defecto
+.\bin\setup\Setup-PhpEnv.bat -PhpVersion 8.3
+.\bin\start\Start-PhpEnv.bat               abre una consola con PHP y Composer
+```
+
+El shell que deja (`php<linea>-shell.bat`, p. ej. `php84-shell.bat`) abre una consola
+con `php` y `composer` en el PATH. `COMPOSER_HOME` apunta dentro del kit (no al perfil
+del usuario), asi que es portable.
+
+## Lo que instala, y como lo verifica
+
+| | De donde | Como se comprueba |
+|---|---|---|
+| PHP (Windows, NTS x64) | `windows.php.net` (su `releases.json`) | el **SHA-256** que publica ese mismo indice |
+| Composer | `getcomposer.org` (canal estable de `/versions`) | el **SHA-256** del `.sha256sum` de junto al `.phar` |
+| Bundle de CA raiz (`cacert.pem`) | `curl.se` | su **SHA-256** |
+
+Se elige la version **NTS** (sin hilos), que es la de linea de comandos, de 64 bits. En
+una maquina ARM se usa la x64 emulada (PHP no publica build nativa para Windows ARM,
+como Git). El `php.ini` sale del `php.ini-production` que trae PHP, con las extensiones
+que Composer necesita activadas (openssl, curl, mbstring, fileinfo, zip) y el
+`extension_dir` puesto.
+
+## La CA de la empresa
+
+Para que el HTTPS funcione **dentro y fuera** de la red del trabajo, el kit baja el
+bundle de CA raiz publicas (`cacert.pem`) y, si tiene guardada la CA de la empresa, se
+la **anade** (no la sustituye). El `php.ini` apunta ahi con `openssl.cafile` y
+`curl.cainfo`, y el shell pone `COMPOSER_CAFILE` al mismo archivo.
+
+Asi, en la red del trabajo -donde todo el TLS lo re-firma la CA de la empresa- Composer
+y las llamadas `https` de PHP confian en el certificado; y en casa siguen valiendo las
+raices publicas. Si la CA de la empresa se guarda **despues** de instalar PHP, cualquier
+`Setup-*` del kit la reaplica (`Sync-CorpNet`), o se vuelve a pasar por la opcion 70.
+
+El bundle vive en `Php\php-<linea>\extras\ssl\cacert.pem`.
+
+## Si algo falla
+
+- **Composer no se fia del HTTPS ("SSL certificate problem"):** falta la CA. En la red
+  del trabajo, guardala con la opcion de la CA de la empresa y vuelve a pasar por la 70.
+- **"openssl extension is required":** el `php.ini` no se cargo; comprueba que abres el
+  shell del kit (que lo pone), o reinstala con la opcion 70.
+- **No descarga (proxy):** el kit usa el proxy que tengas configurado; si pide usuario y
+  clave, ponlo en `HTTPS_PROXY` antes de instalar.
+
+## Quitarlo
+
+```powershell
+.\bin\setup\Setup-PhpEnv.bat -Quitar
+```
+
+Borra la carpeta `Php` y quita sus rutas del PATH.
