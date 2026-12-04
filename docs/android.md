@@ -76,6 +76,11 @@ entonces, ese.
   firmar no se puede instalar; con `-SoloCompilar` solo se genera (para firmarla y
   repartirla). Se combina con `-SoloCompilar`.
 
+Si una compilacion falla, ademas de ensenar el error de Gradle el kit anade una
+**pista** en lenguaje claro para los fallos mas habituales (SDK no encontrado, una
+dependencia que no baja, versiones de Java/Gradle que no cuadran, sin espacio...),
+como ya hace con PKIX. `Get-GradleErrorHint` tiene la lista.
+
 ## Ver lo que escribe la app (62)
 
 ```powershell

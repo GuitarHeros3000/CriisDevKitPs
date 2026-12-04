@@ -1036,11 +1036,47 @@ function Invoke-AndroidGradle {
     return $salida
 }
 
+function Get-GradleErrorHint {
+    <#
+        Un consejo en lenguaje claro para un fallo conocido de Gradle, mirando
+        la salida de la compilacion, o $null si no se reconoce. Los mensajes de
+        Gradle no suelen decir la causa de forma util; esto traduce los mas
+        habituales, como ya se hace con PKIX y base-extension. Devuelve el
+        primero que encaje.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    if ([string]::IsNullOrEmpty($Texto)) { return $null }
+
+    $reglas = [ordered]@{
+        'SDK location not found|Define a valid SDK location' =
+            "Gradle no encuentra el SDK de Android. El kit pone ANDROID_HOME; si falla, vuelve a instalar Android (la opcion de instalar) o revisa con el Diagnostico que ANDROID_HOME apunte al SDK del kit."
+        'Failed to find Build Tools|Install Build-Tools|requires Build Tools' =
+            "Faltan unas build-tools que el proyecto pide. Instalalas indicando su version con  -BuildTools <la version que diga>."
+        'Unsupported class file major version|compiled by a more recent version of the Java|invalid source release|Could not determine java version' =
+            "No cuadra la version de Java con la de Gradle/AGP del proyecto. El kit elige el JDK por el AGP; si el proyecto mezcla versiones, revisa su AGP y su wrapper de Gradle."
+        'Minimum supported Gradle version|requires Gradle' =
+            "La version de Gradle del wrapper del proyecto no cuadra con su plugin de Android (AGP). Eso lo fija el proyecto (gradle-wrapper.properties)."
+        'Could not resolve|Could not find [a-z]|Could not download|Could not GET|status code 4\d\d' =
+            "No pudo bajar una dependencia. Puede ser la red o el proxy de la empresa (mira si hay PKIX arriba) o que el repositorio no la tenga. El detalle esta tras 'What went wrong'."
+        'Duplicate class|more than one file was found with OS independent path' =
+            "Dos librerias del proyecto traen la misma clase (conflicto de dependencias). Es cosa del proyecto, no del kit."
+        'No space left on device|not enough space|not enough disk space' =
+            "Sin espacio en disco. Libera algo (la opcion 64 limpia la cache de Gradle) y reintenta."
+        'error: failed to compile|resource .* not found|AAPT' =
+            "Un error en los recursos (layouts, strings...) del proyecto. El detalle esta arriba, en la tarea process...Resources."
+    }
+    foreach ($p in $reglas.Keys) {
+        if ($Texto -match $p) { return $reglas[$p] }
+    }
+    return $null
+}
+
 function Invoke-AndroidBuild {
     <#
         Compila con Invoke-AndroidGradle, ensenando la salida segun sale pero
-        sin el ruido de Select-GradleLine. Devuelve Ok, Codigo y Certificado
-        (si fallo por el certificado de la red de la empresa), o $null si el
+        sin el ruido de Select-GradleLine. Devuelve Ok, Codigo, Certificado (si
+        fallo por el certificado de la red de la empresa) y Salida (lo que se
+        mostro, para traducir el error con Get-GradleErrorHint), o $null si el
         proyecto no trae gradlew.bat.
     #>
     param(
@@ -1052,13 +1088,15 @@ function Invoke-AndroidBuild {
     )
 
     $estado = @{ EnTraza = $false; Avisado = $false; Certificado = $false }
+    $lineas = New-Object System.Collections.Generic.List[string]
     $codigo = Invoke-AndroidGradle -Proyecto $Proyecto -Jdk $Jdk -Sdk $Sdk -ConDaemon:$ConDaemon -Argumentos @($Tarea, '--console=plain') -Linea {
         param($l)
         $v = Select-GradleLine -Linea $l -Estado $estado
-        if ($null -ne $v) { Write-Host $v }
+        if ($null -ne $v) { Write-Host $v; [void]$lineas.Add($v) }
     }
     if ($null -eq $codigo) { return $null }
-    return [PSCustomObject]@{ Ok = ($codigo -eq 0); Codigo = $codigo; Certificado = $estado.Certificado }
+    $salida = (@($lineas | Select-Object -Last 400) -join "`n")
+    return [PSCustomObject]@{ Ok = ($codigo -eq 0); Codigo = $codigo; Certificado = $estado.Certificado; Salida = $salida }
 }
 
 # La tarea que Get-AndroidClasspath le anade a Gradle solo para esa ejecucion

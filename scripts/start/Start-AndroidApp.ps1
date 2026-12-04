@@ -225,6 +225,8 @@ if (-not $r.Ok -and $r.Certificado) {
 }
 if (-not $r.Ok) {
     Write-Log "No compilo (codigo $($r.Codigo)). Arriba, tras 'What went wrong', esta el motivo." "ERROR"
+    $pista = Get-GradleErrorHint -Texto $r.Salida
+    if ($pista) { Write-Log "  Pista: $pista" "WARN" }
     exit 1
 }
 Set-AndroidLastProject -Ruta $Path

@@ -1238,6 +1238,31 @@ Describe "Limpiar la cache de Gradle" {
     }
 }
 
+Describe "Traducir los errores de Gradle" {
+
+    It "SDK no encontrado -> apunta a ANDROID_HOME / Doctor" {
+        (Get-GradleErrorHint -Texto 'FAILURE: ... SDK location not found. Define a valid SDK location ...') | Should Match 'ANDROID_HOME'
+    }
+    It "no pudo bajar una dependencia -> red/proxy o repositorio" {
+        (Get-GradleErrorHint -Texto 'Could not resolve com.foo:bar:1.0') | Should Match 'dependencia'
+        (Get-GradleErrorHint -Texto 'Could not GET https://repo/.../x.pom. Received status code 403') | Should Match 'dependencia'
+    }
+    It "version de Java que no cuadra" {
+        (Get-GradleErrorHint -Texto 'Unsupported class file major version 61') | Should Match 'version de Java'
+        (Get-GradleErrorHint -Texto "Could not determine java version from '17.0.1'") | Should Match 'version de Java'
+    }
+    It "sin espacio en disco" {
+        (Get-GradleErrorHint -Texto 'java.io.IOException: No space left on device') | Should Match 'espacio'
+    }
+    It "clase duplicada (conflicto de dependencias del proyecto)" {
+        (Get-GradleErrorHint -Texto 'Duplicate class com.x.Y found in modules a and b') | Should Match 'misma clase'
+    }
+    It "un error que no se reconoce no inventa pista" {
+        Get-GradleErrorHint -Texto 'algo raro que no esta en la lista' | Should BeNullOrEmpty
+        Get-GradleErrorHint -Texto '' | Should BeNullOrEmpty
+    }
+}
+
 Describe "El modo rapido (daemon de Gradle)" {
 
     It "Get-AndroidGradleOpts: sin daemon por defecto, con daemon si se pide, y el resto igual" {
