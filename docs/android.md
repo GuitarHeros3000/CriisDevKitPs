@@ -318,6 +318,25 @@ la app y la abre. Si el emulador ya estaba abierto lo reutiliza.
 - **`-EnFrio`**: arranca Android de cero, pero conserva las apps y sus datos.
 - **`-Borrar`**: deja el telefono como recien comprado.
 
+### En un telefono de verdad, por USB
+
+Con `-Usb`, en vez del telefono virtual usa uno de verdad conectado por cable, con la
+**"Depuracion por USB"** activada (en Opciones de desarrollador). Instalar, abrir y
+depurar funcionan igual; no hace falta el emulador.
+
+```powershell
+.\bin\start\Start-AndroidApp.bat -Usb                 compila e instala en el movil conectado
+.\bin\start\Start-AndroidApp.bat -Usb -Depurar        y lo deja listo para F5 en VS Code
+.\bin\start\Start-AndroidLog.bat -Usb                 su registro
+```
+
+La primera vez, el telefono pregunta **"Permitir depuracion por USB"**: acepta (marca
+la casilla de siempre si quieres). Con varios telefonos conectados, `-Serie` dice cual
+(la serie sale en `adb devices`). Si no hay ninguno listo, el kit lo dice y como
+arreglarlo (conectar, activar la depuracion, autorizar). Comprobada aqui la deteccion
+sobre un telefono real conectado; instalar y depurar van por el mismo camino que el
+emulador. Lo que requiere el equipo del trabajo es que ahi se permita usar el USB.
+
 ### Por que es ligero
 
 El telefono virtual que crea el kit esta pensado para un equipo justo de recursos:

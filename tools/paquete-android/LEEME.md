@@ -86,6 +86,12 @@ que no da es el disenador de pantallas (layouts): eso sigue siendo de Android St
 - Si al arrancar sale un aviso **"Detected ADB"**, dale a **OK**: el paquete usa su
   propio adb y no le afecta.
 
+**En un telefono de verdad (USB):** si prefieres probar en tu movil, conectalo con el
+cable, activa la "Depuracion por USB" (en Opciones de desarrollador) y, en una consola
+en esta carpeta: `bin\start\Start-AndroidApp.bat -Usb`. La primera vez el telefono
+pregunta "Permitir depuracion por USB": acepta. Depende de que tu equipo deje usar el
+USB.
+
 ## Los avisos de la ventana negra
 
 Ninguno es un error; el telefono arranca igual.

@@ -43,6 +43,12 @@
     del firewall para java.exe y de que un java.exe se queda en memoria. Por
     defecto va sin daemon (sin ese aviso). Usalo solo si compilas muchas veces
     seguidas y tu firewall te lo permite.
+.PARAMETER Usb
+    En vez del telefono virtual, instala y abre en un telefono de verdad
+    conectado por USB (con la "Depuracion por USB" activada). No hace falta el
+    emulador. Depurar (-Depurar) funciona igual.
+.PARAMETER Serie
+    Con -Usb y varios telefonos conectados, cual (su serie de "adb devices").
 .EXAMPLE
     .\Start-AndroidApp.ps1 -Path C:\proyectos\mi-app
 .EXAMPLE
@@ -62,7 +68,11 @@ param(
 
     [string]$Certificado,
 
-    [switch]$Rapido
+    [switch]$Rapido,
+
+    [switch]$Usb,
+
+    [string]$Serie
 )
 
 $ErrorActionPreference = "Stop"
@@ -99,11 +109,12 @@ if (-not $info) {
 # mas alto, el telefono tiene que ser ese o no la podria instalar.
 if (-not $Api) { $Api = if ($info.MinSdk -and [int]$info.MinSdk -gt 26) { $info.MinSdk } else { '26' } }
 
-$plan = Get-AndroidAppPlan -Info $info -Api $Api -SoloCompilar:$SoloCompilar
+$plan = Get-AndroidAppPlan -Info $info -Api $Api -SoloCompilar:$SoloCompilar -Usb:$Usb
 Write-Host ""
 Write-Host "  Proyecto : $Path" -ForegroundColor White
 Write-Host ("  Pide     : {0}JDK {1}, android-{2}{3}" -f $(if ($info.Agp) { "AGP $($info.Agp), " } else { '' }), $plan.JdkMayor, $(if ($info.CompileSdk) { $info.CompileSdk } else { '(la mas reciente)' }), $(if ($plan.BuildTools) { ", build-tools $($plan.BuildTools)" } else { '' })) -ForegroundColor Gray
-if (-not $SoloCompilar) { Write-Host "  Telefono : Android API $Api (kit-api$Api)" -ForegroundColor Gray }
+if ($Usb) { Write-Host "  Telefono : el que tengas conectado por USB" -ForegroundColor Gray }
+elseif (-not $SoloCompilar) { Write-Host "  Telefono : Android API $Api (kit-api$Api)" -ForegroundColor Gray }
 Write-Host ""
 
 # --------------------------------------------------------------------------
@@ -117,7 +128,7 @@ if ($plan.Faltan.Count -gt 0) {
     $a = $plan.SetupArgs
     & (Resolve-KitScript -Nombre 'Setup-AndroidEnv.ps1') @a
     if ($LASTEXITCODE -ne 0) { Write-Log "No se pudo instalar lo que falta (arriba esta por que)." "ERROR"; exit 1 }
-    $plan = Get-AndroidAppPlan -Info $info -Api $Api -SoloCompilar:$SoloCompilar
+    $plan = Get-AndroidAppPlan -Info $info -Api $Api -SoloCompilar:$SoloCompilar -Usb:$Usb
 }
 if (-not $plan.Jdk) { Write-Log "Sigue faltando el JDK $($plan.JdkMayor); sin el no se compila." "ERROR"; exit 1 }
 
@@ -213,7 +224,12 @@ if ($Depurar) {
 }
 
 $global:LASTEXITCODE = 0
-& (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Avd "kit-api$Api" -Apk $apk.FullName -Depurar:$Depurar -Puerto $Puerto
+if ($Usb) {
+    & (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Usb -Serie $Serie -Apk $apk.FullName -Depurar:$Depurar -Puerto $Puerto
+}
+else {
+    & (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Avd "kit-api$Api" -Apk $apk.FullName -Depurar:$Depurar -Puerto $Puerto
+}
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host ""

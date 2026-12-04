@@ -29,12 +29,19 @@
     -Depurar, que ademas prepara VS Code.
 .PARAMETER Puerto
     El puerto del puente para el depurador. Por defecto 5005.
+.PARAMETER Usb
+    En vez del telefono virtual, un telefono de verdad conectado por USB (con la
+    "Depuracion por USB" activada). Instala, abre y depura igual.
+.PARAMETER Serie
+    Con -Usb y varios telefonos conectados, cual (su serie de "adb devices").
 .EXAMPLE
     .\Start-AndroidEmulator.ps1
 .EXAMPLE
     .\Start-AndroidEmulator.ps1 -Apk app\build\outputs\apk\debug\app-debug.apk
 .EXAMPLE
     .\Start-AndroidEmulator.ps1 -Api 26
+.EXAMPLE
+    .\Start-AndroidEmulator.ps1 -Usb -Apk app\build\outputs\apk\debug\app-debug.apk
 #>
 
 param(
@@ -52,7 +59,11 @@ param(
 
     [switch]$Depurar,
 
-    [int]$Puerto = 5005
+    [int]$Puerto = 5005,
+
+    [switch]$Usb,
+
+    [string]$Serie
 )
 
 $ErrorActionPreference = "Stop"
@@ -63,12 +74,16 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 
 Write-Log "========================================" "INFO"
-Write-Log "  Emulador de Android" "INFO"
+Write-Log $(if ($Usb) { "  Telefono por USB" } else { "  Emulador de Android" }) "INFO"
 Write-Log "========================================" "INFO"
 
 $emu = Join-Path $AndroidSdk 'emulator\emulator.exe'
 $adb = Join-Path $AndroidSdk 'platform-tools\adb.exe'
-if (-not (Test-Path -LiteralPath $emu) -or -not (Test-Path -LiteralPath $adb)) {
+if (-not (Test-Path -LiteralPath $adb)) {
+    Write-Log "No esta adb (platform-tools): instalalo con  .\bin\setup\Setup-AndroidEnv.bat" "ERROR"
+    exit 1
+}
+if (-not $Usb -and -not (Test-Path -LiteralPath $emu)) {
     Write-Log "El emulador no esta instalado." "ERROR"
     Write-Log "  Instalalo con:  .\bin\setup\Setup-AndroidEnv.bat -Emulador" "WARN"
     exit 1
@@ -85,6 +100,16 @@ if ($Apk) {
 $e = Get-AndroidEnvironment -Sdk $AndroidSdk -Jdk (Get-KitJdkForAndroid)
 foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
 
+if ($Usb) {
+    # Un telefono de verdad: no se arranca nada, solo se elige el conectado.
+    $sel = Select-AndroidUsbDevice -Dispositivos @(Get-AndroidUsbDevices -Adb $adb) -Serie $Serie
+    if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
+    $serie = $sel.Serie
+    $modelo = @(Get-AndroidUsbDevices -Adb $adb | Where-Object { $_.Serie -eq $serie })[0].Modelo
+    Write-Log "Telefono por USB: $serie$(if ($modelo) { " ($modelo)" })" "SUCCESS"
+}
+else {
+# Solo sin -Usb: elegir el telefono virtual y arrancarlo (hasta "Listo en ... s").
 $avds = @(Get-AndroidAvds)
 if (-not $Avd) {
     if ($Api) { $Avd = @($avds | Where-Object { $_ -match "^kit-api$([regex]::Escape($Api))(-|$)" })[0] }
@@ -148,6 +173,7 @@ else {
     }
     Write-Log ("Listo en {0:N0} s: {1}" -f $sw.Elapsed.TotalSeconds, $serie) "SUCCESS"
 }
+}  # fin del "else" de -Usb
 
 if ($Apk) {
     Write-Log "Instalando $(Split-Path -Leaf $Apk)..."

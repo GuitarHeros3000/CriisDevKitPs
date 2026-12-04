@@ -46,7 +46,11 @@ param(
 
     [string]$Etiqueta,
 
-    [string]$Archivo
+    [string]$Archivo,
+
+    [switch]$Usb,
+
+    [string]$Serie
 )
 
 $ErrorActionPreference = "Stop"
@@ -78,18 +82,25 @@ if (-not $Paquete -and -not $Todo) {
     exit 1
 }
 
-# Que telefono: uno de los del kit si hay alguno abierto (con otros al lado,
-# el primero de la lista no tiene por que ser el bueno), y de esos, el que
-# tenga la app en marcha.
-$emus = @(Get-AndroidEmulators -Adb $adb)
-if (-not $emus.Count) { Write-Log "No hay ningun telefono abierto: abrelo primero (Start-AndroidEmulator, o Start-AndroidApp con la app)." "ERROR"; exit 1 }
-$casa = $AndroidAvdHome.TrimEnd('\') + '\'
-$nuestros = @($emus | Where-Object { $_.Avd -and $_.Avd.StartsWith($casa, [StringComparison]::OrdinalIgnoreCase) })
-$candidatos = if ($nuestros.Count) { $nuestros } else { $emus }
-$serie = $candidatos[0].Serie
-if (-not $Todo -and $candidatos.Count -gt 1) {
-    foreach ($c in $candidatos) {
-        if ((Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $c.Serie, 'shell', 'pidof', $Paquete) -Quiet).Output -match '\d') { $serie = $c.Serie; break }
+# Que telefono. Con -Usb, el de verdad conectado. Si no, uno de los del kit si
+# hay alguno abierto (con otros al lado, el primero de la lista no tiene por que
+# ser el bueno), y de esos, el que tenga la app en marcha.
+if ($Usb) {
+    $sel = Select-AndroidUsbDevice -Dispositivos @(Get-AndroidUsbDevices -Adb $adb) -Serie $Serie
+    if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
+    $serie = $sel.Serie
+}
+else {
+    $emus = @(Get-AndroidEmulators -Adb $adb)
+    if (-not $emus.Count) { Write-Log "No hay ningun telefono abierto: abrelo primero (Start-AndroidEmulator, o Start-AndroidApp con la app), o si es de verdad por USB usa -Usb." "ERROR"; exit 1 }
+    $casa = $AndroidAvdHome.TrimEnd('\') + '\'
+    $nuestros = @($emus | Where-Object { $_.Avd -and $_.Avd.StartsWith($casa, [StringComparison]::OrdinalIgnoreCase) })
+    $candidatos = if ($nuestros.Count) { $nuestros } else { $emus }
+    $serie = $candidatos[0].Serie
+    if (-not $Todo -and $candidatos.Count -gt 1) {
+        foreach ($c in $candidatos) {
+            if ((Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $c.Serie, 'shell', 'pidof', $Paquete) -Quiet).Output -match '\d') { $serie = $c.Serie; break }
+        }
     }
 }
 

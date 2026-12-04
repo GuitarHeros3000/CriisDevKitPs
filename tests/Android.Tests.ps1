@@ -1077,6 +1077,83 @@ Describe "Quitar: cerrar lo que corre desde las carpetas" {
     finally { if (-not $p.HasExited) { $p.Kill() } }
 }
 
+Describe "Telefono por USB" {
+
+    Context "Get-AndroidUsbDevices (leer adb devices -l)" {
+        $salida = @(
+            'List of devices attached'
+            'emulator-5554          device product:sdk_gphone model:sdk_gphone device:emu'
+            'R58N1234ABC            device usb:1-2 product:a51 model:SM_A515F device:a51'
+            '0123456789             unauthorized usb:1-3'
+            'FEDCBA98               offline usb:1-4'
+            ''
+        ) -join "`r`n"
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = $salida; ExitCode = 0 } } -ParameterFilter { $Arguments -contains 'devices' }
+
+        It "coge los de verdad, no el emulador, con su estado y modelo" {
+            $d = @(Get-AndroidUsbDevices -Adb 'C:\adb.exe')
+            $d.Count | Should Be 3
+            @($d | Where-Object { $_.Serie -like 'emulator-*' }).Count | Should Be 0
+            $listo = @($d | Where-Object { $_.Serie -eq 'R58N1234ABC' })[0]
+            $listo.Estado | Should Be 'device'
+            $listo.Modelo | Should Be 'SM A515F'
+            @($d | Where-Object { $_.Serie -eq '0123456789' })[0].Estado | Should Be 'unauthorized'
+            @($d | Where-Object { $_.Serie -eq 'FEDCBA98' })[0].Estado | Should Be 'offline'
+        }
+    }
+
+    Context "Select-AndroidUsbDevice (elegir, o decir por que no)" {
+        $listo  = [PSCustomObject]@{ Serie = 'AAA'; Estado = 'device'; Modelo = 'Uno' }
+        $listo2 = [PSCustomObject]@{ Serie = 'BBB'; Estado = 'device'; Modelo = 'Dos' }
+        $sinAut = [PSCustomObject]@{ Serie = 'CCC'; Estado = 'unauthorized'; Modelo = $null }
+
+        It "uno solo listo: lo elige" {
+            (Select-AndroidUsbDevice -Dispositivos @($listo)).Serie | Should Be 'AAA'
+        }
+        It "ninguno: dice que conectes el telefono y actives la depuracion USB" {
+            $r = Select-AndroidUsbDevice -Dispositivos @()
+            $r.Serie | Should BeNullOrEmpty
+            $r.Motivo | Should Match 'Depuracion por USB|Conectalo'
+        }
+        It "conectado pero sin autorizar: dice que aceptes el aviso en el telefono" {
+            $r = Select-AndroidUsbDevice -Dispositivos @($sinAut)
+            $r.Serie | Should BeNullOrEmpty
+            $r.Motivo | Should Match 'sin autorizar|Permitir depuracion'
+        }
+        It "varios listos sin decir cual: pide -Serie" {
+            $r = Select-AndroidUsbDevice -Dispositivos @($listo, $listo2)
+            $r.Serie | Should BeNullOrEmpty
+            $r.Motivo | Should Match '-Serie'
+        }
+        It "con -Serie, ese; si no esta, lo dice" {
+            (Select-AndroidUsbDevice -Dispositivos @($listo, $listo2) -Serie 'BBB').Serie | Should Be 'BBB'
+            (Select-AndroidUsbDevice -Dispositivos @($listo, $listo2) -Serie 'ZZZ').Serie | Should BeNullOrEmpty
+        }
+    }
+
+    Context "Get-AndroidAppPlan -Usb (no pide el emulador, si adb)" {
+        $sdk = Join-Path $RaizTmp 'usb-sdk'
+        foreach ($p in 'platform-tools', 'platforms;android-34') {
+            $c = Get-AndroidPackageFolder -Sdk $sdk -Path $p
+            New-Item -ItemType Directory -Path $c -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $c 'package.xml'), "<ns2:repository xmlns:ns2=`"x`"><localPackage path=`"$p`" obsolete=`"false`"><revision><major>1</major></revision></localPackage></ns2:repository>")
+        }
+        $AndroidAvdHome = Join-Path $RaizTmp 'usb-noavd'
+        $info = [PSCustomObject]@{ Agp = '8.0.0'; CompileSdk = '34'; BuildTools = $null; MinSdk = '26'; Fuente = 'app\src\main\AndroidManifest.xml' }
+
+        It "con -Usb no mete el emulador ni el telefono en lo que falta, ni en SetupArgs" {
+            $plan = Get-AndroidAppPlan -Info $info -Usb -Sdk $sdk
+            ($plan.Faltan -join ' ') | Should Not Match 'emulador|telefono|para el telefono'
+            $plan.SetupArgs.ContainsKey('Emulador') | Should Be $false
+        }
+        It "sin -Usb si pide el emulador (para contrastar)" {
+            $plan = Get-AndroidAppPlan -Info $info -Sdk $sdk
+            ($plan.Faltan -join ' ') | Should Match 'emulador'
+            $plan.SetupArgs.ContainsKey('Emulador') | Should Be $true
+        }
+    }
+}
+
 Describe "El modo rapido (daemon de Gradle)" {
 
     It "Get-AndroidGradleOpts: sin daemon por defecto, con daemon si se pide, y el resto igual" {
