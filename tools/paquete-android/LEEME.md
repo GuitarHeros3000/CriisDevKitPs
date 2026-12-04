@@ -32,6 +32,7 @@ Doble clic en **`Android.bat`**:
     6  Limpiar la cache de Gradle
     7  Quitar la app del telefono
     8  Captura o video de la pantalla
+    9  Ejecutar las pruebas de la app
 ```
 
 **La primera vez**, opcion **1** y la carpeta del proyecto (la que tiene
@@ -68,6 +69,10 @@ un ticket) y `-Crash` (solo el ultimo crash de la app, con su traza). Por ejempl
 un ticket: Intro para una foto (PNG), o `v` para grabar un video (MP4). Queda en tu
 carpeta de Imagenes, en `CriisDevKit-Android`. Desde consola: `-Video -Segundos 20`,
 o `-Salida C:\temp\bug.png` para elegir el archivo.
+
+**Opcion 9, las pruebas:** ejecuta las pruebas unitarias del proyecto y ensena cuantas
+pasan y cuantas fallan (y cuales), con el informe para abrirlo en el navegador. No
+abre el telefono.
 
 **Opcion 4, VS Code:** compila, instala y abre la app **parada**, esperando al
 depurador, y abre VS Code con el proyecto preparado para que lo **entienda**:

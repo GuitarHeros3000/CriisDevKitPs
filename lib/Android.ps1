@@ -1019,6 +1019,49 @@ function Get-AndroidBuildTask {
     return $(if ($Release) { 'assembleRelease' } else { 'assembleDebug' })
 }
 
+function Get-AndroidTestTask {
+    <# La tarea de Gradle para las pruebas unitarias (variante debug: la rapida). #>
+    return 'testDebugUnitTest'
+}
+
+function Get-AndroidTestSummary {
+    <#
+        Resume los resultados de las pruebas a partir del XML de JUnit que deja
+        Gradle (build\test-results\...\*.xml). -Xml es el contenido de esos
+        archivos. Devuelve Total, Fallos, Errores, Saltados y Fallidos (los
+        nombres de los que fallaron, Clase.metodo).
+
+        Se suma por <testsuite ... tests=".." failures=".." errors=".." skipped="..">,
+        y los que fallaron son los <testcase> que llevan dentro un <failure> o un
+        <error> (los que pasan son <testcase .../> sin cuerpo).
+    #>
+    param([AllowEmptyCollection()][string[]]$Xml = @())
+    $total = 0; $fallos = 0; $errores = 0; $saltados = 0
+    $fallidos = @()
+    foreach ($x in $Xml) {
+        if ([string]::IsNullOrWhiteSpace($x)) { continue }
+        foreach ($ts in [regex]::Matches($x, '<testsuite\b[^>]*>')) {
+            $a = $ts.Value
+            $total += [int]([regex]::Match($a, 'tests="(\d+)"').Groups[1].Value)
+            $fallos += [int]([regex]::Match($a, 'failures="(\d+)"').Groups[1].Value)
+            $errores += [int]([regex]::Match($a, 'errors="(\d+)"').Groups[1].Value)
+            $saltados += [int]([regex]::Match($a, 'skipped="(\d+)"').Groups[1].Value)
+        }
+        # El [^/>] final del grupo 1 excluye los <testcase .../> (los que pasan,
+        # auto-cerrados): sin el, "[^>]*" se comia la "/" y una prueba que pasa
+        # salia emparejada con el </testcase> del fallo siguiente.
+        foreach ($tc in [regex]::Matches($x, '(?s)<testcase\b([^>]*[^/>])>(.*?)</testcase>')) {
+            if ($tc.Groups[2].Value -match '<(failure|error)\b') {
+                $attrs = $tc.Groups[1].Value
+                $nombre = [regex]::Match($attrs, 'name="([^"]*)"').Groups[1].Value
+                $clase = [regex]::Match($attrs, 'classname="([^"]*)"').Groups[1].Value
+                $fallidos += $(if ($clase) { "$clase.$nombre" } else { $nombre })
+            }
+        }
+    }
+    return [PSCustomObject]@{ Total = $total; Fallos = $fallos; Errores = $errores; Saltados = $saltados; Fallidos = @($fallidos) }
+}
+
 function Get-AndroidApiForApp {
     <#
         La API del telefono para una app: Android 8 (26) es el minimo con el que

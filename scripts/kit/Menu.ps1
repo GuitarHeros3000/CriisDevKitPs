@@ -115,6 +115,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 64; Grupo = 'ANDROID';   Texto = 'Limpiar la cache de Gradle'; Bat = 'Clear-AndroidGradle.bat'; Clave = $null; Pide = $null }
     $ops += [PSCustomObject]@{ Num = 65; Grupo = 'ANDROID';   Texto = 'Quitar la app del telefono'; Bat = 'Start-AndroidEmulator.bat'; Clave = $null; Pide = 'android-desinstalar' }
     $ops += [PSCustomObject]@{ Num = 66; Grupo = 'ANDROID';   Texto = 'Captura o video de la pantalla'; Bat = 'Start-AndroidCapture.bat'; Clave = $null; Pide = 'android-captura' }
+    $ops += [PSCustomObject]@{ Num = 67; Grupo = 'ANDROID';   Texto = 'Ejecutar las pruebas de la app'; Bat = 'Start-AndroidApp.bat'; Clave = $null; Pide = 'android-pruebas' }
 
     return $ops
 }
@@ -287,17 +288,19 @@ function Invoke-Opcion {
                 $argumentos = @('-Version', $vc.Version)
             }
         }
-        { $_ -in 'android-app', 'android-depurar' } {
+        { $_ -in 'android-app', 'android-depurar', 'android-pruebas' } {
             # La del proyecto de la ultima vez, por defecto: el ciclo de trabajo
             # es volver a esta opcion y darle a Intro.
             . (Join-Path $DevKitRoot 'lib\Android.ps1')
             Write-Host ""
             Write-Host "   La carpeta del proyecto: la que tiene gradlew.bat." -ForegroundColor DarkGray
-            Write-Host "   La primera vez instala lo que falte (puede ser 1 GB); despues, solo compila y abre." -ForegroundColor DarkGray
+            if ($Op.Pide -eq 'android-pruebas') { Write-Host "   Ejecuta las pruebas unitarias y ensena cuantas pasan y cuantas fallan." -ForegroundColor DarkGray }
+            else { Write-Host "   La primera vez instala lo que falte (puede ser 1 GB); despues, solo compila y abre." -ForegroundColor DarkGray }
             $r = Read-Texto -Prompt "   Carpeta del proyecto" -PorDefecto (Get-AndroidLastProject)
             if (-not $r) { return }
             $argumentos = @('-Path', $r.Trim('"'))
             if ($Op.Pide -eq 'android-depurar') { $argumentos += '-Depurar' }
+            if ($Op.Pide -eq 'android-pruebas') { $argumentos += '-Pruebas' }
         }
         'android-desinstalar' {
             Write-Host ""

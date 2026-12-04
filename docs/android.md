@@ -134,6 +134,22 @@ screencap` (los bytes tal cual, sin que Windows corrompa el PNG); el video, `adb
 screenrecord` dentro del telefono y luego lo trae. La ruta y el recorte los deciden
 `Get-AndroidCaptureFile` y `Get-AndroidScreenrecordArgs`, cubiertos con pruebas y mutacion.
 
+## Ejecutar las pruebas de la app (67)
+
+```powershell
+.\bin\start\Start-AndroidApp.bat -Pruebas
+```
+
+Ejecuta las pruebas unitarias del proyecto (`gradlew testDebugUnitTest`) y ensena un
+resumen: cuantas pasan, cuantas fallan (y cuales, con su `Clase.metodo`) y donde esta
+el informe HTML para abrirlo en el navegador. No compila la app ni la abre, y no hace
+falta el telefono. Usa el mismo motor que compilar: el JDK que pida el proyecto, y si
+la red de la empresa corta el HTTPS, busca y pone el certificado y reintenta.
+
+El resultado sale de los XML de JUnit que deja Gradle (`build\test-results`): el conteo
+y la lista de fallos los calcula `Get-AndroidTestSummary`, cubierto con pruebas y
+mutacion. El codigo de salida es 0 si todas pasan y 1 si alguna falla (para un script).
+
 ## Depurar en VS Code (63)
 
 ```powershell
