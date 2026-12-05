@@ -30,6 +30,29 @@ function Merge-PesterResults {
     return [PSCustomObject]@{ Passed = $passed; Failed = $failed; Fallidos = @($fallidos) }
 }
 
+function Invoke-UnArchivoDePrueba {
+    <#
+        Corre un archivo de prueba en ESTE proceso (sin paralelismo) y devuelve
+        su resultado con la misma forma que el paralelo. Si revienta al cargarse,
+        eso SI es un fallo de verdad (Failed=1). Pester tiene que estar ya
+        importado en este proceso.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Archivo)
+    $leaf = Split-Path -Leaf $Archivo
+    try {
+        $r = Invoke-Pester -Path $Archivo -PassThru -Quiet
+        return [PSCustomObject]@{
+            Archivo  = $leaf
+            Passed   = [int]$r.PassedCount
+            Failed   = [int]$r.FailedCount
+            Fallidos = @($r.TestResult | Where-Object { -not $_.Passed } | ForEach-Object { "$($_.Describe) > $($_.Name)" })
+        }
+    }
+    catch {
+        return [PSCustomObject]@{ Archivo = $leaf; Passed = 0; Failed = 1; Fallidos = @("$leaf > $($_.Exception.Message)") }
+    }
+}
+
 function Invoke-TestsEnParalelo {
     <#
         Corre cada archivo de -Archivos con Pester en su propio proceso, hasta
@@ -63,6 +86,7 @@ function Invoke-TestsEnParalelo {
     foreach ($a in $Archivos) { $cola.Enqueue($a) }
     $enMarcha = @{}   # Id del job -> @{ Job; Archivo }
     $resultados = @()
+    $aSerie = @()     # los que no dieron un resultado valido: se reintentan en serie
 
     while ($cola.Count -gt 0 -or $enMarcha.Count -gt 0) {
         while ($enMarcha.Count -lt $Throttle -and $cola.Count -gt 0) {
@@ -79,26 +103,33 @@ function Invoke-TestsEnParalelo {
             $res = Receive-Job -Job $j -ErrorAction SilentlyContinue
             Remove-Job -Job $j -Force -ErrorAction SilentlyContinue
             $enMarcha.Remove($j.Id)
-            if (-not $res -or $null -eq $res.Passed) {
-                $res = [PSCustomObject]@{
-                    Archivo  = (Split-Path -Leaf $archivo)
-                    Passed   = 0; Failed = 1
-                    Fallidos = @("$(Split-Path -Leaf $archivo) > no llego a ejecutarse")
-                }
+            # Resultado valido = un SOLO objeto con Passed. Si viene vacio, en
+            # varios trozos (algo colo por la salida) o el proceso tropezo, se
+            # deja para reintentarlo en serie (abajo), no se cuenta como fallo.
+            $arr = @($res)
+            if ($arr.Count -eq 1 -and $null -ne $arr[0].Passed) {
+                $resultados += $arr[0]
+                if ($AlTerminar) { & $AlTerminar $arr[0] }
             }
-            $resultados += $res
-            if ($AlTerminar) { & $AlTerminar $res }
+            else { $aSerie += $archivo }
         }
     }
 
-    # Lo que quedara en marcha al salir por el tope de tiempo: cuenta como fallo.
+    # Lo que quede en marcha al salir por el tope de tiempo: tambien a serie.
     foreach ($e in $enMarcha.Values) {
         Stop-Job -Job $e.Job -ErrorAction SilentlyContinue
         Remove-Job -Job $e.Job -Force -ErrorAction SilentlyContinue
-        $resultados += [PSCustomObject]@{
-            Archivo = (Split-Path -Leaf $e.Archivo); Passed = 0; Failed = 1
-            Fallidos = @("$(Split-Path -Leaf $e.Archivo) > no termino a tiempo")
-        }
+        $aSerie += $e.Archivo
+    }
+
+    # Reintento EN SERIE, en ESTE proceso: un tropiezo del paralelo (el runner
+    # saturado, un proceso que no arranca) no debe contar como fallo. Solo cuenta
+    # si al reintentarlo aqui, sin paralelismo, tambien falla. Pester ya esta
+    # importado en este proceso (lo hizo quien llama).
+    foreach ($archivo in $aSerie) {
+        $res = Invoke-UnArchivoDePrueba -Archivo $archivo
+        $resultados += $res
+        if ($AlTerminar) { & $AlTerminar $res }
     }
     return $resultados
 }
