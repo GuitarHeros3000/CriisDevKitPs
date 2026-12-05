@@ -23,6 +23,9 @@
     Reinstala aunque ya este al dia, o aunque sea un clon de git.
 .PARAMETER Revertir
     Vuelve a la version de antes de la ultima actualizacion.
+.PARAMETER Si
+    No pregunta antes de aplicar. Por defecto Update-Kit ensena las novedades y
+    que archivos cambian, y pide confirmacion.
 .EXAMPLE
     .\Update-Kit.ps1 -Check
 .EXAMPLE
@@ -38,7 +41,11 @@ param(
 
     [switch]$Force,
 
-    [switch]$Revertir
+    [switch]$Revertir,
+
+    # No preguntar antes de aplicar. Por defecto Update-Kit ensena las notas y
+    # que archivos cambian, y pide confirmacion (no actualizar a ciegas).
+    [switch]$Si
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,6 +68,16 @@ function Write-BatNote {
     Start-DeferredCopy -Pares $Pendientes
     Write-Log "  $(@($Pendientes).Count) .bat se ponen en unos segundos, cuando este haya terminado:" "INFO"
     Write-Log "  cmd lee los .bat mientras los ejecuta, y no se puede cambiar el que esta en marcha." "INFO"
+}
+
+function Show-ReleaseNotes {
+    param([string]$Tag, [string]$Version)
+    $notas = Format-ReleaseNotes -Texto (Get-KitReleaseNotes -Tag $Tag)
+    if (-not $notas.Count) { return }
+    Write-Host ""
+    Write-Host "Novedades de v${Version}:" -ForegroundColor Cyan
+    foreach ($l in $notas) { Write-Host "  $l" -ForegroundColor Gray }
+    Write-Host ""
 }
 
 # --------------------------------------------------------------------------
@@ -124,6 +141,7 @@ if ($hay -le $tengo -and -not $Force) {
 
 if ($Check) {
     Write-Log "Hay una version nueva: v$($rel.Version) (tienes v$KitVersion)" "WARN"
+    Show-ReleaseNotes -Tag $rel.Tag -Version $rel.Version
     Write-Log "  Para ponerla:  .\bin\kit\Update-Kit.bat" "WARN"
     Write-Log "  Que trae:  https://github.com/$KitRepo/releases/tag/$($rel.Tag)" "INFO"
     exit 0
@@ -163,6 +181,22 @@ try {
     if ($dentro -ne $rel.Version) {
         Write-Log "El zip dice ser v$dentro y la release es v$($rel.Version); no se toca nada." "ERROR"
         exit 1
+    }
+
+    # Ver que trae y que cambia ANTES de aplicar: no actualizar a ciegas.
+    Show-ReleaseNotes -Tag $rel.Tag -Version $rel.Version
+    $plan = Get-KitUpdatePlan -Nuevo $nuevo -Destino $DevKitRoot
+    $nCambian = @($plan.Cambian).Count
+    $nQuita   = @($plan.Sobran).Count
+    Write-Host "Cambios en tus archivos del kit: $nCambian cambia(n), $nQuita se quita(n)." -ForegroundColor Yellow
+    foreach ($rel2 in (@($plan.Cambian) | Sort-Object | Select-Object -First 30)) { Write-Host "  ~ $rel2" -ForegroundColor Gray }
+    if ($nCambian -gt 30) { Write-Host "  ~ ... y $($nCambian - 30) mas" -ForegroundColor Gray }
+    foreach ($rel2 in (@($plan.Sobran) | Sort-Object | Select-Object -First 30)) { Write-Host "  - $rel2" -ForegroundColor Gray }
+    if ($nQuita -gt 30) { Write-Host "  - ... y $($nQuita - 30) mas" -ForegroundColor Gray }
+    Write-Host ""
+    if (-not ($Force -or $Si)) {
+        $resp = Read-Host "Actualizar a v$($rel.Version)? (escribe SI)"
+        if ($resp -ne 'SI') { Write-Log "Cancelado. No se ha tocado nada." "WARN"; exit 0 }
     }
 
     Write-Log "Poniendo v$($rel.Version) (lo de ahora se guarda en $KitBackupDir)..."

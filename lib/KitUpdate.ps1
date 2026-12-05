@@ -55,6 +55,54 @@ function Get-KitReleaseFiles {
     }
 }
 
+function Get-KitReleaseNotes {
+    <#
+        Las notas (el cuerpo) de una release, de la API de GitHub, para ver que
+        trae antes de actualizar. Cadena vacia si no se pudo: una red sin API, un
+        espejo interno que no la tenga, o el limite de peticiones; en ese caso
+        Update-Kit sigue y solo deja el enlace a la pagina de la release.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Tag)
+    $json = Invoke-JsonApi -Uri "https://api.github.com/repos/$KitRepo/releases/tags/$Tag" -Quiet
+    if (-not $json -or -not $json.body) { return '' }
+    return [string]$json.body
+}
+
+function Format-ReleaseNotes {
+    <#
+        Deja el cuerpo de una release en lineas para ensenarlo en consola: quita
+        los espacios del final de cada linea, colapsa los huecos de dos o mas
+        lineas en blanco en uno, recorta los blancos del principio y del final, y
+        corta a -Max lineas avisando de cuantas quedan. Devuelve un array (vacio
+        si no hay notas).
+    #>
+    param(
+        [AllowEmptyString()][string]$Texto,
+        [int]$Max = 40
+    )
+    if ([string]::IsNullOrWhiteSpace($Texto)) { return @() }
+    $lineas = @(($Texto -split "`r?`n") | ForEach-Object { $_.TrimEnd() })
+
+    $limpio = @()
+    $blancoAntes = $false
+    foreach ($l in $lineas) {
+        $esBlanco = [string]::IsNullOrWhiteSpace($l)
+        if ($esBlanco -and $blancoAntes) { continue }
+        $limpio += $l
+        $blancoAntes = $esBlanco
+    }
+
+    # Recortar blancos de los extremos por indice (sin rangos invertidos en PS).
+    $ini = 0; $fin = $limpio.Count - 1
+    while ($ini -le $fin -and [string]::IsNullOrWhiteSpace($limpio[$ini])) { $ini++ }
+    while ($fin -ge $ini -and [string]::IsNullOrWhiteSpace($limpio[$fin])) { $fin-- }
+    if ($ini -gt $fin) { return @() }
+    $limpio = @($limpio[$ini..$fin])
+
+    if ($limpio.Count -le $Max) { return @($limpio) }
+    return @($limpio[0..($Max - 1)]) + @("... ($($limpio.Count - $Max) linea(s) mas; todo en la pagina de la release)")
+}
+
 function Get-KitVersionFromFolder {
     <# El $KitVersion que declara el Common.ps1 de una copia del kit. #>
     param([Parameter(Mandatory=$true)][string]$Raiz)
@@ -76,6 +124,47 @@ function Test-KitFolderLooksComplete {
         if (-not (Test-Path -LiteralPath (Join-Path $Raiz $f))) { return $false }
     }
     return $true
+}
+
+function Get-KitUpdatePlan {
+    <#
+        Lee que cambiaria al poner -Nuevo sobre -Destino, SIN tocar nada: para
+        ensenarlo antes de actualizar. Devuelve Cambian (archivos nuevos o
+        distintos, por su SHA-256) y Sobran (de las carpetas enteras del kit, lo
+        que la version nueva ya no trae). Rutas relativas a la raiz del kit.
+
+        Es la misma cuenta que hace Update-KitFiles para aplicar: vive aparte
+        para que el "ver que cambia" y el "aplicar" no puedan discrepar.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Nuevo,
+        [Parameter(Mandatory=$true)][string]$Destino
+    )
+    $nuevo = (Resolve-Path -LiteralPath $Nuevo).ProviderPath.TrimEnd('\')
+    $destino = (Resolve-Path -LiteralPath $Destino).ProviderPath.TrimEnd('\')
+
+    $archivosNuevos = @(Get-ChildItem -LiteralPath $nuevo -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($nuevo.Length + 1) })
+    $setNuevos = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($a in $archivosNuevos) { [void]$setNuevos.Add($a) }
+
+    $sobran = @()
+    foreach ($c in $KitFolders) {
+        $d = Join-Path $destino $c
+        if (-not (Test-Path -LiteralPath $d)) { continue }
+        foreach ($f in (Get-ChildItem -LiteralPath $d -Recurse -File -Force)) {
+            $rel = $f.FullName.Substring($destino.Length + 1)
+            if (-not $setNuevos.Contains($rel)) { $sobran += $rel }
+        }
+    }
+
+    $cambian = @()
+    foreach ($rel in $archivosNuevos) {
+        $actual = Join-Path $destino $rel
+        if (-not (Test-Path -LiteralPath $actual)) { $cambian += $rel; continue }
+        if ((Get-FileSha256 -FilePath $actual) -ne (Get-FileSha256 -FilePath (Join-Path $nuevo $rel))) { $cambian += $rel }
+    }
+
+    return [PSCustomObject]@{ Cambian = @($cambian); Sobran = @($sobran) }
 }
 
 function Update-KitFiles {
@@ -110,28 +199,10 @@ function Update-KitFiles {
     $nuevo = (Resolve-Path -LiteralPath $Nuevo).ProviderPath.TrimEnd('\')
     $destino = (Resolve-Path -LiteralPath $Destino).ProviderPath.TrimEnd('\')
 
-    $archivosNuevos = @(Get-ChildItem -LiteralPath $nuevo -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($nuevo.Length + 1) })
-    $setNuevos = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-    foreach ($a in $archivosNuevos) { [void]$setNuevos.Add($a) }
-
-    # Lo que sobra: archivos de las carpetas del kit que la version nueva no trae.
-    $sobran = @()
-    foreach ($c in $KitFolders) {
-        $d = Join-Path $destino $c
-        if (-not (Test-Path -LiteralPath $d)) { continue }
-        foreach ($f in (Get-ChildItem -LiteralPath $d -Recurse -File -Force)) {
-            $rel = $f.FullName.Substring($destino.Length + 1)
-            if (-not $setNuevos.Contains($rel)) { $sobran += $rel }
-        }
-    }
-
-    # Lo que cambia: lo que es distinto o no estaba.
-    $cambian = @()
-    foreach ($rel in $archivosNuevos) {
-        $actual = Join-Path $destino $rel
-        if (-not (Test-Path -LiteralPath $actual)) { $cambian += $rel; continue }
-        if ((Get-FileSha256 -FilePath $actual) -ne (Get-FileSha256 -FilePath (Join-Path $nuevo $rel))) { $cambian += $rel }
-    }
+    # La misma cuenta que ensena Get-KitUpdatePlan (una sola implementacion).
+    $plan = Get-KitUpdatePlan -Nuevo $nuevo -Destino $destino
+    $cambian = @($plan.Cambian)
+    $sobran  = @($plan.Sobran)
 
     # Respaldo de lo que se va a tocar: lo que cambia y lo que se borra.
     if (Test-Path -LiteralPath $Respaldo) { Remove-Item -LiteralPath $Respaldo -Recurse -Force }
