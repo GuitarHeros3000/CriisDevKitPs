@@ -1120,6 +1120,36 @@ function Test-CorpNetEndToEnd {
     }
 }
 
+function Get-CertExpiryStatus {
+    <#
+        El estado de vigencia de un certificado por su fecha de caducidad
+        (-NotAfter): 'caducado' si ya paso, 'pronto' si le quedan -DiasAviso dias
+        o menos, 'ok' si no. Devuelve tambien Dias (los que faltan; negativo si
+        ya caduco). Puro: la fecha de "ahora" se pasa, para poder probarlo.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][datetime]$NotAfter,
+        [datetime]$Ahora = (Get-Date),
+        [int]$DiasAviso = 30
+    )
+    $dias = [int][math]::Floor(($NotAfter - $Ahora).TotalDays)
+    $estado = if ($dias -lt 0) { 'caducado' } elseif ($dias -le $DiasAviso) { 'pronto' } else { 'ok' }
+    return [PSCustomObject]@{ Estado = $estado; Dias = $dias }
+}
+
+function Get-CorpCaExpiry {
+    <# La fecha de caducidad (NotAfter) de la CA de la empresa guardada, o $null
+       si no se puede leer. #>
+    param([string]$Ruta = $CorpCaFile)
+    if (-not (Test-Path -LiteralPath $Ruta)) { return $null }
+    try {
+        $c = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2
+        $c.Import([IO.File]::ReadAllBytes($Ruta))
+        return $c.NotAfter
+    }
+    catch { return $null }
+}
+
 function Test-CorpNet {
     <#
         Si las herramientas del kit estan preparadas para una red que inspecciona
@@ -1144,6 +1174,27 @@ function Test-CorpNet {
         }
         else {
             Write-Check $f.Nombre "sin $($f.Que) ($($f.Donde))" 'warn'
+        }
+    }
+
+    # Si la CA de la empresa caduca, el HTTPS por el proxy deja de funcionar de
+    # golpe y el error no menciona nada de esto: mejor avisar antes.
+    $notAfter = Get-CorpCaExpiry -Ruta $CorpCaFile
+    if ($notAfter) {
+        $vig = Get-CertExpiryStatus -NotAfter $notAfter
+        $fecha = $notAfter.ToString('yyyy-MM-dd')
+        switch ($vig.Estado) {
+            'caducado' {
+                Write-Check "Vigencia de la CA" "CADUCADA hace $([math]::Abs($vig.Dias)) dia(s) (el $fecha)" 'fail'
+                Write-Detail "El HTTPS por el proxy fallara. Pide a IT la CA nueva y ponla (opcion 24 / Use-CorpCert, o el Diagnostico y reparar)."
+            }
+            'pronto' {
+                Write-Check "Vigencia de la CA" "caduca en $($vig.Dias) dia(s) (el $fecha)" 'warn'
+                Write-Detail "Antes de que caduque, pide a IT la CA nueva y ponla, para no quedarte sin HTTPS de repente."
+            }
+            default {
+                Write-Check "Vigencia de la CA" "vale hasta el $fecha" 'ok'
+            }
         }
     }
 
