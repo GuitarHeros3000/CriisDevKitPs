@@ -188,6 +188,24 @@ Describe "Informe anonimizado para tickets" {
     }
 }
 
+Describe "Probar la red: interpretar el resultado de cada herramienta" {
+
+    It "codigo 0 es ok; si no, traduce el fallo (certificado, proxy, bloqueado)" {
+        (Get-NetworkProbeResult -Codigo 0 -Salida 'OK 200').Estado | Should Be 'ok'
+        # El certificado de la red: lo tipico del trabajo, y lo primero que se mira.
+        (Get-NetworkProbeResult -Codigo 1 -Salida 'fatal: unable to get local issuer certificate').Estado | Should Be 'certificado'
+        (Get-NetworkProbeResult -Codigo 1 -Salida 'PKIX path building failed: SunCertPathBuilderException').Estado | Should Be 'certificado'
+        # El proxy con clave.
+        (Get-NetworkProbeResult -Codigo 1 -Salida 'Received HTTP code 407 from proxy after CONNECT').Estado | Should Be 'proxy'
+        # Cortafuegos / sin salida.
+        (Get-NetworkProbeResult -Codigo 1 -Salida 'Could not resolve host: pypi.org').Estado | Should Be 'bloqueado'
+        # Otra cosa.
+        (Get-NetworkProbeResult -Codigo 1 -Salida 'algo raro').Estado | Should Be 'error'
+        # Un fallo de certificado trae su pista.
+        (Get-NetworkProbeResult -Codigo 1 -Salida 'PKIX').Pista | Should Match 'CA de la empresa'
+    }
+}
+
 Describe "Doctor mas rapido" {
 
     # Se puede probar porque las comprobaciones viven en lib\Doctor.ps1: antes
