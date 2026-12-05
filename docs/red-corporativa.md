@@ -58,6 +58,11 @@ para Node, pip y Git- y se **reaplica sola** al instalar cualquiera de esas
 herramientas, igual que los shells de Maven o los JDK de VS Code. `Doctor` dice
 cuales la tienen y lo repara con `-Fix`.
 
+`Doctor` tambien avisa de su **vigencia**: si la CA de la empresa ya **caduco** -o le
+quedan 30 dias o menos- lo dice en la seccion "Red corporativa", porque cuando caduca
+el HTTPS por el proxy deja de funcionar de golpe y el error no menciona nada de esto.
+Hay que pedir a IT la CA nueva y volver a ponerla (opcion 24 / `Use-CorpCert`).
+
 Comprobado que cada una la lee **de verdad**, no solo que el archivo este escrito:
 Node parsea el PEM y lo reconoce como CA, `pip config list` devuelve `global.cert`,
 `git config --system` la tiene y `--global` no, y la huella SHA-256 que guarda Java

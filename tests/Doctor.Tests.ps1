@@ -206,6 +206,21 @@ Describe "Probar la red: interpretar el resultado de cada herramienta" {
     }
 }
 
+Describe "Avisar de la CA caducada" {
+
+    It "clasifica por la fecha de caducidad: ok, pronto (<=30 dias) o caducado" {
+        $ahora = [datetime]'2026-12-05T12:00:00'
+        (Get-CertExpiryStatus -NotAfter $ahora.AddDays(400) -Ahora $ahora).Estado | Should Be 'ok'
+        (Get-CertExpiryStatus -NotAfter $ahora.AddDays(10)  -Ahora $ahora).Estado | Should Be 'pronto'
+        $c = Get-CertExpiryStatus -NotAfter $ahora.AddDays(-5) -Ahora $ahora
+        $c.Estado | Should Be 'caducado'
+        $c.Dias | Should BeLessThan 0
+        # El umbral de aviso (30 dias) entra en 'pronto'; un dia mas, ok.
+        (Get-CertExpiryStatus -NotAfter $ahora.AddDays(30) -Ahora $ahora).Estado | Should Be 'pronto'
+        (Get-CertExpiryStatus -NotAfter $ahora.AddDays(31) -Ahora $ahora).Estado | Should Be 'ok'
+    }
+}
+
 Describe "Doctor mas rapido" {
 
     # Se puede probar porque las comprobaciones viven en lib\Doctor.ps1: antes
