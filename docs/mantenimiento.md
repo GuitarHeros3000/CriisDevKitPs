@@ -105,8 +105,9 @@ Termina diciendo como comprobar que quedo bien: `.\bin\env\Verify-Env.bat`.
 ## Actualizar el propio kit
 
 ```powershell
-.\bin\kit\Update-Kit.bat -Check       Dice si hay una version nueva
-.\bin\kit\Update-Kit.bat              La pone
+.\bin\kit\Update-Kit.bat -Check       Dice si hay una version nueva (con sus novedades)
+.\bin\kit\Update-Kit.bat              Ensena que trae y que cambia, y pregunta antes de ponerla
+.\bin\kit\Update-Kit.bat -Si          La pone sin preguntar
 .\bin\kit\Update-Kit.bat -Revertir    Vuelve a la de antes
 ```
 
@@ -119,6 +120,10 @@ Ahora sale de las **releases de GitHub**, y del menu, opcion **37**:
 - Baja el zip y lo comprueba contra el **SHA-256** que se publica a su lado. Sin el
   no actualiza: un kit a medias no arranca. Despues comprueba que dentro esta el kit
   entero y que dice ser la version que se pidio.
+- **Antes de aplicar ensena las novedades** (las notas de la release) y **que archivos
+  van a cambiar o a quitarse**, y pide confirmacion: no actualiza a ciegas. Con `-Si`
+  (o `-Force`) no pregunta. Si no se llega a la API de GitHub, se salta las notas y
+  deja el enlace a la pagina de la release.
 - Antes de tocar nada guarda lo que va a cambiar en
   `%LOCALAPPDATA%\CriisDevKit\kit-anterior`, y `-Revertir` lo deja como estaba.
 - `bin`, `scripts`, `lib`, `tests` y `docs` quedan **exactamente** como en la version

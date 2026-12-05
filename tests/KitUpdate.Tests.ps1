@@ -163,4 +163,39 @@ Describe "Start-DeferredCopy" {
     }
 }
 
+Describe "Get-KitUpdatePlan (ver que cambia sin tocar nada)" {
+
+    It "lista lo que cambia o es nuevo, y lo que sobra de las carpetas del kit, sin aplicar" {
+        $e = New-Escenario
+        $p = Get-KitUpdatePlan -Nuevo $e.Nuevo -Destino $e.Instalado
+        @($p.Cambian).Count | Should Be 5
+        @($p.Sobran).Count | Should Be 1
+        ($p.Sobran -contains 'scripts\kit\Viejo.ps1') | Should Be $true
+        ($p.Cambian -contains 'scripts\env\Nuevo.ps1') | Should Be $true
+        # No toca nada: lo de antes sigue igual.
+        Leer $e.Instalado 'scripts\kit\Doctor-Env.ps1' | Should Be 'doctor v1'
+    }
+}
+
+Describe "Format-ReleaseNotes" {
+
+    It "limpia y colapsa los blancos repetidos" {
+        $t = "## v2`r`n`r`n`r`n- uno`r`n- dos`r`n`r`n"
+        (Format-ReleaseNotes -Texto $t -Max 40) -join '|' | Should Be '## v2||- uno|- dos'
+    }
+
+    It "recorta a -Max y avisa de cuantas quedan" {
+        $muchas = (1..50 | ForEach-Object { "linea $_" }) -join "`n"
+        $r = Format-ReleaseNotes -Texto $muchas -Max 10
+        $r.Count | Should Be 11
+        $r[0] | Should Be 'linea 1'
+        $r[10] | Should Match '40 linea'
+    }
+
+    It "sin notas, lista vacia" {
+        @(Format-ReleaseNotes -Texto '').Count | Should Be 0
+        @(Format-ReleaseNotes -Texto "   `r`n  ").Count | Should Be 0
+    }
+}
+
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue
