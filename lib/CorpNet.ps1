@@ -482,11 +482,28 @@ function Find-CorpCa {
     }
 }
 
+# keytool -list arranca una JVM y tarda ~1-2 s. Get-CorpNetStatus y la seccion
+# de Android del Doctor lo piden por cada JDK en cada ejecucion, asi que con dos
+# o tres JDK el diagnostico se iba varios segundos. Se cachea POR PROCESO el
+# resultado de cada cacerts; la clave lleva la fecha y el tamano del archivo, asi
+# que si se importa o se borra un certificado (el cacerts cambia) la clave cambia
+# y se vuelve a leer: nunca se devuelve una lista vieja.
+$script:JdkAliasCache = @{}
+
+function Get-JdkAliasCacheKey {
+    <# La clave de cache de un cacerts: su ruta, su fecha y su tamano. Cambia en
+       cuanto el archivo cambia. Cadena vacia si no se puede leer. #>
+    param([Parameter(Mandatory=$true)][string]$Store)
+    $i = Get-Item -LiteralPath $Store -ErrorAction SilentlyContinue
+    if (-not $i) { return '' }
+    return ($Store, $i.LastWriteTimeUtc.Ticks, $i.Length) -join '|'
+}
+
 function Get-JdkTrustedAliases {
     <#
         Los alias del almacen de certificados de un JDK. Se lee con keytool
         porque el formato del cacerts no es leible de otra forma sin admin ni
-        librerias externas.
+        librerias externas. Se cachea por proceso (ver $script:JdkAliasCache).
     #>
     param([Parameter(Mandatory=$true)][string]$JdkPath)
 
@@ -494,13 +511,18 @@ function Get-JdkTrustedAliases {
     $store   = Get-JdkCacertsPath -JdkPath $JdkPath
     if (-not (Test-Path $keytool) -or -not (Test-Path $store)) { return @() }
 
+    $clave = Get-JdkAliasCacheKey -Store $store
+    if ($clave -and $script:JdkAliasCache.ContainsKey($clave)) { return @($script:JdkAliasCache[$clave]) }
+
     $salida = & cmd /c "`"$keytool`" -list -keystore `"$store`" -storepass changeit 2>&1"
     if ($LASTEXITCODE -ne 0) { return @() }
 
     # Cada entrada empieza por "<alias>, <fecha>, trustedCertEntry". El alias no
     # lleva comas, asi que basta con lo que hay antes de la primera.
-    return @($salida | Where-Object { $_ -match 'trustedCertEntry' } |
-             ForEach-Object { ($_ -split ',')[0].Trim() })
+    $alias = @($salida | Where-Object { $_ -match 'trustedCertEntry' } |
+               ForEach-Object { ($_ -split ',')[0].Trim() })
+    if ($clave) { $script:JdkAliasCache[$clave] = $alias }
+    return $alias
 }
 
 function Import-JdkCertificate {
