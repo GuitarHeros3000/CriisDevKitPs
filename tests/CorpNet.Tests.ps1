@@ -298,6 +298,26 @@ Describe "Get-JdkCacertsPath" {
     }
 }
 
+Describe "Get-JdkAliasCacheKey (cache de los alias por JDK)" {
+
+    # keytool -list es lento y se pide por cada JDK; el resultado se cachea por
+    # proceso con esta clave. Tiene que CAMBIAR si el cacerts cambia, o la cache
+    # devolveria una lista vieja tras importar o borrar un certificado.
+    It "la clave cambia cuando el cacerts cambia (fecha o tamano)" {
+        $f = Join-Path (New-CarpetaTemporal) 'cacerts'
+        [IO.File]::WriteAllText($f, 'uno')
+        $k1 = Get-JdkAliasCacheKey -Store $f
+        $k1 | Should Match ([regex]::Escape($f))
+        Start-Sleep -Milliseconds 30
+        [IO.File]::WriteAllText($f, 'ahora soy bastante mas largo que antes')
+        (Get-JdkAliasCacheKey -Store $f) | Should Not Be $k1
+    }
+
+    It "un cacerts que no existe no da clave" {
+        Get-JdkAliasCacheKey -Store (Join-Path $RaizTmp 'no-existe-cacerts') | Should Be ''
+    }
+}
+
 Describe "Set-MavenCorpProxy y Get-MavenCorpProxy" {
 
     # Maven NO lee HTTP_PROXY: hay que escribirselo en el settings.xml o no sale
