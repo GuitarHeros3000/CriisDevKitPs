@@ -7,12 +7,22 @@ Las pruebas, el CI y como anadir un runtime nuevo.
 ## Pruebas
 
 ```powershell
-.\bin\kit\Run-Tests.bat                    Todas
+.\bin\kit\Run-Tests.bat                    Todas (en paralelo)
 .\bin\kit\Run-Tests.bat -Name UserPath     Solo un archivo
 .\bin\kit\Run-Tests.bat -Quiet             Solo el resumen
+.\bin\kit\Run-Tests.bat -Serie             Uno a uno, con el detalle de cada prueba
 ```
 
 Sale con codigo 1 si falla alguna, asi que se puede encadenar.
+
+Por defecto corre **los archivos en paralelo**, cada uno en su propio proceso (hasta
+unos pocos a la vez), y ensena el resultado por archivo segun van terminando: la suite
+entera baja de ~1 min a la mitad. En PROCESOS y no en hilos a proposito: varias pruebas
+tocan variables de entorno del proceso, y en el mismo proceso se pisarian; cada proceso
+tiene su propio entorno. Si un archivo no llega a ejecutarse (revienta al cargarse, o
+no termina a tiempo), cuenta como un fallo, nunca desaparece en silencio
+(`Merge-PesterResults`, con prueba y mutacion). Con `-Serie` vuelve a uno a uno en este
+proceso, que es lo util para ver el detalle de cada prueba o depurar una.
 
 ### Por que Pester 3.4
 
@@ -41,6 +51,7 @@ porque la sintaxis de asercion cambio (`Should Be` paso a `Should -Be`).
 | `Php.Tests.ps1` | Elegir la build NTS x64 de PHP y el Composer estable del indice, preparar el `php.ini` (descomentar extensiones y poner la CA), y anadir la CA de la empresa al bundle sin duplicarla |
 | `Proxy.Tests.ps1` | Enmascarado de la clave, reglas de espejo y la URL del proxy |
 | `Referencias.Tests.ps1` | Que ningun archivo mencione un comando que no esta donde dice |
+| `RunTests.Tests.ps1` | Sumar los resultados por archivo al correr la suite en paralelo, sin tragarse ningun fallo |
 | `Runtimes.Tests.ps1` | Resolver la version de Git y de los JDK, y el shell por cada JDK |
 | `Semver.Tests.ps1` | `Test-SemverRange` contra los `engines` reales del CLI |
 | `Shells.Tests.ps1` | Que el `.bat` generado **funciona al ejecutarlo en cmd**, incluso con una ruta hostil, y que `Use-Env` recupera de el la ruta exacta |
