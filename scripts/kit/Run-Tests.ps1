@@ -17,22 +17,25 @@
 .PARAMETER Name
     Ejecuta solo los archivos cuyo nombre contenga este texto (ej: -Name Shells).
 .PARAMETER Quiet
-    Solo el resumen. Por defecto Pester 3 lista cada prueba (en serie).
-.PARAMETER Serie
-    Corre los archivos uno a uno en este proceso (lo de antes), en vez de en
-    paralelo. Util para ver el detalle de cada prueba o depurar una.
+    Solo el resumen. Por defecto Pester 3 lista cada prueba.
+.PARAMETER Paralelo
+    Corre los archivos de prueba en paralelo, cada uno en su propio proceso
+    (hasta unos pocos a la vez): la suite baja a la mitad en una maquina con
+    varios nucleos. No va por defecto a proposito: en un runner de CI muy justo
+    de recursos (2 nucleos) resulto poco fiable, y en el kit la fiabilidad de la
+    suite manda sobre su velocidad. Para el dia a dia en tu equipo, vale la pena.
 .EXAMPLE
     .\Run-Tests.ps1
 .EXAMPLE
     .\Run-Tests.ps1 -Name UserPath
 .EXAMPLE
-    .\Run-Tests.ps1 -Serie
+    .\Run-Tests.ps1 -Paralelo
 #>
 
 param(
     [string]$Name,
     [switch]$Quiet,
-    [switch]$Serie
+    [switch]$Paralelo
 )
 
 $ProgressPreference = "SilentlyContinue"
@@ -90,12 +93,14 @@ if ($archivos.Count -eq 0) {
 Write-Log "Archivos: $(($archivos | ForEach-Object { $_.Name }) -join ', ')"
 Write-Host ""
 
-# En paralelo por defecto (varios procesos), salvo -Serie o un solo archivo: con
-# uno no hay nada que paralelizar, y en serie Pester lista cada prueba.
-if ($archivos.Count -gt 1 -and -not $Serie) {
+# En SERIE por defecto (lo probado y estable): un unico Invoke-Pester con todos
+# los archivos, que ademas lista cada prueba. En paralelo solo con -Paralelo y
+# mas de un archivo: mas rapido, pero menos fiable en un CI muy justo (ver la
+# cabecera). Con -Paralelo se corre cada archivo en su propio proceso.
+if ($archivos.Count -gt 1 -and $Paralelo) {
     $cpu = 0; try { $cpu = [int]$env:NUMBER_OF_PROCESSORS } catch { }
     $throttle = [math]::Max(3, [math]::Min($cpu, 6))
-    Write-Log "En paralelo (hasta $throttle a la vez; -Serie para uno a uno)"
+    Write-Log "En paralelo (hasta $throttle a la vez)"
     Write-Host ""
 
     $perFile = Invoke-TestsEnParalelo -Archivos @($archivos | ForEach-Object { $_.FullName }) `

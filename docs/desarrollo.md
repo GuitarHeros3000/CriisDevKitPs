@@ -7,22 +7,25 @@ Las pruebas, el CI y como anadir un runtime nuevo.
 ## Pruebas
 
 ```powershell
-.\bin\kit\Run-Tests.bat                    Todas (en paralelo)
+.\bin\kit\Run-Tests.bat                    Todas
 .\bin\kit\Run-Tests.bat -Name UserPath     Solo un archivo
 .\bin\kit\Run-Tests.bat -Quiet             Solo el resumen
-.\bin\kit\Run-Tests.bat -Serie             Uno a uno, con el detalle de cada prueba
+.\bin\kit\Run-Tests.bat -Paralelo          En varios procesos (mas rapido en tu equipo)
 ```
 
 Sale con codigo 1 si falla alguna, asi que se puede encadenar.
 
-Por defecto corre **los archivos en paralelo**, cada uno en su propio proceso (hasta
-unos pocos a la vez), y ensena el resultado por archivo segun van terminando: la suite
-entera baja de ~1 min a la mitad. En PROCESOS y no en hilos a proposito: varias pruebas
-tocan variables de entorno del proceso, y en el mismo proceso se pisarian; cada proceso
-tiene su propio entorno. Si un archivo no llega a ejecutarse (revienta al cargarse, o
-no termina a tiempo), cuenta como un fallo, nunca desaparece en silencio
-(`Merge-PesterResults`, con prueba y mutacion). Con `-Serie` vuelve a uno a uno en este
-proceso, que es lo util para ver el detalle de cada prueba o depurar una.
+Con **`-Paralelo`** corre los archivos en varios procesos a la vez (hasta unos pocos),
+y ensena el resultado por archivo segun terminan: en un equipo con varios nucleos la
+suite baja a la mitad. En PROCESOS y no en hilos a proposito: varias pruebas tocan
+variables de entorno del proceso, y en el mismo proceso se pisarian; cada proceso tiene
+el suyo. Si un archivo no da un resultado valido en paralelo (un proceso que tropieza
+en un equipo saturado), se **reintenta en serie** antes de contarlo, y si un archivo
+revienta al cargarse eso si es un fallo de verdad (`Merge-PesterResults`, con prueba y
+mutacion). **No va por defecto**: en el runner del CI (2 nucleos, muy justo) resulto
+poco fiable, y en el kit la fiabilidad de la suite manda sobre su velocidad; por eso el
+CI y el modo normal corren en serie, que es lo probado, y el paralelo es para el dia a
+dia en tu equipo.
 
 ### Por que Pester 3.4
 
