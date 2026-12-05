@@ -17,16 +17,22 @@
 .PARAMETER Name
     Ejecuta solo los archivos cuyo nombre contenga este texto (ej: -Name Shells).
 .PARAMETER Quiet
-    Solo el resumen. Por defecto Pester 3 lista cada prueba.
+    Solo el resumen. Por defecto Pester 3 lista cada prueba (en serie).
+.PARAMETER Serie
+    Corre los archivos uno a uno en este proceso (lo de antes), en vez de en
+    paralelo. Util para ver el detalle de cada prueba o depurar una.
 .EXAMPLE
     .\Run-Tests.ps1
 .EXAMPLE
     .\Run-Tests.ps1 -Name UserPath
+.EXAMPLE
+    .\Run-Tests.ps1 -Serie
 #>
 
 param(
     [string]$Name,
-    [switch]$Quiet
+    [switch]$Quiet,
+    [switch]$Serie
 )
 
 $ProgressPreference = "SilentlyContinue"
@@ -38,6 +44,8 @@ $ProgressPreference = "SilentlyContinue"
 $env:CRIISDEVKIT_NOLOG = "1"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
+# Correr en paralelo (ver su cabecera: no lo carga Common).
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\TestRunner.ps1")
 
 $TestsDir = Join-Path $DevKitRoot "tests"
 
@@ -82,39 +90,65 @@ if ($archivos.Count -eq 0) {
 Write-Log "Archivos: $(($archivos | ForEach-Object { $_.Name }) -join ', ')"
 Write-Host ""
 
-$parametros = @{
-    Path     = @($archivos | ForEach-Object { $_.FullName })
-    PassThru = $true
-}
-# -Show no existe en Pester 3.4 (llego en la 4); el equivalente es -Quiet.
-if ($Quiet) { $parametros.Quiet = $true }
+# En paralelo por defecto (varios procesos), salvo -Serie o un solo archivo: con
+# uno no hay nada que paralelizar, y en serie Pester lista cada prueba.
+if ($archivos.Count -gt 1 -and -not $Serie) {
+    $cpu = 0; try { $cpu = [int]$env:NUMBER_OF_PROCESSORS } catch { }
+    $throttle = [math]::Max(3, [math]::Min($cpu, 6))
+    Write-Log "En paralelo (hasta $throttle a la vez; -Serie para uno a uno)"
+    Write-Host ""
 
-$resultado = Invoke-Pester @parametros
+    $perFile = Invoke-TestsEnParalelo -Archivos @($archivos | ForEach-Object { $_.FullName }) `
+                                      -PesterPath $pester3[0].Path -Throttle $throttle `
+                                      -AlTerminar {
+        param($r)
+        $estado = if ($r.Failed -gt 0) { 'ERROR' } else { 'SUCCESS' }
+        Write-Log ("{0,-28} {1,4} ok / {2} fallos" -f $r.Archivo, $r.Passed, $r.Failed) $estado
+        foreach ($f in $r.Fallidos) { Write-Host "      - $f" -ForegroundColor Red }
+    }
+
+    $agg = Merge-PesterResults -Resultados $perFile
+    $passed = $agg.Passed
+    $failed = $agg.Failed
+}
+else {
+    $parametros = @{
+        Path     = @($archivos | ForEach-Object { $_.FullName })
+        PassThru = $true
+    }
+    # -Show no existe en Pester 3.4 (llego en la 4); el equivalente es -Quiet.
+    if ($Quiet) { $parametros.Quiet = $true }
+
+    $resultado = Invoke-Pester @parametros
+
+    # Comprobacion imprescindible: si Invoke-Pester no llego a ejecutarse,
+    # $resultado es $null y "$null.FailedCount -gt 0" es FALSO, con lo que este
+    # script anunciaba "pruebas OK" y salia con 0 sin haber probado nada. Un
+    # runner que miente asi es peor que no tenerlo.
+    if ($null -eq $resultado) {
+        Write-Host ""
+        Write-Host "============================================" -ForegroundColor Red
+        Write-Host "  LAS PRUEBAS NO LLEGARON A EJECUTARSE" -ForegroundColor Red
+        Write-Host "============================================" -ForegroundColor Red
+        Write-Host ""
+        exit 1
+    }
+    $passed = [int]$resultado.PassedCount
+    $failed = [int]$resultado.FailedCount
+}
 
 Write-Host ""
 
-# Comprobacion imprescindible: si Invoke-Pester no llego a ejecutarse, $resultado
-# es $null y "$null.FailedCount -gt 0" es FALSO, con lo que este script anunciaba
-# "pruebas OK" y salia con 0 sin haber probado nada. Un runner que miente asi es
-# peor que no tenerlo.
-if ($null -eq $resultado) {
+if ($failed -gt 0) {
     Write-Host "============================================" -ForegroundColor Red
-    Write-Host "  LAS PRUEBAS NO LLEGARON A EJECUTARSE" -ForegroundColor Red
-    Write-Host "============================================" -ForegroundColor Red
-    Write-Host ""
-    exit 1
-}
-
-if ($resultado.FailedCount -gt 0) {
-    Write-Host "============================================" -ForegroundColor Red
-    Write-Host "  $($resultado.FailedCount) PRUEBA(S) FALLIDA(S)" -ForegroundColor Red
+    Write-Host "  $failed PRUEBA(S) FALLIDA(S)" -ForegroundColor Red
     Write-Host "============================================" -ForegroundColor Red
     Write-Host ""
     exit 1
 }
 
 Write-Host "============================================" -ForegroundColor Green
-Write-Host "  $($resultado.PassedCount) pruebas OK" -ForegroundColor Green
+Write-Host "  $passed pruebas OK" -ForegroundColor Green
 Write-Host "============================================" -ForegroundColor Green
 Write-Host ""
 exit 0
