@@ -2099,6 +2099,39 @@ function Test-KitIntegrity {
 # Informe
 # --------------------------------------------------------------------------
 
+function Protect-DoctorReport {
+    <#
+        Oculta los datos personales de un informe para poder adjuntarlo a un
+        ticket sin filtrar quien eres ni el nombre de tu equipo: cambia el
+        usuario, el nombre del equipo y las rutas que los contienen por
+        marcadores.
+
+        -Reemplazos es una lista {De, A}; se aplican de la cadena mas larga a la
+        mas corta (asi "C:\Users\ana\proyecto" se cambia antes que "ana" suelto)
+        y sin distinguir mayusculas. El reemplazo es literal (se escapa el $, que
+        en el operador -replace indica un grupo).
+    #>
+    param(
+        [AllowEmptyString()][string]$Texto,
+        [AllowEmptyCollection()][object[]]$Reemplazos = @()
+    )
+    $t = "$Texto"
+    foreach ($r in @($Reemplazos | Where-Object { $_ -and $_.De } | Sort-Object { $_.De.Length } -Descending)) {
+        $t = $t -replace [regex]::Escape($r.De), ($r.A -replace '\$', '$$$$')
+    }
+    return $t
+}
+
+function Get-DoctorReportReemplazos {
+    <# Los pares para anonimizar el informe (usuario, equipo y sus rutas). #>
+    return @(
+        [PSCustomObject]@{ De = "$env:USERPROFILE"; A = '%USERPROFILE%' }
+        [PSCustomObject]@{ De = "$WorkspaceRoot";   A = '%KIT%' }
+        [PSCustomObject]@{ De = "$env:USERNAME";    A = '<usuario>' }
+        [PSCustomObject]@{ De = "$env:COMPUTERNAME"; A = '<equipo>' }
+    )
+}
+
 function Save-DoctorReport {
     <#
         Vuelca el diagnostico a un markdown listo para adjuntar a un ticket.
@@ -2106,6 +2139,11 @@ function Save-DoctorReport {
         Se escribe ANTES de las reparaciones a proposito: el informe debe
         retratar el problema tal como estaba, no como quedo despues de -Fix. Si
         alguien lo manda a IT tras reparar, lo util es lo que fallaba.
+
+        El informe sale ANONIMIZADO (Protect-DoctorReport): ni el usuario, ni el
+        nombre del equipo, ni las rutas que los llevan aparecen tal cual. El JSON
+        (Save-DoctorJson), que es para una maquina y se queda en el equipo,
+        conserva los valores de verdad.
     #>
     param([string]$Destino)
 
@@ -2142,8 +2180,10 @@ function Save-DoctorReport {
         "",
         # El backtick es el escape de PowerShell: para que salga literal en el
         # markdown hay que duplicarlo.
-        "> Este informe se puede adjuntar tal cual a un ticket. Si hay un proxy",
-        "> configurado, su contrasena aparece enmascarada como ``***``.",
+        "> Este informe se puede adjuntar tal cual a un ticket: el usuario, el",
+        "> nombre del equipo y las rutas que los contienen salen ocultos",
+        "> (``<usuario>``, ``<equipo>``, ``%USERPROFILE%``, ``%KIT%``), y si hay un",
+        "> proxy configurado su contrasena aparece enmascarada como ``***``.",
         ""
     )
 
@@ -2167,8 +2207,13 @@ function Save-DoctorReport {
         $pie += ""
     }
 
+    # Anonimizar TODO el informe de una vez (cabecera, cuerpo y pie): asi tambien
+    # se ocultan el usuario y el equipo de la propia cabecera, no solo de las
+    # rutas del cuerpo.
+    $contenido = Protect-DoctorReport -Texto (($cabecera + $script:ReportLines + $pie) -join "`r`n") -Reemplazos (Get-DoctorReportReemplazos)
+
     try {
-        Set-Content -LiteralPath $Destino -Value ($cabecera + $script:ReportLines + $pie) -Encoding UTF8
+        Set-Content -LiteralPath $Destino -Value $contenido -Encoding UTF8
         return $Destino
     }
     catch {

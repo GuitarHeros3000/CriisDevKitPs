@@ -157,9 +157,12 @@ usuario, la build de Windows, la version de PowerShell y la del kit:
 .\bin\kit\Doctor-Env.bat -Report -ReportPath D:\ticket.md     a donde tu digas
 ```
 
-**La clave del proxy va enmascarada** (`usuario:***@servidor`), asi que el archivo se
-puede adjuntar tal cual. Se escribe **antes** de las reparaciones a proposito: si lo
-generas junto con `-Fix`, lo util para el ticket es lo que fallaba, no como quedo
+**Sale anonimizado**, asi que el archivo se puede adjuntar tal cual sin filtrar quien
+eres: tu usuario, el nombre del equipo y las rutas que los contienen salen como
+`<usuario>`, `<equipo>`, `%USERPROFILE%` y `%KIT%`, y la clave del proxy va enmascarada
+(`usuario:***@servidor`). El `-Json`, que es para una maquina y se queda en tu equipo,
+si conserva los valores de verdad. Se escribe **antes** de las reparaciones a proposito:
+si lo generas junto con `-Fix`, lo util para el ticket es lo que fallaba, no como quedo
 despues.
 
 ### -Json

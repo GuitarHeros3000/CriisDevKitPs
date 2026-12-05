@@ -151,6 +151,43 @@ Describe "Doctor -Json" {
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
 }
 
+Describe "Informe anonimizado para tickets" {
+
+    It "cambia usuario, equipo y rutas por marcadores, de la mas larga a la mas corta" {
+        $rep = @(
+            [PSCustomObject]@{ De = 'C:\Users\ana\proy'; A = '%KIT%' }
+            [PSCustomObject]@{ De = 'C:\Users\ana';      A = '%USERPROFILE%' }
+            [PSCustomObject]@{ De = 'ana';               A = '<usuario>' }
+            [PSCustomObject]@{ De = 'PC01';              A = '<equipo>' }
+        )
+        $t = "en C:\Users\ana\proy\app y C:\Users\ana\Downloads; equipo PC01; user ana"
+        $r = Protect-DoctorReport -Texto $t -Reemplazos $rep
+        $r | Should Match ([regex]::Escape('%KIT%\app'))
+        $r | Should Match ([regex]::Escape('%USERPROFILE%\Downloads'))
+        $r | Should Match '<equipo>'
+        $r | Should Match 'user <usuario>'
+        $r | Should Not Match ([regex]::Escape('C:\Users\ana'))
+        $r | Should Not Match 'PC01'
+        # Sin distinguir mayusculas.
+        (Protect-DoctorReport -Texto 'C:\USERS\ANA\z' -Reemplazos $rep) | Should Match ([regex]::Escape('%USERPROFILE%\z'))
+    }
+
+    It "el informe escrito no contiene el usuario ni su carpeta de perfil" {
+        Reset-Doctor
+        $script:ReportLines = @("- ruta: $env:USERPROFILE\proyecto (usuario $env:USERNAME)")
+        $tmp = Join-Path $env:TEMP ("informe-" + [Guid]::NewGuid().ToString('N') + ".md")
+        try {
+            $ruta = Save-DoctorReport -Destino $tmp
+            $txt = Get-Content -LiteralPath $ruta -Raw
+            $txt | Should Match '%USERPROFILE%'
+            $txt | Should Match '<usuario>'
+            $txt | Should Not Match ([regex]::Escape($env:USERPROFILE))
+            $txt | Should Not Match ("(?i)\b" + [regex]::Escape($env:USERNAME) + "\b")
+        }
+        finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 Describe "Doctor mas rapido" {
 
     # Se puede probar porque las comprobaciones viven en lib\Doctor.ps1: antes
