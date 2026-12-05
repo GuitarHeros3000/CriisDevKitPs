@@ -113,6 +113,11 @@ detras del proxy de la empresa:
   deja `github.com`, la descarga falla. `Doctor` prueba `github.com`, no ese.
 - **`Update-Kit`**, la primera vez que haya una release publicada. Este equipo de
   trabajo tiene la 2.2: la 2.3.0 hay que llevarla a mano una ultima vez.
+- **`Doctor-Env -Red`** (probar la red de verdad), en la red del trabajo y con las
+  herramientas instaladas. La parte testeable esta cubierta (interpretar el resultado de
+  cada herramienta con mutacion), pero falta ver que git, pip/Python y el JDK de
+  Maven/Gradle bajan de verdad alli, y que cuando falla por el certificado de la empresa
+  lo dice como tal (no como "cortafuegos"). Aqui no hay esa red para provocarlo.
 
 ### 7. Android en el equipo del trabajo
 

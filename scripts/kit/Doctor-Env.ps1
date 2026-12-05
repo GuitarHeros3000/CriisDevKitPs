@@ -9,6 +9,11 @@
     nuevo. No modifica nada: solo lee.
 .PARAMETER SkipNetwork
     Omite las pruebas de conectividad (util sin red o para ir mas rapido).
+.PARAMETER Red
+    Ademas prueba la red "de verdad": baja algo pequeno por la via de cada
+    herramienta instalada (git, pip/Python y el JDK de Maven/Gradle), que es la
+    que confia en su propio almacen de certificados. Mas lento; por eso no va
+    por defecto.
 .PARAMETER Fix
     Repara lo que se pueda arreglar sin descargar nada: shells que faltan,
     ._pth sin parchear, entradas muertas o duplicadas del PATH y JAVA_HOME
@@ -48,6 +53,8 @@
 
 param(
     [switch]$SkipNetwork,
+
+    [switch]$Red,
 
     [switch]$Fix,
 
@@ -105,6 +112,7 @@ Test-AndroidInstall
 Test-VSCodeInstall
 Test-VSCodeJavaRuntimes
 Test-CorpNet
+if ($Red) { Test-CorpNetEndToEnd }
 Test-InstalledSignatures
 Test-LockDrift
 Test-PortableApps

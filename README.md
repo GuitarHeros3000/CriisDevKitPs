@@ -60,6 +60,7 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
     35  Verificar lo instalado
     36  Aplicar actualizaciones
     37  Actualizar el propio kit
+    38  Probar la red de la empresa
 
    ENTORNO
     40  Reproducir un devenv.json

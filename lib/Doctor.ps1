@@ -1009,6 +1009,117 @@ function Test-BuildToolInstall {
     }
 }
 
+function Get-NetworkProbeResult {
+    <#
+        Interpreta como le fue a una herramienta al intentar bajar algo: lee su
+        codigo de salida y lo que escribio, y lo traduce a un estado con una
+        pista en lenguaje claro. Puro: no toca la red, para poder probarlo.
+
+        Estados: ok | certificado (la red re-firma el HTTPS y la herramienta no
+        conoce la CA) | proxy (pide usuario y clave) | bloqueado (no se llego) |
+        error (otra cosa). El certificado se mira antes que el resto: es el fallo
+        tipico de la red del trabajo y el mas accionable.
+    #>
+    param([int]$Codigo, [AllowEmptyString()][string]$Salida)
+    $t = "$Salida"
+    if ($Codigo -eq 0) { return [PSCustomObject]@{ Estado = 'ok'; Pista = $null } }
+    if ($t -match '(?i)PKIX|unable to get local issuer|certificate verify failed|self.signed certificate|SSL certificate problem|trust anchor|SunCertPathBuilder|unable to find valid certification|SEC_E_UNTRUSTED|schannel') {
+        return [PSCustomObject]@{ Estado = 'certificado'; Pista = 'La red abre el HTTPS con el certificado de la empresa y esta herramienta no lo conoce. Ponle la CA de la empresa (opcion 24 / Use-CorpCert, o el Diagnostico y reparar) y reintenta.' }
+    }
+    if ($t -match '(?i)\b407\b|proxy authentication|proxyauthenticationrequired|authenticationrequired') {
+        return [PSCustomObject]@{ Estado = 'proxy'; Pista = 'El proxy pide usuario y clave. Ponlos antes de reintentar:  set HTTPS_PROXY=http://usuario:clave@proxy:puerto' }
+    }
+    if ($t -match '(?i)could not resolve|couldn.t resolve|getaddrinfo|could not connect|connection timed out|timed out|connection refused|network is unreachable|no such host|actively refused|unknownhost') {
+        return [PSCustomObject]@{ Estado = 'bloqueado'; Pista = 'No se llego al servidor: puede que el cortafuegos no deje salir a ese dominio.' }
+    }
+    return [PSCustomObject]@{ Estado = 'error'; Pista = $null }
+}
+
+function Show-NetworkProbe {
+    <# Pinta el resultado de una prueba de descarga real (Get-NetworkProbeResult). #>
+    param([string]$Nombre, [int]$Codigo, [AllowEmptyString()][string]$Salida)
+    $res = Get-NetworkProbeResult -Codigo $Codigo -Salida $Salida
+    if ($res.Estado -eq 'ok') { Write-Check $Nombre "baja (descarga real)" 'ok'; return }
+    $texto = switch ($res.Estado) {
+        'certificado' { 'no se fia del certificado de la red' }
+        'proxy'       { 'el proxy pide usuario y clave' }
+        'bloqueado'   { 'no se llego al servidor' }
+        default       { 'fallo' }
+    }
+    Write-Check $Nombre $texto 'fail'
+    if ($res.Pista) { Write-Detail $res.Pista }
+}
+
+function Test-CorpNetEndToEnd {
+    <#
+        Prueba la red "de verdad": en vez de solo mirar si se llega a los
+        dominios (eso ya lo hace Test-Network, por la pila de Windows), baja algo
+        pequeno POR LA VIA DE CADA HERRAMIENTA, que es lo que de verdad importa
+        porque cada una confia en su propio almacen de certificados:
+
+          git            -> git ls-remote        (la CA de git)
+          pip (Python)   -> una peticion de Python (su CA)
+          Maven / Gradle -> una peticion con el JDK (su cacerts)
+
+        Es mas lenta, asi que solo corre con Doctor-Env -Red. Lo que no este
+        instalado se salta.
+    #>
+    Write-Section "Red de la empresa (a fondo)"
+    $algo = $false
+
+    $git = @(Get-ChildItem (Join-Path $WorkspaceRoot 'Git') -Directory -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'cmd\git.exe') } |
+        Sort-Object Name -Descending | Select-Object -First 1)
+    if ($git.Count) {
+        $algo = $true
+        $r = Invoke-NativeCommand -FilePath (Join-Path $git[0].FullName 'cmd\git.exe') -Arguments @('ls-remote', 'https://github.com/git/git', 'HEAD') -Quiet
+        Show-NetworkProbe -Nombre 'git (github.com)' -Codigo $r.ExitCode -Salida ([string]$r.Output)
+    }
+
+    $py = @(Get-ChildItem (Join-Path $WorkspaceRoot 'Python') -Directory -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'python.exe') } |
+        Sort-Object Name -Descending | Select-Object -First 1)
+    if ($py.Count) {
+        $algo = $true
+        $code = "import urllib.request as u; u.urlopen('https://pypi.org/simple/pip/', timeout=20).read(64); print('OK')"
+        $r = Invoke-NativeCommand -FilePath (Join-Path $py[0].FullName 'python.exe') -Arguments @('-c', $code) -Quiet
+        Show-NetworkProbe -Nombre 'pip / Python (pypi.org)' -Codigo $r.ExitCode -Salida ([string]$r.Output)
+    }
+
+    $jdk = if (Get-Command Get-KitJdkForAndroid -ErrorAction SilentlyContinue) { Get-KitJdkForAndroid } else { $null }
+    if ($jdk -and (Test-Path -LiteralPath (Join-Path $jdk 'bin\java.exe'))) {
+        $algo = $true
+        # Java 11+ ejecuta un .java suelto sin compilar; los JDK del kit para
+        # esto son 17/21. El nombre de la clase va fijo (sin guiones).
+        $probe = Join-Path ([IO.Path]::GetTempPath()) ("kitnetprobe-" + [Guid]::NewGuid().ToString('N').Substring(0, 8) + ".java")
+        $src = @(
+            'import java.net.*;',
+            'public class KitNetProbe {',
+            '  public static void main(String[] a) throws Exception {',
+            '    HttpURLConnection c=(HttpURLConnection)new URL(a[0]).openConnection();',
+            '    c.setConnectTimeout(20000); c.setReadTimeout(20000);',
+            '    c.getInputStream().read();',
+            '    System.out.println("OK "+c.getResponseCode());',
+            '  }',
+            '}'
+        ) -join "`r`n"
+        [IO.File]::WriteAllText($probe, $src, (New-Object System.Text.UTF8Encoding($false)))
+        try {
+            foreach ($h in @('https://services.gradle.org/versions/current', 'https://repo.maven.apache.org/maven2/')) {
+                $r = Invoke-NativeCommand -FilePath (Join-Path $jdk 'bin\java.exe') -Arguments @($probe, $h) -Quiet
+                $etq = if ($h -match 'gradle') { 'Gradle (JDK, services.gradle.org)' } else { 'Maven (JDK, repo.maven.apache.org)' }
+                Show-NetworkProbe -Nombre $etq -Codigo $r.ExitCode -Salida ([string]$r.Output)
+            }
+        }
+        finally { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
+    }
+
+    if (-not $algo) {
+        Write-Check "Herramientas" "ninguna instalada (git, Python o un JDK)" 'info'
+        Write-Detail "Instala alguna y repite para probar su descarga de verdad."
+    }
+}
+
 function Test-CorpNet {
     <#
         Si las herramientas del kit estan preparadas para una red que inspecciona

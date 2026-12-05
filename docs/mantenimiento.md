@@ -143,8 +143,23 @@ Se puede apuntar a otra copia del repositorio (un fork, o el espejo interno) con
 ```powershell
 .\bin\kit\Doctor-Env.bat              Diagnostico completo (solo lee, no toca nada)
 .\bin\kit\Doctor-Env.bat -SkipNetwork Sin pruebas de conectividad
+.\bin\kit\Doctor-Env.bat -Red         Ademas, prueba la red "de verdad" (ver abajo)
 .\bin\kit\Doctor-Env.bat -Fix         Repara lo que se pueda arreglar en local
 .\bin\kit\Doctor-Env.bat -Report      Ademas, guarda un informe para adjuntar a un ticket
+```
+
+### -Red (probar la red de verdad)
+
+El diagnostico normal mira si se **llega** a los dominios (por la pila de Windows). Con
+`-Red` ademas baja algo pequeno **por la via de cada herramienta instalada**, que es la
+que de verdad importa porque cada una confia en su propio almacen de certificados: `git`
+con `ls-remote`, `pip`/Python con una peticion HTTPS, y Maven/Gradle con el JDK (su
+`cacerts`). Si una falla, dice si es el **certificado** de la empresa (ponle la CA), el
+**proxy** (pide usuario y clave) o el **cortafuegos** (no se llego). Es mas lento; por eso
+no va por defecto. Tambien en el menu, opcion **38**.
+
+```powershell
+.\bin\kit\Doctor-Env.bat -Red
 ```
 
 ### -Report

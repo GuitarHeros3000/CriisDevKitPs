@@ -82,6 +82,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 35; Grupo = 'MANTENER';  Texto = 'Verificar lo instalado';    Bat = 'Verify-Env.bat';      Clave = $null; Pide = $null }
     $ops += [PSCustomObject]@{ Num = 36; Grupo = 'MANTENER';  Texto = 'Aplicar actualizaciones';   Bat = 'Update-Env.bat';      Clave = $null; Pide = 'apply' }
     $ops += [PSCustomObject]@{ Num = 37; Grupo = 'MANTENER';  Texto = 'Actualizar el propio kit';  Bat = 'Update-Kit.bat';      Clave = $null; Pide = $null }
+    $ops += [PSCustomObject]@{ Num = 38; Grupo = 'MANTENER';  Texto = 'Probar la red de la empresa'; Bat = 'Doctor-Env.bat';   Clave = $null; Pide = 'red' }
 
     # Empezar va aparte y con el 0: es lo primero que hace falta en un equipo
     # nuevo, y enterrado en ENTORNO no lo encontraba nadie. Ademas, meterlo con
@@ -268,6 +269,7 @@ function Invoke-Opcion {
         'off'          { $argumentos = @('-Off') }
         'fix'          { $argumentos = @('-Fix') }
         'report'       { $argumentos = @('-Report') }
+        'red'          { $argumentos = @('-Red') }
         'save'         { $argumentos = @('-Save') }
         'lock'         { $argumentos = @('-Lock') }
         'ruta'         { $r = Read-Texto -Prompt "   Ruta del devenv.json (vacio = carpeta actual)"; if ($r) { $argumentos = @('-Path', $r) } }
