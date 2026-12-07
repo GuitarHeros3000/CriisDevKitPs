@@ -659,6 +659,18 @@ function Get-CorpNetStatus {
                 Ok = ((Get-Content -LiteralPath $androidShell -Raw) -match 'https\.proxyHost')
             }
         }
+
+        # Composer solo lee el proxy del entorno, y el shell del kit es quien se
+        # lo pone (HTTP_PROXY/HTTPS_PROXY); si falta, Composer no sale a la red.
+        foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Php") -Directory -ErrorAction SilentlyContinue)) {
+            if ($d.Name -notmatch '^php-\d+\.\d+$') { continue }
+            $sh = @(Get-ChildItem -LiteralPath $d.FullName -Filter 'php*-shell.bat' -ErrorAction SilentlyContinue)
+            if ($sh.Count -eq 0) { continue }
+            $filas += [PSCustomObject]@{
+                Nombre = $d.Name; Que = 'proxy'; Donde = (Split-Path -Leaf $sh[0].FullName)
+                Ok = ((Get-Content -LiteralPath $sh[0].FullName -Raw) -match 'HTTPS?_PROXY')
+            }
+        }
     }
 
     return @($filas | ForEach-Object {
@@ -734,6 +746,20 @@ function Update-GeneratedShells {
         $jh = ConvertFrom-CmdLiteral (Get-ShellJavaHome -ShellBat $androidShell)
         Write-AndroidShell -Sdk $AndroidSdk -Jdk $jh | Out-Null
         $resumen += "Shell rehecho: Android"
+    }
+
+    # El shell de PHP lleva el proxy de Composer (HTTP_PROXY/HTTPS_PROXY) y la
+    # ruta de la CA; Composer no guarda el proxy en su config, asi que un cambio
+    # de proxy o de clave no llega hasta rehacer el shell. Su libreria no la carga
+    # Common: se trae aqui, y solo si hay algun PHP que rehacer.
+    $phpDirs = @(Get-ChildItem (Join-Path $WorkspaceRoot "Php") -Directory -ErrorAction SilentlyContinue |
+                 Where-Object { $_.Name -match '^php-\d+\.\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'php.exe')) })
+    if ($phpDirs.Count -gt 0) {
+        . (Join-Path $DevKitRoot 'lib\Php.ps1')
+        foreach ($d in $phpDirs) {
+            Write-PhpShell -PhpPath $d.FullName -Version ($d.Name -replace '^php-', '') | Out-Null
+            $resumen += "Shell rehecho: $($d.Name)"
+        }
     }
 
     return $resumen

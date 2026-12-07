@@ -48,6 +48,18 @@ raices publicas. Si la CA de la empresa se guarda **despues** de instalar PHP, c
 
 El bundle vive en `Php\php-<linea>\extras\ssl\cacert.pem`.
 
+## El proxy de la empresa
+
+Composer **no** guarda el proxy en su `config.json`: solo lo lee del entorno
+(`HTTP_PROXY` y `HTTPS_PROXY`, porque por debajo es curl). Por eso, si el kit detecta
+un proxy, el shell de PHP lo pone al abrirse -con el usuario y la clave si el proxy los
+pide-, igual que hace con la CA. Asi Composer sale a la red sin que tengas que tocar tu
+entorno, y al cerrar la consola esas variables desaparecen.
+
+Un cambio de proxy o de clave se recoge rehaciendo el shell: lo hace `Use-CorpCert`,
+`Doctor-Env -Fix` (`Update-GeneratedShells`) o volver a pasar por la opcion 70. El
+`Doctor-Env` muestra en su seccion de red si el shell de cada PHP lleva ya el proxy.
+
 ## En el Doctor
 
 `Doctor-Env` trae una seccion **PHP** que resume, de un vistazo, si todo esta en su

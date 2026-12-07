@@ -548,6 +548,38 @@ Describe "Se niegan a actuar cuando falta la herramienta" {
 
 }
 
+Describe "PHP en la red de la empresa: el proxy de Composer" {
+
+    # Composer solo lee el proxy del entorno; el kit se lo pone en el shell, lo
+    # vigila en Get-CorpNetStatus y lo rehace en Update-GeneratedShells cuando
+    # cambia. Todo en un WorkspaceRoot temporal: no se toca el real.
+    $WorkspaceRoot = Join-Path $RaizTmp 'ws-php'
+    $con = Join-Path $WorkspaceRoot 'Php\php-8.4'
+    $sin = Join-Path $WorkspaceRoot 'Php\php-8.3'
+    New-Item -ItemType Directory -Path $con, $sin -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $con 'php.exe'), 'x')
+    [IO.File]::WriteAllText((Join-Path $sin 'php.exe'), 'x')
+    [IO.File]::WriteAllText((Join-Path $con 'php84-shell.bat'), "@echo off`r`nset `"HTTPS_PROXY=http://proxy:8080`"`r`ncmd /k")
+    [IO.File]::WriteAllText((Join-Path $sin 'php83-shell.bat'), "@echo off`r`nset `"COMPOSER_HOME=x`"`r`ncmd /k")
+
+    Mock Resolve-DownloadProxy { 'http://proxy.empresa:8080' }
+
+    It "Get-CorpNetStatus marca verde el PHP con proxy y rojo el que no" {
+        $filas = @(Get-CorpNetStatus | Where-Object { $_.Que -eq 'proxy' -and $_.Nombre -like 'php-*' })
+        @($filas).Count | Should Be 2
+        @($filas | Where-Object { $_.Nombre -eq 'php-8.4' })[0].Ok | Should Be $true
+        @($filas | Where-Object { $_.Nombre -eq 'php-8.3' })[0].Ok | Should Be $false
+    }
+
+    It "Update-GeneratedShells rehace los shells de PHP con el proxy" {
+        $r = @(Update-GeneratedShells)
+        $r -contains 'Shell rehecho: php-8.4' | Should Be $true
+        $r -contains 'Shell rehecho: php-8.3' | Should Be $true
+        # El que no tenia proxy ahora lo lleva.
+        (Get-Content -LiteralPath (Join-Path $sin 'php83-shell.bat') -Raw) | Should Match 'HTTPS_PROXY=http://proxy\.empresa:8080'
+    }
+}
+
 # La unica limpieza, fuera de todo Describe: se ejecuta aunque alguna prueba
 # haya fallado, que es justo cuando importa no dejar basura.
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

@@ -190,3 +190,43 @@ Describe "PHP: las extensiones que pide un composer.json" {
         @($faltan).Count           | Should Be 2
     }
 }
+
+Describe "PHP: el proxy de Composer en el shell" {
+
+    It "pone HTTP_PROXY y HTTPS_PROXY con usuario y clave en la URL" {
+        $l = Get-ComposerProxyLines -Proxy "http://kituser:cl4ve@proxy.empresa:8080"
+        @($l).Count | Should Be 2
+        ($l -join "`n") | Should Match 'HTTP_PROXY=http://kituser:cl4ve@proxy\.empresa:8080'
+        ($l -join "`n") | Should Match 'HTTPS_PROXY=http://kituser:cl4ve@proxy\.empresa:8080'
+    }
+
+    It "una clave con @ o : va escapada para no partir la direccion" {
+        # El proxy guardado ya viene escapado; se desescapa y se vuelve a escapar.
+        $l = Get-ComposerProxyLines -Proxy "http://u:P%40ss%3A1@proxy:8080"
+        ($l -join "`n") | Should Match ([regex]::Escape('u:P%40ss%3A1@proxy:8080'))
+    }
+
+    It "sin credenciales, la direccion va limpia y sin arroba" {
+        $l = Get-ComposerProxyLines -Proxy "http://proxy.empresa:8080"
+        ($l -join "`n") | Should Match 'HTTPS_PROXY=http://proxy\.empresa:8080'
+        ($l -join "`n") | Should Not Match '@'
+    }
+
+    It "sin proxy no escribe ninguna variable" {
+        @(Get-ComposerProxyLines -Proxy '').Count   | Should Be 0
+        @(Get-ComposerProxyLines -Proxy $null).Count | Should Be 0
+    }
+
+    It "el shell lleva el proxy cuando lo hay, y no cuando no" {
+        $php = Join-Path $RaizTmp 'php-shell-proxy'
+        New-Item -ItemType Directory -Path $php -Force | Out-Null
+
+        Mock Resolve-DownloadProxy { 'http://proxy.empresa:8080' }
+        $f = Write-PhpShell -PhpPath $php -Version '8.4'
+        (Get-Content -LiteralPath $f -Raw) | Should Match 'HTTPS_PROXY=http://proxy\.empresa:8080'
+
+        Mock Resolve-DownloadProxy { $null }
+        $f2 = Write-PhpShell -PhpPath $php -Version '8.4'
+        (Get-Content -LiteralPath $f2 -Raw) | Should Not Match 'HTTP_PROXY'
+    }
+}
