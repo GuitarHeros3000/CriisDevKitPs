@@ -741,7 +741,9 @@ function New-AndroidAvd {
         [Parameter(Mandatory=$true)][string]$AvdHome,
         [Parameter(Mandatory=$true)][string]$ImagePath,
         [string]$TagNombre = 'Default Android System Image',
-        [int]$RamMb = 1536
+        [int]$RamMb = 1536,
+        [int]$Ancho = 720,
+        [int]$Alto = 1280
     )
 
     $p = $ImagePath.Split(';')
@@ -764,8 +766,8 @@ function New-AndroidAvd {
         "hw.ramSize=$RamMb"
         "vm.heapSize=256"
         "hw.cpu.ncore=2"
-        "hw.lcd.width=720"
-        "hw.lcd.height=1280"
+        "hw.lcd.width=$Ancho"
+        "hw.lcd.height=$Alto"
         "hw.lcd.density=320"
         "hw.keyboard=yes"
         # Barra de navegacion en pantalla, como un telefono de verdad. Sin
@@ -800,6 +802,44 @@ function Get-AndroidAvds {
     param([string]$AvdHome = $AndroidAvdHome)
     if (-not (Test-Path -LiteralPath $AvdHome)) { return @() }
     return @(Get-ChildItem -LiteralPath $AvdHome -Filter '*.ini' -File | ForEach-Object { $_.BaseName } | Sort-Object)
+}
+
+function ConvertFrom-AvdConfig {
+    <#
+        Del config.ini de un telefono virtual saca lo que interesa para
+        gestionarlo: Ram (MB), Ancho, Alto y la Imagen (reconstruida como paquete
+        system-images;android-NN;tipo;abi a partir de image.sysdir.1). El emulador
+        reescribe el archivo como "clave = valor" con espacios al arrancar, asi
+        que el patron los admite.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $valor = {
+        param($Clave)
+        $m = [regex]::Match("$Texto", "(?m)^\s*$([regex]::Escape($Clave))\s*=\s*(.+?)\s*$")
+        if ($m.Success) { $m.Groups[1].Value } else { '' }
+    }
+    $ram = & $valor 'hw.ramSize'
+    $ancho = & $valor 'hw.lcd.width'
+    $alto = & $valor 'hw.lcd.height'
+    $img = & $valor 'image.sysdir.1'
+    return [PSCustomObject]@{
+        Ram    = if ($ram -match '^\d+') { [int]($ram -replace '\D.*$', '') } else { $null }
+        Ancho  = if ($ancho -match '^\d+$') { [int]$ancho } else { $null }
+        Alto   = if ($alto -match '^\d+$') { [int]$alto } else { $null }
+        Imagen = if ($img) { ($img.Trim().TrimEnd('\', '/') -replace '[\\/]+', ';') } else { '' }
+    }
+}
+
+function Remove-AndroidAvd {
+    <# Borra un telefono virtual: su .ini y su carpeta .avd. Devuelve $true si
+       habia algo que borrar. No toca el SDK ni la imagen (esa la comparten). #>
+    param([Parameter(Mandatory=$true)][string]$Nombre, [string]$AvdHome = $AndroidAvdHome)
+    $ini = Join-Path $AvdHome "$Nombre.ini"
+    $dir = Join-Path $AvdHome "$Nombre.avd"
+    $habia = (Test-Path -LiteralPath $ini) -or (Test-Path -LiteralPath $dir)
+    Remove-Item -LiteralPath $ini -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+    return $habia
 }
 
 function Get-AgpRequirements {

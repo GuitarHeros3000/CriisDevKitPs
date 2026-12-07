@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 44 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 45 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -119,6 +119,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 66; Grupo = 'ANDROID';   Texto = 'Captura o video de la pantalla'; Bat = 'Start-AndroidCapture.bat'; Clave = $null; Pide = 'android-captura' }
     $ops += [PSCustomObject]@{ Num = 67; Grupo = 'ANDROID';   Texto = 'Ejecutar las pruebas de la app'; Bat = 'Start-AndroidApp.bat'; Clave = $null; Pide = 'android-pruebas' }
     $ops += [PSCustomObject]@{ Num = 68; Grupo = 'ANDROID';   Texto = 'Inspeccionar una APK (sin instalar)'; Bat = 'Start-AndroidApkInfo.bat'; Clave = $null; Pide = 'android-apk-info' }
+    $ops += [PSCustomObject]@{ Num = 69; Grupo = 'ANDROID';   Texto = 'Gestionar los telefonos virtuales'; Bat = 'Start-AndroidPhones.bat'; Clave = $null; Pide = 'android-telefonos' }
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini).
@@ -325,6 +326,20 @@ function Invoke-Opcion {
             $r = Read-Texto -Prompt "   Nombre de la app"
             if (-not $r) { return }
             $argumentos = @('-Desinstalar', '-Paquete', $r.Trim())
+        }
+        'android-telefonos' {
+            Write-Host ""
+            Write-Host "   Intro = ver la lista. Para borrar uno: b <nombre>. Para rehacerlo con otra RAM: r <nombre>." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Opcion"
+            if ($r) {
+                $t = @($r.Trim() -split '\s+', 2)
+                if ($t[0] -in @('b', 'borrar') -and $t.Count -ge 2) { $argumentos = @('-Borrar', $t[1].Trim()) }
+                elseif ($t[0] -in @('r', 'rehacer') -and $t.Count -ge 2) {
+                    $argumentos = @('-Rehacer', $t[1].Trim())
+                    $ram = Read-Texto -Prompt "   RAM en MB [la que tenga]"
+                    if ($ram -and ($ram.Trim() -match '^\d+$')) { $argumentos += @('-Ram', $ram.Trim()) }
+                }
+            }
         }
         'android-apk-info' {
             Write-Host ""

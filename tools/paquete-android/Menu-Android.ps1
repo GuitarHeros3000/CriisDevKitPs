@@ -54,6 +54,7 @@ while ($true) {
     Write-Host "    8  Captura o video de la pantalla"
     Write-Host "    9  Ejecutar las pruebas de la app"
     Write-Host "   10  Inspeccionar una APK (sin instalar)"
+    Write-Host "   11  Gestionar los telefonos virtuales"
     Write-Host ""
     Write-Host "    q  Salir" -ForegroundColor DarkGray
     Write-Host ""
@@ -107,6 +108,21 @@ while ($true) {
             Write-Host "   La APK a mirar (un .apk; no se instala, solo se lee)." -ForegroundColor DarkGray
             $p = ([string](Read-Host "   Ruta de la APK")).Trim().Trim('"')
             if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidApkInfo.ps1' -Argumentos @('-Apk', $p) }
+        }
+        '11' {
+            Write-Host "   Intro = ver la lista. Para borrar: b <nombre>. Para rehacer: r <nombre>." -ForegroundColor DarkGray
+            $r = ([string](Read-Host "   Opcion")).Trim()
+            $a = @()
+            if ($r) {
+                $t = @($r -split '\s+', 2)
+                if ($t[0] -in @('b', 'borrar') -and $t.Count -ge 2) { $a = @('-Borrar', $t[1].Trim()) }
+                elseif ($t[0] -in @('r', 'rehacer') -and $t.Count -ge 2) {
+                    $a = @('-Rehacer', $t[1].Trim())
+                    $ram = ([string](Read-Host "   RAM en MB [la que tenga]")).Trim()
+                    if ($ram -match '^\d+$') { $a += @('-Ram', $ram) }
+                }
+            }
+            Invoke-PaqueteScript -Nombre 'Start-AndroidPhones.ps1' -Argumentos $a
         }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }
