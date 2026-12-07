@@ -525,6 +525,13 @@ Describe "Lo demas" {
         (Get-AndroidTestSummary -Xml @('')).Fallidos.Count | Should Be 0
     }
 
+    It "pidof: la app esta viva si su salida trae un PID" {
+        Test-AndroidPidVivo -Salida '12345' | Should Be $true
+        Test-AndroidPidVivo -Salida "12345 6789`r`n" | Should Be $true
+        Test-AndroidPidVivo -Salida '' | Should Be $false
+        Test-AndroidPidVivo -Salida '   ' | Should Be $false
+    }
+
     It "el JDK para Gradle: el mas alto de 17 o mas, o el que se pida" {
         $WorkspaceRoot = Join-Path $RaizTmp 'ws-jdk'
         foreach ($v in '8', '17', '21') { New-Item -ItemType Directory -Path (Join-Path $WorkspaceRoot "Java\jdk-$v\bin") -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $WorkspaceRoot "Java\jdk-$v\bin\java.exe"), '') }

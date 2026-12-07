@@ -1926,6 +1926,13 @@ function Get-LogcatLastCrash {
     return ($cands[-1].Lineas -join "`n")
 }
 
+function Test-AndroidPidVivo {
+    <# Si la salida de "adb shell pidof <paquete>" indica un proceso vivo: trae
+       al menos un numero (el PID). Vacia o sin digitos = no esta. #>
+    param([AllowEmptyString()][string]$Salida)
+    return ("$Salida" -match '\d')
+}
+
 $AndroidDepurarNombre = 'Android: depurar la app (kit)'
 
 function Write-AndroidVsCodeWorkspace {

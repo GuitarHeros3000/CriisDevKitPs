@@ -310,10 +310,30 @@ if ($Apk) {
         # Por si una depuracion de antes la dejo marcada para esperar al
         # depurador: abierta normal, no tiene que esperar a nadie.
         Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'shell', 'am', 'clear-debug-app') -Quiet | Out-Null
+        # Se vacia el buffer de crash justo antes de abrir: asi, si la app se cae,
+        # lo que quede ahi es de ESTE arranque y no un crash viejo.
+        Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'logcat', '-b', 'crash', '-c') -Quiet | Out-Null
         # monkey con la categoria LAUNCHER abre la actividad principal sin
         # tener que saber como se llama.
         $r = Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'shell', 'monkey', '-p', $info.Paquete, '-c', 'android.intent.category.LAUNCHER', '1') -Quiet
-        if ($r.ExitCode -eq 0) { Write-Log "Abierta: $($info.Paquete)" "SUCCESS" }
+        if ($r.ExitCode -eq 0) {
+            Write-Log "Abierta: $($info.Paquete)" "SUCCESS"
+            # Si se cae nada mas abrir, ensenar su crash sin tener que ir a
+            # buscarlo. Se espera un momento y, si ya no esta viva, se saca del
+            # buffer de crash (que acabamos de vaciar, asi que es de ahora).
+            Start-Sleep -Seconds 3
+            $vivo = Test-AndroidPidVivo -Salida ([string](Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'shell', 'pidof', $info.Paquete) -Quiet).Output)
+            if (-not $vivo) {
+                $oc = (Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'logcat', '-b', 'crash', '-d', '-v', 'threadtime') -Quiet).Output
+                $crash = Get-LogcatLastCrash -Texto ([string]$oc) -Paquete $info.Paquete
+                if ($crash) {
+                    Write-Host ""
+                    Write-Log "La app se cerro nada mas abrir. Su ultimo crash:" "ERROR"
+                    foreach ($linea in @($crash -split "`n")) { Write-Host "  $linea" -ForegroundColor Red }
+                    Write-Log "  Para seguirlo en vivo:  .\bin\start\Start-AndroidLog.bat -Crash" "WARN"
+                }
+            }
+        }
         else { Write-Log "Instalada, pero no se pudo abrir sola: abrela desde el telefono." "WARN" }
     }
     # Antes se callaba, y parecia que habia ido todo bien.
