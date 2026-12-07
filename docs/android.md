@@ -39,7 +39,9 @@ La carpeta del proyecto es la que tiene `gradlew.bat`. Con eso, el kit:
    emulador y un telefono virtual. Pregunta por la licencia de Google (se contesta
    `SI`). Son hasta 1,3 GB y unos minutos.
 3. **Compila** (`gradlew assembleDebug`). La primera vez Gradle baja tambien su
-   version y las librerias del proyecto.
+   version y las librerias del proyecto. Si compila con avisos (deprecaciones de
+   API, de Kotlin o de Gradle), al terminar los resume -cuantos y cuales- para que
+   no se pierdan entre la salida.
 4. **Abre la app en el telefono**: lo arranca, o usa el que ya este abierto, la
    instala y la abre.
 
