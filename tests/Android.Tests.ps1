@@ -337,6 +337,19 @@ Describe "Lo demas" {
         Get-AndroidBuildTask -Release | Should Be 'assembleRelease'
     }
 
+    It "con -Modulo acota la tarea a ese modulo (:app:assembleDebug)" {
+        Get-AndroidBuildTask -Modulo 'app' | Should Be ':app:assembleDebug'
+        Get-AndroidBuildTask -Modulo 'app' -Release | Should Be ':app:assembleRelease'
+        # Un modulo anidado se traduce a la ruta de Gradle con dos puntos.
+        Get-AndroidBuildTask -Modulo 'apps\mobile' | Should Be ':apps:mobile:assembleDebug'
+        Get-AndroidBuildTask -Modulo 'apps/mobile' | Should Be ':apps:mobile:assembleDebug'
+    }
+
+    It "sin modulo (el plugin esta en la raiz) no acota: la tarea global" {
+        Get-AndroidBuildTask -Modulo ''  | Should Be 'assembleDebug'
+        Get-AndroidBuildTask -Modulo $null | Should Be 'assembleDebug'
+    }
+
     It "la API del telefono: 26 de minimo, o el minSdk de la app si pide mas" {
         Get-AndroidApiForApp -MinSdk 0  | Should Be '26'
         Get-AndroidApiForApp -MinSdk 24 | Should Be '26'

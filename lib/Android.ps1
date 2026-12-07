@@ -1069,9 +1069,27 @@ function Get-AndroidApkInfo {
 }
 
 function Get-AndroidBuildTask {
-    <# La tarea de Gradle: assembleDebug normalmente, assembleRelease con -Release. #>
-    param([switch]$Release)
-    return $(if ($Release) { 'assembleRelease' } else { 'assembleDebug' })
+    <#
+        La tarea de Gradle: assembleDebug normalmente, assembleRelease con
+        -Release.
+
+        Con -Modulo se acota al modulo de la app (:app:assembleDebug) en vez de
+        lanzar el assembleDebug global del proyecto. Asi, en un proyecto con
+        varios modulos, Gradle compila solo la app y lo que ella usa -arrastra
+        sus dependencias el solo- y no los demas modulos (apps de ejemplo,
+        librerias sueltas, variantes que no hacen falta). El resultado es el
+        mismo APK, mas rapido.
+
+        -Modulo es la carpeta del modulo relativa a la raiz (app, o apps\mobile
+        anidado); se traduce a la ruta de Gradle (:app, :apps:mobile). Vacio
+        -cuando el plugin de la app se aplica en la propia raiz- no acota: la
+        tarea global ya es la del unico modulo.
+    #>
+    param([switch]$Release, [string]$Modulo)
+    $verbo = if ($Release) { 'assembleRelease' } else { 'assembleDebug' }
+    $m = ("$Modulo" -replace '/', '\').Trim('\')
+    if (-not $m) { return $verbo }
+    return ':' + ($m -replace '\\', ':') + ':' + $verbo
 }
 
 function Get-AndroidTestTask {
