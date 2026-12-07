@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 45 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 46 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -125,6 +125,7 @@ function Get-Opciones {
     # runtimes (lleva su propio Composer y su CA en php.ini).
     $ops += [PSCustomObject]@{ Num = 70; Grupo = 'PHP';       Texto = 'Instalar PHP y Composer'; Bat = 'Setup-PhpEnv.bat'; Clave = $null; Pide = $null }
     $ops += [PSCustomObject]@{ Num = 71; Grupo = 'PHP';       Texto = 'Abrir PHP (shell)'; Bat = 'Start-PhpEnv.bat'; Clave = $null; Pide = $null }
+    $ops += [PSCustomObject]@{ Num = 72; Grupo = 'PHP';       Texto = 'Revisar extensiones de un proyecto'; Bat = 'Start-PhpCheck.bat'; Clave = $null; Pide = 'php-proyecto' }
 
     return $ops
 }
@@ -287,6 +288,12 @@ function Invoke-Opcion {
         'instalador'   { $r = Read-Texto -Prompt "   Ruta del instalador"; if (-not $r) { return }; $argumentos = @('-Path', $r) }
         'app'          { $r = Read-Texto -Prompt "   Ruta del .exe (o de su carpeta)"; if (-not $r) { return }; $argumentos = @('-Path', $r.Trim('"')) }
         'proyecto'     { $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"; if ($r) { $argumentos = @('-Path', $r.Trim('"')) } }
+        'php-proyecto' {
+            Write-Host ""
+            Write-Host "   La carpeta del proyecto PHP (la que tiene composer.json)." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
+            if ($r) { $argumentos = @('-Path', $r.Trim('"')) }
+        }
         'vcruntime'    {
             # Vaciar la ruta descargaba todo en verde y parecia que el programa ya
             # estaba servido: por eso ahora se dice antes, y se pregunta la version.

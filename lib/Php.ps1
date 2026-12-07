@@ -233,6 +233,35 @@ function Get-PhpMissingExtensions {
     return @($Necesita | Where-Object { -not $set.ContainsKey($_.ToLowerInvariant()) })
 }
 
+function Get-ComposerRequiredExtensions {
+    <#
+        Las extensiones de PHP que pide un composer.json: las claves de "require"
+        y "require-dev" que empiezan por "ext-" (asi declara Composer que una
+        dependencia necesita una extension), devueltas sin ese prefijo y en
+        minusculas. Lo demas -el propio "php", los paquetes vendor/paquete, y
+        "lib-*"- no son extensiones y se dejan fuera.
+
+        Toma el texto del composer.json (no la ruta) para poder probarse sin
+        tocar disco. Si no es JSON valido devuelve @() (quien llama avisa de que
+        el composer.json no se pudo leer).
+    #>
+    param([AllowEmptyString()][string]$Json)
+    if ([string]::IsNullOrWhiteSpace($Json)) { return @() }
+    try { $obj = $Json | ConvertFrom-Json } catch { return $null }
+    if (-not $obj) { return @() }
+
+    $ext = @()
+    foreach ($seccion in @('require', 'require-dev')) {
+        $req = $obj.$seccion
+        if (-not $req) { continue }
+        foreach ($prop in $req.PSObject.Properties) {
+            $m = [regex]::Match($prop.Name, '^(?i)ext-(.+)$')
+            if ($m.Success) { $ext += $m.Groups[1].Value.ToLowerInvariant() }
+        }
+    }
+    return @($ext | Select-Object -Unique)
+}
+
 function Write-PhpShell {
     <#
         php<tag>-shell.bat: una consola con PHP y Composer en el PATH. COMPOSER_HOME

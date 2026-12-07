@@ -141,3 +141,52 @@ Describe "PHP: las extensiones que lee el Doctor" {
         @(Get-PhpMissingExtensions -Activas $activas -Necesita @('openssl', 'curl', 'mbstring')).Count | Should Be 0
     }
 }
+
+Describe "PHP: las extensiones que pide un composer.json" {
+
+    # Un composer.json tipico: "php" y paquetes vendor/paquete (que NO son
+    # extensiones) mezclados con las claves "ext-*" de require y require-dev.
+    $json = @'
+{
+    "name": "acme/demo",
+    "require": {
+        "php": ">=8.1",
+        "ext-intl": "*",
+        "ext-GD": "*",
+        "monolog/monolog": "^3.0"
+    },
+    "require-dev": {
+        "ext-xdebug": "*",
+        "phpunit/phpunit": "^10"
+    }
+}
+'@
+
+    It "saca solo las ext-*, sin el prefijo, en minusculas y de las dos secciones" {
+        $ext = Get-ComposerRequiredExtensions -Json $json
+        $ext -contains 'intl'            | Should Be $true
+        $ext -contains 'gd'              | Should Be $true     # ext-GD -> gd
+        $ext -contains 'xdebug'          | Should Be $true     # de require-dev
+        $ext -contains 'php'             | Should Be $false    # no es una extension
+        $ext -contains 'monolog/monolog' | Should Be $false    # es un paquete
+        @($ext).Count                    | Should Be 3
+    }
+
+    It "sin ext-* no devuelve ninguna" {
+        @(Get-ComposerRequiredExtensions -Json '{ "require": { "php": ">=8.1" } }').Count | Should Be 0
+    }
+
+    It "si el composer.json no es JSON valido devuelve nulo (no se confunde con 'ninguna')" {
+        Get-ComposerRequiredExtensions -Json 'esto no es json {' | Should Be $null
+    }
+
+    It "se cruza con lo activo para saber que falta de verdad" {
+        $necesita = Get-ComposerRequiredExtensions -Json $json          # intl, gd, xdebug
+        $activas  = @('core', 'intl', 'curl')                           # falta gd y xdebug
+        $faltan   = Get-PhpMissingExtensions -Activas $activas -Necesita $necesita
+        $faltan -contains 'gd'     | Should Be $true
+        $faltan -contains 'xdebug' | Should Be $true
+        $faltan -contains 'intl'   | Should Be $false
+        @($faltan).Count           | Should Be 2
+    }
+}

@@ -68,6 +68,24 @@ Por cada linea de PHP instalada dice:
 
 Si no hay ninguna linea instalada, lo dice y recuerda el `Setup-PhpEnv.bat`.
 
+## Revisar un proyecto antes de empezar
+
+Menu, opcion **72**, o desde una consola:
+
+```powershell
+.\bin\start\Start-PhpCheck.bat                   revisa la carpeta actual
+.\bin\start\Start-PhpCheck.bat -Path C:\proyectos\mi-api
+```
+
+Lee el `composer.json` del proyecto, saca las extensiones que declara (las claves
+`ext-*` de `require` y `require-dev`) y las compara con las que trae activas el PHP
+del kit. Si falta alguna, la nombra y recuerda como rehacer el `php.ini`
+(`Setup-PhpEnv.bat -Force`). Asi se ve **antes** de un `composer install`, en vez de
+descubrirlo con un error a medio camino. No toca nada: solo lee.
+
+Devuelve codigo de salida 1 si falta alguna extension, util para encadenarlo en un
+script. Con `-Version 8.3` compara contra esa linea en vez de la mas reciente.
+
 ## Si algo falla
 
 - **Composer no se fia del HTTPS ("SSL certificate problem"):** falta la CA. En la red
