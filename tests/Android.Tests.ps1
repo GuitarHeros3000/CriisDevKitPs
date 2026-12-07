@@ -525,6 +525,27 @@ Describe "Lo demas" {
         (Get-AndroidTestSummary -Xml @('')).Fallidos.Count | Should Be 0
     }
 
+    It "del config.ini de un telefono saca RAM, pantalla e imagen" {
+        $cfg = "AvdId=kit-api26`r`nimage.sysdir.1=system-images\android-26\default\x86_64\`r`nhw.ramSize=1536`r`nhw.lcd.width=720`r`nhw.lcd.height=1280`r`n"
+        $i = ConvertFrom-AvdConfig -Texto $cfg
+        $i.Ram | Should Be 1536
+        $i.Ancho | Should Be 720
+        $i.Alto | Should Be 1280
+        $i.Imagen | Should Be 'system-images;android-26;default;x86_64'
+        # El emulador reescribe el archivo como "clave = valor" con espacios.
+        (ConvertFrom-AvdConfig -Texto "hw.ramSize = 2048`r`n").Ram | Should Be 2048
+    }
+
+    It "borrar un telefono quita su .ini y su carpeta .avd, y no revienta si no esta" {
+        $h = Join-Path $RaizTmp ('avdh-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        New-AndroidAvd -Nombre 'kit-api30' -AvdHome $h -ImagePath 'system-images;android-30;default;x86' | Out-Null
+        (@(Get-AndroidAvds -AvdHome $h) -contains 'kit-api30') | Should Be $true
+        Remove-AndroidAvd -Nombre 'kit-api30' -AvdHome $h | Should Be $true
+        Test-Path -LiteralPath (Join-Path $h 'kit-api30.ini') | Should Be $false
+        Test-Path -LiteralPath (Join-Path $h 'kit-api30.avd') | Should Be $false
+        Remove-AndroidAvd -Nombre 'no-hay' -AvdHome $h | Should Be $false
+    }
+
     It "pidof: la app esta viva si su salida trae un PID" {
         Test-AndroidPidVivo -Salida '12345' | Should Be $true
         Test-AndroidPidVivo -Salida "12345 6789`r`n" | Should Be $true

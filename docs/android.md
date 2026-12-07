@@ -473,6 +473,21 @@ antes de cerrarlo seguia ahi al abrirlo horas despues). Se guardan en
 `%LOCALAPPDATA%\CriisDevKit\android-avd`, fuera de la carpeta de trabajo: escriben
 gigas mientras funcionan.
 
+### Gestionarlos (69)
+
+Los telefonos se crean solos al compilar y abrir una app, pero tambien se pueden ver y
+mantener (opcion **69**):
+
+```powershell
+.\bin\start\Start-AndroidPhones.bat                   lista: RAM, pantalla, imagen y si arranca rapido
+.\bin\start\Start-AndroidPhones.bat -Borrar kit-api26 lo quita (sus datos, no la imagen)
+.\bin\start\Start-AndroidPhones.bat -Rehacer kit-api34 -Ram 2048   lo recrea con otra RAM o tamano
+```
+
+Borrar un telefono no toca el SDK ni la imagen de Android (esa la comparten). Rehacerlo
+lo recrea sobre su misma imagen con la RAM/tamano que le des (o los que tenia) y arranca
+de cero la primera vez. Si esta abierto, hay que cerrarlo antes.
+
 ## A mano, desde la consola
 
 Lo de arriba es lo recomendado. Para quien prefiera hacer cada paso:

@@ -34,6 +34,7 @@ Doble clic en **`Android.bat`**:
     8  Captura o video de la pantalla
     9  Ejecutar las pruebas de la app
    10  Inspeccionar una APK (sin instalar)
+   11  Gestionar los telefonos virtuales
 ```
 
 **La primera vez**, opcion **1** y la carpeta del proyecto (la que tiene
@@ -79,6 +80,10 @@ abre el telefono.
 **Opcion 10, inspeccionar una APK:** dice que es una APK (la que te pasaron) sin
 instalarla: el paquete, la version, desde que Android funciona y para cual esta
 pensada, el tamano y los permisos que pide.
+
+**Opcion 11, los telefonos:** lista los telefonos virtuales (RAM, pantalla, si arrancan
+rapido), y deja borrar uno o rehacerlo con otra RAM o tamano. Borrar uno no toca lo
+instalado de Android, solo ese telefono.
 
 **Opcion 4, VS Code:** compila, instala y abre la app **parada**, esperando al
 depurador, y abre VS Code con el proyecto preparado para que lo **entienda**:
