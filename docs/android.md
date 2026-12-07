@@ -38,10 +38,12 @@ La carpeta del proyecto es la que tiene `gradlew.bat`. Con eso, el kit:
 2. **Instala lo que falte**, solo la primera vez: el JDK que toque, el SDK, el
    emulador y un telefono virtual. Pregunta por la licencia de Google (se contesta
    `SI`). Son hasta 1,3 GB y unos minutos.
-3. **Compila** (`gradlew assembleDebug`). La primera vez Gradle baja tambien su
-   version y las librerias del proyecto. Si compila con avisos (deprecaciones de
-   API, de Kotlin o de Gradle), al terminar los resume -cuantos y cuales- para que
-   no se pierdan entre la salida.
+3. **Compila** (`gradlew :app:assembleDebug`, acotado al modulo de la app: en un
+   proyecto con varios modulos no recompila los demas, y Gradle arrastra solo las
+   dependencias que la app usa; sale el mismo APK, mas rapido). La primera vez
+   Gradle baja tambien su version y las librerias del proyecto. Si compila con
+   avisos (deprecaciones de API, de Kotlin o de Gradle), al terminar los resume
+   -cuantos y cuales- para que no se pierdan entre la salida.
 4. **Abre la app en el telefono**: lo arranca, o usa el que ya este abierto, la
    instala y la abre.
 

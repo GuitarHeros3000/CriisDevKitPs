@@ -160,6 +160,9 @@ if (-not $info) {
     Write-Log "  Es la carpeta que tiene gradlew.bat y settings.gradle." "WARN"
     exit 1
 }
+# La carpeta del modulo de la app (app\build.gradle -> app). Sirve para acotar
+# la compilacion a ese modulo y para encontrar la APK y los resultados despues.
+$modulo = Split-Path -Parent $info.Fuente
 
 # Android 8 (API 26) es el minimo con el que se trabaja; si la app pide uno
 # mas alto, el telefono tiene que ser ese o no la podria instalar.
@@ -195,7 +198,7 @@ if (-not $plan.Jdk) { Write-Log "Sigue faltando el JDK $($plan.JdkMayor); sin el
 # 2. Compilar (o ejecutar las pruebas, con -Pruebas)
 # --------------------------------------------------------------------------
 
-$tarea = if ($Pruebas) { Get-AndroidTestTask } else { Get-AndroidBuildTask -Release:$Release }
+$tarea = if ($Pruebas) { Get-AndroidTestTask } else { Get-AndroidBuildTask -Release:$Release -Modulo $modulo }
 Write-Host ""
 Write-Log "$(if ($Pruebas) { 'Ejecutando las pruebas' } else { 'Compilando' }) (gradlew $tarea, con el JDK $($plan.JdkMayor))..."
 if (-not (Test-Path -LiteralPath (Join-Path $Path 'build')) -and -not (Test-Path -LiteralPath (Join-Path $Path 'app\build'))) {
@@ -247,7 +250,6 @@ if (-not $r.Ok -and $r.Certificado) {
 # pruebas), y ahi si vale la pista del error.
 if ($Pruebas) {
     Set-AndroidLastProject -Ruta $Path
-    $modulo = Split-Path -Parent $info.Fuente
     $resultados = Join-Path $Path (Join-Path $modulo 'build\test-results')
     $xml = @(Get-ChildItem -LiteralPath $resultados -Recurse -Filter '*.xml' -File -ErrorAction SilentlyContinue | ForEach-Object { [IO.File]::ReadAllText($_.FullName) })
     if (-not $xml.Count) {
@@ -279,7 +281,6 @@ if (-not $r.Ok) {
 }
 Set-AndroidLastProject -Ruta $Path
 
-$modulo = Split-Path -Parent $info.Fuente
 $apk = Get-AndroidBuiltApk -Proyecto $Path -Modulo $modulo
 if (-not $apk) { Write-Log "Compilo, pero no encuentro la app (.apk) en $modulo\build\outputs\apk." "ERROR"; exit 1 }
 Write-Log ("Compilada en {0:N0} s: {1}" -f $sw.Elapsed.TotalSeconds, $apk.FullName) "SUCCESS"
