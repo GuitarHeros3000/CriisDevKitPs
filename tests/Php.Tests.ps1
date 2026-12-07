@@ -110,3 +110,34 @@ Describe "PHP: la CA de la empresa en el bundle" {
         Set-PhpCorpCa -PhpPath $php -PemPath (Join-Path $RaizTmp 'no-existe.pem') | Should Be $false
     }
 }
+
+Describe "PHP: las extensiones que lee el Doctor" {
+
+    # Salida tipica de "php -m": dos secciones entre corchetes y una extension
+    # por linea. El Doctor la compara con la lista que activa el php.ini.
+    $salida = "[PHP Modules]`r`nCore`r`ncurl`r`nopenssl`r`nmbstring`r`n`r`n[Zend Modules]`r`nZend OPcache"
+
+    It "saca las extensiones en minusculas y salta las cabeceras de seccion" {
+        $ext = Get-PhpInstalledExtensions -Salida $salida
+        $ext -contains 'curl'            | Should Be $true
+        $ext -contains 'openssl'         | Should Be $true
+        $ext -contains 'core'            | Should Be $true     # en minusculas
+        $ext -contains '[php modules]'   | Should Be $false    # cabecera fuera
+        $ext -contains '[zend modules]'  | Should Be $false
+    }
+
+    It "dice cuales de las que pide el kit no estan activas" {
+        $activas = Get-PhpInstalledExtensions -Salida $salida   # curl, openssl, mbstring...
+        $faltan  = Get-PhpMissingExtensions -Activas $activas -Necesita @('openssl', 'curl', 'mbstring', 'fileinfo', 'zip')
+        # De las cinco que pide el kit, faltan fileinfo y zip (no estan en la salida).
+        $faltan -contains 'fileinfo' | Should Be $true
+        $faltan -contains 'zip'      | Should Be $true
+        $faltan -contains 'curl'     | Should Be $false
+        @($faltan).Count             | Should Be 2
+    }
+
+    It "si estan todas, no falta ninguna" {
+        $activas = @('openssl', 'CURL', 'Mbstring')   # da igual mayus/minus
+        @(Get-PhpMissingExtensions -Activas $activas -Necesita @('openssl', 'curl', 'mbstring')).Count | Should Be 0
+    }
+}

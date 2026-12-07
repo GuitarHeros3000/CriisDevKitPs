@@ -89,6 +89,8 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Doctor.ps1")
 # El SDK de Android, para su seccion (tampoco lo carga Common).
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
+# PHP y Composer, para su seccion (igual: no los carga Common).
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
 # --------------------------------------------------------------------------
 
@@ -115,6 +117,7 @@ Test-BuildToolInstall -Titulo "Gradle" -Root $GradleRoot -Prefijo 'gradle' `
                       -SetupBat '.\bin\setup\Setup-GradleEnv.bat'
 Test-DotnetInstall
 Test-AndroidInstall
+Test-PhpInstall
 Test-VSCodeInstall
 Test-VSCodeJavaRuntimes
 Test-CorpNet

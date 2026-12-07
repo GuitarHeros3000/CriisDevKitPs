@@ -28,6 +28,11 @@ $CacertShaUrl          = 'https://curl.se/ca/cacert.pem.sha256'
 # se pide con -PhpVersion 8.5.
 $PhpLineaPorDefecto = '8.4'
 
+# Las extensiones que Composer pide (o recomienda): HTTPS, descargas, texto, zip
+# y tipos de archivo. Fuente unica: las activa Setup-PhpEnv y las comprueba el
+# Doctor (Test-PhpInstall).
+$PhpExtensiones = @('openssl', 'curl', 'mbstring', 'fileinfo', 'zip')
+
 function Select-PhpWindowsBuild {
     <#
         Del indice de windows.php.net (releases.json, ya convertido de JSON)
@@ -199,6 +204,33 @@ function Get-InstalledPhp {
     if (-not (Test-Path -LiteralPath $PhpRoot)) { return @() }
     return @(Get-ChildItem -LiteralPath $PhpRoot -Directory -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match '^php-\d+\.\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'php.exe')) })
+}
+
+function Get-PhpInstalledExtensions {
+    <#
+        Las extensiones activas de un PHP, leidas de la salida de "php -m": una
+        por linea, en minusculas, saltando las cabeceras de seccion ("[PHP
+        Modules]", "[Zend Modules]").
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    $ext = @()
+    foreach ($l in @("$Salida" -split "`r?`n")) {
+        $t = $l.Trim()
+        if (-not $t -or $t -match '^\[.*\]$') { continue }
+        $ext += $t.ToLowerInvariant()
+    }
+    return @($ext | Select-Object -Unique)
+}
+
+function Get-PhpMissingExtensions {
+    <# De -Necesita, las que NO estan en -Activas (sin distinguir mayusculas). #>
+    param(
+        [AllowEmptyCollection()][string[]]$Activas = @(),
+        [AllowEmptyCollection()][string[]]$Necesita = @()
+    )
+    $set = @{}
+    foreach ($a in $Activas) { if ($a) { $set[$a.ToLowerInvariant()] = $true } }
+    return @($Necesita | Where-Object { -not $set.ContainsKey($_.ToLowerInvariant()) })
 }
 
 function Write-PhpShell {

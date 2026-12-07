@@ -48,6 +48,26 @@ raices publicas. Si la CA de la empresa se guarda **despues** de instalar PHP, c
 
 El bundle vive en `Php\php-<linea>\extras\ssl\cacert.pem`.
 
+## En el Doctor
+
+`Doctor-Env` trae una seccion **PHP** que resume, de un vistazo, si todo esta en su
+sitio (no toca nada, solo lee):
+
+```powershell
+.\bin\kit\Doctor-Env.bat
+```
+
+Por cada linea de PHP instalada dice:
+
+- la **version** que arranca (`php -r echo PHP_VERSION`);
+- las **extensiones** que pide Composer (openssl, curl, mbstring, fileinfo, zip): si
+  falta alguna, avisa y recuerda rehacer el `php.ini` con `Setup-PhpEnv.bat -Force`;
+- si la **CA de la empresa** esta en el bundle de PHP -solo cuando el kit tiene una CA
+  guardada-, porque sin ella Composer falla con "SSL certificate problem";
+- la **version de Composer** (o que no esta, y se baja con `Setup-PhpEnv`).
+
+Si no hay ninguna linea instalada, lo dice y recuerda el `Setup-PhpEnv.bat`.
+
 ## Si algo falla
 
 - **Composer no se fia del HTTPS ("SSL certificate problem"):** falta la CA. En la red
