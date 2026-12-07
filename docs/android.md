@@ -346,6 +346,13 @@ Comprobado ya alli: puso la raiz del proxy y compilo a la segunda.
 Cada telefono virtual es una version de Android distinta, y se pueden tener varios:
 el segundo solo baja su imagen.
 
+Para saber que bajar, el kit lee el indice de paquetes del repositorio de Google. Ese
+indice cambia poco (una release nueva cada pocas semanas), asi que se **guarda en
+disco unas horas** (`%LOCALAPPDATA%\CriisDevKit\android-index-cache`) y se reutiliza:
+cada compilacion no lo vuelve a bajar, que en la red del trabajo -con el proxy de por
+medio- se notaba. Si no hay red pero queda una copia en cache, se usa aunque este algo
+vieja, en vez de no poder resolver nada.
+
 ### Si ya tienes Android Studio: no se baja nada
 
 Antes de bajar su propio SDK, el kit mira si ya hay uno instalado (el de Android
