@@ -546,6 +546,26 @@ Describe "Lo demas" {
         Remove-AndroidAvd -Nombre 'no-hay' -AvdHome $h | Should Be $false
     }
 
+    It "del build saca los avisos del compilador (deprecaciones), sin repetir ni colar lo demas" {
+        $t = @(
+            '> Task :app:compileDebugKotlin'
+            "w: file:///app/src/Main.kt:10:5 'foo' is deprecated. Use bar."
+            'warning: [deprecation] FooApi() in Bar has been deprecated'
+            'Note: Some input files use or override a deprecated API.'
+            'Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.'
+            'BUILD SUCCESSFUL in 12s'
+            "w: file:///app/src/Main.kt:10:5 'foo' is deprecated. Use bar."
+        ) -join "`r`n"
+        $w = Get-GradleWarnings -Texto $t
+        $w.Total | Should Be 4
+        ($w.Lineas -join '|') | Should Match 'is deprecated'
+        ($w.Lineas -join '|') | Should Match 'Deprecated Gradle features'
+        ($w.Lineas -join '|') | Should Match 'use or override a deprecated'
+        ($w.Lineas -join '|') | Should Not Match 'BUILD SUCCESSFUL'
+        ($w.Lineas -join '|') | Should Not Match 'compileDebugKotlin'
+        (Get-GradleWarnings -Texto "BUILD SUCCESSFUL in 3s").Total | Should Be 0
+    }
+
     It "pidof: la app esta viva si su salida trae un PID" {
         Test-AndroidPidVivo -Salida '12345' | Should Be $true
         Test-AndroidPidVivo -Salida "12345 6789`r`n" | Should Be $true

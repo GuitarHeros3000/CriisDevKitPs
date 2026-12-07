@@ -1367,6 +1367,35 @@ function Invoke-AndroidGradle {
     return $salida
 }
 
+function Get-GradleWarnings {
+    <#
+        Los avisos del compilador en la salida de una compilacion: las
+        deprecaciones y warnings de Kotlin (lineas "w: ..."), de javac
+        ("warning:" y los "Note: ... deprecated API") y de Gradle ("Deprecated
+        Gradle features..."). Devuelve Total y Lineas (sin repetir), para
+        resumirlos tras compilar sin tener que rebuscar en la salida.
+
+        No cuenta como aviso una compilacion fallida (eso lo dice el error): solo
+        los avisos de algo que compilo igual.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $patrones = @(
+        '^w: ',                               # Kotlin: "w: file://...: ..."
+        '^warning:',                          # javac
+        '(?i)(use|override)s? .*deprecated',  # javac: "Note: ... use(s)/override(s) ... a deprecated API"
+        '(?i)deprecated gradle features',     # Gradle
+        '(?i)has been deprecated and .*scheduled to be removed'
+    )
+    $lineas = @()
+    foreach ($l in @("$Texto" -split "`r?`n")) {
+        $t = $l.Trim()
+        if (-not $t) { continue }
+        foreach ($p in $patrones) { if ($t -match $p) { $lineas += $t; break } }
+    }
+    $uniq = @($lineas | Select-Object -Unique)
+    return [PSCustomObject]@{ Total = $uniq.Count; Lineas = $uniq }
+}
+
 function Get-GradleErrorHint {
     <#
         Un consejo en lenguaje claro para un fallo conocido de Gradle, mirando

@@ -284,6 +284,15 @@ $apk = Get-AndroidBuiltApk -Proyecto $Path -Modulo $modulo
 if (-not $apk) { Write-Log "Compilo, pero no encuentro la app (.apk) en $modulo\build\outputs\apk." "ERROR"; exit 1 }
 Write-Log ("Compilada en {0:N0} s: {1}" -f $sw.Elapsed.TotalSeconds, $apk.FullName) "SUCCESS"
 
+# Resumen de los avisos del compilador (deprecaciones, etc.): compilo bien, pero
+# conviene verlos recogidos y no perdidos entre la salida de Gradle.
+$avisos = Get-GradleWarnings -Texto $r.Salida
+if ($avisos.Total -gt 0) {
+    Write-Log "$($avisos.Total) aviso(s) del compilador (deprecaciones y demas):" "WARN"
+    foreach ($a in (@($avisos.Lineas) | Select-Object -First 8)) { Write-Host "    $a" -ForegroundColor DarkYellow }
+    if ($avisos.Total -gt 8) { Write-Host "    ... y $($avisos.Total - 8) mas (la salida completa esta arriba)" -ForegroundColor DarkYellow }
+}
+
 if ($SoloCompilar) { exit 0 }
 
 # --------------------------------------------------------------------------
