@@ -25,7 +25,7 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 
 ## Por donde entrar: `Menu.bat`
 
-El kit tiene 45 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
+El kit tiene 46 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
 pantalla que ademas responde la pregunta con la que uno llega: **que hay instalado**.
 
 ```
@@ -92,6 +92,7 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
    PHP
     70  Instalar PHP y Composer
     71  Abrir PHP (shell)
+    72  Revisar extensiones de un proyecto
 
     q  Salir
 ```
