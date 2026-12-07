@@ -354,6 +354,28 @@ function Test-Host {
     }
 }
 
+function Get-CorpNetTargets {
+    <#
+        Los dominios de los que depende el kit, con para que sirve cada uno. Es
+        lo que prueba el diagnostico de red de la empresa: si se llega a cada uno
+        (y si no, por que). Adoptium y GitHub van aparte porque los binarios de
+        Java salen de GitHub, y en un cortafuegos corporativo son permisos
+        distintos. Cada URL es un recurso pequeno que de verdad usa el kit.
+    #>
+    return @(
+        [PSCustomObject]@{ Name = 'dl.google.com';         Grupo = 'Android';          Url = 'https://dl.google.com/android/repository/repository2-3.xml' }
+        [PSCustomObject]@{ Name = 'services.gradle.org';   Grupo = 'Gradle';           Url = 'https://services.gradle.org/versions/current' }
+        [PSCustomObject]@{ Name = 'repo.maven.apache.org'; Grupo = 'Maven';            Url = 'https://repo.maven.apache.org/maven2/' }
+        [PSCustomObject]@{ Name = 'nodejs.org';            Grupo = 'Node';             Url = 'https://nodejs.org/dist/index.json' }
+        [PSCustomObject]@{ Name = 'registry.npmjs.org';    Grupo = 'npm / Angular';    Url = 'https://registry.npmjs.org/@angular%2fcli' }
+        [PSCustomObject]@{ Name = 'pypi.org';              Grupo = 'Python (pip)';     Url = 'https://pypi.org/simple/' }
+        [PSCustomObject]@{ Name = 'api.adoptium.net';      Grupo = 'Java';             Url = 'https://api.adoptium.net/v3/info/available_releases' }
+        [PSCustomObject]@{ Name = 'github.com';            Grupo = 'JDK, Python, kit'; Url = 'https://github.com/astral-sh/python-build-standalone' }
+        [PSCustomObject]@{ Name = 'windows.php.net';       Grupo = 'PHP';              Url = 'https://windows.php.net/downloads/releases/releases.json' }
+        [PSCustomObject]@{ Name = 'getcomposer.org';       Grupo = 'PHP (Composer)';   Url = 'https://getcomposer.org/versions' }
+    )
+}
+
 function Test-Network {
     Write-Section "Red"
 
@@ -389,26 +411,18 @@ function Test-Network {
 
     Write-Check "TLS negociable" "$([Net.ServicePointManager]::SecurityProtocol)" 'ok'
 
-    # Los dominios de los que depende el kit. Los binarios de Adoptium se sirven
-    # desde GitHub, asi que se comprueba aparte de su API: son dos permisos
-    # distintos en un cortafuegos corporativo.
-    $targets = @(
-        @{ Name = "nodejs.org";          Url = "https://nodejs.org/dist/index.json" }
-        @{ Name = "registry.npmjs.org";  Url = "https://registry.npmjs.org/@angular%2fcli" }
-        @{ Name = "pypi.org";            Url = "https://pypi.org/simple/" }
-        @{ Name = "api.adoptium.net";    Url = "https://api.adoptium.net/v3/info/available_releases" }
-        @{ Name = "github.com (JDK, Python)"; Url = "https://github.com/astral-sh/python-build-standalone" }
-    )
-
+    # Todos los dominios de los que depende el kit, con para que sirve cada uno
+    # (Get-CorpNetTargets): asi el diagnostico de la red de la empresa cubre lo
+    # de Android (dl.google.com), Gradle, Maven, PHP... y no solo unos pocos.
     $peticiones = @()
-    foreach ($t in $targets) {
+    foreach ($t in (Get-CorpNetTargets)) {
         # Se comprueba la URL por la que el kit saldria de verdad. Con un espejo
         # configurado, decir que nodejs.org es alcanzable no significaria nada:
         # el kit no va a ir ahi.
-        $t.Url = Resolve-KitUrl -Uri $t.Url -Quiet
+        $url = Resolve-KitUrl -Uri $t.Url -Quiet
 
         $params = @{
-            Uri             = $t.Url
+            Uri             = $url
             UseBasicParsing = $true
             TimeoutSec      = 25
             Method          = 'Head'
@@ -416,9 +430,9 @@ function Test-Network {
         # Add-ProxyToRequest y no las dos lineas de siempre: si el proxy lleva
         # usuario y clave en la URL hay que enviarlos aparte. Poniendo la URL
         # entera en -Proxy se descartan, el proxy responde 407 a todo, y este
-        # diagnostico acusaba al cortafuegos de bloquear los seis dominios.
-        Add-ProxyToRequest -Params $params -Uri ([Uri]$t.Url)
-        $peticiones += [PSCustomObject]@{ Name = $t.Name; Params = $params }
+        # diagnostico acusaba al cortafuegos de bloquear todos los dominios.
+        Add-ProxyToRequest -Params $params -Uri ([Uri]$url)
+        $peticiones += [PSCustomObject]@{ Name = "$($t.Name) ($($t.Grupo))"; Params = $params }
     }
 
     # A la vez; los resultados se cuentan en el orden de siempre.

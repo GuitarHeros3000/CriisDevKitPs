@@ -262,7 +262,9 @@ algo que si quieres. `Doctor` las lista marcadas como *(ajena: no se toca)*.
 
 Es lo primero que conviene ejecutar cuando algo falla, o al llegar a un equipo nuevo.
 No modifica nada: solo lee. Comprueba integridad del kit, sistema y espacio libre,
-proxy y conectividad real a los cuatro dominios de los que depende todo, versiones de
+proxy y conectividad a **todos** los dominios de los que depende el kit, agrupados por
+para que sirven (Android/`dl.google.com`, Gradle/`services.gradle.org`, Maven, Node,
+npm, Python/`pypi.org`, Java, GitHub y PHP), versiones de
 Angular/Node/Python instaladas (incluido si el `._pth` esta parcheado y si pip responde),
 herramientas de `Install-NoAdmin`, si Windows encuentra los runtimes de Visual C++ para
 programas de 32 y de 64 bits, y salud del PATH (duplicados, rutas muertas, longitud).

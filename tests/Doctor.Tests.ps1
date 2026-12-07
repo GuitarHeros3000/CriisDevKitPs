@@ -206,6 +206,19 @@ Describe "Probar la red: interpretar el resultado de cada herramienta" {
     }
 }
 
+Describe "Diagnostico de la red: los dominios del kit" {
+
+    It "cubre los dominios que el kit necesita, cada uno con su grupo y por HTTPS" {
+        $t = Get-CorpNetTargets
+        $nombres = @($t.Name)
+        foreach ($d in @('dl.google.com', 'services.gradle.org', 'registry.npmjs.org', 'pypi.org', 'repo.maven.apache.org', 'windows.php.net')) {
+            ($nombres -contains $d) | Should Be $true
+        }
+        @($t | Where-Object { $_.Url -notlike 'https://*' }).Count | Should Be 0
+        @($t | Where-Object { -not $_.Grupo }).Count | Should Be 0
+    }
+}
+
 Describe "Avisar de la CA caducada" {
 
     It "clasifica por la fecha de caducidad: ok, pronto (<=30 dias) o caducado" {
