@@ -4,6 +4,23 @@ Diagnosticar, verificar, actualizar, desinstalar y saber que version responde.
 
 > Parte de la documentacion de **CriisDevKit**. Vuelta al [README](../README.md).
 
+## Que tiene ocupado un archivo o un puerto
+
+Cuando algo "no se puede borrar / esta en uso", o un puerto esta ocupado y no sabes por
+quien, `Find-Lock` lo dice -el proceso, con su nombre y su PID- sin pedir admin. En el
+menu, opcion **54**.
+
+```powershell
+.\bin\kit\Find-Lock.bat -Archivo C:\...\Android\sdk\platform-tools\adb.exe
+.\bin\kit\Find-Lock.bat -Puerto 5037
+```
+
+Para el archivo usa **Restart Manager** (la misma API que mira un instalador antes de
+reemplazar algo); para el puerto, `Get-NetTCPConnection`/`Get-NetUDPEndpoint` (y, en un
+Windows muy viejo, `netstat -ano`). De un proceso ajeno, sin admin, puede salir solo el
+nombre; de uno tuyo, tambien la ruta. Fue justo lo que hacia falta con el "Acceso
+denegado a adb.exe" al quitar Android: ver quien lo tenia abierto y cerrarlo.
+
 ## Registro de ejecuciones
 
 Cada ejecucion deja un archivo en `%LOCALAPPDATA%\CriisDevKit\logs`, con el

@@ -2232,6 +2232,8 @@ function Test-KitIntegrity {
         "scripts\start\Clear-AndroidGradle.ps1",
         "bin\start\Clear-AndroidGradle.bat",
         "bin\kit\Doctor-Env.bat",
+        "scripts\kit\Find-Lock.ps1",
+        "bin\kit\Find-Lock.bat",
         "bin\env\Uninstall-Env.bat",
         "bin\kit\Run-Tests.bat",
         "scripts\kit\Run-Tests.ps1",
