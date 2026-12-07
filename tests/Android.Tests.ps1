@@ -1826,4 +1826,73 @@ Describe "El adb del emulador (el aviso Detected ADB)" {
     Remove-Item -LiteralPath $claveRaiz -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+Describe "Android: el nombre de cache de un indice" {
+
+    It "deja igual un indice normal y cambia las barras del de imagenes por _" {
+        Get-AndroidIndexCacheName -Lista 'repository2-3.xml' | Should Be 'repository2-3.xml'
+        Get-AndroidIndexCacheName -Lista 'sys-img/android/sys-img2-3.xml' | Should Be 'sys-img_android_sys-img2-3.xml'
+    }
+}
+
+Describe "Android: la ventana de frescura del indice" {
+
+    It "dentro de la ventana es reciente; fuera, no" {
+        $ahora = Get-Date
+        Test-IndiceEnVentana -Escrito $ahora.AddHours(-1)  -Ahora $ahora -Horas 6 | Should Be $true
+        Test-IndiceEnVentana -Escrito $ahora.AddHours(-10) -Ahora $ahora -Horas 6 | Should Be $false
+        # Justo en el borde cuenta como pasado (estricto): a las 6 h ya se renueva.
+        Test-IndiceEnVentana -Escrito $ahora.AddHours(-6)  -Ahora $ahora -Horas 6 | Should Be $false
+    }
+}
+
+Describe "Android: la cache en disco del indice del SDK" {
+
+    # Un indice minimo pero XML valido: basta para que [xml] lo parsee.
+    $xmlOk = '<sdk-repository><remotePackage path="x"/></sdk-repository>'
+
+    BeforeEach { $script:AndroidIndexCache = @{} }   # sin la cache de proceso
+
+    It "la primera vez baja y guarda el indice en disco" {
+        $dir = Join-Path $RaizTmp 'idx-baja'
+        Mock Get-WebText { $xmlOk }
+        $xml = Get-AndroidIndex -Lista 'repository2-3.xml' -CacheDir $dir
+        $xml | Should Not BeNullOrEmpty
+        Assert-MockCalled Get-WebText -Times 1 -Scope It
+        Test-Path -LiteralPath (Join-Path $dir 'repository2-3.xml') | Should Be $true
+    }
+
+    It "si la cache es reciente, no vuelve a la red" {
+        $dir = Join-Path $RaizTmp 'idx-fresca'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $dir 'repository2-3.xml'), $xmlOk)
+        Mock Get-WebText { $xmlOk }
+        $xml = Get-AndroidIndex -Lista 'repository2-3.xml' -CacheDir $dir -MaxEdadHoras 6
+        $xml | Should Not BeNullOrEmpty
+        Assert-MockCalled Get-WebText -Times 0 -Scope It
+    }
+
+    It "si la cache esta pasada de fecha, vuelve a bajarla" {
+        $dir = Join-Path $RaizTmp 'idx-vieja'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $f = Join-Path $dir 'repository2-3.xml'
+        [IO.File]::WriteAllText($f, $xmlOk)
+        (Get-Item -LiteralPath $f).LastWriteTime = (Get-Date).AddDays(-2)
+        Mock Get-WebText { $xmlOk }
+        Get-AndroidIndex -Lista 'repository2-3.xml' -CacheDir $dir -MaxEdadHoras 6 | Out-Null
+        Assert-MockCalled Get-WebText -Times 1 -Scope It
+    }
+
+    It "si la red falla pero hay cache (aunque vieja), la usa" {
+        $dir = Join-Path $RaizTmp 'idx-offline'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $f = Join-Path $dir 'repository2-3.xml'
+        [IO.File]::WriteAllText($f, $xmlOk)
+        (Get-Item -LiteralPath $f).LastWriteTime = (Get-Date).AddDays(-2)
+        Mock Get-WebText { $null }   # sin red
+        $xml = Get-AndroidIndex -Lista 'repository2-3.xml' -CacheDir $dir -MaxEdadHoras 6
+        $xml | Should Not BeNullOrEmpty
+        Assert-MockCalled Get-WebText -Times 1 -Scope It
+    }
+}
+
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

@@ -112,19 +112,85 @@ $AndroidUltimoProyecto = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-proyec
 # Test-AndroidApkSinCambios).
 $AndroidInstallHashes = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-apk-instaladas.txt'
 
+# El indice del SDK de Google (repository2-3.xml y los de imagenes) se guarda en
+# disco un rato: cambia poco -una release nueva cada pocas semanas- y cada
+# Start-AndroidApp es un proceso nuevo que, sin esto, lo volvia a bajar entero.
+# En la red del trabajo, por el proxy, ese re-bajar se notaba.
+$AndroidIndexCacheDir = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-index-cache'
+$AndroidIndexMaxEdadHoras = 6
+
 $script:AndroidIndexCache = @{}
 
-function Get-AndroidIndex {
-    <# Un indice del SDK ya leido como XML, o $null. Se guarda por ejecucion. #>
+function Get-AndroidIndexCacheName {
+    <# El nombre de archivo de cache de un indice: el de la lista con los
+       caracteres que no valen en un nombre (/ \ : ...) pasados a '_'. #>
     param([Parameter(Mandatory=$true)][string]$Lista)
+    return ($Lista -replace '[\\/:*?"<>|]', '_')
+}
 
-    if (-not $script:AndroidIndexCache.ContainsKey($Lista)) {
-        $texto = Get-WebText -Uri ($AndroidRepoBase + $Lista) -Quiet
-        $xml = $null
-        if ($texto) { try { $xml = [xml]$texto } catch { $xml = $null } }
-        $script:AndroidIndexCache[$Lista] = $xml
+function Test-IndiceEnVentana {
+    <# Si un indice escrito en -Escrito sigue siendo reciente a dia de -Ahora:
+       dentro de la ventana de -Horas. Puro, para poder probar la caducidad sin
+       esperar horas ni tocar el reloj. #>
+    param(
+        [Parameter(Mandatory=$true)][datetime]$Escrito,
+        [Parameter(Mandatory=$true)][datetime]$Ahora,
+        [Parameter(Mandatory=$true)][int]$Horas
+    )
+    return ($Escrito -gt $Ahora.AddHours(-$Horas))
+}
+
+function Get-AndroidIndex {
+    <#
+        Un indice del SDK ya leido como XML, o $null.
+
+        Tres niveles, de mas rapido a mas lento: la cache de este proceso; el
+        archivo de cache en disco si es reciente (hasta -MaxEdadHoras); y la red.
+        Lo que se baja se guarda en disco para la proxima vez. Si la red falla
+        pero hay un archivo de cache -aunque este viejo-, se usa: mejor un indice
+        de ayer que no poder resolver nada sin conexion.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Lista,
+        [int]$MaxEdadHoras = $AndroidIndexMaxEdadHoras,
+        [string]$CacheDir = $AndroidIndexCacheDir
+    )
+
+    if ($script:AndroidIndexCache.ContainsKey($Lista)) { return $script:AndroidIndexCache[$Lista] }
+
+    $cacheFile = Join-Path $CacheDir (Get-AndroidIndexCacheName -Lista $Lista)
+    $leer = { param($f) try { [xml]([IO.File]::ReadAllText($f)) } catch { $null } }
+
+    $xml = $null
+
+    # 1. Disco, si es reciente.
+    if (Test-Path -LiteralPath $cacheFile) {
+        $i = Get-Item -LiteralPath $cacheFile
+        if (Test-IndiceEnVentana -Escrito $i.LastWriteTime -Ahora (Get-Date) -Horas $MaxEdadHoras) {
+            $xml = & $leer $cacheFile
+        }
     }
-    return $script:AndroidIndexCache[$Lista]
+
+    # 2. Red. Lo que se baja se guarda (y renueva la fecha de la cache).
+    if (-not $xml) {
+        $texto = Get-WebText -Uri ($AndroidRepoBase + $Lista) -Quiet
+        if ($texto) {
+            try { $xml = [xml]$texto } catch { $xml = $null }
+            if ($xml) {
+                try {
+                    New-Item -ItemType Directory -Path $CacheDir -Force -ErrorAction SilentlyContinue | Out-Null
+                    [IO.File]::WriteAllText($cacheFile, $texto, (New-Object System.Text.UTF8Encoding($false)))
+                }
+                catch { }
+            }
+        }
+    }
+
+    # 3. Ultimo recurso: lo que haya en disco, aunque este pasado de fecha.
+    if (-not $xml -and (Test-Path -LiteralPath $cacheFile)) { $xml = & $leer $cacheFile }
+
+    $script:AndroidIndexCache[$Lista] = $xml
+    return $xml
 }
 
 function ConvertFrom-AndroidIndex {
