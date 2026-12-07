@@ -14,6 +14,10 @@
     herramienta instalada (git, pip/Python y el JDK de Maven/Gradle), que es la
     que confia en su propio almacen de certificados. Mas lento; por eso no va
     por defecto.
+.PARAMETER Cache
+    Repasa la cache de descargas a fondo: recalcula el hash de cada archivo y
+    avisa de los corruptos (que con -Fix se quitan). Mas lento (lee cada byte),
+    por eso no va por defecto.
 .PARAMETER Fix
     Repara lo que se pueda arreglar sin descargar nada: shells que faltan,
     ._pth sin parchear, entradas muertas o duplicadas del PATH y JAVA_HOME
@@ -55,6 +59,8 @@ param(
     [switch]$SkipNetwork,
 
     [switch]$Red,
+
+    [switch]$Cache,
 
     [switch]$Fix,
 
@@ -113,6 +119,7 @@ Test-VSCodeInstall
 Test-VSCodeJavaRuntimes
 Test-CorpNet
 if ($Red) { Test-CorpNetEndToEnd }
+if ($Cache) { Test-DownloadCacheDeep }
 Test-InstalledSignatures
 Test-LockDrift
 Test-PortableApps
