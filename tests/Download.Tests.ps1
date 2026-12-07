@@ -375,6 +375,48 @@ Describe "Cache de descargas" {
     }
 }
 
+Describe "Podar y verificar la cache de descargas" {
+
+    It "el algoritmo se elige por la longitud del hash" {
+        Get-HashAlgoByLength -Longitud 128 | Should Be 'SHA-512'
+        Get-HashAlgoByLength -Longitud 40  | Should Be 'SHA-1'
+        Get-HashAlgoByLength -Longitud 64  | Should Be 'SHA-256'
+    }
+
+    It "el hash que promete el nombre es lo de antes del primer guion, en minusculas" {
+        Get-CacheEntryExpectedHash -FileName 'ABC123-node-v20.zip' | Should Be 'abc123'
+        Get-CacheEntryExpectedHash -FileName 'singuion' | Should Be ''
+    }
+
+    It "un archivo cuadra (o no) con el hash de su nombre" {
+        $dir = Join-Path $RaizDescargas ('verif-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $tmp = Join-Path $dir 'tmp.bin'
+        [IO.File]::WriteAllBytes($tmp, (New-Object byte[] 500))
+        $sha = Get-FileSha256 -FilePath $tmp
+        $bueno = Join-Path $dir "$sha-x.zip"; Move-Item -LiteralPath $tmp -Destination $bueno
+        Test-DownloadCacheEntry -FilePath $bueno | Should Be $true
+        $malo = Join-Path $dir (('0' * 64) + '-x.zip')
+        [IO.File]::WriteAllBytes($malo, (New-Object byte[] 500))
+        Test-DownloadCacheEntry -FilePath $malo | Should Be $false
+    }
+
+    It "el informe cuenta todo, senala los corruptos y se pueden quitar" {
+        $dir = Join-Path $RaizDescargas ('rep-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $b = Join-Path $dir 'b.bin'; [IO.File]::WriteAllBytes($b, (New-Object byte[] 300))
+        $sha = Get-FileSha256 -FilePath $b
+        Move-Item -LiteralPath $b -Destination (Join-Path $dir "$sha-ok.zip")
+        [IO.File]::WriteAllBytes((Join-Path $dir (('f' * 64) + '-malo.zip')), (New-Object byte[] 300))
+        $r = Get-DownloadCacheReport -Carpeta $dir
+        $r.Archivos | Should Be 2
+        @($r.Corruptos).Count | Should Be 1
+        (Split-Path -Leaf $r.Corruptos[0]) | Should Match 'malo'
+        (Remove-CacheEntries -Rutas $r.Corruptos) | Should Be 1
+        (Get-DownloadCacheReport -Carpeta $dir).Corruptos.Count | Should Be 0
+    }
+}
+
 Remove-Item -LiteralPath $RaizDescargas -Recurse -Force -ErrorAction SilentlyContinue
 $env:HTTPS_PROXY = $ProxyGuardado.H; $env:HTTP_PROXY = $ProxyGuardado.P; $env:ALL_PROXY = $ProxyGuardado.A; $env:CRIISDEVKIT_NOCACHE = $ProxyGuardado.N
 

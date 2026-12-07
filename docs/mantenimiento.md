@@ -167,6 +167,20 @@ no va por defecto. Tambien en el menu, opcion **38**.
 .\bin\kit\Doctor-Env.bat -Red
 ```
 
+### -Cache (podar y verificar la cache de descargas)
+
+La cache (`%LOCALAPPDATA%\CriisDevKit\descargas`) guarda los zips ya verificados por su
+hash, para no volver a bajarlos; se recorta sola para no pasar de 3 GB. Con `-Cache` el
+Diagnostico la repasa **a fondo**: recalcula el hash de **cada** archivo y avisa de los
+que ya no cuadran (corruptos, o a medias). No sirven -se recalcularian igual al usarlos-
+y con `-Fix` se quitan para ganar espacio. Es mas lento (lee cada byte), por eso no va
+por defecto. Para vaciarla entera basta con borrar la carpeta.
+
+```powershell
+.\bin\kit\Doctor-Env.bat -Cache          lista lo que hay y lo que no cuadra
+.\bin\kit\Doctor-Env.bat -Cache -Fix     ademas quita los corruptos
+```
+
 ### -Report
 
 Guarda el diagnostico en un markdown listo para mandar a IT, con el equipo, el

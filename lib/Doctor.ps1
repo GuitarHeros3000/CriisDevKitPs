@@ -1120,6 +1120,32 @@ function Test-CorpNetEndToEnd {
     }
 }
 
+function Test-DownloadCacheDeep {
+    <#
+        Repasa la cache de descargas a fondo: recalcula el hash de CADA archivo y
+        avisa de los que ya no cuadran (corruptos, o a medias). Es lento -lee cada
+        byte-, por eso solo corre con Doctor-Env -Cache. Los corruptos no sirven
+        (se recalcularian igual al usarlos) y se pueden quitar con -Fix.
+    #>
+    Write-Section "Cache de descargas (a fondo)"
+    $r = Get-DownloadCacheReport
+    if ($r.Archivos -eq 0) { Write-Check "Cache" "vacia" 'ok'; return }
+
+    Write-Check "Cache" ("{0} archivo(s), {1:N0} MB" -f $r.Archivos, ($r.Bytes / 1MB)) 'info'
+    Write-Detail "En $($r.Carpeta). Se puede borrar entera sin romper nada: solo se volveria a descargar."
+
+    if ($r.Corruptos.Count -eq 0) {
+        Write-Check "Integridad" "todo cuadra con su hash" 'ok'
+    }
+    else {
+        Write-Check "Integridad" "$($r.Corruptos.Count) archivo(s) que ya no cuadran con su hash" 'warn'
+        Write-Detail "No sirven (se recalcularian igual al usarlos); se pueden quitar para ganar espacio."
+        Add-Fix -Description "quitar $($r.Corruptos.Count) archivo(s) corrupto(s) de la cache de descargas" `
+                -Arguments @{ Rutas = $r.Corruptos } `
+                -Action { param($Rutas) Remove-CacheEntries -Rutas $Rutas | Out-Null }
+    }
+}
+
 function Get-CertExpiryStatus {
     <#
         El estado de vigencia de un certificado por su fecha de caducidad

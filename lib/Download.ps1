@@ -453,10 +453,10 @@ function Get-CachedDownload {
     $f = @(Get-ChildItem -LiteralPath $KitDownloadCache -Filter "$h-*" -File -ErrorAction SilentlyContinue)[0]
     if (-not $f) { return $null }
 
-    $real = switch ($h.Length) {
-        128     { Get-FileSha512 -FilePath $f.FullName }
-        40      { Get-FileSha1 -FilePath $f.FullName }
-        default { Get-FileSha256 -FilePath $f.FullName }
+    $real = switch (Get-HashAlgoByLength -Longitud $h.Length) {
+        'SHA-512' { Get-FileSha512 -FilePath $f.FullName }
+        'SHA-1'   { Get-FileSha1 -FilePath $f.FullName }
+        default   { Get-FileSha256 -FilePath $f.FullName }
     }
     if ($real -ne $h) {
         Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
@@ -515,6 +515,69 @@ function Get-DownloadCacheInfo {
         Archivos = $todo.Count
         Bytes    = [long](($todo | Measure-Object -Property Length -Sum).Sum)
     }
+}
+
+function Get-HashAlgoByLength {
+    <# El algoritmo por la longitud del hash en hex: SHA-512 (128), SHA-1 (40),
+       o SHA-256 por defecto (64). Una sola fuente para toda la cache. #>
+    param([int]$Longitud)
+    switch ($Longitud) {
+        128     { 'SHA-512' }
+        40      { 'SHA-1' }
+        default { 'SHA-256' }
+    }
+}
+
+function Get-CacheEntryExpectedHash {
+    <# El hash que promete el nombre de un archivo de cache ("<hash>-<archivo>"):
+       lo que hay antes del primer guion, en minusculas. Vacio si no lo lleva. #>
+    param([Parameter(Mandatory=$true)][string]$FileName)
+    $i = $FileName.IndexOf('-')
+    if ($i -le 0) { return '' }
+    return $FileName.Substring(0, $i).ToLowerInvariant()
+}
+
+function Test-DownloadCacheEntry {
+    <# Si un archivo de la cache cuadra con el hash de su nombre (no esta tocado
+       ni a medias). El algoritmo se elige por la longitud de ese hash. #>
+    param([Parameter(Mandatory=$true)][string]$FilePath)
+    $esperado = Get-CacheEntryExpectedHash -FileName (Split-Path -Leaf $FilePath)
+    if (-not $esperado) { return $false }
+    $real = switch (Get-HashAlgoByLength -Longitud $esperado.Length) {
+        'SHA-512' { Get-FileSha512 -FilePath $FilePath }
+        'SHA-1'   { Get-FileSha1 -FilePath $FilePath }
+        default   { Get-FileSha256 -FilePath $FilePath }
+    }
+    return ($real -eq $esperado)
+}
+
+function Get-DownloadCacheReport {
+    <#
+        Repasa la cache entera: cuantos archivos, cuanto ocupan y cuales estan
+        CORRUPTOS (su contenido ya no cuadra con el hash de su nombre). A
+        diferencia de Get-CachedDownload, que solo comprueba el que va a usar,
+        esto los recalcula todos. Es lento (lee cada byte), por eso solo corre
+        bajo peticion (Doctor-Env -Cache), no en cada diagnostico.
+    #>
+    param([string]$Carpeta = $KitDownloadCache)
+    $todo = @(Get-ChildItem -LiteralPath $Carpeta -File -ErrorAction SilentlyContinue)
+    $corruptos = @($todo | Where-Object { -not (Test-DownloadCacheEntry -FilePath $_.FullName) } | ForEach-Object { $_.FullName })
+    return [PSCustomObject]@{
+        Carpeta   = $Carpeta
+        Archivos  = $todo.Count
+        Bytes     = [long](($todo | Measure-Object -Property Length -Sum).Sum)
+        Corruptos = @($corruptos)
+    }
+}
+
+function Remove-CacheEntries {
+    <# Borra los archivos de cache que se le den. Devuelve cuantos quito. #>
+    param([AllowEmptyCollection()][string[]]$Rutas = @())
+    $n = 0
+    foreach ($r in $Rutas) {
+        if (Test-Path -LiteralPath $r) { Remove-Item -LiteralPath $r -Force -ErrorAction SilentlyContinue; $n++ }
+    }
+    return $n
 }
 
 function Invoke-Download {
