@@ -1390,6 +1390,56 @@ function Test-DotnetInstall {
     }
 }
 
+function Test-PhpInstall {
+    <#
+        La seccion de PHP del Doctor: version, extensiones que pide Composer, la
+        CA de la empresa en el bundle, y Composer. Como Android, usa lib\Php.ps1
+        (lo carga Doctor-Env); si no esta cargada, no dice nada.
+    #>
+    if (-not (Get-Command Get-InstalledPhp -ErrorAction SilentlyContinue)) { return }
+    Write-Section "PHP"
+
+    $phps = @(Get-InstalledPhp)
+    if (-not $phps.Count) {
+        Write-Check "Instalado" "no (ninguna version en $PhpRoot)" 'info'
+        Write-Detail "Instalalo:  .\bin\setup\Setup-PhpEnv.bat"
+        return
+    }
+
+    foreach ($p in $phps) {
+        $exe = Join-Path $p.FullName 'php.exe'
+        $v = (Invoke-NativeCommand -FilePath $exe -Arguments @('-r', 'echo PHP_VERSION;') -Quiet).Output.Trim()
+        if (-not $v) { Write-Check $p.Name "no arranca" 'fail'; continue }
+        Write-Check $p.Name "PHP $v" 'ok'
+
+        $activas = Get-PhpInstalledExtensions -Salida ([string](Invoke-NativeCommand -FilePath $exe -Arguments @('-m') -Quiet).Output)
+        $faltan = Get-PhpMissingExtensions -Activas $activas -Necesita $PhpExtensiones
+        if ($faltan.Count) {
+            Write-Check "  extensiones" ("faltan: " + ($faltan -join ', ')) 'warn'
+            Write-Detail "Composer las necesita. Rehaz el php.ini reinstalando:  .\bin\setup\Setup-PhpEnv.bat -Force"
+        }
+        else { Write-Check "  extensiones" ($PhpExtensiones -join ', ') 'ok' }
+
+        # La CA de la empresa en el bundle de PHP, solo si hay una guardada (igual
+        # que en la seccion de Android: sin CA no se sabe si la red intercepta).
+        if (Test-Path -LiteralPath $CorpCaFile) {
+            if (Get-PhpCorpCa -PhpPath $p.FullName) { Write-Check "  CA de la empresa" "en el bundle de PHP" 'ok' }
+            else {
+                Write-Check "  CA de la empresa" "no esta en el bundle" 'warn'
+                Write-Detail "Sin ella, Composer falla con 'SSL certificate problem'. Reejecuta:  .\bin\setup\Setup-PhpEnv.bat"
+            }
+        }
+
+        $phar = Join-Path $p.FullName 'composer.phar'
+        if (Test-Path -LiteralPath $phar) {
+            $cv = [string](Invoke-NativeCommand -FilePath $exe -Arguments @($phar, '--version', '--no-ansi') -Quiet).Output
+            $m = [regex]::Match($cv, '(?i)Composer(?:\s+version)?\s+([\d][^\s,]*)')
+            Write-Check "  Composer" $(if ($m.Success) { $m.Groups[1].Value } else { 'presente' }) 'ok'
+        }
+        else { Write-Check "  Composer" "no esta (se baja con Setup-PhpEnv)" 'warn' }
+    }
+}
+
 function Test-AndroidInstall {
     <#
         El SDK de Android del kit y su emulador. Necesita lib\Android.ps1, que

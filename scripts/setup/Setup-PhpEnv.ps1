@@ -47,10 +47,8 @@ $ProgressPreference = "SilentlyContinue"
 
 $ShaMarker    = ".criisdevkit-sha256"
 $OrigenMarker = ".criisdevkit-origen"
-
-# Las extensiones que Composer pide (o recomienda): HTTPS, descargas, texto,
-# zip y tipos de archivo.
-$PhpExtensiones = @('openssl', 'curl', 'mbstring', 'fileinfo', 'zip')
+# $PhpExtensiones (las que activa el php.ini) viene de lib\Php.ps1: la misma lista
+# que comprueba el Doctor.
 
 Write-Log "========================================" "INFO"
 Write-Log "  PHP y Composer, sin admin" "INFO"
