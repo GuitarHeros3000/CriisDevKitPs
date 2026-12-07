@@ -262,12 +262,58 @@ function Get-ComposerRequiredExtensions {
     return @($ext | Select-Object -Unique)
 }
 
+function Get-ComposerProxyLines {
+    <#
+        Las lineas 'set' que hacen que Composer salga por el proxy de la empresa,
+        o nada si no hay proxy.
+
+        Composer NO guarda el proxy en su config.json: solo lo lee del entorno,
+        de HTTP_PROXY y HTTPS_PROXY (es curl por debajo). Por eso va en el shell
+        del kit, igual que la CA de Node en NODE_EXTRA_CA_CERTS: es la unica forma
+        de darselo sin tocar el entorno del usuario, y desaparece al cerrar la
+        consola.
+
+        Si el proxy pide usuario y clave (Basic), se incrustan en la URL
+        (user:clave@host), percent-encoded para que una clave con @ o : no parta
+        la direccion.
+
+        Toma la direccion ya resuelta (-Proxy); vacia o invalida, no escribe nada.
+    #>
+    param([AllowEmptyString()][string]$Proxy)
+    if ([string]::IsNullOrWhiteSpace($Proxy)) { return @() }
+
+    $cred = Split-ProxyCredential -Proxy $Proxy
+    $dir  = if ($cred) { $cred.Direccion } else { $Proxy }
+    try { $u = [Uri]$dir } catch { return @() }
+    if (-not $u.Host) { return @() }
+
+    $userinfo = ''
+    if ($cred -and $cred.Credencial) {
+        $usuario = [Uri]::EscapeDataString($cred.Credencial.UserName)
+        $clave   = [Uri]::EscapeDataString($cred.Credencial.GetNetworkCredential().Password)
+        $userinfo = "${usuario}:${clave}@"
+    }
+    $url = "$($u.Scheme)://$userinfo$($u.Host):$($u.Port)"
+
+    # Las dos: curl mira HTTP_PROXY y HTTPS_PROXY (en Windows no distinguen
+    # mayusculas), y Composer avisa si falta la de HTTPS.
+    return @(
+        "set `"HTTP_PROXY=$url`"",
+        "set `"HTTPS_PROXY=$url`""
+    )
+}
+
 function Write-PhpShell {
     <#
         php<tag>-shell.bat: una consola con PHP y Composer en el PATH. COMPOSER_HOME
         va dentro del kit (no en el perfil del usuario, para que sea portable) y
         COMPOSER_CAFILE apunta al bundle de CA, de modo que Composer confie en el
         HTTPS tambien en la red del trabajo.
+
+        Si hay un proxy de empresa, tambien pone HTTP_PROXY/HTTPS_PROXY: Composer
+        no guarda el proxy en su config, solo lo lee del entorno (ver
+        Get-ComposerProxyLines). Un cambio de proxy o de clave se recoge
+        rehaciendo el shell (Update-GeneratedShells).
     #>
     param(
         [Parameter(Mandatory=$true)][string]$PhpPath,
@@ -282,7 +328,11 @@ function Write-PhpShell {
         "@echo off",
         "set `"PATH=$phpCmd;%PATH%`"",
         "set `"COMPOSER_HOME=$homeCmd`"",
-        "set `"COMPOSER_CAFILE=$cafileCmd`"",
+        "set `"COMPOSER_CAFILE=$cafileCmd`""
+    )
+    $lines += Get-ComposerProxyLines -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
+
+    $lines += @(
         "title PHP v$Version Shell",
         "echo.",
         "echo ============================================",
