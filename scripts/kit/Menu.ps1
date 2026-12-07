@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 43 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 44 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -100,6 +100,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 51; Grupo = 'OTROS';     Texto = 'Runtime de Visual C++';     Bat = 'Install-VCRuntime.bat'; Clave = $null; Pide = 'vcruntime' }
     $ops += [PSCustomObject]@{ Num = 52; Grupo = 'OTROS';     Texto = 'Por que no arranca un programa'; Bat = 'Doctor-App.bat'; Clave = $null; Pide = 'app' }
     $ops += [PSCustomObject]@{ Num = 53; Grupo = 'OTROS';     Texto = 'Pruebas del kit';           Bat = 'Run-Tests.bat';       Clave = $null; Pide = $null }
+    $ops += [PSCustomObject]@{ Num = 54; Grupo = 'OTROS';     Texto = 'Que bloquea un archivo o un puerto'; Bat = 'Find-Lock.bat'; Clave = $null; Pide = 'bloqueo' }
 
     # Grupo propio y no INSTALAR: aquel sale del catalogo de runtimes, y el SDK
     # de Android no es un runtime con versiones que elegir. Ni OTROS, que es
@@ -270,6 +271,14 @@ function Invoke-Opcion {
         'fix'          { $argumentos = @('-Fix') }
         'report'       { $argumentos = @('-Report') }
         'red'          { $argumentos = @('-Red') }
+        'bloqueo'      {
+            Write-Host ""
+            Write-Host "   Un puerto (un numero, p. ej. 5037) o un archivo (su ruta)." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Archivo o puerto"
+            if (-not $r) { return }
+            $r = $r.Trim().Trim('"')
+            $argumentos = if ($r -match '^\d+$') { @('-Puerto', $r) } else { @('-Archivo', $r) }
+        }
         'save'         { $argumentos = @('-Save') }
         'lock'         { $argumentos = @('-Lock') }
         'ruta'         { $r = Read-Texto -Prompt "   Ruta del devenv.json (vacio = carpeta actual)"; if ($r) { $argumentos = @('-Path', $r) } }

@@ -25,7 +25,7 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 
 ## Por donde entrar: `Menu.bat`
 
-El kit tiene 43 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
+El kit tiene 44 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
 pantalla que ademas responde la pregunta con la que uno llega: **que hay instalado**.
 
 ```
@@ -75,6 +75,7 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
     51  Runtime de Visual C++
     52  Por que no arranca un programa
     53  Pruebas del kit
+    54  Que bloquea un archivo o un puerto
 
    ANDROID
     60  Compilar y probar una app
