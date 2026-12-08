@@ -231,6 +231,23 @@ Describe "PHP: el proxy de Composer en el shell" {
     }
 }
 
+Describe "PHP: el paquete para empezar un proyecto nuevo" {
+
+    It "mapea cada framework conocido a su paquete de Composer" {
+        Get-ComposerCreatePackage -Framework 'laravel' | Should Be 'laravel/laravel'
+        Get-ComposerCreatePackage -Framework 'symfony' | Should Be 'symfony/skeleton'
+        Get-ComposerCreatePackage -Framework 'slim'    | Should Be 'slim/slim-skeleton'
+    }
+
+    It "no distingue mayusculas ni espacios alrededor" {
+        Get-ComposerCreatePackage -Framework '  Laravel ' | Should Be 'laravel/laravel'
+    }
+
+    It "un framework que no conoce da nulo (no se inventa un paquete)" {
+        Get-ComposerCreatePackage -Framework 'django' | Should BeNullOrEmpty
+    }
+}
+
 Describe "PHP: el docroot del servidor de desarrollo" {
 
     It "sirve la subcarpeta public si existe" {

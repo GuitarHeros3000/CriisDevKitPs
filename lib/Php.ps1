@@ -343,6 +343,31 @@ function Get-ComposerRequiredExtensions {
     return @($ext | Select-Object -Unique)
 }
 
+function Get-ComposerProxyUrl {
+    <#
+        La URL de proxy para Composer (http://user:clave@host:puerto) a partir de
+        la direccion ya resuelta, o cadena vacia si no hay proxy o no es valida.
+
+        Si el proxy pide usuario y clave (Basic), se incrustan en la URL,
+        percent-encoded para que una clave con @ o : no parta la direccion.
+    #>
+    param([AllowEmptyString()][string]$Proxy)
+    if ([string]::IsNullOrWhiteSpace($Proxy)) { return '' }
+
+    $cred = Split-ProxyCredential -Proxy $Proxy
+    $dir  = if ($cred) { $cred.Direccion } else { $Proxy }
+    try { $u = [Uri]$dir } catch { return '' }
+    if (-not $u.Host) { return '' }
+
+    $userinfo = ''
+    if ($cred -and $cred.Credencial) {
+        $usuario = [Uri]::EscapeDataString($cred.Credencial.UserName)
+        $clave   = [Uri]::EscapeDataString($cred.Credencial.GetNetworkCredential().Password)
+        $userinfo = "${usuario}:${clave}@"
+    }
+    return "$($u.Scheme)://$userinfo$($u.Host):$($u.Port)"
+}
+
 function Get-ComposerProxyLines {
     <#
         Las lineas 'set' que hacen que Composer salga por el proxy de la empresa,
@@ -352,29 +377,14 @@ function Get-ComposerProxyLines {
         de HTTP_PROXY y HTTPS_PROXY (es curl por debajo). Por eso va en el shell
         del kit, igual que la CA de Node en NODE_EXTRA_CA_CERTS: es la unica forma
         de darselo sin tocar el entorno del usuario, y desaparece al cerrar la
-        consola.
-
-        Si el proxy pide usuario y clave (Basic), se incrustan en la URL
-        (user:clave@host), percent-encoded para que una clave con @ o : no parta
-        la direccion.
+        consola. El mismo proxy se le pone al vuelo (en $env:) cuando se llama a
+        Composer fuera del shell (ver Start-PhpProject).
 
         Toma la direccion ya resuelta (-Proxy); vacia o invalida, no escribe nada.
     #>
     param([AllowEmptyString()][string]$Proxy)
-    if ([string]::IsNullOrWhiteSpace($Proxy)) { return @() }
-
-    $cred = Split-ProxyCredential -Proxy $Proxy
-    $dir  = if ($cred) { $cred.Direccion } else { $Proxy }
-    try { $u = [Uri]$dir } catch { return @() }
-    if (-not $u.Host) { return @() }
-
-    $userinfo = ''
-    if ($cred -and $cred.Credencial) {
-        $usuario = [Uri]::EscapeDataString($cred.Credencial.UserName)
-        $clave   = [Uri]::EscapeDataString($cred.Credencial.GetNetworkCredential().Password)
-        $userinfo = "${usuario}:${clave}@"
-    }
-    $url = "$($u.Scheme)://$userinfo$($u.Host):$($u.Port)"
+    $url = Get-ComposerProxyUrl -Proxy $Proxy
+    if (-not $url) { return @() }
 
     # Las dos: curl mira HTTP_PROXY y HTTPS_PROXY (en Windows no distinguen
     # mayusculas), y Composer avisa si falta la de HTTPS.
@@ -382,6 +392,21 @@ function Get-ComposerProxyLines {
         "set `"HTTP_PROXY=$url`"",
         "set `"HTTPS_PROXY=$url`""
     )
+}
+
+function Get-ComposerCreatePackage {
+    <#
+        El paquete de Composer para empezar un proyecto nuevo de un framework
+        conocido (composer create-project <paquete> <carpeta>), o $null si el
+        framework no se reconoce.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Framework)
+    switch ("$Framework".Trim().ToLowerInvariant()) {
+        'laravel' { return 'laravel/laravel' }
+        'symfony' { return 'symfony/skeleton' }
+        'slim'    { return 'slim/slim-skeleton' }
+        default   { return $null }
+    }
 }
 
 function Write-PhpShell {
