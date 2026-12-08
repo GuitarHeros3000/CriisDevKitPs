@@ -230,3 +230,50 @@ Describe "PHP: el proxy de Composer en el shell" {
         (Get-Content -LiteralPath $f2 -Raw) | Should Not Match 'HTTP_PROXY'
     }
 }
+
+Describe "PHP: la ventana de frescura del cacert.pem" {
+
+    It "dentro de la ventana es reciente; fuera, no" {
+        $ahora = Get-Date
+        Test-CacertEnVentana -Escrito $ahora.AddDays(-1)  -Ahora $ahora -Dias 7 | Should Be $true
+        Test-CacertEnVentana -Escrito $ahora.AddDays(-30) -Ahora $ahora -Dias 7 | Should Be $false
+        # Justo en el borde cuenta como pasado: a los 7 dias ya se re-baja.
+        Test-CacertEnVentana -Escrito $ahora.AddDays(-7)  -Ahora $ahora -Dias 7 | Should Be $false
+    }
+}
+
+Describe "PHP: la cache del cacert.pem del kit" {
+
+    $pem = "# raices publicas de prueba`r`n-----BEGIN CERTIFICATE-----`r`nAAAA==`r`n-----END CERTIFICATE-----`r`n"
+
+    It "guarda el bundle en la cache y lo copia de vuelta cuando es reciente" {
+        $cache   = Join-Path $RaizTmp 'cache-ok\cacert.pem'
+        $origen  = Join-Path $RaizTmp 'origen.pem'
+        $destino = Join-Path $RaizTmp 'php-x\extras\ssl\cacert.pem'
+        [IO.File]::WriteAllText($origen, $pem)
+
+        Save-CacertToCache -Origen $origen -Cache $cache | Should Be $true
+        Test-Path -LiteralPath $cache | Should Be $true
+
+        # Recien guardado: es reciente, asi que se copia (no se baja nada).
+        Get-CacertFromCache -Destino $destino -MaxDias 7 -Cache $cache | Should Be $true
+        (Get-Content -LiteralPath $destino -Raw) | Should Match 'BEGIN CERTIFICATE'
+    }
+
+    It "si la cache esta pasada de fecha, no la usa" {
+        $cache   = Join-Path $RaizTmp 'cache-vieja\cacert.pem'
+        $destino = Join-Path $RaizTmp 'php-y\extras\ssl\cacert.pem'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $cache) -Force | Out-Null
+        [IO.File]::WriteAllText($cache, $pem)
+        (Get-Item -LiteralPath $cache).LastWriteTime = (Get-Date).AddDays(-30)
+
+        Get-CacertFromCache -Destino $destino -MaxDias 7 -Cache $cache | Should Be $false
+        Test-Path -LiteralPath $destino | Should Be $false
+    }
+
+    It "sin cache, no copia nada" {
+        $cache   = Join-Path $RaizTmp 'no-existe\cacert.pem'
+        $destino = Join-Path $RaizTmp 'php-z\extras\ssl\cacert.pem'
+        Get-CacertFromCache -Destino $destino -MaxDias 7 -Cache $cache | Should Be $false
+    }
+}
