@@ -231,6 +231,27 @@ Describe "PHP: el proxy de Composer en el shell" {
     }
 }
 
+Describe "PHP: que .php quedan fuera del lint" {
+
+    It "excluye lo de vendor y node_modules, por segmento de ruta" {
+        Test-PhpLintExcluida -Relativa 'vendor\monolog\src\Logger.php'  | Should Be $true
+        Test-PhpLintExcluida -Relativa 'node_modules\x\y.php'          | Should Be $true
+        Test-PhpLintExcluida -Relativa 'app\vendor\x.php'              | Should Be $true   # a cualquier nivel
+        Test-PhpLintExcluida -Relativa 'src/Controllers/Home.php'      | Should Be $false  # barras / tambien
+        Test-PhpLintExcluida -Relativa 'vendor-propio\x.php'           | Should Be $false  # no es el segmento 'vendor'
+    }
+}
+
+Describe "PHP: leer el error de php -l" {
+
+    It "saca el mensaje de Parse error, y nulo si la sintaxis es correcta" {
+        $err = Get-PhpLintError -Salida "PHP Parse error:  syntax error, unexpected '}' in C:\x\foo.php on line 10`r`nErrors parsing C:\x\foo.php"
+        $err | Should Match 'Parse error:'
+        $err | Should Match "unexpected '}'"
+        Get-PhpLintError -Salida 'No syntax errors detected in C:\x\foo.php' | Should BeNullOrEmpty
+    }
+}
+
 Describe "PHP: detectar el runner de pruebas del proyecto" {
 
     It "prefiere Pest si esta, aunque tambien haya PHPUnit" {

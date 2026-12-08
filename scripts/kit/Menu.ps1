@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 51 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 52 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -131,6 +131,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 75; Grupo = 'PHP';       Texto = 'Servidor web de desarrollo (php -S)'; Bat = 'Start-PhpServer.bat'; Clave = $null; Pide = 'php-servidor' }
     $ops += [PSCustomObject]@{ Num = 76; Grupo = 'PHP';       Texto = 'Preparar un proyecto (composer)'; Bat = 'Start-PhpProject.bat'; Clave = $null; Pide = 'php-preparar' }
     $ops += [PSCustomObject]@{ Num = 77; Grupo = 'PHP';       Texto = 'Ejecutar las pruebas (PHPUnit/Pest)'; Bat = 'Start-PhpTest.bat'; Clave = $null; Pide = 'php-pruebas' }
+    $ops += [PSCustomObject]@{ Num = 78; Grupo = 'PHP';       Texto = 'Revisar sin ejecutar (lint + validate)'; Bat = 'Start-PhpLint.bat'; Clave = $null; Pide = 'php-lint' }
 
     return $ops
 }
@@ -326,6 +327,12 @@ function Invoke-Opcion {
         'php-pruebas' {
             Write-Host ""
             Write-Host "   La carpeta del proyecto PHP (con PHPUnit o Pest en vendor\bin)." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
+            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+        }
+        'php-lint' {
+            Write-Host ""
+            Write-Host "   La carpeta del proyecto PHP. Revisa la sintaxis (.php) y el composer.json, sin ejecutar nada." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
             if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
         }
