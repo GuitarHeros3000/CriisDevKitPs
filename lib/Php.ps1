@@ -409,6 +409,76 @@ function Get-ComposerCreatePackage {
     }
 }
 
+function Get-PhpTestRunner {
+    <#
+        El runner de pruebas de un proyecto PHP, mirando vendor\bin: Pest si esta
+        (lo eligio el proyecto; va sobre PHPUnit), y si no PHPUnit. Devuelve Runner
+        ('pest'|'phpunit') y Script (la ruta relativa del binario, para pasarselo
+        a php), o $null si no hay ninguno (falta 'composer install', o el proyecto
+        no trae pruebas).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto)
+    foreach ($r in @(
+        [PSCustomObject]@{ Runner = 'pest';    Rel = 'vendor\bin\pest' },
+        [PSCustomObject]@{ Runner = 'phpunit'; Rel = 'vendor\bin\phpunit' }
+    )) {
+        if (Test-Path -LiteralPath (Join-Path $Proyecto $r.Rel)) {
+            return [PSCustomObject]@{ Runner = $r.Runner; Script = $r.Rel }
+        }
+    }
+    return $null
+}
+
+function Get-PhpTestSummary {
+    <#
+        Resume la salida de PHPUnit o Pest: Parseado (si se pudo leer), Total,
+        Pasan y Fallos (fallos + errores). Tolera los formatos de PHPUnit 9
+        ("OK (5 tests, 9 assertions)" o "Tests: 5, Assertions: 9, Failures: 2,
+        Errors: 1.") y de Pest / PHPUnit 10 ("Tests: 2 failed, 3 passed").
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    $t = "$Salida"
+
+    # PHPUnit, todo bien: "OK (5 tests, 9 assertions)".
+    $ok = [regex]::Match($t, '(?im)^\s*OK\s*\((\d+)\s+tests?')
+    if ($ok.Success) {
+        $n = [int]$ok.Groups[1].Value
+        return [PSCustomObject]@{ Parseado = $true; Total = $n; Pasan = $n; Fallos = 0 }
+    }
+
+    # La ultima linea "Tests: ..." que haya.
+    $lineas = @([regex]::Matches($t, '(?im)^\s*Tests:\s*(.+)$') | ForEach-Object { $_.Groups[1].Value })
+    if ($lineas.Count) {
+        $txt = $lineas[-1]
+
+        # Estilo Pest / PHPUnit 10: "2 failed, 3 passed, 1 skipped (...)".
+        $pares = [regex]::Matches($txt, '(?i)(\d+)\s+(passed|failed|errored|error|skipped|incomplete|risky|warned|deprecated)')
+        if ($pares.Count) {
+            $pasan = 0; $fallos = 0; $total = 0
+            foreach ($p in $pares) {
+                $num = [int]$p.Groups[1].Value
+                $total += $num
+                switch -regex ($p.Groups[2].Value.ToLowerInvariant()) {
+                    '^passed$'                  { $pasan  += $num }
+                    '^(failed|errored|error)$'  { $fallos += $num }
+                }
+            }
+            return [PSCustomObject]@{ Parseado = $true; Total = $total; Pasan = $pasan; Fallos = $fallos }
+        }
+
+        # Estilo PHPUnit 9 con fallos: "5, Assertions: 9, Failures: 2, Errors: 1.".
+        $mt = [regex]::Match($txt, '^\s*(\d+)')
+        if ($mt.Success) {
+            $total = [int]$mt.Groups[1].Value
+            $f = [regex]::Match($txt, '(?i)Failures:\s*(\d+)')
+            $e = [regex]::Match($txt, '(?i)Errors:\s*(\d+)')
+            $fallos = $(if ($f.Success) { [int]$f.Groups[1].Value } else { 0 }) + $(if ($e.Success) { [int]$e.Groups[1].Value } else { 0 })
+            return [PSCustomObject]@{ Parseado = $true; Total = $total; Pasan = [Math]::Max(0, $total - $fallos); Fallos = $fallos }
+        }
+    }
+    return [PSCustomObject]@{ Parseado = $false; Total = 0; Pasan = 0; Fallos = 0 }
+}
+
 function Write-PhpShell {
     <#
         php<tag>-shell.bat: una consola con PHP y Composer en el PATH. COMPOSER_HOME

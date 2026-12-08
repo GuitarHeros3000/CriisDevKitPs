@@ -121,6 +121,22 @@ Sin `-Nuevo`, hace `composer install` en un proyecto que ya tiene `composer.json
 `-Nuevo <framework>`, empieza uno nuevo con `composer create-project` en la carpeta
 `-Path`; los frameworks que conoce son **laravel**, **symfony** y **slim**.
 
+## Ejecutar las pruebas (PHPUnit / Pest)
+
+Menu, opcion **77**, o `Start-PhpTest.bat`. Detecta el runner en `vendor\bin` (Pest si
+esta, si no PHPUnit), lo corre con el PHP del kit y al terminar resume cuantas pruebas
+pasan y cuantas fallan:
+
+```powershell
+.\bin\start\Start-PhpTest.bat                     en la carpeta actual
+.\bin\start\Start-PhpTest.bat -Path C:\proyectos\mi-api
+```
+
+Ademas de lo que imprime el propio runner, el kit anade una linea
+("Todas pasan: N" o "Fallan F de N"), como con las pruebas de Android. Si no encuentra
+PHPUnit ni Pest, recuerda hacer antes `composer install` (opcion 76). El codigo de
+salida es el del runner: 0 si todo pasa.
+
 ## Servidor web de desarrollo
 
 Menu, opcion **75**, o `Start-PhpServer.bat`. Levanta el servidor embebido de PHP

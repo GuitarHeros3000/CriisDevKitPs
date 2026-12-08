@@ -231,6 +231,61 @@ Describe "PHP: el proxy de Composer en el shell" {
     }
 }
 
+Describe "PHP: detectar el runner de pruebas del proyecto" {
+
+    It "prefiere Pest si esta, aunque tambien haya PHPUnit" {
+        $proy = Join-Path $RaizTmp 'run-pest'
+        New-Item -ItemType Directory -Path (Join-Path $proy 'vendor\bin') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $proy 'vendor\bin\pest'), 'x')
+        [IO.File]::WriteAllText((Join-Path $proy 'vendor\bin\phpunit'), 'x')
+        $r = Get-PhpTestRunner -Proyecto $proy
+        $r.Runner | Should Be 'pest'
+        $r.Script | Should Be 'vendor\bin\pest'
+    }
+
+    It "usa PHPUnit si no hay Pest" {
+        $proy = Join-Path $RaizTmp 'run-phpunit'
+        New-Item -ItemType Directory -Path (Join-Path $proy 'vendor\bin') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $proy 'vendor\bin\phpunit'), 'x')
+        (Get-PhpTestRunner -Proyecto $proy).Runner | Should Be 'phpunit'
+    }
+
+    It "sin runner (falta composer install) devuelve nulo" {
+        $proy = Join-Path $RaizTmp 'run-nada'
+        New-Item -ItemType Directory -Path $proy -Force | Out-Null
+        Get-PhpTestRunner -Proyecto $proy | Should BeNullOrEmpty
+    }
+}
+
+Describe "PHP: resumir la salida de PHPUnit / Pest" {
+
+    It "PHPUnit todo bien: OK (N tests)" {
+        $s = Get-PhpTestSummary -Salida "....`r`nOK (5 tests, 9 assertions)`r`n"
+        $s.Parseado | Should Be $true
+        $s.Total  | Should Be 5
+        $s.Pasan  | Should Be 5
+        $s.Fallos | Should Be 0
+    }
+
+    It "PHPUnit 9 con fallos: Tests, Assertions, Failures, Errors" {
+        $s = Get-PhpTestSummary -Salida "FAILURES!`r`nTests: 5, Assertions: 9, Failures: 2, Errors: 1."
+        $s.Total  | Should Be 5
+        $s.Fallos | Should Be 3     # 2 failures + 1 error
+        $s.Pasan  | Should Be 2
+    }
+
+    It "Pest / PHPUnit 10: '2 failed, 3 passed, 1 skipped'" {
+        $s = Get-PhpTestSummary -Salida "Tests:    2 failed, 3 passed, 1 skipped (12 assertions)"
+        $s.Total  | Should Be 6     # 2 + 3 + 1
+        $s.Pasan  | Should Be 3
+        $s.Fallos | Should Be 2     # skipped no cuenta como fallo
+    }
+
+    It "si no reconoce la salida, Parseado es falso" {
+        (Get-PhpTestSummary -Salida 'cualquier cosa sin recuento').Parseado | Should Be $false
+    }
+}
+
 Describe "PHP: el paquete para empezar un proyecto nuevo" {
 
     It "mapea cada framework conocido a su paquete de Composer" {
