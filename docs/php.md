@@ -103,8 +103,14 @@ del kit. Si falta alguna, la nombra y recuerda como rehacer el `php.ini`
 (`Setup-PhpEnv.bat -Force`). Asi se ve **antes** de un `composer install`, en vez de
 descubrirlo con un error a medio camino. No toca nada: solo lee.
 
-Devuelve codigo de salida 1 si falta alguna extension, util para encadenarlo en un
-script. Con `-Version 8.3` compara contra esa linea en vez de la mas reciente.
+Tambien comprueba la **version de PHP** que pide el proyecto (la clave `"php"`, p. ej.
+`">=8.2"`, `"^8.1"`, `"8.*"`, con `||`) y avisa si la linea del kit no encaja, para no
+chocar con Composer luego. Entiende `^`, `~`, los comparadores y el comodin; lo que no
+sepa leer con seguridad no lo da por mal (no avisa en falso).
+
+Devuelve codigo de salida 1 si falta alguna extension o la version no encaja, util para
+encadenarlo en un script. Con `-Version 8.3` compara contra esa linea en vez de la mas
+reciente.
 
 ## Preparar un proyecto (Composer)
 

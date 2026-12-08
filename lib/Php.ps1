@@ -358,6 +358,122 @@ function Get-PhpServerDocroot {
     return $Proyecto
 }
 
+function Get-ComposerPhpConstraint {
+    <#
+        La restriccion de version de PHP del composer.json: la clave "php" de
+        require (o, si no, de require-dev), o $null si no la declara. Ej:
+        ">=8.2", "^8.1", "~8.3.0", "8.*", "^8.1 || ^8.2".
+    #>
+    param([AllowEmptyString()][string]$Json)
+    if ([string]::IsNullOrWhiteSpace($Json)) { return $null }
+    try { $o = $Json | ConvertFrom-Json } catch { return $null }
+    foreach ($sec in @('require', 'require-dev')) {
+        $r = $o.$sec
+        if ($r -and $r.PSObject.Properties['php']) { return [string]$r.php }
+    }
+    return $null
+}
+
+function ConvertTo-PhpVersionParts {
+    <# "8.4.3" / "8.4" / "v8" -> @(maj, min, pat) rellenando con 0; $null si no
+       hay numeros que leer. #>
+    param([AllowEmptyString()][string]$Version)
+    $m = [regex]::Match("$Version", '(\d+)(?:\.(\d+))?(?:\.(\d+))?')
+    if (-not $m.Success) { return $null }
+    return @([int]$m.Groups[1].Value,
+             [int]$(if ($m.Groups[2].Success) { $m.Groups[2].Value } else { 0 }),
+             [int]$(if ($m.Groups[3].Success) { $m.Groups[3].Value } else { 0 }))
+}
+
+function Compare-PhpVersionParts {
+    <# -1/0/1 comparando @(maj,min,pat) elemento a elemento. #>
+    param([int[]]$A, [int[]]$B)
+    for ($i = 0; $i -lt 3; $i++) {
+        if ($A[$i] -lt $B[$i]) { return -1 }
+        if ($A[$i] -gt $B[$i]) { return 1 }
+    }
+    return 0
+}
+
+function Test-PhpConstraintTerm {
+    <#
+        Si la version -V (como @(maj,min,pat)) cumple UN termino de una restriccion
+        de Composer: 'si', 'no', o 'nose' si el termino no se reconoce (para no
+        avisar en falso). Reconoce ^, ~, comodin (8.* / 8.1.*) y comparadores
+        (>= > <= < = ==).
+    #>
+    param([int[]]$V, [string]$Term)
+    $t = "$Term".Trim()
+    if (-not $t) { return 'si' }
+
+    function grupoNum { param($g) if ($g.Success) { [int]$g.Value } else { 0 } }
+    function enRango { param([int[]]$lo, [int[]]$hi)
+        $(if (((Compare-PhpVersionParts -A $V -B $lo) -ge 0) -and ((Compare-PhpVersionParts -A $V -B $hi) -lt 0)) { 'si' } else { 'no' }) }
+
+    $m = [regex]::Match($t, '^\^(\d+)(?:\.(\d+))?(?:\.(\d+))?$')
+    if ($m.Success) {
+        $maj = [int]$m.Groups[1].Value
+        $lo = @($maj, (grupoNum $m.Groups[2]), (grupoNum $m.Groups[3]))
+        return (enRango -lo $lo -hi @(($maj + 1), 0, 0))
+    }
+    $m = [regex]::Match($t, '^~(\d+)\.(\d+)(?:\.(\d+))?$')
+    if ($m.Success) {
+        $maj = [int]$m.Groups[1].Value; $min = [int]$m.Groups[2].Value
+        if ($m.Groups[3].Success) { $lo = @($maj, $min, [int]$m.Groups[3].Value); $hi = @($maj, ($min + 1), 0) }
+        else { $lo = @($maj, $min, 0); $hi = @(($maj + 1), 0, 0) }
+        return (enRango -lo $lo -hi $hi)
+    }
+    $m = [regex]::Match($t, '^(\d+)(?:\.(\d+))?\.\*$')
+    if ($m.Success) {
+        $maj = [int]$m.Groups[1].Value
+        if ($m.Groups[2].Success) { $min = [int]$m.Groups[2].Value; $lo = @($maj, $min, 0); $hi = @($maj, ($min + 1), 0) }
+        else { $lo = @($maj, 0, 0); $hi = @(($maj + 1), 0, 0) }
+        return (enRango -lo $lo -hi $hi)
+    }
+    $m = [regex]::Match($t, '^(>=|<=|>|<|==|=)\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?$')
+    if ($m.Success) {
+        $w = @([int]$m.Groups[2].Value, (grupoNum $m.Groups[3]), (grupoNum $m.Groups[4]))
+        $c = Compare-PhpVersionParts -A $V -B $w
+        $ok = switch ($m.Groups[1].Value) {
+            '>=' { $c -ge 0 } '>' { $c -gt 0 } '<=' { $c -le 0 } '<' { $c -lt 0 } default { $c -eq 0 }
+        }
+        return $(if ($ok) { 'si' } else { 'no' })
+    }
+    return 'nose'
+}
+
+function Test-PhpVersionSatisface {
+    <#
+        Si -Version cumple la restriccion de Composer -Restriccion. Un espacio es
+        Y (todos), "||" es O (cualquiera). Devuelve $true cuando la cumple O cuando
+        no se puede evaluar con seguridad (para no avisar en falso); $false solo
+        cuando con seguridad NO la cumple.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Version,
+        [Parameter(Mandatory=$true)][string]$Restriccion
+    )
+    $v = ConvertTo-PhpVersionParts -Version $Version
+    if (-not $v) { return $true }
+    $grupos = @("$Restriccion" -split '\|\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if (-not $grupos.Count) { return $true }
+
+    $hayNose = $false
+    foreach ($grp in $grupos) {
+        $terminos = @($grp -split '\s+' | Where-Object { $_ })
+        $grupoNose = $false; $grupoFalla = $false
+        foreach ($tm in $terminos) {
+            $r = Test-PhpConstraintTerm -V $v -Term $tm
+            if ($r -eq 'no') { $grupoFalla = $true; break }
+            if ($r -eq 'nose') { $grupoNose = $true }
+        }
+        if (-not $grupoFalla -and -not $grupoNose) { return $true }   # un grupo que vale: cumple
+        if ($grupoNose -and -not $grupoFalla) { $hayNose = $true }
+    }
+    if ($hayNose) { return $true }   # algo no se pudo leer: no avisar
+    return $false
+}
+
 function Get-ComposerRequiredExtensions {
     <#
         Las extensiones de PHP que pide un composer.json: las claves de "require"

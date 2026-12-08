@@ -54,7 +54,8 @@ if (-not (Test-Path -LiteralPath $composer)) {
 Write-Host "Proyecto:" -ForegroundColor Yellow
 Write-Host "  $carpeta" -ForegroundColor Gray
 
-$necesita = Get-ComposerRequiredExtensions -Json ([IO.File]::ReadAllText($composer))
+$composerTxt = [IO.File]::ReadAllText($composer)
+$necesita = Get-ComposerRequiredExtensions -Json $composerTxt
 if ($null -eq $necesita) {
     Write-Host ""
     Write-Host "El composer.json no se pudo leer (no es JSON valido)." -ForegroundColor Red
@@ -88,31 +89,44 @@ Write-Host ""
 # --------------------------------------------------------------------------
 # Comparar
 # --------------------------------------------------------------------------
+$problemas = 0
+
+# La version de PHP que pide el proyecto (la clave "php" del composer.json).
+$restr = Get-ComposerPhpConstraint -Json $composerTxt
+if ($restr) {
+    if (Test-PhpVersionSatisface -Version $ver -Restriccion $restr) {
+        Write-Host ("Version de PHP: pide '{0}' y tienes {1}: encaja." -f $restr, $ver) -ForegroundColor Green
+    }
+    else {
+        $problemas++
+        Write-Host ("Version de PHP: pide '{0}' y tienes {1}: NO encaja." -f $restr, $ver) -ForegroundColor Red
+        Write-Host "  Composer se quejara. Instala o usa esa linea:  .\bin\setup\Setup-PhpEnv.bat -PhpVersion <x.y>" -ForegroundColor Gray
+    }
+    Write-Host ""
+}
+
+# Las extensiones (ext-*).
 if ($necesita.Count -eq 0) {
     Write-Host "El composer.json no pide ninguna extension concreta (ext-*)." -ForegroundColor Green
-    Write-Host "No hay nada que comprobar." -ForegroundColor Gray
-    Write-Host ""
-    exit 0
+}
+else {
+    $activas = Get-PhpInstalledExtensions -Salida ([string](Invoke-NativeCommand -FilePath $exe -Arguments @('-m') -Quiet).Output)
+    $faltan  = Get-PhpMissingExtensions -Activas $activas -Necesita $necesita
+
+    Write-Host ("El proyecto pide {0} extension(es): {1}" -f $necesita.Count, (($necesita | Sort-Object) -join ', '))
+    if ($faltan.Count -eq 0) {
+        Write-Host "Todas estan activas en este PHP." -ForegroundColor Green
+    }
+    else {
+        $problemas += $faltan.Count
+        Write-Host ("Faltan {0}: {1}" -f $faltan.Count, (($faltan | Sort-Object) -join ', ')) -ForegroundColor Red
+        Write-Host "Composer fallara (o fallara en tiempo de ejecucion) sin ellas." -ForegroundColor Yellow
+        Write-Host "Si son de las que trae el kit, rehaz el php.ini reinstalando:" -ForegroundColor Gray
+        Write-Host "  .\bin\setup\Setup-PhpEnv.bat -Force" -ForegroundColor White
+        Write-Host "Si no, activala a mano en el php.ini de:" -ForegroundColor Gray
+        Write-Host "  $($elegido.FullName)" -ForegroundColor Gray
+    }
 }
 
-$activas = Get-PhpInstalledExtensions -Salida ([string](Invoke-NativeCommand -FilePath $exe -Arguments @('-m') -Quiet).Output)
-$faltan  = Get-PhpMissingExtensions -Activas $activas -Necesita $necesita
-
-Write-Host ("El proyecto pide {0} extension(es): {1}" -f $necesita.Count, (($necesita | Sort-Object) -join ', '))
 Write-Host ""
-
-if ($faltan.Count -eq 0) {
-    Write-Host "Todas estan activas en este PHP." -ForegroundColor Green
-    Write-Host ""
-    exit 0
-}
-
-Write-Host ("Faltan {0}: {1}" -f $faltan.Count, (($faltan | Sort-Object) -join ', ')) -ForegroundColor Red
-Write-Host ""
-Write-Host "Composer fallara (o fallara en tiempo de ejecucion) sin ellas." -ForegroundColor Yellow
-Write-Host "Si son de las que trae el kit, rehaz el php.ini reinstalando:" -ForegroundColor Gray
-Write-Host "  .\bin\setup\Setup-PhpEnv.bat -Force" -ForegroundColor White
-Write-Host "Si no, activala a mano en el php.ini de:" -ForegroundColor Gray
-Write-Host "  $($elegido.FullName)" -ForegroundColor Gray
-Write-Host ""
-exit 1
+exit $(if ($problemas -gt 0) { 1 } else { 0 })
