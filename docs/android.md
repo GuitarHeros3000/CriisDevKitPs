@@ -118,12 +118,15 @@ Se puede acotar y guardar:
 ```
 .\bin\start\Start-AndroidLog.bat -Nivel E                 solo errores (por gravedad: V D I W E F)
 .\bin\start\Start-AndroidLog.bat -Etiqueta MiActivity     solo esa etiqueta (por trozo, sin mayusculas)
+.\bin\start\Start-AndroidLog.bat -Buscar timeout          solo lineas con ese texto (etiqueta o mensaje)
+.\bin\start\Start-AndroidLog.bat -Lineas 1000             cuanto historial ensenar al empezar (por defecto 300)
 .\bin\start\Start-AndroidLog.bat -Archivo C:\temp\log.txt  ademas, lo guarda (para un ticket)
 .\bin\start\Start-AndroidLog.bat -Crash                   solo el ultimo crash (FATAL EXCEPTION) y su traza
 ```
 
-`-Nivel W` deja los avisos y los errores; `-Nivel E`, solo errores. Se combinan entre
-si. El filtro lo decide `Test-LogcatLinea`, cubierto con pruebas y mutacion.
+`-Nivel W` deja los avisos y los errores; `-Nivel E`, solo errores. `-Buscar` es como un
+"grep" dentro del registro (sin distinguir mayusculas). Se combinan entre si. El filtro
+lo decide `Test-LogcatLinea`, cubierto con pruebas y mutacion.
 
 ## Captura o video de la pantalla (66)
 

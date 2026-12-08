@@ -2134,13 +2134,16 @@ function Test-LogcatLinea {
         Si una linea del registro (ya partida por ConvertFrom-LogcatLine) pasa
         los filtros. -NivelMin la ensena de ese nivel para arriba, por gravedad
         (con W salen W, E y F: lo que importa al buscar un problema). -Etiqueta,
-        solo las de esa etiqueta, por trozo y sin distinguir mayusculas. Sin
-        filtros, todo pasa.
+        solo las de esa etiqueta, por trozo y sin distinguir mayusculas. -Buscar,
+        solo las que lleven ese texto en la etiqueta o el mensaje (un "grep"
+        dentro del registro, tambien sin distinguir mayusculas). Sin filtros,
+        todo pasa.
     #>
     param(
         [Parameter(Mandatory=$true)]$Linea,
         [string]$NivelMin,
-        [string]$Etiqueta
+        [string]$Etiqueta,
+        [string]$Buscar
     )
     # Por gravedad, no alfabetico: A (Assert) es el mas grave.
     $rango = @{ V = 0; D = 1; I = 2; W = 3; E = 4; F = 5; A = 6 }
@@ -2151,6 +2154,7 @@ function Test-LogcatLinea {
         if ($null -ne $min -and $null -ne $este -and $este -lt $min) { return $false }
     }
     if ($Etiqueta -and ("$($Linea.Etiqueta)" -notmatch [regex]::Escape($Etiqueta))) { return $false }
+    if ($Buscar -and ("$($Linea.Etiqueta) $($Linea.Mensaje)" -notmatch [regex]::Escape($Buscar))) { return $false }
     return $true
 }
 

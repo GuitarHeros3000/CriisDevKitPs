@@ -25,6 +25,11 @@
     avisos y los errores; con E, solo errores).
 .PARAMETER Etiqueta
     Solo las lineas de esa etiqueta (por trozo, sin distinguir mayusculas).
+.PARAMETER Buscar
+    Solo las lineas que lleven ese texto en la etiqueta o el mensaje (un "grep"
+    dentro del registro, sin distinguir mayusculas).
+.PARAMETER Lineas
+    Cuantas lineas de historial ensenar al empezar (por defecto 300).
 .PARAMETER Archivo
     Ademas de mostrarlo, lo guarda en ese archivo (para un ticket).
 .PARAMETER Crash
@@ -50,6 +55,10 @@ param(
     [string]$Nivel,
 
     [string]$Etiqueta,
+
+    [string]$Buscar,
+
+    [int]$Lineas = 300,
 
     [string]$Archivo,
 
@@ -153,9 +162,12 @@ if ($Archivo) {
     $escritor.AutoFlush = $true
 }
 
+if ($Lineas -lt 0) { $Lineas = 0 }
+
 $filtros = @()
 if ($Nivel) { $filtros += "nivel $($Nivel.ToUpperInvariant())+" }
 if ($Etiqueta) { $filtros += "etiqueta '$Etiqueta'" }
+if ($Buscar) { $filtros += "texto '$Buscar'" }
 if ($Archivo) { $filtros += "guardando en $Archivo" }
 
 Write-Host ""
@@ -175,7 +187,7 @@ function Escribe { param([string]$Texto, [string]$Color)
 # cortaria el registro.
 $ErrorActionPreference = 'Continue'
 try {
-    & $adb -s $serie logcat -v threadtime -T 300 2>&1 | ForEach-Object {
+    & $adb -s $serie logcat -v threadtime -T $Lineas 2>&1 | ForEach-Object {
         $l = ConvertFrom-LogcatLine -Linea "$_"
         if (-not $l) { return }
         if (-not $Todo) {
@@ -184,7 +196,7 @@ try {
             if ($ev -and $ev.Evento -eq 'muere') { $procesos.Remove($ev.Pid); Escribe "  --- la app se cerro (proceso $($ev.Pid)) ---" 'Cyan'; return }
             if (-not $procesos.ContainsKey($l.Pid)) { return }
         }
-        if (-not (Test-LogcatLinea -Linea $l -NivelMin $Nivel -Etiqueta $Etiqueta)) { return }
+        if (-not (Test-LogcatLinea -Linea $l -NivelMin $Nivel -Etiqueta $Etiqueta -Buscar $Buscar)) { return }
         Escribe ("{0} {1} {2}: {3}" -f $l.Hora, $l.Nivel, $l.Etiqueta, $l.Mensaje) $colores[$l.Nivel]
     }
 }
