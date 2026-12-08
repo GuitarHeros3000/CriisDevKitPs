@@ -309,6 +309,43 @@ function Get-PhpMissingExtensions {
     return @($Necesita | Where-Object { -not $set.ContainsKey($_.ToLowerInvariant()) })
 }
 
+function Test-PuertoOcupado {
+    <#
+        Si algo ya escucha en ese puerto TCP de -Direccion, de modo que php -S no
+        podria abrirse ahi. Se comprueba intentando RESERVAR el puerto: si no
+        deja, esta ocupado. No necesita admin ni deja nada escuchando.
+    #>
+    param([Parameter(Mandatory=$true)][int]$Puerto, [string]$Direccion = '127.0.0.1')
+    $ip = try { [Net.IPAddress]::Parse($Direccion) } catch { [Net.IPAddress]::Loopback }
+    $listener = $null
+    try {
+        $listener = New-Object System.Net.Sockets.TcpListener($ip, $Puerto)
+        $listener.Start()
+        return $false
+    }
+    catch { return $true }   # no pudo reservarlo: ocupado
+    finally { if ($listener) { $listener.Stop() } }
+}
+
+function Get-PuertoLibre {
+    <#
+        El primer puerto libre desde -Desde (incluido), probando hasta -Max
+        puertos seguidos; $null si ninguno. -Ocupado permite inyectar como se
+        decide si uno esta ocupado (para poder probarlo sin abrir sockets); por
+        defecto usa Test-PuertoOcupado.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][int]$Desde,
+        [int]$Max = 20,
+        [scriptblock]$Ocupado = { param($p) Test-PuertoOcupado -Puerto $p }
+    )
+    for ($p = $Desde; $p -lt $Desde + $Max; $p++) {
+        if ($p -gt 65535) { break }
+        if (-not (& $Ocupado $p)) { return $p }
+    }
+    return $null
+}
+
 function Get-PhpServerDocroot {
     <#
         La carpeta que debe servir "php -S" para un proyecto: su subcarpeta

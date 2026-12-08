@@ -183,6 +183,10 @@ la raiz. Usa el PHP del kit con su `php.ini` (extensiones y CA). Escucha en
 la red. Se para con **Ctrl+C**. Es un servidor **de desarrollo**: atiende de uno en
 uno y no vale para produccion.
 
+Si el puerto esta ocupado, usa el **siguiente libre** en vez de fallar al arrancar
+(`Get-PuertoLibre`/`Test-PuertoOcupado`), y al empezar **abre el navegador** solo en la
+URL (`-SinNavegador` para no abrirlo).
+
 ## Si algo falla
 
 - **Composer no se fia del HTTPS ("SSL certificate problem"):** falta la CA. En la red
