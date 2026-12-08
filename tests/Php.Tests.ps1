@@ -387,6 +387,33 @@ Describe "PHP: el paquete para empezar un proyecto nuevo" {
     }
 }
 
+Describe "PHP: dependencias con version nueva (composer outdated)" {
+
+    $json = @'
+{
+    "installed": [
+        { "name": "monolog/monolog", "version": "3.5.0", "latest": "3.7.0", "latest-status": "semver-safe-update" },
+        { "name": "phpunit/phpunit", "version": "10.5.0", "latest": "11.0.0", "latest-status": "update-possible" }
+    ]
+}
+'@
+
+    It "saca nombre, version actual y ultima de cada paquete del JSON" {
+        $o = @(Get-ComposerOutdated -Json $json)
+        $o.Count | Should Be 2
+        $o[0].Nombre | Should Be 'monolog/monolog'
+        $o[0].Actual | Should Be '3.5.0'
+        $o[0].Ultima | Should Be '3.7.0'
+        ($o | Where-Object { $_.Nombre -eq 'phpunit/phpunit' }).Ultima | Should Be '11.0.0'
+    }
+
+    It "sin nada que actualizar (o JSON ilegible) devuelve lista vacia" {
+        @(Get-ComposerOutdated -Json '{ "installed": [] }').Count | Should Be 0
+        @(Get-ComposerOutdated -Json 'no es json').Count | Should Be 0
+        @(Get-ComposerOutdated -Json '').Count | Should Be 0
+    }
+}
+
 Describe "PHP: la version de PHP que pide el composer.json" {
 
     It "saca la clave 'php' de require (o require-dev), o nulo" {
