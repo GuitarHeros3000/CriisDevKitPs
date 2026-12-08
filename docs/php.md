@@ -137,6 +137,21 @@ Ademas de lo que imprime el propio runner, el kit anade una linea
 PHPUnit ni Pest, recuerda hacer antes `composer install` (opcion 76). El codigo de
 salida es el del runner: 0 si todo pasa.
 
+## Revisar sin ejecutar (lint + validate)
+
+Menu, opcion **78**, o `Start-PhpLint.bat`. Comprueba la salud del proyecto **sin
+ejecutar nada** (rapido y seguro):
+
+```powershell
+.\bin\start\Start-PhpLint.bat                     la carpeta actual
+.\bin\start\Start-PhpLint.bat -Path C:\proyectos\mi-api
+```
+
+Pasa `php -l` a cada `.php` del proyecto -menos lo de `vendor` y `node_modules`, que es
+de terceros- para cazar errores de sintaxis, y valida el `composer.json` con
+`composer validate`. Al final resume lo que haya que mirar; devuelve codigo de salida 1
+si encontro algo.
+
 ## Servidor web de desarrollo
 
 Menu, opcion **75**, o `Start-PhpServer.bat`. Levanta el servidor embebido de PHP

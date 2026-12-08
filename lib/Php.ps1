@@ -479,6 +479,33 @@ function Get-PhpTestSummary {
     return [PSCustomObject]@{ Parseado = $false; Total = 0; Pasan = 0; Fallos = 0 }
 }
 
+function Test-PhpLintExcluida {
+    <#
+        Si una ruta relativa de un .php queda FUERA del lint: lo de 'vendor' (los
+        paquetes de terceros) y 'node_modules' no es codigo del proyecto y no toca
+        revisarlo. Compara por segmento de ruta, asi que una carpeta
+        'vendor-propio' no cae por error.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Relativa)
+    foreach ($seg in @(($Relativa -replace '/', '\').Split('\') | Where-Object { $_ })) {
+        if ($seg -ieq 'vendor' -or $seg -ieq 'node_modules') { return $true }
+    }
+    return $false
+}
+
+function Get-PhpLintError {
+    <#
+        De la salida de "php -l", el mensaje del error de sintaxis (la linea
+        "Parse error: ..."), o $null si no hay (la sintaxis es correcta: php -l
+        dice "No syntax errors detected"). El texto de php -l va en ingles pase lo
+        que pase, asi que no depende del idioma del sistema.
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    $m = [regex]::Match("$Salida", '(?im)^\s*(?:PHP\s+)?(Parse error:.*)$')
+    if ($m.Success) { return $m.Groups[1].Value.Trim() }
+    return $null
+}
+
 function Write-PhpShell {
     <#
         php<tag>-shell.bat: una consola con PHP y Composer en el PATH. COMPOSER_HOME
