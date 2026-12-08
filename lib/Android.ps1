@@ -1142,6 +1142,30 @@ function Get-AndroidApkInfo {
     return $null
 }
 
+function Get-ApkSignerInfo {
+    <#
+        Los firmantes de una APK a partir de la salida de
+        "apksigner verify --print-certs": por cada "Signer #N", su DN (el sujeto
+        del certificado) y las huellas SHA-256 y SHA-1 (las que piden Google Play
+        y Firebase). apksigner las imprime en hex sin separadores. Lista vacia si
+        la APK no esta firmada (no hay lineas "Signer #N certificate ...").
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    $porNum = [ordered]@{}
+    foreach ($l in @("$Salida" -split "`r?`n")) {
+        $m = [regex]::Match($l, '(?i)^Signer #(\d+) certificate (DN|SHA-256 digest|SHA-1 digest):\s*(.+?)\s*$')
+        if (-not $m.Success) { continue }
+        $n = $m.Groups[1].Value
+        if (-not $porNum.Contains($n)) { $porNum[$n] = [ordered]@{ Numero = [int]$n; Dn = $null; Sha256 = $null; Sha1 = $null } }
+        switch ($m.Groups[2].Value.ToUpperInvariant()) {
+            'DN'             { $porNum[$n].Dn = $m.Groups[3].Value }
+            'SHA-256 DIGEST' { $porNum[$n].Sha256 = $m.Groups[3].Value.ToLowerInvariant() }
+            'SHA-1 DIGEST'   { $porNum[$n].Sha1 = $m.Groups[3].Value.ToLowerInvariant() }
+        }
+    }
+    return @($porNum.Values | ForEach-Object { [PSCustomObject]$_ })
+}
+
 function Get-AndroidBuildToolExe {
     <#
         La ruta de una herramienta de las build-tools (apksigner.bat, zipalign.exe,

@@ -65,5 +65,34 @@ if ($info.Permisos.Count) {
     foreach ($p in $info.Permisos) { Write-Host "    - $p" -ForegroundColor Gray }
 }
 else { Write-Host "  Permisos   : ninguno" -ForegroundColor White }
+
+# --------------------------------------------------------------------------
+# La firma: con que certificado esta firmada y sus huellas (las que piden
+# Google Play y Firebase). Necesita apksigner (build-tools) y un JDK; si falta
+# alguno, no se corta la inspeccion, solo se dice.
+# --------------------------------------------------------------------------
+Write-Host ""
+$apksignerJar = Get-AndroidBuildToolExe -Sdk $AndroidSdk -Nombre 'lib\apksigner.jar'
+$jdk = Get-KitJdkForAndroid
+if (-not $apksignerJar -or -not $jdk) {
+    Write-Host "  Firma      : no se pudo leer (falta apksigner o un JDK; instala/compila Android)" -ForegroundColor DarkGray
+}
+else {
+    $java = Join-Path $jdk 'bin\java.exe'
+    $vf = Invoke-NativeCommand -FilePath $java -Arguments @('-jar', $apksignerJar, 'verify', '--print-certs', $Apk) -Quiet
+    $firmantes = @(Get-ApkSignerInfo -Salida ([string]$vf.Output))
+    if (-not $firmantes.Count) {
+        Write-Host "  Firma      : sin firmar (o no verificable)" -ForegroundColor Yellow
+    }
+    else {
+        Write-Host "  Firma      :" -ForegroundColor White
+        foreach ($f in $firmantes) {
+            if ($firmantes.Count -gt 1) { Write-Host ("    Firmante #{0}" -f $f.Numero) -ForegroundColor Gray }
+            if ($f.Dn)     { Write-Host ("    Certificado : {0}" -f $f.Dn) -ForegroundColor Gray }
+            if ($f.Sha256) { Write-Host ("    SHA-256     : {0}" -f $f.Sha256) -ForegroundColor Gray }
+            if ($f.Sha1)   { Write-Host ("    SHA-1       : {0}" -f $f.Sha1) -ForegroundColor Gray }
+        }
+    }
+}
 Write-Host ""
 exit 0

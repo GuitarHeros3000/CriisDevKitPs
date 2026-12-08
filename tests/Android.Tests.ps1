@@ -332,6 +332,27 @@ Describe "Lo demas" {
         $v.Abis.Count | Should Be 0
     }
 
+    It "de apksigner --print-certs saca el DN y las huellas SHA-256/SHA-1 por firmante" {
+        $salida = @(
+            'Verifies'
+            'Verified using v2 scheme (APK Signature Scheme v2): true'
+            'Number of signers: 1'
+            'Signer #1 certificate DN: CN=CriisDevKit Test, OU=Dev, O=CriisDevKit, C=ES'
+            'Signer #1 certificate SHA-256 digest: a1b2c3d4e5f600112233445566778899aabbccddeeff00112233445566778899'
+            'Signer #1 certificate SHA-1 digest: 1122334455667788990011223344556677889900'
+            'Signer #1 certificate MD5 digest: 00112233445566778899aabbccddeeff'
+        ) -join "`r`n"
+        $f = @(Get-ApkSignerInfo -Salida $salida)
+        $f.Count | Should Be 1
+        $f[0].Dn | Should Be 'CN=CriisDevKit Test, OU=Dev, O=CriisDevKit, C=ES'
+        $f[0].Sha256 | Should Be 'a1b2c3d4e5f600112233445566778899aabbccddeeff00112233445566778899'
+        $f[0].Sha1 | Should Be '1122334455667788990011223344556677889900'
+    }
+
+    It "una APK sin firmar (sin lineas Signer #N) no devuelve firmantes" {
+        @(Get-ApkSignerInfo -Salida "DOES NOT VERIFY`r`nERROR: No signature found").Count | Should Be 0
+    }
+
     It "la tarea de Gradle: assembleDebug normal, assembleRelease con -Release" {
         Get-AndroidBuildTask | Should Be 'assembleDebug'
         Get-AndroidBuildTask -Release | Should Be 'assembleRelease'
