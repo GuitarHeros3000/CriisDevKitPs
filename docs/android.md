@@ -93,7 +93,9 @@ entonces, ese.
 Si una compilacion falla, ademas de ensenar el error de Gradle el kit anade una
 **pista** en lenguaje claro para los fallos mas habituales (SDK no encontrado, una
 dependencia que no baja, versiones de Java/Gradle que no cuadran, sin espacio...),
-como ya hace con PKIX. `Get-GradleErrorHint` tiene la lista.
+como ya hace con PKIX. `Get-GradleErrorHint` tiene la lista. Y si el fallo es del
+compilador (Kotlin, Java o recursos), lista los primeros **archivo:linea** para ir
+directo al error sin rebuscar en la salida (`Get-GradleErrorLocations`).
 
 ## Ver lo que escribe la app (62)
 

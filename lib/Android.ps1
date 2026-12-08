@@ -1555,6 +1555,35 @@ function Get-GradleErrorHint {
     return $null
 }
 
+function Get-GradleErrorLocations {
+    <#
+        Los sitios (archivo:linea) de los primeros errores del compilador en la
+        salida de una compilacion fallida, para ir directo al fallo en vez de
+        rebuscar en la salida. Reconoce los de Kotlin ("e: file:///C:/...Foo.kt:12:5
+        ..."), los de javac ("C:\...\Foo.java:12: error: ...") y los de recursos
+        y AAPT ("C:\...\layout\main.xml:5: error: ..."). Devuelve una lista
+        "archivo:linea" sin repetir, como mucho -Max (5 por defecto), con las
+        barras normalizadas a \ para que la consola las deje clicar.
+    #>
+    param([AllowEmptyString()][string]$Texto, [int]$Max = 5)
+    $sitios = @()
+    foreach ($l in @("$Texto" -split "`r?`n")) {
+        $t = $l.Trim()
+        if (-not $t) { continue }
+        $f = $null; $n = $null
+        # Kotlin: "e: [file:///]<ruta>.kt:LINEA[:COL] ..."
+        $mk = [regex]::Match($t, '^e:\s*(?:file:/{0,3})?([A-Za-z]:[\\/][^:]*?\.(?:kt|kts)):(\d+)')
+        if ($mk.Success) { $f = $mk.Groups[1].Value; $n = $mk.Groups[2].Value }
+        else {
+            # javac / AAPT / recursos: "<ruta>.(java|kt|xml):LINEA[:COL][:] error"
+            $mj = [regex]::Match($t, '([A-Za-z]:[\\/][^:]*?\.(?:java|kt|kts|xml)):(\d+)(?::\d+)?:?\s*(?i:error)')
+            if ($mj.Success) { $f = $mj.Groups[1].Value; $n = $mj.Groups[2].Value }
+        }
+        if ($f) { $sitios += ('{0}:{1}' -f ($f -replace '/', '\'), $n) }
+    }
+    return @($sitios | Select-Object -Unique | Select-Object -First $Max)
+}
+
 function Invoke-AndroidBuild {
     <#
         Compila con Invoke-AndroidGradle, ensenando la salida segun sale pero

@@ -256,6 +256,11 @@ if ($Pruebas) {
         Write-Log "No se ejecutaron pruebas: no compilaron, o el proyecto no tiene pruebas unitarias." "ERROR"
         $pista = Get-GradleErrorHint -Texto $r.Salida
         if ($pista) { Write-Log "  Pista: $pista" "WARN" }
+        $sitios = @(Get-GradleErrorLocations -Texto $r.Salida)
+        if ($sitios.Count) {
+            Write-Log "  Primer(os) error(es) del compilador:" "WARN"
+            foreach ($s in $sitios) { Write-Host "    $s" -ForegroundColor Red }
+        }
         exit 1
     }
     $s = Get-AndroidTestSummary -Xml $xml
@@ -277,6 +282,11 @@ if (-not $r.Ok) {
     Write-Log "No compilo (codigo $($r.Codigo)). Arriba, tras 'What went wrong', esta el motivo." "ERROR"
     $pista = Get-GradleErrorHint -Texto $r.Salida
     if ($pista) { Write-Log "  Pista: $pista" "WARN" }
+    $sitios = @(Get-GradleErrorLocations -Texto $r.Salida)
+    if ($sitios.Count) {
+        Write-Log "  Primer(os) error(es) del compilador (archivo:linea):" "WARN"
+        foreach ($s in $sitios) { Write-Host "    $s" -ForegroundColor Red }
+    }
     exit 1
 }
 Set-AndroidLastProject -Ruta $Path
