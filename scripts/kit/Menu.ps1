@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 46 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 47 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -120,6 +120,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 67; Grupo = 'ANDROID';   Texto = 'Ejecutar las pruebas de la app'; Bat = 'Start-AndroidApp.bat'; Clave = $null; Pide = 'android-pruebas' }
     $ops += [PSCustomObject]@{ Num = 68; Grupo = 'ANDROID';   Texto = 'Inspeccionar una APK (sin instalar)'; Bat = 'Start-AndroidApkInfo.bat'; Clave = $null; Pide = 'android-apk-info' }
     $ops += [PSCustomObject]@{ Num = 69; Grupo = 'ANDROID';   Texto = 'Gestionar los telefonos virtuales'; Bat = 'Start-AndroidPhones.bat'; Clave = $null; Pide = 'android-telefonos' }
+    $ops += [PSCustomObject]@{ Num = 73; Grupo = 'ANDROID';   Texto = 'Firmar una APK'; Bat = 'Start-AndroidSign.bat'; Clave = $null; Pide = 'android-firmar' }
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini).
@@ -358,6 +359,15 @@ function Invoke-Opcion {
         'android-apk-info' {
             Write-Host ""
             Write-Host "   La APK a mirar (un .apk; no se instala, solo se lee)." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Ruta de la APK"
+            if (-not $r) { return }
+            $argumentos = @('-Apk', $r.Trim().Trim('"'))
+        }
+        'android-firmar' {
+            Write-Host ""
+            Write-Host "   La APK a firmar: normalmente la de release sin firmar" -ForegroundColor DarkGray
+            Write-Host "   (app\build\outputs\apk\release\app-release-unsigned.apk)." -ForegroundColor DarkGray
+            Write-Host "   Se firma con el keystore de PRUEBAS del kit: vale para instalar o compartir, no para Play Store." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Ruta de la APK"
             if (-not $r) { return }
             $argumentos = @('-Apk', $r.Trim().Trim('"'))

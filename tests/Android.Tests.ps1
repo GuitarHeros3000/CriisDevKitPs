@@ -373,6 +373,14 @@ Describe "Lo demas" {
         Get-AndroidClearResult -Salida '' | Should Be 'error'
     }
 
+    It "la ruta de la APK firmada: -unsigned pasa a -signed; si no lo lleva, lo anade" {
+        Get-AndroidSignedApkPath -Apk 'C:\p\app\build\outputs\apk\release\app-release-unsigned.apk' |
+            Should Be 'C:\p\app\build\outputs\apk\release\app-release-signed.apk'
+        Get-AndroidSignedApkPath -Apk 'C:\p\mi.apk' | Should Be 'C:\p\mi-signed.apk'
+        # Mayusculas en el sufijo tambien cuentan.
+        Get-AndroidSignedApkPath -Apk 'C:\p\App-UNSIGNED.apk' | Should Be 'C:\p\App-signed.apk'
+    }
+
     It "saltarse el reinstalar solo si la APK es identica Y la app sigue en el telefono" {
         $hay = "package:/data/app/~~abc==/com.x-1/base.apk"
         # Identica y presente: se salta la instalacion.
@@ -1900,6 +1908,33 @@ Describe "Android: la cache en disco del indice del SDK" {
         $xml = Get-AndroidIndex -Lista 'repository2-3.xml' -CacheDir $dir -MaxEdadHoras 6
         $xml | Should Not BeNullOrEmpty
         Assert-MockCalled Get-WebText -Times 1 -Scope It
+    }
+}
+
+Describe "Android: localizar una herramienta de build-tools" {
+
+    $sdk = Join-Path $RaizTmp 'sdk-bt'
+    foreach ($v in @('30.0.3', '34.0.0', '35.0.0')) {
+        New-Item -ItemType Directory -Path (Join-Path $sdk "build-tools\$v\lib") -Force | Out-Null
+    }
+    # zipalign en 34 y 35; apksigner.jar SOLO en 34 (no en la mas nueva).
+    [IO.File]::WriteAllText((Join-Path $sdk 'build-tools\34.0.0\zipalign.exe'), 'x')
+    [IO.File]::WriteAllText((Join-Path $sdk 'build-tools\35.0.0\zipalign.exe'), 'x')
+    [IO.File]::WriteAllText((Join-Path $sdk 'build-tools\34.0.0\lib\apksigner.jar'), 'x')
+
+    It "coge la herramienta de la version mas reciente que la tenga" {
+        Get-AndroidBuildToolExe -Sdk $sdk -Nombre 'zipalign.exe' |
+            Should Be (Join-Path $sdk 'build-tools\35.0.0\zipalign.exe')
+    }
+
+    It "salta las versiones mas nuevas que NO la tienen y admite subcarpeta" {
+        # apksigner.jar solo esta en la 34: la coge aunque la 35 sea mas nueva.
+        Get-AndroidBuildToolExe -Sdk $sdk -Nombre 'lib\apksigner.jar' |
+            Should Be (Join-Path $sdk 'build-tools\34.0.0\lib\apksigner.jar')
+    }
+
+    It "si ninguna version la tiene, devuelve nulo" {
+        Get-AndroidBuildToolExe -Sdk $sdk -Nombre 'no-existe.exe' | Should BeNullOrEmpty
     }
 }
 

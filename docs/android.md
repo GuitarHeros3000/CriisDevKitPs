@@ -427,6 +427,27 @@ la app y la abre. Si el emulador ya estaba abierto lo reutiliza.
   modo que la deja como recien instalada. Util para repetir el primer arranque o el
   onboarding una y otra vez sin reinstalar. En el menu, pon `d` delante del paquete.
 
+### Firmar una APK
+
+Opcion **73**, o `Start-AndroidSign.bat`. Alinea la APK (`zipalign`), la firma con
+`apksigner` y comprueba la firma:
+
+```powershell
+.\bin\start\Start-AndroidSign.bat -Apk app\build\outputs\apk\release\app-release-unsigned.apk
+```
+
+Sin mas, usa el **keystore de pruebas del kit** (lo crea con `keytool` la primera vez,
+en `%LOCALAPPDATA%\CriisDevKit\android-keystore`): la APK firmada vale para instalarla
+en un telefono o pasarsela a alguien, **no para Play Store** -ahi la clave la gestiona
+Google y hay que subir una propia-. Para firmar con tu keystore:
+
+```powershell
+.\bin\start\Start-AndroidSign.bat -Apk mi.apk -Keystore C:\claves\empresa.jks -Alias release -Clave ********
+```
+
+Deja la APK firmada al lado de la original, cambiando `-unsigned` por `-signed` (o con
+`-Salida` donde se diga). Usa el JDK y las build-tools que ya instala el kit.
+
 ### En un telefono de verdad, por USB
 
 Con `-Usb`, en vez del telefono virtual usa uno de verdad conectado por cable, con la

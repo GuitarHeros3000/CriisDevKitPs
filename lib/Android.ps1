@@ -112,6 +112,14 @@ $AndroidUltimoProyecto = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-proyec
 # Test-AndroidApkSinCambios).
 $AndroidInstallHashes = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-apk-instaladas.txt'
 
+# El keystore de PRUEBAS del kit, para firmar una APK y poder instalarla o pasarla
+# sin Play Store. NO sirve para publicar en Play Store (ahi la firma la gestiona
+# Google y hay que subir una clave propia). Clave fija y conocida a proposito: es
+# de pruebas, no guarda nada sensible.
+$AndroidTestKeystore  = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-keystore\kit-test.jks'
+$AndroidTestKeystorePass  = 'criisdevkit'
+$AndroidTestKeystoreAlias = 'kit'
+
 # El indice del SDK de Google (repository2-3.xml y los de imagenes) se guarda en
 # disco un rato: cambia poco -una release nueva cada pocas semanas- y cada
 # Start-AndroidApp es un proceso nuevo que, sin esto, lo volvia a bajar entero.
@@ -1132,6 +1140,38 @@ function Get-AndroidApkInfo {
         if ($info.Paquete) { return $info }
     }
     return $null
+}
+
+function Get-AndroidBuildToolExe {
+    <#
+        La ruta de una herramienta de las build-tools (apksigner.bat, zipalign.exe,
+        lib\apksigner.jar...) de la version instalada MAS RECIENTE que la tenga, o
+        $null. -Nombre puede llevar subcarpeta (lib\apksigner.jar).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Sdk,
+        [Parameter(Mandatory=$true)][string]$Nombre
+    )
+    return @(Get-ChildItem -LiteralPath (Join-Path $Sdk 'build-tools') -Directory -ErrorAction SilentlyContinue |
+        Sort-Object { try { [version]$_.Name } catch { [version]'0.0' } } -Descending |
+        ForEach-Object { Join-Path $_.FullName $Nombre } | Where-Object { Test-Path -LiteralPath $_ })[0]
+}
+
+function Get-AndroidSignedApkPath {
+    <#
+        La ruta de la APK firmada a partir de la sin firmar, en la misma carpeta:
+        cambia el sufijo -unsigned por -signed (app-release-unsigned.apk ->
+        app-release-signed.apk), y si no lo lleva, anade -signed antes de .apk.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Apk)
+    $dir  = Split-Path -Parent $Apk
+    $base = [IO.Path]::GetFileNameWithoutExtension($Apk)
+    $ext  = [IO.Path]::GetExtension($Apk)
+    if ($base -match '(?i)-unsigned$') { $base = $base -replace '(?i)-unsigned$', '-signed' }
+    else { $base = "$base-signed" }
+    $nombre = $base + $ext
+    if ($dir) { return (Join-Path $dir $nombre) }
+    return $nombre
 }
 
 function Get-AndroidBuildTask {
