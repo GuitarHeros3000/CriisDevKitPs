@@ -197,6 +197,26 @@ prueba funciona, y -en la red del trabajo- que con la CA de la empresa en el bun
 en el shell) Composer no da "SSL certificate problem". El indice de windows.php.net
 redirige a downloads.php.net; confirmar que el proxy del trabajo deja ambos.
 
+Lo nuevo de PHP (servidor `php -S`, preparar proyecto, pruebas, lint) tambien conviene
+pasarlo por un proyecto de verdad, aunque su logica testeable (docroot, frameworks,
+resumen de pruebas, exclusiones del lint) va con mutacion.
+
+### 9. Xdebug en VS Code en un equipo de verdad
+
+La logica testeable esta cubierta con mutacion (leer la build del PHP, elegir la DLL de
+Xdebug y su SHA-256 de la pagina, el `launch.json`, el bloque del `php.ini`), pero aqui
+no hay PHP ni VS Code, asi que falta verlo entero:
+
+```powershell
+.\bin\start\Start-PhpDebug.bat -Path C:\ruta\del\proyecto
+```
+
+Que comprobar: que baja de xdebug.org la DLL que encaja con la build (linea, vs16/vs17,
+NTS, x86_64) y pasa su SHA-256; que con el `php.ini` en modo debug y la extension "PHP
+Debug" de VS Code, poner un breakpoint y F5 ("Listen for Xdebug") para en el 9003 al
+navegar contra `Start-PhpServer`. Ojo si el formato de nombres o el sitio del SHA-256
+en la pagina de xdebug.org cambian (hoy el SHA va en el `title` del enlace).
+
 ## Decisiones tomadas
 
 ### No hay manifiesto de hashes de lo instalado
