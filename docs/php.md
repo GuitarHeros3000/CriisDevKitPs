@@ -106,6 +106,22 @@ descubrirlo con un error a medio camino. No toca nada: solo lee.
 Devuelve codigo de salida 1 si falta alguna extension, util para encadenarlo en un
 script. Con `-Version 8.3` compara contra esa linea en vez de la mas reciente.
 
+## Servidor web de desarrollo
+
+Menu, opcion **75**, o `Start-PhpServer.bat`. Levanta el servidor embebido de PHP
+(`php -S`) sobre un proyecto, para verlo en el navegador sin montar Apache ni Nginx:
+
+```powershell
+.\bin\start\Start-PhpServer.bat                    sirve la carpeta actual en :8000
+.\bin\start\Start-PhpServer.bat -Path C:\proyectos\mi-api -Puerto 8080
+```
+
+Si el proyecto tiene una carpeta `public` (Laravel, Symfony, Slim), sirve esa; si no,
+la raiz. Usa el PHP del kit con su `php.ini` (extensiones y CA). Escucha en
+`127.0.0.1` (solo este equipo); con `-Direccion 0.0.0.0` se ve desde otros equipos de
+la red. Se para con **Ctrl+C**. Es un servidor **de desarrollo**: atiende de uno en
+uno y no vale para produccion.
+
 ## Si algo falla
 
 - **Composer no se fia del HTTPS ("SSL certificate problem"):** falta la CA. En la red

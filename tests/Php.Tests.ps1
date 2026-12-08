@@ -231,6 +231,28 @@ Describe "PHP: el proxy de Composer en el shell" {
     }
 }
 
+Describe "PHP: el docroot del servidor de desarrollo" {
+
+    It "sirve la subcarpeta public si existe" {
+        $proy = Join-Path $RaizTmp 'srv-public'
+        New-Item -ItemType Directory -Path (Join-Path $proy 'public') -Force | Out-Null
+        Get-PhpServerDocroot -Proyecto $proy | Should Be (Join-Path $proy 'public')
+    }
+
+    It "sin public, sirve la raiz del proyecto" {
+        $proy = Join-Path $RaizTmp 'srv-plano'
+        New-Item -ItemType Directory -Path $proy -Force | Out-Null
+        Get-PhpServerDocroot -Proyecto $proy | Should Be $proy
+    }
+
+    It "un fichero 'public' (no carpeta) no cuenta: sirve la raiz" {
+        $proy = Join-Path $RaizTmp 'srv-ficheropublic'
+        New-Item -ItemType Directory -Path $proy -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $proy 'public'), 'x')   # un archivo, no una carpeta
+        Get-PhpServerDocroot -Proyecto $proy | Should Be $proy
+    }
+}
+
 Describe "PHP: la cache de Composer compartida entre proyectos" {
 
     It "el shell fija COMPOSER_CACHE_DIR dentro del kit, aparte del home" {

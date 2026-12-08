@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 48 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 49 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -128,6 +128,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 70; Grupo = 'PHP';       Texto = 'Instalar PHP y Composer'; Bat = 'Setup-PhpEnv.bat'; Clave = $null; Pide = $null }
     $ops += [PSCustomObject]@{ Num = 71; Grupo = 'PHP';       Texto = 'Abrir PHP (shell)'; Bat = 'Start-PhpEnv.bat'; Clave = $null; Pide = $null }
     $ops += [PSCustomObject]@{ Num = 72; Grupo = 'PHP';       Texto = 'Revisar extensiones de un proyecto'; Bat = 'Start-PhpCheck.bat'; Clave = $null; Pide = 'php-proyecto' }
+    $ops += [PSCustomObject]@{ Num = 75; Grupo = 'PHP';       Texto = 'Servidor web de desarrollo (php -S)'; Bat = 'Start-PhpServer.bat'; Clave = $null; Pide = 'php-servidor' }
 
     return $ops
 }
@@ -295,6 +296,15 @@ function Invoke-Opcion {
             Write-Host "   La carpeta del proyecto PHP (la que tiene composer.json)." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
             if ($r) { $argumentos = @('-Path', $r.Trim('"')) }
+        }
+        'php-servidor' {
+            Write-Host ""
+            Write-Host "   La carpeta del proyecto PHP. Si tiene 'public', sirve esa (Laravel/Symfony)." -ForegroundColor DarkGray
+            Write-Host "   Se abre en http://localhost:PUERTO; para el servidor con Ctrl+C." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
+            if ($r) { $argumentos = @('-Path', $r.Trim('"')) }
+            $p = Read-Texto -Prompt "   Puerto [8000]"
+            if ($p -and ($p.Trim() -match '^\d+$')) { $argumentos += @('-Puerto', $p.Trim()) }
         }
         'vcruntime'    {
             # Vaciar la ruta descargaba todo en verde y parecia que el programa ya

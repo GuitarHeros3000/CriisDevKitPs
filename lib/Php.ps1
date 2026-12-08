@@ -302,6 +302,18 @@ function Get-PhpMissingExtensions {
     return @($Necesita | Where-Object { -not $set.ContainsKey($_.ToLowerInvariant()) })
 }
 
+function Get-PhpServerDocroot {
+    <#
+        La carpeta que debe servir "php -S" para un proyecto: su subcarpeta
+        'public' si la tiene (Laravel, Symfony y Slim ponen ahi el index.php y el
+        resto queda fuera del alcance web), o el propio proyecto si no.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto)
+    $public = Join-Path $Proyecto 'public'
+    if (Test-Path -LiteralPath $public -PathType Container) { return $public }
+    return $Proyecto
+}
+
 function Get-ComposerRequiredExtensions {
     <#
         Las extensiones de PHP que pide un composer.json: las claves de "require"
