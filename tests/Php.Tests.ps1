@@ -387,6 +387,32 @@ Describe "PHP: el paquete para empezar un proyecto nuevo" {
     }
 }
 
+Describe "PHP: elegir un puerto libre para el servidor" {
+
+    It "devuelve el primero libre desde -Desde (predicado inyectado)" {
+        # Ocupados el 8000, 8001 y 8002; libre el 8003.
+        $ocupado = { param($p) $p -lt 8003 }
+        Get-PuertoLibre -Desde 8000 -Ocupado $ocupado | Should Be 8003
+    }
+
+    It "si todos los del rango estan ocupados, devuelve nulo" {
+        Get-PuertoLibre -Desde 8000 -Max 5 -Ocupado { param($p) $true } | Should BeNullOrEmpty
+    }
+
+    It "Test-PuertoOcupado: libre cuando no hay nada, ocupado cuando algo escucha" {
+        # Un puerto efimero que reservamos nosotros: mientras escucha, ocupado.
+        $l = New-Object System.Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+        $l.Start()
+        $puerto = ([Net.IPEndPoint]$l.LocalEndpoint).Port
+        try {
+            Test-PuertoOcupado -Puerto $puerto | Should Be $true
+        }
+        finally { $l.Stop() }
+        # Ya liberado: libre.
+        Test-PuertoOcupado -Puerto $puerto | Should Be $false
+    }
+}
+
 Describe "PHP: el docroot del servidor de desarrollo" {
 
     It "sirve la subcarpeta public si existe" {
