@@ -365,6 +365,14 @@ Describe "Lo demas" {
         Get-AndroidUninstallResult -Salida '' | Should Be 'error'
     }
 
+    It "el resultado de 'adb shell pm clear': ok solo con Success, lo demas error" {
+        Get-AndroidClearResult -Salida 'Success' | Should Be 'ok'
+        # adb manda la salida del shell con fin de linea \r\n: no debe estorbar.
+        Get-AndroidClearResult -Salida "Success`r`n" | Should Be 'ok'
+        Get-AndroidClearResult -Salida 'Failed' | Should Be 'error'
+        Get-AndroidClearResult -Salida '' | Should Be 'error'
+    }
+
     It "saltarse el reinstalar solo si la APK es identica Y la app sigue en el telefono" {
         $hay = "package:/data/app/~~abc==/com.x-1/base.apk"
         # Identica y presente: se salta la instalacion.

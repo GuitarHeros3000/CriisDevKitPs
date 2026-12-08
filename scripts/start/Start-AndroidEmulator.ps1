@@ -37,8 +37,13 @@
 .PARAMETER Desinstalar
     Quita del telefono la app -Paquete (adb uninstall) y termina. No arranca
     nada: usa el telefono que ya este abierto o conectado. No toca el SDK.
+.PARAMETER Limpiar
+    Borra los datos de la app -Paquete (adb shell pm clear) SIN desinstalarla: la
+    deja como recien instalada (sin preferencias, bases de datos ni cache), util
+    para probar el primer arranque una y otra vez. Como -Desinstalar, no arranca
+    ni instala nada; usa el telefono que ya este abierto o conectado.
 .PARAMETER Paquete
-    Con -Desinstalar, la app que quitar (com.empresa.app).
+    Con -Desinstalar o -Limpiar, la app sobre la que actuar (com.empresa.app).
 .EXAMPLE
     .\Start-AndroidEmulator.ps1
 .EXAMPLE
@@ -71,6 +76,8 @@ param(
     [string]$Serie,
 
     [switch]$Desinstalar,
+
+    [switch]$Limpiar,
 
     [string]$Paquete,
 
@@ -115,11 +122,13 @@ if ($Apk) {
 $e = Get-AndroidEnvironment -Sdk $AndroidSdk -Jdk (Get-KitJdkForAndroid)
 foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
 
-# Quitar una app del telefono: ni se arranca ni se instala nada; se usa el
-# telefono que ya este abierto o conectado.
-if ($Desinstalar) {
+# Actuar sobre una app que ya esta en el telefono (quitarla, o borrarle los
+# datos): ni se arranca ni se instala nada; se usa el telefono que ya este
+# abierto o conectado.
+if ($Desinstalar -or $Limpiar) {
     if ([string]::IsNullOrWhiteSpace($Paquete)) {
-        Write-Log "Di que app quitar:  -Desinstalar -Paquete com.empresa.app" "ERROR"; exit 1
+        $ej = if ($Desinstalar) { '-Desinstalar' } else { '-Limpiar' }
+        Write-Log "Di sobre que app:  $ej -Paquete com.empresa.app" "ERROR"; exit 1
     }
     $Paquete = $Paquete.Trim()
     if ($Usb) {
@@ -135,12 +144,24 @@ if ($Desinstalar) {
         $serie = $pick[0].Serie
         if (-not $serie) { Write-Log "No hay ningun telefono abierto. Abrelo primero (opcion 61), o si es un movil por USB usa -Usb." "ERROR"; exit 1 }
     }
-    Write-Log "Quitando $Paquete de $serie..."
-    $r = Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'uninstall', $Paquete) -Quiet
-    switch (Get-AndroidUninstallResult -Salida ([string]$r.Output)) {
-        'ok'        { Write-Log "Quitada del telefono: $Paquete" "SUCCESS"; exit 0 }
-        'no-estaba' { Write-Log "La app $Paquete no estaba instalada en ese telefono." "WARN"; exit 0 }
-        default     { Write-Log "No se pudo quitar: $($r.Output.Trim())" "ERROR"; exit 1 }
+    if ($Desinstalar) {
+        Write-Log "Quitando $Paquete de $serie..."
+        $r = Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'uninstall', $Paquete) -Quiet
+        switch (Get-AndroidUninstallResult -Salida ([string]$r.Output)) {
+            'ok'        { Write-Log "Quitada del telefono: $Paquete" "SUCCESS"; exit 0 }
+            'no-estaba' { Write-Log "La app $Paquete no estaba instalada en ese telefono." "WARN"; exit 0 }
+            default     { Write-Log "No se pudo quitar: $($r.Output.Trim())" "ERROR"; exit 1 }
+        }
+    }
+    else {
+        # pm clear: borra datos y cache y la deja como recien instalada, pero sin
+        # quitar el APK. Util para repetir el primer arranque / onboarding.
+        Write-Log "Borrando los datos de $Paquete en $serie..."
+        $r = Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'shell', 'pm', 'clear', $Paquete) -Quiet
+        switch (Get-AndroidClearResult -Salida ([string]$r.Output)) {
+            'ok'    { Write-Log "Datos borrados; la app queda como recien instalada y sigue en el telefono: $Paquete" "SUCCESS"; exit 0 }
+            default { Write-Log "No se pudo borrar los datos de $Paquete (tiene que estar instalada): $($r.Output.Trim())" "ERROR"; exit 1 }
+        }
     }
 }
 

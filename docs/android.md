@@ -422,6 +422,10 @@ la app y la abre. Si el emulador ya estaba abierto lo reutiliza.
 - **`-Borrar`**: deja el telefono como recien comprado.
 - **`-Desinstalar -Paquete com.empresa.app`** (opcion 65): quita solo esa app del
   telefono que ya este abierto o conectado, sin tocar el SDK. Con `-Usb`, de un movil.
+- **`-Limpiar -Paquete com.empresa.app`** (tambien opcion 65): borra los datos de la app
+  (`adb shell pm clear`) **sin desinstalarla** -preferencias, bases de datos, cache-, de
+  modo que la deja como recien instalada. Util para repetir el primer arranque o el
+  onboarding una y otra vez sin reinstalar. En el menu, pon `d` delante del paquete.
 
 ### En un telefono de verdad, por USB
 

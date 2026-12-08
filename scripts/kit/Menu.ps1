@@ -115,7 +115,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 62; Grupo = 'ANDROID';   Texto = 'Ver el registro de la app'; Bat = 'Start-AndroidLog.bat'; Clave = $null; Pide = $null }
     $ops += [PSCustomObject]@{ Num = 63; Grupo = 'ANDROID';   Texto = 'Depurar la app en VS Code'; Bat = 'Start-AndroidApp.bat'; Clave = $null; Pide = 'android-depurar' }
     $ops += [PSCustomObject]@{ Num = 64; Grupo = 'ANDROID';   Texto = 'Limpiar la cache de Gradle'; Bat = 'Clear-AndroidGradle.bat'; Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 65; Grupo = 'ANDROID';   Texto = 'Quitar la app del telefono'; Bat = 'Start-AndroidEmulator.bat'; Clave = $null; Pide = 'android-desinstalar' }
+    $ops += [PSCustomObject]@{ Num = 65; Grupo = 'ANDROID';   Texto = 'Quitar la app o borrar sus datos'; Bat = 'Start-AndroidEmulator.bat'; Clave = $null; Pide = 'android-app-datos' }
     $ops += [PSCustomObject]@{ Num = 66; Grupo = 'ANDROID';   Texto = 'Captura o video de la pantalla'; Bat = 'Start-AndroidCapture.bat'; Clave = $null; Pide = 'android-captura' }
     $ops += [PSCustomObject]@{ Num = 67; Grupo = 'ANDROID';   Texto = 'Ejecutar las pruebas de la app'; Bat = 'Start-AndroidApp.bat'; Clave = $null; Pide = 'android-pruebas' }
     $ops += [PSCustomObject]@{ Num = 68; Grupo = 'ANDROID';   Texto = 'Inspeccionar una APK (sin instalar)'; Bat = 'Start-AndroidApkInfo.bat'; Clave = $null; Pide = 'android-apk-info' }
@@ -327,12 +327,19 @@ function Invoke-Opcion {
             if ($Op.Pide -eq 'android-depurar') { $argumentos += '-Depurar' }
             if ($Op.Pide -eq 'android-pruebas') { $argumentos += '-Pruebas' }
         }
-        'android-desinstalar' {
+        'android-app-datos' {
             Write-Host ""
             Write-Host "   El telefono tiene que estar abierto. El nombre de la app es su paquete (com.empresa.app)." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Nombre de la app"
+            Write-Host "   Intro = quitarla entera; pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla)." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   App (o 'd com.empresa.app' para solo borrar datos)"
             if (-not $r) { return }
-            $argumentos = @('-Desinstalar', '-Paquete', $r.Trim())
+            $t = @($r.Trim() -split '\s+', 2)
+            if ($t[0] -in @('d', 'datos', 'limpiar') -and $t.Count -ge 2) {
+                $argumentos = @('-Limpiar', '-Paquete', $t[1].Trim())
+            }
+            else {
+                $argumentos = @('-Desinstalar', '-Paquete', $r.Trim())
+            }
         }
         'android-telefonos' {
             Write-Host ""

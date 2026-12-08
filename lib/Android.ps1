@@ -1978,6 +1978,17 @@ function Get-AndroidUninstallResult {
     return 'error'
 }
 
+function Get-AndroidClearResult {
+    <#
+        Como leer la salida de "adb shell pm clear": ok (se borraron los datos) o
+        error. A diferencia de uninstall, pm clear no distingue "no estaba": si el
+        paquete no existe imprime 'Failed' a secas, que cae en error.
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    if ("$Salida" -match '(?im)^\s*Success\s*$') { return 'ok' }
+    return 'error'
+}
+
 function ConvertFrom-LogcatLine {
     <#
         Una linea de "adb logcat -v threadtime" por partes: Hora, Pid, Nivel
