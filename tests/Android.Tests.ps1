@@ -1187,23 +1187,32 @@ Describe "VS Code: que entienda el proyecto y lo depure" {
     # En Pester 3.4 un Mock dentro de un It dura hasta el final de su bloque:
     # cada caso en su Context, o el Test-Path falso de uno tapa el otro.
     Context "Open-AndroidVsCodeWorkspace sin VS Code" {
-        It "dice que no y no lanza nada" {
-            Mock Get-Command { $null }
-            Mock Test-Path { $false } -ParameterFilter { $LiteralPath -match 'code\.cmd$' }
+        It "devuelve nulo y no lanza nada" {
+            Mock Get-VSCodeObjetivo { $null }
             Mock Start-Process { }
-            Open-AndroidVsCodeWorkspace -Archivo 'C:\x.code-workspace' | Should Be $false
+            Open-AndroidVsCodeWorkspace -Archivo 'C:\x.code-workspace' | Should BeNullOrEmpty
             Assert-MockCalled Start-Process -Times 0 -Scope It
         }
     }
 
-    Context "Open-AndroidVsCodeWorkspace con VS Code" {
-        $code = Join-Path $RaizTmp 'code.cmd'
-        [IO.File]::WriteAllText($code, '@echo off')
-        It "le pasa el espacio de trabajo entre comillas" {
-            Mock Get-Command { [PSCustomObject]@{ Source = $code } }
+    # Antes abria el primer code.cmd del PATH; ahora el MISMO editor en el que se
+    # instalaron las extensiones (el que se le pasa, o Get-VSCodeObjetivo), y dice
+    # cual es para que el usuario sepa donde mirar.
+    Context "Open-AndroidVsCodeWorkspace con el editor elegido" {
+        It "abre en ese editor, con el espacio de trabajo entre comillas, y devuelve su nombre" {
+            $ed = [PSCustomObject]@{ Etiqueta = 'VS Code del equipo'; Cli = 'D:\vs\bin\code.cmd'; Settings = 'x'; DelKit = $false }
             Mock Start-Process { }
-            Open-AndroidVsCodeWorkspace -Archivo 'C:\con espacio\x.code-workspace' | Should Be $true
-            Assert-MockCalled Start-Process -Times 1 -Scope It -ParameterFilter { $FilePath -eq $code -and "$ArgumentList" -eq '"C:\con espacio\x.code-workspace"' }
+            Open-AndroidVsCodeWorkspace -Archivo 'C:\con espacio\x.code-workspace' -Editor $ed | Should Be 'VS Code del equipo'
+            Assert-MockCalled Start-Process -Times 1 -Scope It -ParameterFilter { $FilePath -eq 'D:\vs\bin\code.cmd' -and "$ArgumentList" -eq '"C:\con espacio\x.code-workspace"' }
+        }
+    }
+
+    Context "Open-AndroidVsCodeWorkspace sin editor dado" {
+        It "usa el que elija Get-VSCodeObjetivo" {
+            Mock Get-VSCodeObjetivo { [PSCustomObject]@{ Etiqueta = 'VS Code 1.136 del kit'; Cli = 'D:\kit\bin\code.cmd'; Settings = 'x'; DelKit = $true } }
+            Mock Start-Process { }
+            Open-AndroidVsCodeWorkspace -Archivo 'C:\x.code-workspace' | Should Be 'VS Code 1.136 del kit'
+            Assert-MockCalled Start-Process -Times 1 -Scope It -ParameterFilter { $FilePath -eq 'D:\kit\bin\code.cmd' }
         }
     }
 }

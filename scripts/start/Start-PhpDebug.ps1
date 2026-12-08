@@ -119,8 +119,10 @@ else {
 }
 
 # Depurar PHP necesita la extension "PHP Debug". Se instala sola en el VS Code que
-# usas, en vez de dejartelo a ti.
-$ext = Install-VSCodeDebugExtensions -Ids @('xdebug.php-debug')
+# usas (el del equipo primero; el del kit solo si no hay otro), en vez de dejartelo
+# a ti. Se elige una vez y se nombra, para que sepas en cual abrir el proyecto.
+$editor = Get-VSCodeObjetivo
+$ext = Install-VSCodeDebugExtensions -Ids @('xdebug.php-debug') -Editor $editor
 $pasoExt = "En VS Code, instala la extension 'PHP Debug' (de Xdebug)."
 if ($ext.Editor) {
     foreach ($r in $ext.Resultados) {
@@ -132,8 +134,9 @@ if ($ext.Editor) {
 
 Write-Host ""
 Write-Host "Ya casi:" -ForegroundColor Yellow
+$dondeAbrir = if ($editor) { " en $($editor.Etiqueta)" } else { '' }
 Write-Host "  1. $pasoExt" -ForegroundColor White
-Write-Host "  2. Abre la carpeta del proyecto, pon un breakpoint y pulsa F5 ('Listen for Xdebug')." -ForegroundColor White
+Write-Host "  2. Abre la carpeta del proyecto$dondeAbrir, pon un breakpoint y pulsa F5 ('Listen for Xdebug')." -ForegroundColor White
 Write-Host "  3. Lanza tu PHP (p. ej. el servidor:  .\bin\start\Start-PhpServer.bat) y navega: el breakpoint parara." -ForegroundColor White
 Write-Host ""
 exit 0
