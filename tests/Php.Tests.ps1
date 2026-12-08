@@ -387,6 +387,54 @@ Describe "PHP: el paquete para empezar un proyecto nuevo" {
     }
 }
 
+Describe "PHP: la version de PHP que pide el composer.json" {
+
+    It "saca la clave 'php' de require (o require-dev), o nulo" {
+        Get-ComposerPhpConstraint -Json '{ "require": { "php": ">=8.2", "ext-gd": "*" } }' | Should Be '>=8.2'
+        Get-ComposerPhpConstraint -Json '{ "require-dev": { "php": "^8.1" } }' | Should Be '^8.1'
+        Get-ComposerPhpConstraint -Json '{ "require": { "ext-gd": "*" } }' | Should BeNullOrEmpty
+    }
+
+    It "comparadores: >=, >, <=, <, =" {
+        Test-PhpVersionSatisface -Version '8.4.3' -Restriccion '>=8.2'  | Should Be $true
+        Test-PhpVersionSatisface -Version '8.1.0' -Restriccion '>=8.2'  | Should Be $false
+        Test-PhpVersionSatisface -Version '8.4.3' -Restriccion '<8.0'   | Should Be $false
+        Test-PhpVersionSatisface -Version '8.2.0' -Restriccion '=8.2.0' | Should Be $true
+    }
+
+    It "caret ^8.1 = >=8.1 <9.0" {
+        Test-PhpVersionSatisface -Version '8.1.0' -Restriccion '^8.1' | Should Be $true
+        Test-PhpVersionSatisface -Version '8.4.9' -Restriccion '^8.1' | Should Be $true
+        Test-PhpVersionSatisface -Version '9.0.0' -Restriccion '^8.1' | Should Be $false
+        Test-PhpVersionSatisface -Version '8.0.9' -Restriccion '^8.1' | Should Be $false
+    }
+
+    It "tilde ~8.3 = >=8.3 <9.0 ; ~8.3.2 = >=8.3.2 <8.4" {
+        Test-PhpVersionSatisface -Version '8.5.0' -Restriccion '~8.3'   | Should Be $true
+        Test-PhpVersionSatisface -Version '8.4.0' -Restriccion '~8.3.2' | Should Be $false
+        Test-PhpVersionSatisface -Version '8.3.5' -Restriccion '~8.3.2' | Should Be $true
+    }
+
+    It "comodin 8.* y 8.2.*" {
+        Test-PhpVersionSatisface -Version '8.4.0' -Restriccion '8.*'   | Should Be $true
+        Test-PhpVersionSatisface -Version '9.0.0' -Restriccion '8.*'   | Should Be $false
+        Test-PhpVersionSatisface -Version '8.2.9' -Restriccion '8.2.*' | Should Be $true
+        Test-PhpVersionSatisface -Version '8.3.0' -Restriccion '8.2.*' | Should Be $false
+    }
+
+    It "AND (espacio) y OR (||)" {
+        Test-PhpVersionSatisface -Version '8.2.0' -Restriccion '>=8.1 <8.3' | Should Be $true
+        Test-PhpVersionSatisface -Version '8.4.0' -Restriccion '>=8.1 <8.3' | Should Be $false
+        Test-PhpVersionSatisface -Version '7.4.0' -Restriccion '^7.4 || ^8.0' | Should Be $true
+        Test-PhpVersionSatisface -Version '8.1.0' -Restriccion '^7.4 || ^8.0' | Should Be $true
+        Test-PhpVersionSatisface -Version '9.0.0' -Restriccion '^7.4 || ^8.0' | Should Be $false
+    }
+
+    It "lo que no se sabe leer no avisa (devuelve cumple)" {
+        Test-PhpVersionSatisface -Version '8.4.0' -Restriccion 'raro-no-parseable' | Should Be $true
+    }
+}
+
 Describe "PHP: elegir un puerto libre para el servidor" {
 
     It "devuelve el primero libre desde -Desde (predicado inyectado)" {
