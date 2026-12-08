@@ -131,19 +131,9 @@ if ($Desinstalar -or $Limpiar) {
         Write-Log "Di sobre que app:  $ej -Paquete com.empresa.app" "ERROR"; exit 1
     }
     $Paquete = $Paquete.Trim()
-    if ($Usb) {
-        $sel = Select-AndroidUsbDevice -Dispositivos @(Get-AndroidUsbDevices -Adb $adb) -Serie $Serie
-        if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
-        $serie = $sel.Serie
-    }
-    else {
-        $emus = @(Get-AndroidEmulators -Adb $adb)
-        $casa = $AndroidAvdHome.TrimEnd('\') + '\'
-        $nuestros = @($emus | Where-Object { $_.Avd -and $_.Avd.StartsWith($casa, [StringComparison]::OrdinalIgnoreCase) })
-        $pick = if ($nuestros.Count) { $nuestros } else { $emus }
-        $serie = $pick[0].Serie
-        if (-not $serie) { Write-Log "No hay ningun telefono abierto. Abrelo primero (opcion 61), o si es un movil por USB usa -Usb." "ERROR"; exit 1 }
-    }
+    $sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie
+    if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
+    $serie = $sel.Serie
     if ($Desinstalar) {
         Write-Log "Quitando $Paquete de $serie..."
         $r = Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'uninstall', $Paquete) -Quiet

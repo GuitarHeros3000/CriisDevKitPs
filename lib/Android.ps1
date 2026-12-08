@@ -2006,6 +2006,41 @@ function Select-AndroidUsbDevice {
     return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono por USB. Conectalo con el cable, activa 'Depuracion por USB' en las Opciones de desarrollador, y acepta el aviso que sale en la pantalla." }
 }
 
+function Resolve-AndroidDeviceSerie {
+    <#
+        Elige el telefono sobre el que actuar SIN arrancar ni instalar nada: con
+        -Usb, el conectado por cable (o -Serie si hay varios); sin -Usb, el
+        emulador del kit que ya este abierto -el que vive en ANDROID_AVD_HOME-, o
+        el primero que haya si ninguno es del kit.
+
+        Devuelve Serie (la elegida, o $null) y Motivo (el mensaje para el usuario
+        cuando Serie es $null). Lo comparten quitar/limpiar la app (opcion 65) y
+        traer archivos / shell (opcion 74).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Adb,
+        [switch]$Usb,
+        [string]$Serie,
+        [string]$AvdHome = $AndroidAvdHome
+    )
+    if ($Usb) {
+        $sel = Select-AndroidUsbDevice -Dispositivos @(Get-AndroidUsbDevices -Adb $Adb) -Serie $Serie
+        return [PSCustomObject]@{ Serie = $sel.Serie; Motivo = $sel.Motivo }
+    }
+    $emus = @(Get-AndroidEmulators -Adb $Adb)
+    $casa = $AvdHome.TrimEnd('\') + '\'
+    $nuestros = @($emus | Where-Object { $_.Avd -and $_.Avd.StartsWith($casa, [StringComparison]::OrdinalIgnoreCase) })
+    # Asignacion directa (no "if (...) { $emus }"): un if como expresion colapsa
+    # una lista vacia a $null, e indexar [0] en $null reventaria en vez de dar el
+    # aviso de "no hay telefono". Asi $pick sigue siendo un array aunque este vacio.
+    $pick = $emus
+    if ($nuestros.Count) { $pick = $nuestros }
+    if ($pick.Count -eq 0) {
+        return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono abierto. Abrelo primero (opcion 61), o si es un movil por USB usa -Usb." }
+    }
+    return [PSCustomObject]@{ Serie = $pick[0].Serie; Motivo = $null }
+}
+
 function Get-AndroidUninstallResult {
     <#
         Como leer la salida de "adb uninstall": ok (se quito), no-estaba (la app

@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 47 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 48 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -121,6 +121,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 68; Grupo = 'ANDROID';   Texto = 'Inspeccionar una APK (sin instalar)'; Bat = 'Start-AndroidApkInfo.bat'; Clave = $null; Pide = 'android-apk-info' }
     $ops += [PSCustomObject]@{ Num = 69; Grupo = 'ANDROID';   Texto = 'Gestionar los telefonos virtuales'; Bat = 'Start-AndroidPhones.bat'; Clave = $null; Pide = 'android-telefonos' }
     $ops += [PSCustomObject]@{ Num = 73; Grupo = 'ANDROID';   Texto = 'Firmar una APK'; Bat = 'Start-AndroidSign.bat'; Clave = $null; Pide = 'android-firmar' }
+    $ops += [PSCustomObject]@{ Num = 74; Grupo = 'ANDROID';   Texto = 'Traer un archivo del telefono (o shell)'; Bat = 'Start-AndroidPull.bat'; Clave = $null; Pide = 'android-pull' }
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini).
@@ -371,6 +372,21 @@ function Invoke-Opcion {
             $r = Read-Texto -Prompt "   Ruta de la APK"
             if (-not $r) { return }
             $argumentos = @('-Apk', $r.Trim().Trim('"'))
+        }
+        'android-pull' {
+            Write-Host ""
+            Write-Host "   El telefono tiene que estar abierto. Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt)." -ForegroundColor DarkGray
+            Write-Host "   Escribe 's' para abrir en su lugar un shell de adb en el telefono." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Ruta en el telefono (o 's' para shell)"
+            if (-not $r) { return }
+            if ($r.Trim() -in @('s', 'shell')) {
+                $argumentos = @('-Shell')
+            }
+            else {
+                $argumentos = @('-Remoto', $r.Trim())
+                $d = Read-Texto -Prompt "   Carpeta del PC donde dejarlo (vacio = la actual)"
+                if ($d) { $argumentos += @('-Local', $d.Trim().Trim('"')) }
+            }
         }
         'android-captura' {
             Write-Host ""

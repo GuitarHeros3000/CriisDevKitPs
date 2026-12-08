@@ -25,7 +25,7 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 
 ## Por donde entrar: `Menu.bat`
 
-El kit tiene 47 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
+El kit tiene 48 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
 pantalla que ademas responde la pregunta con la que uno llega: **que hay instalado**.
 
 ```
@@ -89,6 +89,7 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
     68  Inspeccionar una APK (sin instalar)
     69  Gestionar los telefonos virtuales
     73  Firmar una APK
+    74  Traer un archivo del telefono (o shell)
 
    PHP
     70  Instalar PHP y Composer
