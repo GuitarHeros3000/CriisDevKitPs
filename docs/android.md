@@ -448,6 +448,23 @@ Google y hay que subir una propia-. Para firmar con tu keystore:
 Deja la APK firmada al lado de la original, cambiando `-unsigned` por `-signed` (o con
 `-Salida` donde se diga). Usa el JDK y las build-tools que ya instala el kit.
 
+### Traer un archivo del telefono (o shell)
+
+Opcion **74**, o `Start-AndroidPull.bat`. Usa el telefono que ya este abierto (o uno
+por USB con `-Usb`); no arranca ni instala nada:
+
+```powershell
+.\bin\start\Start-AndroidPull.bat -Remoto /sdcard/Download/informe.pdf
+.\bin\start\Start-AndroidPull.bat -Remoto /sdcard/Download/datos.db -Local C:\tmp
+.\bin\start\Start-AndroidPull.bat -Shell      abre un shell de adb en el telefono
+```
+
+Trae el archivo (o carpeta) con `adb pull` a la carpeta que digas (por defecto, la
+actual), o con `-Shell` abre un shell interactivo en el telefono. adb no puede leer el
+almacen privado de otra app (`/data/data/<paquete>`) sin root; para eso, en una app
+depurable, usa el shell con `run-as <paquete>`. Lo normal -`/sdcard`, `Download`,
+archivos que la app deja accesibles- se trae sin mas.
+
 ### En un telefono de verdad, por USB
 
 Con `-Usb`, en vez del telefono virtual usa uno de verdad conectado por cable, con la

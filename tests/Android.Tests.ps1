@@ -1938,4 +1938,35 @@ Describe "Android: localizar una herramienta de build-tools" {
     }
 }
 
+Describe "Android: elegir el telefono sobre el que actuar" {
+
+    It "con -Usb, devuelve lo que diga Select-AndroidUsbDevice" {
+        Mock Get-AndroidUsbDevices { @() }
+        Mock Select-AndroidUsbDevice { [PSCustomObject]@{ Serie = 'ABC123'; Motivo = $null } }
+        (Resolve-AndroidDeviceSerie -Adb 'adb' -Usb).Serie | Should Be 'ABC123'
+    }
+
+    It "sin -Usb, prefiere el emulador del kit aunque no sea el primero" {
+        Mock Get-AndroidEmulators {
+            @(
+                [PSCustomObject]@{ Serie = 'emulator-5560'; Avd = 'C:\otros\ext.avd' },
+                [PSCustomObject]@{ Serie = 'emulator-5554'; Avd = 'C:\kit\avd\kit-api34.avd' }
+            )
+        }
+        (Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd').Serie | Should Be 'emulator-5554'
+    }
+
+    It "sin emulador del kit, usa el primero que haya" {
+        Mock Get-AndroidEmulators { @([PSCustomObject]@{ Serie = 'emulator-5590'; Avd = 'C:\otros\x.avd' }) }
+        (Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd').Serie | Should Be 'emulator-5590'
+    }
+
+    It "sin ningun telefono, Serie nula y un motivo que lo explica" {
+        Mock Get-AndroidEmulators { @() }
+        $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd'
+        $r.Serie  | Should BeNullOrEmpty
+        $r.Motivo | Should Match 'telefono'
+    }
+}
+
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue
