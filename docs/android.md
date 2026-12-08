@@ -176,6 +176,11 @@ de codigo nativo que trae, el tamano y los permisos que pide. La lee con `aapt` 
 build-tools del SDK, asi que hace falta tener Android instalado. Lo que saca de la
 salida de `aapt` lo decide `ConvertFrom-AaptBadging`, cubierto con pruebas y mutacion.
 
+Ademas muestra la **firma**: con que certificado esta firmada (el sujeto) y sus huellas
+**SHA-256** y **SHA-1** -las que piden Google Play y Firebase-, leyendo
+`apksigner verify --print-certs` (`Get-ApkSignerInfo`). Si la APK no esta firmada, lo
+dice; y si falta apksigner o un JDK, lo avisa sin cortar el resto de la inspeccion.
+
 ## Depurar en VS Code (63)
 
 ```powershell
