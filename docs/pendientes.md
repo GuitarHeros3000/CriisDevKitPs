@@ -231,6 +231,11 @@ aqui no hay VS Code, asi que falta verlo en el equipo:
 - Que el proyecto se abre en el MISMO VS Code donde se instalo la extension, y que el
   kit dice cual ("Editor para depurar: VS Code del equipo"). Con VS Code del equipo
   instalado, no tiene que abrirse el portable del kit.
+- Modo restringido: que tras confiar UNA vez las carpetas que dice el kit (la de tus
+  proyectos y `Android\vscode`), el workspace de depuracion de Android ya no abre
+  restringido, tampoco con otro proyecto de la misma carpeta. Comprobar en particular
+  que con el workspace de dos carpetas basta con eso (la documentacion de VS Code no
+  aclara del todo como trata la confianza en un .code-workspace).
 
 
 ## Decisiones tomadas

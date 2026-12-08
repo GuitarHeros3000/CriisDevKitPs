@@ -650,6 +650,57 @@ Describe "Un shell de Maven/Gradle por cada JDK" {
         }
     }
 
+    Context "Modo restringido: que carpetas confiar" {
+
+        It "la carpeta padre del proyecto (vale para todos tus proyectos) y la del kit" {
+            $c = @(Get-VSCodeCarpetasAConfiar -Proyecto 'D:\proyectos\miapp' -CarpetaKit 'D:\kit\Android\vscode\')
+            ($c -join '|') | Should Be 'D:\proyectos|D:\kit\Android\vscode'
+        }
+
+        It "si el padre es la raiz de una unidad, el propio proyecto (no todo el disco)" {
+            @(Get-VSCodeCarpetasAConfiar -Proyecto 'D:\miapp') | Should Be 'D:\miapp'
+        }
+    }
+
+    Context "Modo restringido: el VS Code portable del kit" {
+
+        It "lo deja sin Modo restringido y con el proxy, sin perder lo que ya tenia" {
+            $dir = Join-Path $falso 'portable-ajustes'
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+            $s = Join-Path $dir 'settings.json'
+            [IO.File]::WriteAllText($s, '{ "editor.fontSize": 15 }')
+            Set-VSCodePortableDebugSettings -SettingsPath $s -Proxy 'http://proxy.empresa:8080' | Should Be $true
+            $o = Get-Content -LiteralPath $s -Raw | ConvertFrom-Json
+            $o.'security.workspace.trust.enabled' | Should Be $false
+            $o.'http.proxy'                       | Should Be 'http://proxy.empresa:8080'
+            $o.'editor.fontSize'                  | Should Be 15        # lo del usuario sigue
+        }
+
+        It "un settings.json con comentarios no se toca (no se podria reescribir sin comerselos)" {
+            $dir = Join-Path $falso 'portable-comentarios'
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+            $s = Join-Path $dir 'settings.json'
+            $txt = "{`r`n  // mi comentario`r`n  `"editor.fontSize`": 15`r`n}"
+            [IO.File]::WriteAllText($s, $txt)
+            Set-VSCodePortableDebugSettings -SettingsPath $s | Should Be $false
+            [IO.File]::ReadAllText($s) | Should Be $txt
+        }
+    }
+
+    Context "Modo restringido: la guia en tu VS Code sale una vez" {
+
+        It "la primera vez da la guia de todas; despues, solo de las nuevas" {
+            Mock Write-Host { }
+            $marca = Join-Path $falso 'confianza-avisada.txt'
+            if (Test-Path -LiteralPath $marca) { Remove-Item -LiteralPath $marca -Force }
+
+            @(Show-VSCodeTrustAdvice -Carpetas @('D:\proyectos', 'D:\kit\Android\vscode') -Marcador $marca).Count | Should Be 2
+            @(Show-VSCodeTrustAdvice -Carpetas @('D:\proyectos', 'D:\kit\Android\vscode') -Marcador $marca).Count | Should Be 0
+            # Otro proyecto en otra carpeta: solo esa es nueva.
+            @(Show-VSCodeTrustAdvice -Carpetas @('E:\trabajo', 'D:\kit\Android\vscode') -Marcador $marca) | Should Be 'E:\trabajo'
+        }
+    }
+
     Context "Extensiones de depuracion (asegurar / instalar)" {
 
         It "Select-VSCodeExtensionsFaltan: las que no estan, sin distinguir mayusculas" {

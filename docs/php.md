@@ -184,6 +184,11 @@ si no puede, te lo dice. Despues, en VS Code: pon un breakpoint y pulsa **F5**; 
 PHP (p. ej. el servidor de la opcion 75) y el breakpoint parara. Si ya habia un
 `launch.json`, no lo toca.
 
+Si VS Code abre el proyecto en **Modo restringido**, la depuracion no funciona. El kit
+te dice una vez que carpeta confiar (la que contiene tus proyectos) para que no vuelva a
+pasar, sin tocar la seguridad de tu VS Code; si ya se abrio restringido:
+`Ctrl+Shift+P` > *Workspaces: Manage Workspace Trust* > *Trust*.
+
 ## Servidor web de desarrollo
 
 Menu, opcion **75**, o `Start-PhpServer.bat`. Levanta el servidor embebido de PHP

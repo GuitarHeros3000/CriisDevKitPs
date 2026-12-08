@@ -338,6 +338,17 @@ if ($Depurar) {
     $editor = Get-VSCodeObjetivo
     if ($editor) { Write-Log "  Editor para depurar: $($editor.Etiqueta)$(if ($editor.DelKit) { ' (no hay VS Code en el equipo: se usa el del kit)' })" "INFO" }
 
+    # El Modo restringido desactiva las extensiones y la depuracion. En el portable
+    # del kit (aislado, solo para esto) se quita directamente; en tu VS Code no se
+    # toca su seguridad: al abrirlo se dice que carpetas confiar una vez.
+    if ($editor -and $editor.DelKit) {
+        $prox = Resolve-DownloadProxy -Uri ([Uri]"https://marketplace.visualstudio.com")
+        $dirProx = if ($prox) { (Split-ProxyCredential -Proxy $prox).Direccion } else { $null }
+        if (Set-VSCodePortableDebugSettings -SettingsPath $editor.Settings -Proxy $dirProx) {
+            Write-Log "  VS Code del kit: sin Modo restringido$(if ($dirProx) { ' y con el proxy de la empresa' })." "INFO"
+        }
+    }
+
     # Depurar Java necesita el "Extension Pack for Java" (trae el depurador). Se
     # instala solo en ese VS Code, antes de abrirlo.
     $ext = Install-VSCodeDebugExtensions -Ids @('vscjava.vscode-java-pack') -Editor $editor
@@ -355,6 +366,12 @@ if ($Depurar) {
     $abierto = Open-AndroidVsCodeWorkspace -Archivo $vs.Archivo -Editor $editor
     if ($abierto) { Write-Log "Abriendo el proyecto en $abierto..." "SUCCESS" }
     else { Write-Log "  No encuentro VS Code: abrelo y File > Open Workspace from File > $($vs.Archivo)" "WARN" }
+
+    # En tu VS Code: que carpetas confiar una vez (tu proyecto y la del kit donde
+    # van los workspaces), para no abrir en Modo restringido.
+    if ($editor -and -not $editor.DelKit) {
+        Show-VSCodeTrustAdvice -Carpetas (Get-VSCodeCarpetasAConfiar -Proyecto $Path -CarpetaKit (Split-Path -Parent $vs.Archivo)) | Out-Null
+    }
 }
 
 $global:LASTEXITCODE = 0

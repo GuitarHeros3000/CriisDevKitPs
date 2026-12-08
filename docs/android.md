@@ -212,6 +212,16 @@ para depurar: ...") y al abrir ("Abriendo el proyecto en ..."). El portable va e
 portable (con su carpeta `data\`), asi que no se mezcla con una ventana tuya abierta
 (`Get-VSCodeObjetivo`).
 
+**El Modo restringido** (VS Code abre "con limitantes": sin extensiones ni depuracion)
+sale cuando una carpeta del workspace no es de confianza. En **tu VS Code** el kit no
+toca su seguridad; te dice **una sola vez** que carpetas confiar -la que contiene tus
+proyectos y `Android\vscode` del kit, donde van los workspaces- y, confiadas, ya no
+vuelve a pasar con ningun proyecto. La primera vez que VS Code pregunte, **"Si, confio
+en los autores"** marcando tambien la carpeta padre; si ya se abrio restringido:
+`Ctrl+Shift+P` > *Workspaces: Manage Workspace Trust* > *Trust*. En el **VS Code
+portable del kit** (aislado, solo para esto) el kit quita el Modo restringido el mismo
+y, si hay proxy de empresa, se lo deja puesto.
+
 ### Que prepara, y por que asi
 
 La extension de Java de VS Code importa los proyectos por Gradle, y no entiende el
