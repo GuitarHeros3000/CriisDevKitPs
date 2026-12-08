@@ -16,6 +16,13 @@
 #>
 
 $PhpRoot              = Join-Path $WorkspaceRoot 'Php'
+# COMPOSER_HOME (config, auth) y COMPOSER_CACHE_DIR (los paquetes ya bajados)
+# viven dentro del kit y los comparten TODAS las lineas de PHP y TODOS los
+# proyectos: lo que Composer baja en un proyecto se reaprovecha en los demas. La
+# cache va en su propia carpeta, aparte del home, para poder vaciarla sin tocar
+# la config.
+$ComposerHome     = Join-Path $PhpRoot 'composer-home'
+$ComposerCacheDir = Join-Path $PhpRoot 'composer-cache'
 $PhpWindowsReleasesApi = 'https://windows.php.net/downloads/releases/releases.json'
 $PhpWindowsBase        = 'https://windows.php.net/downloads/releases/'
 $ComposerVersionsApi   = 'https://getcomposer.org/versions'
@@ -368,7 +375,9 @@ function Get-ComposerProxyLines {
 function Write-PhpShell {
     <#
         php<tag>-shell.bat: una consola con PHP y Composer en el PATH. COMPOSER_HOME
-        va dentro del kit (no en el perfil del usuario, para que sea portable) y
+        (config, auth) y COMPOSER_CACHE_DIR (los paquetes ya bajados) van dentro
+        del kit -no en el perfil del usuario, para que sea portable- y los
+        comparten todas las lineas y proyectos: lo bajado una vez se reaprovecha.
         COMPOSER_CAFILE apunta al bundle de CA, de modo que Composer confie en el
         HTTPS tambien en la red del trabajo.
 
@@ -384,12 +393,14 @@ function Write-PhpShell {
     $tag = $Version -replace '\.', ''
     $phpCmd    = ConvertTo-CmdLiteral $PhpPath
     $cafileCmd = ConvertTo-CmdLiteral (Get-PhpCafile -PhpPath $PhpPath)
-    $homeCmd   = ConvertTo-CmdLiteral (Join-Path $PhpRoot 'composer-home')
+    $homeCmd   = ConvertTo-CmdLiteral $ComposerHome
+    $cacheCmd  = ConvertTo-CmdLiteral $ComposerCacheDir
 
     $lines = @(
         "@echo off",
         "set `"PATH=$phpCmd;%PATH%`"",
         "set `"COMPOSER_HOME=$homeCmd`"",
+        "set `"COMPOSER_CACHE_DIR=$cacheCmd`"",
         "set `"COMPOSER_CAFILE=$cafileCmd`""
     )
     $lines += Get-ComposerProxyLines -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))

@@ -231,6 +231,18 @@ Describe "PHP: el proxy de Composer en el shell" {
     }
 }
 
+Describe "PHP: la cache de Composer compartida entre proyectos" {
+
+    It "el shell fija COMPOSER_CACHE_DIR dentro del kit, aparte del home" {
+        $php = Join-Path $RaizTmp 'php-cache-composer'
+        New-Item -ItemType Directory -Path $php -Force | Out-Null
+        Mock Resolve-DownloadProxy { $null }
+        $t = Get-Content -LiteralPath (Write-PhpShell -PhpPath $php -Version '8.4') -Raw
+        $t | Should Match 'COMPOSER_CACHE_DIR=.*Php\\composer-cache'
+        $t | Should Match 'COMPOSER_HOME=.*Php\\composer-home'
+    }
+}
+
 Describe "PHP: la ventana de frescura del cacert.pem" {
 
     It "dentro de la ventana es reciente; fuera, no" {
