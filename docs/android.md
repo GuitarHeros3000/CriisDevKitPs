@@ -200,7 +200,10 @@ marca en rojo lo que compila bien, y depura con F5. Lo abre solo:
 4. **F5**, con "Android: depurar la app (kit)".
 
 Hace falta la extension "Extension Pack for Java" (trae la de Java y la del
-depurador).
+depurador). **El kit la instala solo**, antes de abrir el editor, en el VS Code que se
+va a usar (se prefiere el del equipo; si no hay, el portable del kit), con su propio
+CLI y el proxy de la empresa. Si ya estaba, no hace nada; si no pudo, lo avisa para que
+la pongas a mano (`Install-VSCodeDebugExtensions`).
 
 ### Que prepara, y por que asi
 

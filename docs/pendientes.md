@@ -217,6 +217,19 @@ Debug" de VS Code, poner un breakpoint y F5 ("Listen for Xdebug") para en el 900
 navegar contra `Start-PhpServer`. Ojo si el formato de nombres o el sitio del SHA-256
 en la pagina de xdebug.org cambian (hoy el SHA va en el `title` del enlace).
 
+### 10. Depurar en VS Code sin pelearse con el editor
+
+La logica testeable va con mutacion (que extensiones faltan, que VS Code se elige), pero
+aqui no hay VS Code, asi que falta verlo en el equipo:
+
+- Con `Start-AndroidApp -Depurar` (opcion 63), que el "Extension Pack for Java" se
+  instala solo en tu VS Code -el del equipo- si no estaba, y que al abrirse el
+  workspace no hay que instalar nada a mano.
+- Con `Start-PhpDebug` (opcion 79), lo mismo con "PHP Debug".
+- En la red del trabajo, que la instalacion pasa por el proxy (si falla, el mensaje
+  tiene que decirlo y no quedarse callado).
+
+
 ## Decisiones tomadas
 
 ### No hay manifiesto de hashes de lo instalado
