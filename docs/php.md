@@ -106,6 +106,21 @@ descubrirlo con un error a medio camino. No toca nada: solo lee.
 Devuelve codigo de salida 1 si falta alguna extension, util para encadenarlo en un
 script. Con `-Version 8.3` compara contra esa linea en vez de la mas reciente.
 
+## Preparar un proyecto (Composer)
+
+Menu, opcion **76**, o `Start-PhpProject.bat`. Usa el Composer del kit (con su cache,
+su CA y el proxy de la empresa si lo hay, puestos al vuelo) sin abrir antes el shell:
+
+```powershell
+.\bin\start\Start-PhpProject.bat                        composer install en la carpeta actual
+.\bin\start\Start-PhpProject.bat -Path C:\proyectos\mi-api
+.\bin\start\Start-PhpProject.bat -Nuevo laravel -Path C:\proyectos\blog
+```
+
+Sin `-Nuevo`, hace `composer install` en un proyecto que ya tiene `composer.json`. Con
+`-Nuevo <framework>`, empieza uno nuevo con `composer create-project` en la carpeta
+`-Path`; los frameworks que conoce son **laravel**, **symfony** y **slim**.
+
 ## Servidor web de desarrollo
 
 Menu, opcion **75**, o `Start-PhpServer.bat`. Levanta el servidor embebido de PHP

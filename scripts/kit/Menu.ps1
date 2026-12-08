@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 49 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 50 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -129,6 +129,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 71; Grupo = 'PHP';       Texto = 'Abrir PHP (shell)'; Bat = 'Start-PhpEnv.bat'; Clave = $null; Pide = $null }
     $ops += [PSCustomObject]@{ Num = 72; Grupo = 'PHP';       Texto = 'Revisar extensiones de un proyecto'; Bat = 'Start-PhpCheck.bat'; Clave = $null; Pide = 'php-proyecto' }
     $ops += [PSCustomObject]@{ Num = 75; Grupo = 'PHP';       Texto = 'Servidor web de desarrollo (php -S)'; Bat = 'Start-PhpServer.bat'; Clave = $null; Pide = 'php-servidor' }
+    $ops += [PSCustomObject]@{ Num = 76; Grupo = 'PHP';       Texto = 'Preparar un proyecto (composer)'; Bat = 'Start-PhpProject.bat'; Clave = $null; Pide = 'php-preparar' }
 
     return $ops
 }
@@ -305,6 +306,21 @@ function Invoke-Opcion {
             if ($r) { $argumentos = @('-Path', $r.Trim('"')) }
             $p = Read-Texto -Prompt "   Puerto [8000]"
             if ($p -and ($p.Trim() -match '^\d+$')) { $argumentos += @('-Puerto', $p.Trim()) }
+        }
+        'php-preparar' {
+            Write-Host ""
+            Write-Host "   Intro = 'composer install' en un proyecto que ya tiene composer.json." -ForegroundColor DarkGray
+            Write-Host "   O escribe un framework para empezar uno nuevo: laravel, symfony o slim." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Framework para uno nuevo, o Intro para instalar dependencias"
+            if ($r) {
+                $d = Read-Texto -Prompt "   Carpeta NUEVA del proyecto"
+                if (-not $d) { return }
+                $argumentos = @('-Nuevo', $r.Trim().ToLower(), '-Path', $d.Trim().Trim('"'))
+            }
+            else {
+                $d = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
+                if ($d) { $argumentos = @('-Path', $d.Trim().Trim('"')) }
+            }
         }
         'vcruntime'    {
             # Vaciar la ruta descargaba todo en verde y parecia que el programa ya
