@@ -616,6 +616,38 @@ Describe "Un shell de Maven/Gradle por cada JDK" {
         }
     }
 
+    Context "Extensiones de depuracion (asegurar / instalar)" {
+
+        It "Select-VSCodeExtensionsFaltan: las que no estan, sin distinguir mayusculas" {
+            $faltan = Select-VSCodeExtensionsFaltan -Instaladas @('redhat.java', 'VSCJava.VSCode-Java-Pack') `
+                                                    -Necesita @('vscjava.vscode-java-pack', 'xdebug.php-debug')
+            $faltan -contains 'xdebug.php-debug' | Should Be $true
+            $faltan -contains 'vscjava.vscode-java-pack' | Should Be $false   # ya estaba (otra caja)
+            @($faltan).Count | Should Be 1
+        }
+
+        It "Install-VSCodeDebugExtensions: instala solo las que faltan y deja 'ya' las puestas" {
+            Mock Get-VSCodeObjetivo { [PSCustomObject]@{ Etiqueta = 'VS Code del equipo'; Cli = 'code.cmd'; Settings = 'x'; DelKit = $false } }
+            Mock Get-VSCodeExtensions { @('xdebug.php-debug') }   # esta ya puesta
+            Mock Install-VSCodeExtension { [PSCustomObject]@{ Ok = $true; Salida = @() } }
+
+            $r = Install-VSCodeDebugExtensions -Ids @('xdebug.php-debug', 'vscjava.vscode-java-pack')
+            $r.Editor | Should Be 'VS Code del equipo'
+            (@($r.Resultados) | Where-Object { $_.Id -eq 'xdebug.php-debug' }).Estado | Should Be 'ya'
+            (@($r.Resultados) | Where-Object { $_.Id -eq 'vscjava.vscode-java-pack' }).Estado | Should Be 'instalada'
+            Assert-MockCalled Install-VSCodeExtension -Times 1 -Scope It   # solo la que faltaba
+        }
+
+        It "Install-VSCodeDebugExtensions: sin VS Code, Editor nulo y nada instalado" {
+            Mock Get-VSCodeObjetivo { $null }
+            Mock Install-VSCodeExtension { [PSCustomObject]@{ Ok = $true; Salida = @() } }
+            $r = Install-VSCodeDebugExtensions -Ids @('xdebug.php-debug')
+            $r.Editor | Should BeNullOrEmpty
+            @($r.Resultados).Count | Should Be 0
+            Assert-MockCalled Install-VSCodeExtension -Times 0 -Scope It
+        }
+    }
+
     Context "Sync-VSCodeJavaRuntimes" {
 
         # Mismo motivo que Sync-BuildToolShells: instalar o quitar un JDK tiene

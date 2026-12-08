@@ -173,9 +173,11 @@ Menu, opcion **79**, o `Start-PhpDebug.bat`. Deja listo el depurar paso a paso:
 Baja de xdebug.org la DLL de **Xdebug** que encaja con la build del PHP del kit (linea,
 compilador, NTS, arquitectura), **verificada por SHA-256**; la activa en el `php.ini` en
 modo debug (puerto **9003**) y escribe un `.vscode\launch.json` de "Listen for Xdebug"
-en el proyecto. Despues, en VS Code: instala la extension **"PHP Debug"**, pon un
-breakpoint y pulsa **F5**; lanza tu PHP (p. ej. el servidor de la opcion 75) y el
-breakpoint parara. Si ya habia un `launch.json`, no lo toca.
+en el proyecto. Ademas **instala sola la extension "PHP Debug"** en el VS Code que usas
+(se prefiere el del equipo; si no hay, el portable del kit), con el proxy de la empresa;
+si no puede, te lo dice. Despues, en VS Code: pon un breakpoint y pulsa **F5**; lanza tu
+PHP (p. ej. el servidor de la opcion 75) y el breakpoint parara. Si ya habia un
+`launch.json`, no lo toca.
 
 ## Servidor web de desarrollo
 

@@ -332,6 +332,20 @@ if ($Depurar) {
     }
     $vs = Write-AndroidVsCodeWorkspace -Proyecto $Path -Modulo $modulo -Jdk $plan.Jdk -Puerto $Puerto -Fuentes $cp.Fuentes -Jars $cp.Jars -Java $cp.Java
     Write-Log ("VS Code: {0} carpetas de codigo y {1} librerias, en {2}" -f $vs.Fuentes, $vs.Jars, $vs.Archivo) "SUCCESS"
+
+    # Depurar Java necesita el "Extension Pack for Java" (trae el depurador). Se
+    # instala solo en el VS Code que se va a abrir, antes de abrirlo.
+    $ext = Install-VSCodeDebugExtensions -Ids @('vscjava.vscode-java-pack')
+    if (-not $ext.Editor) {
+        Write-Log "  No encuentro VS Code para dejar lista la extension de Java; instalala tu desde el editor." "WARN"
+    }
+    else {
+        foreach ($r in $ext.Resultados) {
+            if ($r.Estado -eq 'instalada') { Write-Log "  Extension de Java instalada en $($ext.Editor)." "SUCCESS" }
+            elseif ($r.Estado -eq 'fallo') { Write-Log "  No se pudo instalar la extension de Java en $($ext.Editor); instalala a mano (Extension Pack for Java)." "WARN" }
+        }
+    }
+
     # Se abre ya, para que vaya cargando mientras arranca el telefono.
     if (Open-AndroidVsCodeWorkspace -Archivo $vs.Archivo) { Write-Log "Abriendo VS Code con el proyecto..." "SUCCESS" }
     else { Write-Log "  No encuentro VS Code: abrelo y File > Open Workspace from File > $($vs.Archivo)" "WARN" }

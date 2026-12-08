@@ -173,6 +173,57 @@ function Install-VSCodeExtension {
     }
 }
 
+function Select-VSCodeExtensionsFaltan {
+    <# De -Necesita, las extensiones que NO estan en -Instaladas (sin distinguir
+       mayusculas). Mismo criterio que Get-VSCodeExtensions, que da los ids en
+       <publicador>.<id>. #>
+    param(
+        [AllowEmptyCollection()][string[]]$Instaladas = @(),
+        [AllowEmptyCollection()][string[]]$Necesita = @()
+    )
+    $set = @{}
+    foreach ($e in $Instaladas) { if ($e) { $set[$e.ToLowerInvariant()] = $true } }
+    return @($Necesita | Where-Object { -not $set.ContainsKey($_.ToLowerInvariant()) })
+}
+
+function Get-VSCodeObjetivo {
+    <#
+        El VS Code que usar para depurar: se PREFIERE el del equipo (el que usa el
+        usuario a diario, con sus permisos y sus extensiones) y, si no hay, el
+        portable del kit. Devuelve Etiqueta, Cli (code.cmd), Settings (su
+        settings.json) y DelKit, o $null si no hay ninguno con CLI.
+    #>
+    $targets = @(Get-VSCodeSettingsTargets)
+    foreach ($t in (@($targets | Where-Object { -not $_.DelKit }) + @($targets | Where-Object { $_.DelKit }))) {
+        $cli = Get-VSCodeCli -SettingsPath $t.Ruta
+        if ($cli) { return [PSCustomObject]@{ Etiqueta = $t.Etiqueta; Cli = $cli; Settings = $t.Ruta; DelKit = $t.DelKit } }
+    }
+    return $null
+}
+
+function Install-VSCodeDebugExtensions {
+    <#
+        Se asegura de que el VS Code a usar para depurar tenga instaladas las
+        extensiones -Ids (el pack de Java para Android, PHP Debug para PHP):
+        resuelve el editor (Get-VSCodeObjetivo), mira las que ya tiene e instala
+        SOLO las que falten, con el CLI de ese editor (Install-VSCodeExtension, que
+        pasa el proxy). Devuelve Editor (la etiqueta, o $null si no hay VS Code),
+        DelKit y Resultados (por Id: 'ya' | 'instalada' | 'fallo').
+    #>
+    param([Parameter(Mandatory=$true)][string[]]$Ids)
+    $obj = Get-VSCodeObjetivo
+    if (-not $obj) { return [PSCustomObject]@{ Editor = $null; DelKit = $false; Resultados = @() } }
+
+    $faltan = @(Select-VSCodeExtensionsFaltan -Instaladas @(Get-VSCodeExtensions -SettingsPath $obj.Settings) -Necesita $Ids)
+    $res = @()
+    foreach ($id in $Ids) {
+        if ($faltan -notcontains $id) { $res += [PSCustomObject]@{ Id = $id; Estado = 'ya' }; continue }
+        $r = Install-VSCodeExtension -CodeCmd $obj.Cli -Id $id
+        $res += [PSCustomObject]@{ Id = $id; Estado = $(if ($r.Ok) { 'instalada' } else { 'fallo' }) }
+    }
+    return [PSCustomObject]@{ Editor = $obj.Etiqueta; DelKit = $obj.DelKit; Resultados = $res }
+}
+
 function Get-KitJavaRuntimeEntries {
     <#
         Las entradas de java.configuration.runtimes que describen los JDK del
