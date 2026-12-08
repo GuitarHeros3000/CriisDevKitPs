@@ -575,6 +575,26 @@ Describe "Lo demas" {
         Remove-AndroidAvd -Nombre 'no-hay' -AvdHome $h | Should Be $false
     }
 
+    It "senala archivo:linea de los errores del compilador (Kotlin, javac, recursos)" {
+        $salida = @(
+            'e: file:///C:/proy/app/src/main/java/com/x/Main.kt:12:5 Unresolved reference: foo',
+            'C:\proy\app\src\main\java\com\x\Otro.java:34: error: cannot find symbol',
+            'C:\proy\app\src\main\res\layout\activity_main.xml:7:9: error: resource not found',
+            'e: file:///C:/proy/app/src/main/java/com/x/Main.kt:12:5 Unresolved reference: foo'  # repetida
+        ) -join "`r`n"
+        $s = @(Get-GradleErrorLocations -Texto $salida)
+        $s[0] | Should Be 'C:\proy\app\src\main\java\com\x\Main.kt:12'
+        $s -contains 'C:\proy\app\src\main\java\com\x\Otro.java:34' | Should Be $true
+        $s -contains 'C:\proy\app\src\main\res\layout\activity_main.xml:7' | Should Be $true
+        $s.Count | Should Be 3   # la repetida no cuenta dos veces
+    }
+
+    It "sin errores con sitio, no devuelve nada; y respeta el tope -Max" {
+        @(Get-GradleErrorLocations -Texto 'BUILD SUCCESSFUL in 3s').Count | Should Be 0
+        $muchos = (1..8 | ForEach-Object { "C:\p\F$_.java:$_`: error: x" }) -join "`r`n"
+        @(Get-GradleErrorLocations -Texto $muchos -Max 5).Count | Should Be 5
+    }
+
     It "del build saca los avisos del compilador (deprecaciones), sin repetir ni colar lo demas" {
         $t = @(
             '> Task :app:compileDebugKotlin'
