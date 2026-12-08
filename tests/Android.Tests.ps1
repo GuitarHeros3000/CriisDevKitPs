@@ -1763,6 +1763,14 @@ Describe "Filtrar el registro de la app" {
         Test-LogcatLinea -Linea (Linea 'E' 'Otra')       -NivelMin 'W' -Etiqueta 'activity' | Should Be $false
     }
 
+    It "por -Buscar, solo las que llevan ese texto en etiqueta o mensaje (sin mayus/minus)" {
+        Test-LogcatLinea -Linea (Linea 'I' 'Red' 'timeout al conectar') -Buscar 'TIMEOUT'   | Should Be $true   # en el mensaje, sin caja
+        Test-LogcatLinea -Linea (Linea 'I' 'MiTimeout' 'ok')            -Buscar 'timeout'   | Should Be $true   # o en la etiqueta
+        Test-LogcatLinea -Linea (Linea 'I' 'Red' 'todo bien')          -Buscar 'timeout'   | Should Be $false
+        # Se combina con los demas filtros.
+        Test-LogcatLinea -Linea (Linea 'I' 'Red' 'timeout') -NivelMin 'W' -Buscar 'timeout' | Should Be $false
+    }
+
     It "Test-LogcatNivel: V D I W E F A valen (en cualquier caja), lo demas no" {
         foreach ($n in 'V', 'D', 'I', 'W', 'E', 'F', 'A', 'w', 'e') { "$n=$(Test-LogcatNivel -Nivel $n)" | Should Be "$n=True" }
         Test-LogcatNivel -Nivel 'X' | Should Be $false
