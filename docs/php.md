@@ -64,6 +64,11 @@ un proxy, el shell de PHP lo pone al abrirse -con el usuario y la clave si el pr
 pide-, igual que hace con la CA. Asi Composer sale a la red sin que tengas que tocar tu
 entorno, y al cerrar la consola esas variables desaparecen.
 
+Las credenciales van codificadas en la URL (una cuenta de dominio `DOMINIO\usuario`
+queda como `DOMINIO%5Cusuario`; una clave con `@`, como `%40`), y dentro del `.bat` el
+`%` se escribe duplicado para que `cmd` no lo confunda con un argumento del script. Hay
+una prueba que ejecuta el `.bat` de verdad y comprueba que la URL llega intacta.
+
 Un cambio de proxy o de clave se recoge rehaciendo el shell: lo hace `Use-CorpCert`,
 `Doctor-Env -Fix` (`Update-GeneratedShells`) o volver a pasar por la opcion 70. El
 `Doctor-Env` muestra en su seccion de red si el shell de cada PHP lleva ya el proxy.

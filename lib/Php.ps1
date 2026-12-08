@@ -444,8 +444,8 @@ function Test-PhpConstraintTerm {
 
 function Test-PhpVersionSatisface {
     <#
-        Si -Version cumple la restriccion de Composer -Restriccion. Un espacio es
-        Y (todos), "||" es O (cualquiera). Devuelve $true cuando la cumple O cuando
+        Si -Version cumple la restriccion de Composer -Restriccion. Un espacio o una
+        coma es Y (todos), "||" es O (cualquiera). Devuelve $true cuando la cumple O cuando
         no se puede evaluar con seguridad (para no avisar en falso); $false solo
         cuando con seguridad NO la cumple.
     #>
@@ -460,7 +460,9 @@ function Test-PhpVersionSatisface {
 
     $hayNose = $false
     foreach ($grp in $grupos) {
-        $terminos = @($grp -split '\s+' | Where-Object { $_ })
+        # Composer acepta como Y tanto el espacio como la coma (">=8.1 <8.4" y
+        # ">=8.1,<8.4" son lo mismo).
+        $terminos = @($grp -split '[\s,]+' | Where-Object { $_ })
         $grupoNose = $false; $grupoFalla = $false
         foreach ($tm in $terminos) {
             $r = Test-PhpConstraintTerm -V $v -Term $tm
@@ -546,11 +548,17 @@ function Get-ComposerProxyLines {
     $url = Get-ComposerProxyUrl -Proxy $Proxy
     if (-not $url) { return @() }
 
+    # La URL lleva las credenciales en %XX (una cuenta de dominio, DOMINIO\usuario,
+    # sale como %5C; una clave con @, como %40). Dentro de un .bat, cmd lee %4, %5...
+    # como argumentos del script y los borra: DOMINIO%5Cusuario llegaba al proxy como
+    # DOMINIOCusuario (y un 407). ConvertTo-CmdLiteral duplica el % y lo deja literal.
+    $lit = ConvertTo-CmdLiteral $url
+
     # Las dos: curl mira HTTP_PROXY y HTTPS_PROXY (en Windows no distinguen
     # mayusculas), y Composer avisa si falta la de HTTPS.
     return @(
-        "set `"HTTP_PROXY=$url`"",
-        "set `"HTTPS_PROXY=$url`""
+        "set `"HTTP_PROXY=$lit`"",
+        "set `"HTTPS_PROXY=$lit`""
     )
 }
 
@@ -719,10 +727,16 @@ function Get-XdebugDllFromPage {
         [switch]$ThreadSafe
     )
     $ts = if ($ThreadSafe) { 'ts' } else { 'nts' }
-    $pat = 'php_xdebug-[0-9][^-"<>\s]*-' + [regex]::Escape($PhpLine) + "-$ts-" + [regex]::Escape($Compiler) + '-' + [regex]::Escape($Arch) + '\.dll'
-    $m = [regex]::Match("$Html", $pat)
-    if (-not $m.Success) { return $null }
-    $nombre = $m.Value
+    $pat = 'php_xdebug-([0-9][^-"<>\s]*)-' + [regex]::Escape($PhpLine) + "-$ts-" + [regex]::Escape($Compiler) + '-' + [regex]::Escape($Arch) + '\.dll'
+
+    # La pagina trae la ultima estable Y la ultima pre-release (3.6.0alpha1...), y no
+    # hay que fiarse del orden en que salen. Solo versiones estables (solo numeros y
+    # puntos: fuera alpha/beta/RC/dev) y, de esas, la mas alta.
+    $estables = @([regex]::Matches("$Html", $pat) |
+        Where-Object { $_.Groups[1].Value -match '^\d+(\.\d+)*$' } |
+        Sort-Object { try { [version]$_.Groups[1].Value } catch { [version]'0.0' } } -Descending)
+    if (-not $estables.Count) { return $null }
+    $nombre = $estables[0].Value
 
     # El SHA-256 esta en el mismo enlace <a> que nombra el archivo (en su title).
     $sha = $null
@@ -767,9 +781,12 @@ function Add-PhpXdebugConfig {
     $ini = '; --- criisdevkit:xdebug ---'
     $fin = '; --- /criisdevkit:xdebug ---'
     $limpio = [regex]::Replace("$Texto", '\r?\n?' + [regex]::Escape($ini) + '.*?' + [regex]::Escape($fin), '', 'Singleline')
+    # Entre comillas: en php.ini &, (, ), ! o ~ son operadores, y una ruta como
+    # "...\Marks & Spencer\..." rompia el archivo entero (como extension_dir y
+    # openssl.cafile, que Setup-PhpEnv ya entrecomilla por lo mismo).
     $bloque = @(
         $ini,
-        "zend_extension=$DllPath",
+        ('zend_extension="{0}"' -f $DllPath),
         'xdebug.mode=debug',
         'xdebug.start_with_request=yes',
         'xdebug.client_port=9003',
