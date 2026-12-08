@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 50 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 51 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -130,6 +130,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 72; Grupo = 'PHP';       Texto = 'Revisar extensiones de un proyecto'; Bat = 'Start-PhpCheck.bat'; Clave = $null; Pide = 'php-proyecto' }
     $ops += [PSCustomObject]@{ Num = 75; Grupo = 'PHP';       Texto = 'Servidor web de desarrollo (php -S)'; Bat = 'Start-PhpServer.bat'; Clave = $null; Pide = 'php-servidor' }
     $ops += [PSCustomObject]@{ Num = 76; Grupo = 'PHP';       Texto = 'Preparar un proyecto (composer)'; Bat = 'Start-PhpProject.bat'; Clave = $null; Pide = 'php-preparar' }
+    $ops += [PSCustomObject]@{ Num = 77; Grupo = 'PHP';       Texto = 'Ejecutar las pruebas (PHPUnit/Pest)'; Bat = 'Start-PhpTest.bat'; Clave = $null; Pide = 'php-pruebas' }
 
     return $ops
 }
@@ -321,6 +322,12 @@ function Invoke-Opcion {
                 $d = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
                 if ($d) { $argumentos = @('-Path', $d.Trim().Trim('"')) }
             }
+        }
+        'php-pruebas' {
+            Write-Host ""
+            Write-Host "   La carpeta del proyecto PHP (con PHPUnit o Pest en vendor\bin)." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
+            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
         }
         'vcruntime'    {
             # Vaciar la ruta descargaba todo en verde y parecia que el programa ya
