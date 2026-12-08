@@ -231,6 +231,69 @@ Describe "PHP: el proxy de Composer en el shell" {
     }
 }
 
+Describe "PHP: leer la build de PHP del marcador de origen" {
+
+    It "saca linea, compilador y arquitectura (x64 -> x86_64) de un NTS" {
+        $b = Get-PhpBuildTokens -Origen 'windows.php.net php-8.4.3-nts-Win32-vs16-x64.zip'
+        $b.PhpLine    | Should Be '8.4'
+        $b.Compiler   | Should Be 'vs16'
+        $b.Arch       | Should Be 'x86_64'
+        $b.ThreadSafe | Should Be $false
+    }
+
+    It "un build thread-safe (sin -nts-) sale como ThreadSafe" {
+        (Get-PhpBuildTokens -Origen 'php-8.3.10-Win32-vs16-x64.zip').ThreadSafe | Should Be $true
+    }
+
+    It "lo que no reconoce da nulo" {
+        Get-PhpBuildTokens -Origen 'cualquier cosa' | Should BeNullOrEmpty
+    }
+}
+
+Describe "PHP: encontrar la DLL de Xdebug en la pagina" {
+
+    # Un trozo de HTML como el de xdebug.org: el enlace al .dll con su SHA-256 en
+    # el title.
+    $sha = 'a94d4fcfe4086a300b2decaf7c04e59f4981aa5e56992d48b55c5e49dfd9b9ee'
+    $html = '<a href="/files/php_xdebug-3.5.3-8.4-nts-vs17-x86_64.dll" title="' + $sha + '">php_xdebug-3.5.3-8.4-nts-vs17-x86_64.dll</a>'
+
+    It "coge el nombre del .dll y su SHA-256 para la build que encaja" {
+        $r = Get-XdebugDllFromPage -Html $html -PhpLine '8.4' -Compiler 'vs17' -Arch 'x86_64'
+        $r.FileName | Should Be 'php_xdebug-3.5.3-8.4-nts-vs17-x86_64.dll'
+        $r.Sha256   | Should Be $sha
+    }
+
+    It "distingue NTS de TS: no da la NTS cuando se pide TS" {
+        Get-XdebugDllFromPage -Html $html -PhpLine '8.4' -Compiler 'vs17' -Arch 'x86_64' -ThreadSafe | Should BeNullOrEmpty
+    }
+
+    It "si no hay DLL para esa build, nulo" {
+        Get-XdebugDllFromPage -Html $html -PhpLine '8.3' -Compiler 'vs16' -Arch 'x86_64' | Should BeNullOrEmpty
+    }
+}
+
+Describe "PHP: el launch.json de Xdebug y el bloque del php.ini" {
+
+    It "el launch.json es 'Listen for Xdebug' en el 9003, tipo php" {
+        $j = Get-XdebugLaunchJson
+        $j | Should Match 'Listen for Xdebug'
+        $j | Should Match '"type": "php"'
+        $j | Should Match '"port": 9003'
+        ($j | ConvertFrom-Json).configurations[0].port | Should Be 9003   # y es JSON valido
+    }
+
+    It "el bloque del php.ini carga la DLL y activa el modo debug, sin duplicar" {
+        $t = Add-PhpXdebugConfig -Texto "zend_extension=php_opcache.dll`r`n" -DllPath 'C:\kit\Php\php-8.4\ext\php_xdebug.dll'
+        $t | Should Match 'php_opcache\.dll'                 # no pisa opcache
+        $t | Should Match 'zend_extension=C:\\kit\\Php\\php-8.4\\ext\\php_xdebug\.dll'
+        $t | Should Match 'xdebug.mode=debug'
+        $t | Should Match 'xdebug.client_port=9003'
+        # Idempotente: pasarlo otra vez no mete el bloque dos veces.
+        $t2 = Add-PhpXdebugConfig -Texto $t -DllPath 'C:\kit\Php\php-8.4\ext\php_xdebug.dll'
+        ([regex]::Matches($t2, 'xdebug.mode=debug')).Count | Should Be 1
+    }
+}
+
 Describe "PHP: que .php quedan fuera del lint" {
 
     It "excluye lo de vendor y node_modules, por segmento de ruta" {

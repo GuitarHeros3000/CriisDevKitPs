@@ -37,6 +37,13 @@ $CacertShaUrl          = 'https://curl.se/ca/cacert.pem.sha256'
 $CacertCacheFile    = Join-Path $env:LOCALAPPDATA 'CriisDevKit\cacert-cache\cacert.pem'
 $CacertCacheMaxDias = 7
 
+# Xdebug (depurar paso a paso en VS Code): la DLL se baja de xdebug.org, que sirve
+# el .dll directo y publica su SHA-256 en el title de cada enlace de la pagina de
+# descargas. El nombre depende de la build de PHP (linea, compilador vs16/vs17,
+# NTS/TS y arquitectura).
+$XdebugFilesBase    = 'https://xdebug.org/files/'
+$XdebugDownloadPage = 'https://xdebug.org/download'
+
 # La linea de PHP por defecto: una estable con soporte. Se resuelve a su ultimo
 # parche por el indice, asi que no se queda en un parche viejo; una linea nueva
 # se pide con -PhpVersion 8.5.
@@ -504,6 +511,102 @@ function Get-PhpLintError {
     $m = [regex]::Match("$Salida", '(?im)^\s*(?:PHP\s+)?(Parse error:.*)$')
     if ($m.Success) { return $m.Groups[1].Value.Trim() }
     return $null
+}
+
+function Get-PhpBuildTokens {
+    <#
+        De que build es un PHP, leido del marcador .criisdevkit-origen que deja
+        Setup-PhpEnv (p. ej. "windows.php.net php-8.4.3-nts-Win32-vs16-x64.zip"):
+        PhpLine (8.4), Compiler (vs16/vs17/vc15), Arch (en el token que usa
+        Xdebug: x86_64 o x86) y ThreadSafe. $null si no se puede leer. Hace falta
+        para bajar la DLL de Xdebug que encaja con este PHP.
+    #>
+    param([AllowEmptyString()][string]$Origen)
+    $t = "$Origen"
+    $linea = [regex]::Match($t, 'php-(\d+\.\d+)\.')
+    $comp  = [regex]::Match($t, '-(vs\d+|vc\d+)-')
+    $arch  = [regex]::Match($t, '-(x64|x86)\.zip')
+    if (-not ($linea.Success -and $comp.Success -and $arch.Success)) { return $null }
+    return [PSCustomObject]@{
+        PhpLine    = $linea.Groups[1].Value
+        Compiler   = $comp.Groups[1].Value
+        Arch       = $(if ($arch.Groups[1].Value -eq 'x64') { 'x86_64' } else { 'x86' })
+        ThreadSafe = -not ($t -match '-nts-')
+    }
+}
+
+function Get-XdebugDllFromPage {
+    <#
+        Busca en el HTML de la pagina de descargas de Xdebug la DLL que encaja con
+        una build de PHP y su SHA-256 (que va en el title del enlace). Devuelve
+        FileName y Sha256, o $null si no hay ninguna. No fija la version de Xdebug:
+        coge la que la pagina ofrezca para esa linea/compilador/arquitectura.
+    #>
+    param(
+        [AllowEmptyString()][string]$Html,
+        [Parameter(Mandatory=$true)][string]$PhpLine,
+        [Parameter(Mandatory=$true)][string]$Compiler,
+        [Parameter(Mandatory=$true)][string]$Arch,
+        [switch]$ThreadSafe
+    )
+    $ts = if ($ThreadSafe) { 'ts' } else { 'nts' }
+    $pat = 'php_xdebug-[0-9][^-"<>\s]*-' + [regex]::Escape($PhpLine) + "-$ts-" + [regex]::Escape($Compiler) + '-' + [regex]::Escape($Arch) + '\.dll'
+    $m = [regex]::Match("$Html", $pat)
+    if (-not $m.Success) { return $null }
+    $nombre = $m.Value
+
+    # El SHA-256 esta en el mismo enlace <a> que nombra el archivo (en su title).
+    $sha = $null
+    foreach ($chunk in @("$Html" -split '<a\b')) {
+        if ($chunk -like "*$nombre*") {
+            $h = [regex]::Match($chunk, '[0-9a-fA-F]{64}')
+            if ($h.Success) { $sha = $h.Value.ToLowerInvariant(); break }
+        }
+    }
+    return [PSCustomObject]@{ FileName = $nombre; Sha256 = $sha }
+}
+
+function Get-XdebugLaunchJson {
+    <#
+        El contenido de .vscode\launch.json para depurar PHP con Xdebug en VS Code:
+        "Listen for Xdebug" en el puerto 9003 (el de Xdebug 3). Necesita la
+        extension "PHP Debug" instalada en VS Code (type: php).
+    #>
+    return @(
+        '{',
+        '    "version": "0.2.0",',
+        '    "configurations": [',
+        '        {',
+        '            "name": "Listen for Xdebug",',
+        '            "type": "php",',
+        '            "request": "launch",',
+        '            "port": 9003',
+        '        }',
+        '    ]',
+        '}'
+    ) -join "`r`n"
+}
+
+function Add-PhpXdebugConfig {
+    <#
+        Anade (o rehace) el bloque de Xdebug en el texto de un php.ini: carga la
+        DLL con zend_extension y lo deja en modo debug en el puerto 9003. Va entre
+        marcas propias, asi que es idempotente y no toca lo demas -en particular,
+        el zend_extension de opcache, que es otra linea-.
+    #>
+    param([AllowEmptyString()][string]$Texto, [Parameter(Mandatory=$true)][string]$DllPath)
+    $ini = '; --- criisdevkit:xdebug ---'
+    $fin = '; --- /criisdevkit:xdebug ---'
+    $limpio = [regex]::Replace("$Texto", '\r?\n?' + [regex]::Escape($ini) + '.*?' + [regex]::Escape($fin), '', 'Singleline')
+    $bloque = @(
+        $ini,
+        "zend_extension=$DllPath",
+        'xdebug.mode=debug',
+        'xdebug.start_with_request=yes',
+        'xdebug.client_port=9003',
+        $fin
+    ) -join "`r`n"
+    return ($limpio.TrimEnd() + "`r`n`r`n" + $bloque + "`r`n")
 }
 
 function Write-PhpShell {
