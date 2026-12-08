@@ -616,6 +616,40 @@ Describe "Un shell de Maven/Gradle por cada JDK" {
         }
     }
 
+    # En su propio Context: en Pester 3.4 un Mock dentro de un It dura hasta el final
+    # del Context, y el Mock de Get-VSCodeObjetivo de las pruebas de extensiones
+    # taparia aqui a la funcion de verdad. Y cada caso en el suyo, por lo mismo.
+    Context "Get-VSCodeObjetivo: con equipo y kit" {
+
+        # El VS Code del equipo es el que el usuario usa a diario, con sus permisos
+        # y sus extensiones: se prefiere aunque el del kit salga antes en la lista.
+        It "prefiere el VS Code del equipo al portable del kit" {
+            Mock Get-VSCodeSettingsTargets {
+                @(
+                    [PSCustomObject]@{ Etiqueta = 'VS Code 1.136 del kit'; Ruta = 'D:\kit\VSCode\vscode-1.136\data\user-data\User\settings.json'; DelKit = $true },
+                    [PSCustomObject]@{ Etiqueta = 'VS Code del equipo';    Ruta = 'D:\perfil\Code\User\settings.json'; DelKit = $false }
+                )
+            }
+            Mock Get-VSCodeCli { if ($SettingsPath -match 'vscode-1\.136') { 'D:\kit\bin\code.cmd' } else { 'D:\vs\bin\code.cmd' } }
+            $o = Get-VSCodeObjetivo
+            $o.Etiqueta | Should Be 'VS Code del equipo'
+            $o.Cli      | Should Be 'D:\vs\bin\code.cmd'
+            $o.DelKit   | Should Be $false
+        }
+    }
+
+    Context "Get-VSCodeObjetivo: solo el del kit" {
+        It "usa el portable del kit si no hay otro" {
+            Mock Get-VSCodeSettingsTargets {
+                @([PSCustomObject]@{ Etiqueta = 'VS Code 1.136 del kit'; Ruta = 'D:\kit\VSCode\vscode-1.136\data\user-data\User\settings.json'; DelKit = $true })
+            }
+            Mock Get-VSCodeCli { 'D:\kit\bin\code.cmd' }
+            $o = Get-VSCodeObjetivo
+            $o.DelKit | Should Be $true
+            $o.Cli    | Should Be 'D:\kit\bin\code.cmd'
+        }
+    }
+
     Context "Extensiones de depuracion (asegurar / instalar)" {
 
         It "Select-VSCodeExtensionsFaltan: las que no estan, sin distinguir mayusculas" {

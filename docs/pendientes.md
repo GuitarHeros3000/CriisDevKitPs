@@ -228,6 +228,9 @@ aqui no hay VS Code, asi que falta verlo en el equipo:
 - Con `Start-PhpDebug` (opcion 79), lo mismo con "PHP Debug".
 - En la red del trabajo, que la instalacion pasa por el proxy (si falla, el mensaje
   tiene que decirlo y no quedarse callado).
+- Que el proyecto se abre en el MISMO VS Code donde se instalo la extension, y que el
+  kit dice cual ("Editor para depurar: VS Code del equipo"). Con VS Code del equipo
+  instalado, no tiene que abrirse el portable del kit.
 
 
 ## Decisiones tomadas

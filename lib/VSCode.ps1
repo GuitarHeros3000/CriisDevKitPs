@@ -209,9 +209,12 @@ function Install-VSCodeDebugExtensions {
         SOLO las que falten, con el CLI de ese editor (Install-VSCodeExtension, que
         pasa el proxy). Devuelve Editor (la etiqueta, o $null si no hay VS Code),
         DelKit y Resultados (por Id: 'ya' | 'instalada' | 'fallo').
+
+        Con -Editor (lo que devuelve Get-VSCodeObjetivo) se usa ESE editor, para que
+        quien luego lo abre trabaje sobre el mismo donde se instalo.
     #>
-    param([Parameter(Mandatory=$true)][string[]]$Ids)
-    $obj = Get-VSCodeObjetivo
+    param([Parameter(Mandatory=$true)][string[]]$Ids, $Editor)
+    $obj = if ($Editor) { $Editor } else { Get-VSCodeObjetivo }
     if (-not $obj) { return [PSCustomObject]@{ Editor = $null; DelKit = $false; Resultados = @() } }
 
     $faltan = @(Select-VSCodeExtensionsFaltan -Instaladas @(Get-VSCodeExtensions -SettingsPath $obj.Settings) -Necesita $Ids)

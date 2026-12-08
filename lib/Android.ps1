@@ -2356,19 +2356,22 @@ function Write-AndroidVsCodeWorkspace {
 
 function Open-AndroidVsCodeWorkspace {
     <#
-        Abre el espacio de trabajo en el VS Code del equipo, si lo hay. Si ya
-        estaba abierto, VS Code solo trae esa ventana al frente. Devuelve
-        $true si lo abrio.
-    #>
-    param([Parameter(Mandatory=$true)][string]$Archivo)
+        Abre el espacio de trabajo en el VS Code elegido para depurar: el MISMO en
+        el que se dejaron las extensiones (Get-VSCodeObjetivo, que prefiere el del
+        equipo y solo usa el portable del kit si no hay otro). Antes se abria el
+        primer code.cmd del PATH, que no tenia por que ser ese.
 
-    $candidatos = @(
-        (Get-Command 'code.cmd' -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.Source }),
-        (Join-Path $env:LOCALAPPDATA 'Programs\Microsoft VS Code\bin\code.cmd'),
-        'C:\Program Files\Microsoft VS Code\bin\code.cmd'
-    )
-    $cli = @($candidatos | Where-Object { $_ -and (Test-Path -LiteralPath $_) })[0]
-    if (-not $cli) { return $false }
-    Start-Process -FilePath $cli -ArgumentList "`"$Archivo`"" -WindowStyle Hidden | Out-Null
-    return $true
+        Si ya estaba abierto, VS Code solo trae esa ventana al frente. El portable
+        del kit va con su carpeta data\ (modo portable), asi que no se mezcla con
+        una instancia del VS Code del equipo que este abierta.
+
+        Devuelve la etiqueta del editor ("VS Code del equipo"...) para decirla, o
+        $null si no hay ninguno.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Archivo, $Editor)
+
+    $obj = if ($Editor) { $Editor } else { Get-VSCodeObjetivo }
+    if (-not $obj -or -not $obj.Cli) { return $null }
+    Start-Process -FilePath $obj.Cli -ArgumentList "`"$Archivo`"" -WindowStyle Hidden | Out-Null
+    return $obj.Etiqueta
 }
