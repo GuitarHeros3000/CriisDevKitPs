@@ -227,6 +227,98 @@ function Install-VSCodeDebugExtensions {
     return [PSCustomObject]@{ Editor = $obj.Etiqueta; DelKit = $obj.DelKit; Resultados = $res }
 }
 
+function Set-VSCodeSettingsValues {
+    <#
+        Pone unas claves en un settings.json conservando todas las demas. Un
+        settings.json con comentarios (VS Code los admite) no se toca, porque no se
+        podria reescribir sin comerselos: devuelve $false.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Ruta,
+        [Parameter(Mandatory=$true)][hashtable]$Valores
+    )
+    $s = Read-VSCodeSettings -Ruta $Ruta
+    if (-not $s.Legible) { return $false }
+    $salida = [ordered]@{}
+    if ($s.Ajustes) { foreach ($p in $s.Ajustes.PSObject.Properties) { $salida[$p.Name] = $p.Value } }
+    foreach ($k in $Valores.Keys) { $salida[$k] = $Valores[$k] }
+    $dir = Split-Path -Parent $Ruta
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    [IO.File]::WriteAllText($Ruta, ([PSCustomObject]$salida | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))
+    return $true
+}
+
+function Set-VSCodePortableDebugSettings {
+    <#
+        Deja el VS Code PORTABLE del kit listo para depurar: sin Modo restringido
+        (que desactiva las extensiones y la depuracion en carpetas no confiadas) y,
+        si hay proxy de empresa, con http.proxy (solo la direccion: sin clave en un
+        archivo; VS Code la pide si hace falta).
+
+        SOLO para el portable: es un editor aislado que el kit usa para esto. El
+        VS Code del equipo es del usuario y su seguridad no se toca (para ese, ver
+        Show-VSCodeTrustAdvice).
+    #>
+    param([Parameter(Mandatory=$true)][string]$SettingsPath, [string]$Proxy)
+    $v = @{ 'security.workspace.trust.enabled' = $false }
+    if ($Proxy) { $v['http.proxy'] = $Proxy }
+    return (Set-VSCodeSettingsValues -Ruta $SettingsPath -Valores $v)
+}
+
+function Get-VSCodeCarpetasAConfiar {
+    <#
+        Que carpetas hay que confiar UNA vez en VS Code para que no abra en Modo
+        restringido (basta con que una carpeta del workspace no lo sea para que
+        todo quede restringido; y confiar una carpeta padre vale para todas sus
+        subcarpetas):
+          - la carpeta PADRE del proyecto, para que valga para todos los proyectos
+            que tengas ahi; si el padre es la raiz de una unidad (C:\), el propio
+            proyecto: no se aconseja confiar en un disco entero;
+          - la del kit donde van los workspaces de depuracion, si se da.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$CarpetaKit)
+    $res = @()
+    $p = $Proyecto.TrimEnd('\')
+    $padre = Split-Path -Parent $p
+    if (-not $padre -or $padre -match '^[A-Za-z]:\\?$') { $res += $p } else { $res += $padre.TrimEnd('\') }
+    if ($CarpetaKit) { $res += $CarpetaKit.TrimEnd('\') }
+    return @($res | Select-Object -Unique)
+}
+
+function Show-VSCodeTrustAdvice {
+    <#
+        Le dice al usuario como evitar el Modo restringido en SU VS Code sin tocar
+        su seguridad: confiar una vez esas carpetas. La guia completa solo sale para
+        las carpetas que aun no se le dijeron (se apuntan en -Marcador); despues,
+        una linea de recordatorio. Devuelve las carpetas para las que dio la guia.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string[]]$Carpetas,
+        [string]$Marcador = (Join-Path $env:LOCALAPPDATA 'CriisDevKit\vscode-confianza-avisada.txt')
+    )
+    $avisadas = @()
+    if (Test-Path -LiteralPath $Marcador) { $avisadas = @(Get-Content -LiteralPath $Marcador | Where-Object { $_ }) }
+    $nuevas = @($Carpetas | Where-Object { $avisadas -notcontains $_ })
+
+    if ($nuevas.Count) {
+        Write-Host ""
+        Write-Host "  Para que VS Code no lo abra en Modo restringido (sin extensiones ni depuracion):" -ForegroundColor Yellow
+        Write-Host "  la primera vez que pregunte, pulsa 'Si, confio en los autores' y marca confiar" -ForegroundColor Yellow
+        Write-Host "  tambien en la carpeta padre. Basta con hacerlo UNA vez para estas carpetas:" -ForegroundColor Yellow
+        foreach ($c in $nuevas) { Write-Host "    $c" -ForegroundColor White }
+        Write-Host "  Si ya se abrio restringido: Ctrl+Shift+P > 'Workspaces: Manage Workspace Trust' > Trust." -ForegroundColor Gray
+        try {
+            New-Item -ItemType Directory -Path (Split-Path -Parent $Marcador) -Force -ErrorAction SilentlyContinue | Out-Null
+            Add-Content -LiteralPath $Marcador -Value $nuevas -Encoding UTF8
+        }
+        catch { }
+    }
+    else {
+        Write-Host "  Si VS Code sale en Modo restringido: Ctrl+Shift+P > 'Workspaces: Manage Workspace Trust' > Trust." -ForegroundColor DarkGray
+    }
+    return $nuevas
+}
+
 function Get-KitJavaRuntimeEntries {
     <#
         Las entradas de java.configuration.runtimes que describen los JDK del

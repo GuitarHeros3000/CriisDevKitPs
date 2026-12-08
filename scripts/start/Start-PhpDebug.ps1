@@ -123,6 +123,14 @@ else {
 # a ti. Se elige una vez y se nombra, para que sepas en cual abrir el proyecto.
 $editor = Get-VSCodeObjetivo
 $ext = Install-VSCodeDebugExtensions -Ids @('xdebug.php-debug') -Editor $editor
+
+# El Modo restringido tambien desactiva la depuracion de PHP. En el portable del kit
+# se quita; en tu VS Code se dice que carpeta confiar una vez (mas abajo).
+if ($editor -and $editor.DelKit) {
+    $prox = Resolve-DownloadProxy -Uri ([Uri]"https://marketplace.visualstudio.com")
+    $dirProx = if ($prox) { (Split-ProxyCredential -Proxy $prox).Direccion } else { $null }
+    Set-VSCodePortableDebugSettings -SettingsPath $editor.Settings -Proxy $dirProx | Out-Null
+}
 $pasoExt = "En VS Code, instala la extension 'PHP Debug' (de Xdebug)."
 if ($ext.Editor) {
     foreach ($r in $ext.Resultados) {
@@ -138,5 +146,8 @@ $dondeAbrir = if ($editor) { " en $($editor.Etiqueta)" } else { '' }
 Write-Host "  1. $pasoExt" -ForegroundColor White
 Write-Host "  2. Abre la carpeta del proyecto$dondeAbrir, pon un breakpoint y pulsa F5 ('Listen for Xdebug')." -ForegroundColor White
 Write-Host "  3. Lanza tu PHP (p. ej. el servidor:  .\bin\start\Start-PhpServer.bat) y navega: el breakpoint parara." -ForegroundColor White
+if ($editor -and -not $editor.DelKit) {
+    Show-VSCodeTrustAdvice -Carpetas (Get-VSCodeCarpetasAConfiar -Proyecto $carpeta) | Out-Null
+}
 Write-Host ""
 exit 0
