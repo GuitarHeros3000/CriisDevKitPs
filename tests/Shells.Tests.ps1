@@ -270,3 +270,30 @@ Describe "Escapado de codigo generado" {
         }
     }
 }
+
+Describe "El proxy dentro de un .bat llega intacto a cmd" {
+
+    # La clave del proxy va dentro del shell (GRADLE_OPTS). Un % en ella, sin
+    # escapar, cmd lo leia como una variable al ejecutar el .bat y la clave llegaba
+    # cortada al proxy (un 407 sin mas explicacion). Se ejecuta el .bat de verdad.
+    It "GRADLE_OPTS conserva una clave con % y ademas expande el %GRADLE_OPTS% previo" {
+        # 50%25off en la URL = la clave "50%off".
+        Mock Resolve-DownloadProxy { 'http://kituser:50%25off@proxy.empresa:8080' }
+        $l = @(Get-GradleProxyLine)
+        $l.Count | Should Be 1
+
+        $tmp = Join-Path $env:TEMP ("kit-gradle-" + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        try {
+            $bat = Join-Path $tmp 'g.bat'
+            # Un GRADLE_OPTS previo conocido, para ver que el %GRADLE_OPTS% de la
+            # plantilla SI se sigue expandiendo (solo se escapa el valor).
+            [IO.File]::WriteAllText($bat, (@('@echo off', 'set "GRADLE_OPTS=-Xmx512m"') + $l + @('echo [%GRADLE_OPTS%]') -join "`r`n"), (New-Object System.Text.ASCIIEncoding))
+            $out = [string](@(& cmd /c "`"$bat`"")[0])
+            $out | Should Match ([regex]::Escape('-Dhttp.proxyPassword=50%off'))
+            $out | Should Match ([regex]::Escape('-Dhttps.proxyHost=proxy.empresa'))
+            $out | Should Match ([regex]::Escape('-Xmx512m]'))   # el previo, al final
+        }
+        finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}

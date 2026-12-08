@@ -202,8 +202,24 @@ Describe "PHP: el proxy de Composer en el shell" {
 
     It "una clave con @ o : va escapada para no partir la direccion" {
         # El proxy guardado ya viene escapado; se desescapa y se vuelve a escapar.
+        # En el .bat el % va duplicado, para que cmd no se lo coma.
         $l = Get-ComposerProxyLines -Proxy "http://u:P%40ss%3A1@proxy:8080"
-        ($l -join "`n") | Should Match ([regex]::Escape('u:P%40ss%3A1@proxy:8080'))
+        ($l -join "`n") | Should Match ([regex]::Escape('u:P%%40ss%%3A1@proxy:8080'))
+    }
+
+    # La prueba que importa: lo que ve cmd al ejecutar el .bat. Una cuenta de
+    # dominio (DOMINIO\usuario -> %5C) y una clave con @ (-> %40): sin escapar el %,
+    # cmd leia %5 y %4 como argumentos del script y al proxy le llegaba
+    # "dominioCusuario:P0ss" (un 407 en la red del trabajo).
+    It "cmd ve la URL del proxy intacta, con cuenta de dominio y clave con @" {
+        $dir = Join-Path $RaizTmp 'proxy-cmd'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $bat = Join-Path $dir 'p.bat'
+        $l = Get-ComposerProxyLines -Proxy 'http://dominio%5Cusuario:P%40ss@proxy.empresa:8080'
+        [IO.File]::WriteAllText($bat, ((@('@echo off') + $l + @('echo [%HTTP_PROXY%]', 'echo [%HTTPS_PROXY%]')) -join "`r`n"), (New-Object System.Text.ASCIIEncoding))
+        $out = @(& cmd /c "`"$bat`"")
+        $out[0] | Should Be '[http://dominio%5Cusuario:P%40ss@proxy.empresa:8080]'
+        $out[1] | Should Be '[http://dominio%5Cusuario:P%40ss@proxy.empresa:8080]'
     }
 
     It "sin credenciales, la direccion va limpia y sin arroba" {
@@ -270,6 +286,26 @@ Describe "PHP: encontrar la DLL de Xdebug en la pagina" {
     It "si no hay DLL para esa build, nulo" {
         Get-XdebugDllFromPage -Html $html -PhpLine '8.3' -Compiler 'vs16' -Arch 'x86_64' | Should BeNullOrEmpty
     }
+
+    # La pagina real trae la ultima estable y la ultima pre-release. No hay que
+    # depender del orden: aunque la alpha salga PRIMERO, se coge la estable mas alta.
+    It "ignora las pre-release (alpha/beta/RC) y coge la estable mas alta, salga donde salga" {
+        $shaAlpha = '1111111111111111111111111111111111111111111111111111111111111111'
+        $shaVieja = '2222222222222222222222222222222222222222222222222222222222222222'
+        $pagina = @(
+            '<a href="/files/php_xdebug-3.6.0alpha1-8.4-nts-vs17-x86_64.dll" title="' + $shaAlpha + '">alpha</a>'
+            '<a href="/files/php_xdebug-3.4.0-8.4-nts-vs17-x86_64.dll" title="' + $shaVieja + '">vieja</a>'
+            '<a href="/files/php_xdebug-3.5.3-8.4-nts-vs17-x86_64.dll" title="' + $sha + '">buena</a>'
+        ) -join "`n"
+        $r = Get-XdebugDllFromPage -Html $pagina -PhpLine '8.4' -Compiler 'vs17' -Arch 'x86_64'
+        $r.FileName | Should Be 'php_xdebug-3.5.3-8.4-nts-vs17-x86_64.dll'
+        $r.Sha256   | Should Be $sha
+    }
+
+    It "si para esa build solo hay pre-release, no baja nada (nulo)" {
+        $soloAlpha = '<a href="/files/php_xdebug-3.6.0alpha1-8.6-nts-vs17-x86_64.dll" title="' + $sha + '">x</a>'
+        Get-XdebugDllFromPage -Html $soloAlpha -PhpLine '8.6' -Compiler 'vs17' -Arch 'x86_64' | Should BeNullOrEmpty
+    }
 }
 
 Describe "PHP: el launch.json de Xdebug y el bloque del php.ini" {
@@ -285,12 +321,20 @@ Describe "PHP: el launch.json de Xdebug y el bloque del php.ini" {
     It "el bloque del php.ini carga la DLL y activa el modo debug, sin duplicar" {
         $t = Add-PhpXdebugConfig -Texto "zend_extension=php_opcache.dll`r`n" -DllPath 'C:\kit\Php\php-8.4\ext\php_xdebug.dll'
         $t | Should Match 'php_opcache\.dll'                 # no pisa opcache
-        $t | Should Match 'zend_extension=C:\\kit\\Php\\php-8.4\\ext\\php_xdebug\.dll'
+        $t | Should Match 'zend_extension="C:\\kit\\Php\\php-8.4\\ext\\php_xdebug\.dll"'
         $t | Should Match 'xdebug.mode=debug'
         $t | Should Match 'xdebug.client_port=9003'
         # Idempotente: pasarlo otra vez no mete el bloque dos veces.
         $t2 = Add-PhpXdebugConfig -Texto $t -DllPath 'C:\kit\Php\php-8.4\ext\php_xdebug.dll'
         ([regex]::Matches($t2, 'xdebug.mode=debug')).Count | Should Be 1
+    }
+
+    # En php.ini, & ( ) ! ~ son operadores: una ruta con ellos sin comillas
+    # rompia el archivo. La ruta tiene que ir entera dentro de las comillas.
+    It "la ruta de la DLL va entre comillas, tambien con & y parentesis" {
+        $ruta = 'C:\Marks & Spencer (x86)\Php\php-8.4\ext\php_xdebug.dll'
+        $t = Add-PhpXdebugConfig -Texto '' -DllPath $ruta
+        $t | Should Match ([regex]::Escape('zend_extension="' + $ruta + '"'))
     }
 }
 
@@ -455,6 +499,12 @@ Describe "PHP: la version de PHP que pide el composer.json" {
         Test-PhpVersionSatisface -Version '7.4.0' -Restriccion '^7.4 || ^8.0' | Should Be $true
         Test-PhpVersionSatisface -Version '8.1.0' -Restriccion '^7.4 || ^8.0' | Should Be $true
         Test-PhpVersionSatisface -Version '9.0.0' -Restriccion '^7.4 || ^8.0' | Should Be $false
+    }
+
+    It "la coma tambien es Y (como el espacio): '>=8.1,<8.4' y '>=8.1, <8.4'" {
+        Test-PhpVersionSatisface -Version '8.2.0' -Restriccion '>=8.1,<8.4'  | Should Be $true
+        Test-PhpVersionSatisface -Version '8.4.0' -Restriccion '>=8.1,<8.4'  | Should Be $false
+        Test-PhpVersionSatisface -Version '8.4.0' -Restriccion '>=8.1, <8.4' | Should Be $false
     }
 
     It "lo que no se sabe leer no avisa (devuelve cumple)" {

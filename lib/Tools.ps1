@@ -118,7 +118,10 @@ function Get-GradleProxyLine {
     #>
     $props = Get-GradleProxyProps
     if (-not $props) { return @() }
-    return @("set `"GRADLE_OPTS=$props %GRADLE_OPTS%`"")
+    # Las propiedades llevan la clave del proxy tal cual: si tiene un %, cmd lo
+    # leeria como una variable al ejecutar el .bat. Se escapa SOLO el valor; el
+    # %GRADLE_OPTS% del final tiene que expandirse de verdad.
+    return @("set `"GRADLE_OPTS=$(ConvertTo-CmdLiteral $props) %GRADLE_OPTS%`"")
 }
 
 function Get-GradleProxyProps {
