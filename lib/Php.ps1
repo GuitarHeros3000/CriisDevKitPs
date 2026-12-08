@@ -23,6 +23,13 @@ $ComposerBase          = 'https://getcomposer.org'
 $CacertUrl             = 'https://curl.se/ca/cacert.pem'
 $CacertShaUrl          = 'https://curl.se/ca/cacert.pem.sha256'
 
+# cacert.pem (las raices publicas) cambia pocas veces al ano, pero cada linea de
+# PHP tiene el suyo: instalar una segunda linea -o reinstalar con -Force- lo
+# volvia a bajar. Se guarda una copia en el kit y se reutiliza unos dias; en la
+# red del trabajo, por el proxy, ese re-bajar se notaba.
+$CacertCacheFile    = Join-Path $env:LOCALAPPDATA 'CriisDevKit\cacert-cache\cacert.pem'
+$CacertCacheMaxDias = 7
+
 # La linea de PHP por defecto: una estable con soporte. Se resuelve a su ultimo
 # parche por el indice, asi que no se queda en un parche viejo; una linea nueva
 # se pide con -PhpVersion 8.5.
@@ -197,6 +204,61 @@ function Get-PhpCorpCa {
     $marca = ($corp -split "`n" | Where-Object { $_ -notmatch 'CERTIFICATE|^\s*$' } | Select-Object -First 1)
     if (-not $marca) { return $false }
     return ([IO.File]::ReadAllText($cafile)).Contains($marca.Trim())
+}
+
+function Test-CacertEnVentana {
+    <# Si el cacert.pem guardado en -Escrito sigue siendo reciente a dia de
+       -Ahora: dentro de la ventana de -Dias. Puro, para probar la caducidad sin
+       esperar dias ni tocar el reloj. #>
+    param(
+        [Parameter(Mandatory=$true)][datetime]$Escrito,
+        [Parameter(Mandatory=$true)][datetime]$Ahora,
+        [Parameter(Mandatory=$true)][int]$Dias
+    )
+    return ($Escrito -gt $Ahora.AddDays(-$Dias))
+}
+
+function Get-CacertFromCache {
+    <#
+        Copia el cacert.pem de la cache del kit a -Destino si la cache existe y es
+        reciente (hasta -MaxDias). Devuelve $true si lo copio, $false si no habia
+        o estaba pasado de fecha. Asi una segunda linea de PHP -o un reinstalar-
+        no vuelve a bajar el mismo bundle.
+
+        Guarda las raices PUBLICAS tal cual se bajaron: la CA de la empresa se
+        anade despues, en la copia de cada linea (Set-PhpCorpCa), no aqui.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Destino,
+        [int]$MaxDias = $CacertCacheMaxDias,
+        [string]$Cache = $CacertCacheFile
+    )
+    if (-not (Test-Path -LiteralPath $Cache)) { return $false }
+    $i = Get-Item -LiteralPath $Cache
+    if (-not (Test-CacertEnVentana -Escrito $i.LastWriteTime -Ahora (Get-Date) -Dias $MaxDias)) { return $false }
+    try {
+        New-Item -ItemType Directory -Path (Split-Path -Parent $Destino) -Force -ErrorAction SilentlyContinue | Out-Null
+        Copy-Item -LiteralPath $Cache -Destination $Destino -Force
+        return $true
+    }
+    catch { return $false }
+}
+
+function Save-CacertToCache {
+    <# Guarda una copia del cacert.pem recien bajado en la cache del kit, para
+       reutilizarlo la proxima vez (ver Get-CacertFromCache). Best-effort: si no
+       se puede escribir, no es un fallo. #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Origen,
+        [string]$Cache = $CacertCacheFile
+    )
+    if (-not (Test-Path -LiteralPath $Origen)) { return $false }
+    try {
+        New-Item -ItemType Directory -Path (Split-Path -Parent $Cache) -Force -ErrorAction SilentlyContinue | Out-Null
+        Copy-Item -LiteralPath $Origen -Destination $Cache -Force
+        return $true
+    }
+    catch { return $false }
 }
 
 function Get-InstalledPhp {

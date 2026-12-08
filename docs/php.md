@@ -46,7 +46,11 @@ y las llamadas `https` de PHP confian en el certificado; y en casa siguen valien
 raices publicas. Si la CA de la empresa se guarda **despues** de instalar PHP, cualquier
 `Setup-*` del kit la reaplica (`Sync-CorpNet`), o se vuelve a pasar por la opcion 70.
 
-El bundle vive en `Php\php-<linea>\extras\ssl\cacert.pem`.
+El bundle vive en `Php\php-<linea>\extras\ssl\cacert.pem`. Como las raices publicas
+cambian pocas veces al ano, el kit guarda una copia (`%LOCALAPPDATA%\CriisDevKit\cacert-cache`)
+y la **reutiliza unos dias**: instalar una segunda linea de PHP no vuelve a bajar el
+mismo bundle. Con `-Force` se baja fresco. La CA de la empresa se anade siempre encima
+de la copia de cada linea, nunca a la cache.
 
 ## El proxy de la empresa
 

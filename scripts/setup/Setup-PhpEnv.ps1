@@ -135,12 +135,28 @@ if (-not (Test-Path -LiteralPath $phpExe)) {
 $cafile = Get-PhpCafile -PhpPath $destino
 New-Item -ItemType Directory -Path (Split-Path -Parent $cafile) -Force | Out-Null
 if (-not (Test-Path -LiteralPath $cafile) -or $Force) {
-    Write-Log "Bajando el bundle de certificados (cacert.pem)..."
-    # El .sha256 es texto plano "<hash>  cacert.pem": se lee con el mismo lector
-    # que los SHASUMS de Node.
-    $shaCacert = Get-Sha256FromShasums -Uri $CacertShaUrl -FileName 'cacert.pem'
-    if (-not (Invoke-Download -Uri $CacertUrl -OutFile $cafile -Sha256 $shaCacert -Description "cacert.pem (curl.se)")) {
-        Write-Log "No se pudo bajar el bundle de CA; el HTTPS de PHP/Composer podria fallar." "WARN"
+    # Si el kit guarda un cacert.pem reciente, se reutiliza en vez de bajarlo otra
+    # vez. Con -Force se baja fresco (es lo que pide -Force) y se renueva la cache.
+    $deCache = (-not $Force) -and (Get-CacertFromCache -Destino $cafile -MaxDias $CacertCacheMaxDias)
+    if ($deCache) {
+        Write-Log "Bundle de certificados (cacert.pem): reutilizado de la cache del kit (reciente)." "SUCCESS"
+    }
+    else {
+        Write-Log "Bajando el bundle de certificados (cacert.pem)..."
+        # El .sha256 es texto plano "<hash>  cacert.pem": se lee con el mismo lector
+        # que los SHASUMS de Node.
+        $shaCacert = Get-Sha256FromShasums -Uri $CacertShaUrl -FileName 'cacert.pem'
+        if (Invoke-Download -Uri $CacertUrl -OutFile $cafile -Sha256 $shaCacert -Description "cacert.pem (curl.se)") {
+            Save-CacertToCache -Origen $cafile | Out-Null
+        }
+        # Si la red falla pero hay una copia en cache -aunque no sea tan reciente-,
+        # se usa: mejor un bundle de hace semanas que dejar a PHP sin CA.
+        elseif (Get-CacertFromCache -Destino $cafile -MaxDias 3650) {
+            Write-Log "No se pudo bajar; se usa el cacert.pem de la cache del kit." "WARN"
+        }
+        else {
+            Write-Log "No se pudo bajar el bundle de CA; el HTTPS de PHP/Composer podria fallar." "WARN"
+        }
     }
 }
 if (Test-Path -LiteralPath $CorpCaPem) {
