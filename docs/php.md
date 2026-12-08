@@ -112,6 +112,10 @@ Devuelve codigo de salida 1 si falta alguna extension o la version no encaja, ut
 encadenarlo en un script. Con `-Version 8.3` compara contra esa linea en vez de la mas
 reciente.
 
+Con **`-Outdated`** ademas lista las dependencias con version nueva (`composer outdated`,
+solo informativo). Eso si va a la red (consulta Packagist) y necesita el proyecto con
+`composer install` hecho, por eso no va por defecto.
+
 ## Preparar un proyecto (Composer)
 
 Menu, opcion **76**, o `Start-PhpProject.bat`. Usa el Composer del kit (con su cache,

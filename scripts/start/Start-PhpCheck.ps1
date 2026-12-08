@@ -13,15 +13,20 @@
 .PARAMETER Version
     Revisa contra esa linea de PHP (ej: -Version 8.3) en vez de la mas reciente
     instalada.
+.PARAMETER Outdated
+    Ademas, lista las dependencias con version nueva (composer outdated). Esto SI
+    va a la red (consulta Packagist) y necesita el proyecto con 'composer install'
+    hecho; por eso no va por defecto. Solo informa, no toca nada.
 .EXAMPLE
     .\Start-PhpCheck.ps1
 .EXAMPLE
-    .\Start-PhpCheck.ps1 -Path C:\proyectos\mi-api
+    .\Start-PhpCheck.ps1 -Path C:\proyectos\mi-api -Outdated
 #>
 
 param(
     [string]$Path,
-    [string]$Version
+    [string]$Version,
+    [switch]$Outdated
 )
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
@@ -125,6 +130,40 @@ else {
         Write-Host "  .\bin\setup\Setup-PhpEnv.bat -Force" -ForegroundColor White
         Write-Host "Si no, activala a mano en el php.ini de:" -ForegroundColor Gray
         Write-Host "  $($elegido.FullName)" -ForegroundColor Gray
+    }
+}
+
+# --------------------------------------------------------------------------
+# Dependencias con version nueva (composer outdated). Solo con -Outdated: va a
+# la red y necesita vendor\ (composer install hecho). Solo informa.
+# --------------------------------------------------------------------------
+if ($Outdated) {
+    Write-Host ""
+    $phar = Join-Path $elegido.FullName 'composer.phar'
+    if (-not (Test-Path -LiteralPath $phar)) {
+        Write-Host "No esta Composer para mirar las dependencias (reinstala con Setup-PhpEnv)." -ForegroundColor Yellow
+    }
+    elseif (-not (Test-Path -LiteralPath (Join-Path $carpeta 'vendor'))) {
+        Write-Host "No hay vendor\: haz antes 'composer install' (opcion 76) para poder comparar versiones." -ForegroundColor Yellow
+    }
+    else {
+        Write-Host "Dependencias con version nueva (composer outdated)..." -ForegroundColor Yellow
+        $env:COMPOSER_HOME      = $ComposerHome
+        $env:COMPOSER_CACHE_DIR = $ComposerCacheDir
+        $env:COMPOSER_CAFILE    = Get-PhpCafile -PhpPath $elegido.FullName
+        $proxyUrl = Get-ComposerProxyUrl -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
+        if ($proxyUrl) { $env:HTTP_PROXY = $proxyUrl; $env:HTTPS_PROXY = $proxyUrl }
+
+        $o = Invoke-NativeCommand -FilePath $exe -Arguments @($phar, 'outdated', '--format=json', '--no-interaction', '--working-dir', $carpeta) -Quiet
+        $viejas = @(Get-ComposerOutdated -Json ([string]$o.Output))
+        if (-not $viejas.Count) {
+            Write-Host "  Todo al dia (o nada que comparar)." -ForegroundColor Green
+        }
+        else {
+            Write-Host ("  {0} con version nueva:" -f $viejas.Count) -ForegroundColor White
+            foreach ($d in $viejas) { Write-Host ("    - {0}  {1} -> {2}" -f $d.Nombre, $d.Actual, $d.Ultima) -ForegroundColor Gray }
+            Write-Host "  (solo informativo; actualizalas con 'composer update' cuando quieras)" -ForegroundColor DarkGray
+        }
     }
 }
 

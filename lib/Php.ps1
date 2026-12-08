@@ -569,6 +569,22 @@ function Get-ComposerCreatePackage {
     }
 }
 
+function Get-ComposerOutdated {
+    <#
+        De la salida JSON de "composer outdated --format=json", los paquetes con
+        una version mas nueva: Nombre, Actual y Ultima. Lista vacia si no hay o si
+        el JSON no se puede leer. (composer outdated ya deja fuera los que estan
+        al dia; aqui solo se ordena lo que trae.)
+    #>
+    param([AllowEmptyString()][string]$Json)
+    if ([string]::IsNullOrWhiteSpace($Json)) { return @() }
+    try { $o = $Json | ConvertFrom-Json } catch { return @() }
+    if (-not $o -or -not $o.PSObject.Properties['installed']) { return @() }
+    return @($o.installed | Where-Object { $_ -and $_.name } | ForEach-Object {
+        [PSCustomObject]@{ Nombre = [string]$_.name; Actual = [string]$_.version; Ultima = [string]$_.latest }
+    })
+}
+
 function Get-PhpTestRunner {
     <#
         El runner de pruebas de un proyecto PHP, mirando vendor\bin: Pest si esta
