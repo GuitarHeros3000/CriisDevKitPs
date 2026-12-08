@@ -17,8 +17,12 @@ consola:
 ```
 
 El shell que deja (`php<linea>-shell.bat`, p. ej. `php84-shell.bat`) abre una consola
-con `php` y `composer` en el PATH. `COMPOSER_HOME` apunta dentro del kit (no al perfil
-del usuario), asi que es portable.
+con `php` y `composer` en el PATH. `COMPOSER_HOME` (config) y `COMPOSER_CACHE_DIR` (los
+paquetes ya bajados) apuntan dentro del kit, no al perfil del usuario, asi que es
+portable. Esa cache la comparten **todas las lineas de PHP y todos los proyectos**: lo
+que Composer baja en uno se reaprovecha en los demas (menos descargas, mas rapido, y se
+nota sobre todo con proxy). Vive en `Php\composer-cache`, aparte del home, y se puede
+borrar sin perder la config.
 
 ## Lo que instala, y como lo verifica
 
