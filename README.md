@@ -83,7 +83,7 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
     62  Ver el registro de la app
     63  Depurar la app en VS Code
     64  Limpiar la cache de Gradle
-    65  Quitar la app del telefono
+    65  Quitar la app o borrar sus datos
     66  Captura o video de la pantalla
     67  Ejecutar las pruebas de la app
     68  Inspeccionar una APK (sin instalar)
