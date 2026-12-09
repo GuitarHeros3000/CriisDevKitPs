@@ -1649,7 +1649,7 @@ function Get-GradleErrorHint {
         'Duplicate class|more than one file was found with OS independent path' =
             "Dos librerias del proyecto traen la misma clase (conflicto de dependencias). Es cosa del proyecto, no del kit."
         'No space left on device|not enough space|not enough disk space' =
-            "Sin espacio en disco. Libera algo (la opcion 64 limpia la cache de Gradle) y reintenta."
+            "Sin espacio en disco. Libera algo (la opcion 74 limpia la cache de Gradle) y reintenta."
         'error: failed to compile|resource .* not found|AAPT' =
             "Un error en los recursos (layouts, strings...) del proyecto. El detalle esta arriba, en la tarea process...Resources."
     }
@@ -2359,9 +2359,9 @@ function Resolve-AndroidDeviceSerie {
 
         Devuelve Serie (la elegida, o $null), Motivo (el mensaje para el usuario
         cuando Serie es $null) y Usb ($true si es un movil por cable). Lo comparten
-        los comandos que actuan sobre un telefono ya abierto: el registro (62),
-        quitar/limpiar la app (65), la captura (66), traer archivos / shell (74),
-        abrir un enlace (80), los ajustes (81) y el informe (82).
+        los comandos que actuan sobre un telefono ya abierto: el registro (63),
+        quitar/limpiar la app (69), la captura (66), traer archivos / shell (70),
+        abrir un enlace (67), los ajustes (68) y el informe (64).
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Adb,
@@ -2390,7 +2390,7 @@ function Resolve-AndroidDeviceSerie {
     # Con -Usb, o sin ningun emulador abierto: el movil por cable.
     $disp = @(Get-AndroidUsbDevices -Adb $Adb)
     if (-not $Usb -and -not $disp.Count) {
-        return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono: abre el emulador (opcion 61), o conecta un movil por USB con la 'Depuracion por USB' activada."; Usb = $false }
+        return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono: abre el emulador (opcion 65), o conecta un movil por USB con la 'Depuracion por USB' activada."; Usb = $false }
     }
     $sel = Select-AndroidUsbDevice -Dispositivos $disp -Serie $Serie
     if ($sel.Serie -and -not $Usb) {
@@ -2405,7 +2405,7 @@ function Get-AndroidPaqueteDelProyecto {
         El paquete (com.empresa.app) de la app de un proyecto, leido de la APK que
         se compilo (es lo mismo que se instala), o $null si aun no hay APK. Sin
         -Path, el ultimo proyecto de Start-AndroidApp. Lo usan ver el registro
-        (62), abrir un enlace (80) y el idioma de los ajustes (81). Necesita
+        (63), abrir un enlace (67) y el idioma de los ajustes (68). Necesita
         lib\Project.ps1 cargado.
     #>
     param([string]$Path, [string]$Sdk = $AndroidSdk)
@@ -2493,7 +2493,7 @@ function ConvertFrom-AmStartOutput {
 }
 
 # --------------------------------------------------------------------------
-# Ajustes del telefono para probar (opcion 81): tema, letra, red, animaciones
+# Ajustes del telefono para probar (opcion 68): tema, letra, red, animaciones
 # e idioma de la app, y dejarlos como estaban
 # --------------------------------------------------------------------------
 
@@ -2504,7 +2504,7 @@ function ConvertFrom-AmStartOutput {
 # distintos no se confunden.
 $AndroidAjustesArchivo = '/data/local/tmp/criisdevkit-ajustes.txt'
 
-# Los ajustes de la opcion 81, uno por fila. Anadir uno es anadir su fila aqui y
+# Los ajustes de la opcion 68, uno por fila. Anadir uno es anadir su fila aqui y
 # su parametro en Start-AndroidSettings (una prueba vigila que esten los dos).
 #
 #   Id          la clave que se apunta en el telefono (con varias Settings, una
@@ -2998,7 +2998,7 @@ function Get-AndroidAjustesPedidos {
 }
 
 function Get-AndroidAjustesMenuMapa {
-    <# Lo que ofrece el menu (opcion 81), de los Menu de $AndroidAjustes: numero -> Param, Palabra y Texto. #>
+    <# Lo que ofrece el menu (opcion 68), de los Menu de $AndroidAjustes: numero -> Param, Palabra y Texto. #>
     $m = [ordered]@{}
     # Una fila sin Menu (el idioma) no aporta nada: no tiene claves que recorrer.
     foreach ($f in $AndroidAjustes) {
@@ -3009,7 +3009,7 @@ function Get-AndroidAjustesMenuMapa {
 
 function Get-AndroidAjustesMenu {
     <#
-        Las lineas que ensena el menu (opcion 81) antes de preguntar: los
+        Las lineas que ensena el menu (opcion 68) antes de preguntar: los
         numeros de cada ajuste en su linea, y la "i" del idioma y la "r" de
         dejarlo como estaba.
     #>
@@ -3024,7 +3024,7 @@ function Get-AndroidAjustesMenu {
 
 function ConvertFrom-AndroidAjustesEleccion {
     <#
-        Lo que se elige en el menu (opcion 81: "1 6", "3,8", "r", "i"...) como
+        Lo que se elige en el menu (opcion 68: "1 6", "3,8", "r", "i"...) como
         argumentos de Start-AndroidSettings. Los numeros salen de la tabla
         ($AndroidAjustes, su Menu). Devuelve Argumentos, PideIdioma (hay que
         preguntar cual) y Error (lo que no se entiende, o dos que se contradicen).
@@ -3053,7 +3053,7 @@ function ConvertFrom-AndroidAjustesEleccion {
 }
 
 # --------------------------------------------------------------------------
-# Informe de la app para un ticket (opcion 82): el registro, el ultimo crash,
+# Informe de la app para un ticket (opcion 64): el registro, el ultimo crash,
 # los datos del telefono y de la app, y una foto de la pantalla, en un .zip
 # --------------------------------------------------------------------------
 

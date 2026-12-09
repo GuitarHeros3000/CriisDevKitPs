@@ -21,6 +21,7 @@
 
 $KitRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $KitRoot "lib\Common.ps1")
+. (Join-Path $PSScriptRoot "Helpers.ps1")
 
 function Get-DocumentosDelKit {
     # Todos los .md, no solo README.md: si algun dia la documentacion se parte
@@ -29,101 +30,81 @@ function Get-DocumentosDelKit {
         Where-Object { $_.FullName -notlike "*\softwares_locked\*" })
 }
 
-function Get-MaquetaDelMenu {
+function Get-PantallasDelMenu {
     <#
-        El bloque de codigo donde la documentacion dibuja el menu, venga del
-        archivo que venga. Se reconoce por la cabecera que pinta Show-Menu.
-        Devuelve $null si no hay ninguno.
-    #>
-    foreach ($d in (Get-DocumentosDelKit)) {
-        $texto = Get-Content -LiteralPath $d.FullName -Raw
-        if (-not $texto) { continue }
-
-        foreach ($m in ([regex]::Matches($texto, '(?s)```(.*?)```'))) {
-            if ($m.Groups[1].Value -match 'CriisDevKit v') {
-                return [PSCustomObject]@{ Archivo = $d.Name; Texto = $m.Groups[1].Value }
-            }
-        }
-    }
-    return $null
-}
-
-function Get-OpcionesDelMenu {
-    <#
-        Las opciones REALES, sacadas de Menu.ps1.
+        Lo que pinta el menu DE VERDAD, como texto: la pantalla principal y la de
+        todas las opciones (la "t"), con Python 3.12 instalado, que es lo que
+        dibuja el README. Y las opciones, para las demas pruebas.
 
         No se puede hacer dot-source del script entero: al final tiene el bucle
         que pinta y pide una tecla, y la prueba se quedaria colgada. Asi que se
-        localiza la funcion con el analizador de sintaxis y se define solo ella.
-
-        Ejecutar la funcion y no leer su texto con una expresion regular es
-        deliberado: los Setup no estan escritos ahi, los numera un bucle sobre el
-        catalogo. Una prueba que leyera el texto no veria esas nueve opciones, que
-        son justo las que cambian al anadir un runtime.
+        sacan solo sus funciones (Get-TextoDeFunciones) y se ejecutan: los Setup
+        no estan escritos en Menu.ps1, los numera un bucle sobre el catalogo.
     #>
-    $ruta = Resolve-KitScript -Nombre "Menu.ps1"
-    if (-not $ruta) { throw "No se encuentra Menu.ps1" }
+    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @(
+        'Get-Grupos', 'Get-Opciones', 'New-MenuLinea', 'Get-MenuTexto', 'Get-MenuCabecera', 'Format-Opcion',
+        'Get-MenuLineasGrupo', 'Get-PantallaMenu', 'Get-PantallaTodas'))))
+    $o = @(Get-Opciones); $g = @(Get-Grupos); $e = @{ python = '3.12' }
+    return [PSCustomObject]@{
+        Principal = Get-MenuTexto (Get-PantallaMenu -Opciones $o -Grupos $g -Estado $e)
+        Todas     = Get-MenuTexto (Get-PantallaTodas -Opciones $o -Grupos $g -Estado $e)
+        Opciones  = $o
+    }
+}
 
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile($ruta, [ref]$null, [ref]$null)
-    $fn = $ast.Find({
-        param($n)
-        $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-Opciones'
-    }, $true)
-
-    if (-not $fn) { throw "Menu.ps1 ya no define Get-Opciones" }
-
-    . ([scriptblock]::Create($fn.Extent.Text))
-    return @(Get-Opciones)
+function Get-BloquesDeCodigo {
+    <# Los bloques ``` de un texto, sin espacios al final de cada linea ni lineas en blanco alrededor. #>
+    param([string]$Texto)
+    return @([regex]::Matches(($Texto -replace "`r`n", "`n"), '(?s)```[^\n]*\n(.*?)```') | ForEach-Object {
+        ((($_.Groups[1].Value -split "`n") | ForEach-Object { $_.TrimEnd() }) -join "`n").Trim("`n")
+    })
 }
 
 Describe "La documentacion no contradice al codigo" {
 
-    $maqueta = Get-MaquetaDelMenu
+    # La maqueta del README la dibujaba alguien a mano y se desfasaba (version,
+    # opciones que faltaban). Ahora tiene que ser, letra a letra, lo que pinta
+    # el menu: si cambia el menu, la prueba dice que poner.
+    $pantallas = Get-PantallasDelMenu
+    $bloques = Get-BloquesDeCodigo -Texto (Get-Content -LiteralPath (Join-Path $KitRoot 'README.md') -Raw)
 
-    It "la documentacion dibuja el menu en alguna parte" {
-        if (-not $maqueta) { throw "Ningun .md tiene la maqueta del menu (se busca 'CriisDevKit v')" }
-        $maqueta.Texto.Length | Should BeGreaterThan 100
+    It "el README dibuja la pantalla principal tal cual la pinta el menu" {
+        $esperada = $pantallas.Principal.Trim("`n")
+        $esperada | Should Match "CriisDevKit v$([regex]::Escape($KitVersion))"
+        if ($bloques -notcontains $esperada) { throw "El README no tiene la pantalla principal del menu. La de verdad es:`n$esperada" }
     }
 
-    It "la version de la maqueta es la del kit" {
-        $m = [regex]::Match($maqueta.Texto, 'CriisDevKit v([\d\.]+)')
-        $m.Success | Should Be $true
-
-        if ($m.Groups[1].Value -ne $KitVersion) {
-            throw ("$($maqueta.Archivo) dibuja el menu con la version " +
-                   "$($m.Groups[1].Value), y el kit va por la $KitVersion.")
-        }
+    It "y la de todas las opciones (la 't'), con cada una de ellas" {
+        $esperada = $pantallas.Todas.Trim("`n")
+        foreach ($o in $pantallas.Opciones) { $esperada | Should Match ([regex]::Escape($o.Texto)) }
+        if ($bloques -notcontains $esperada) { throw "El README no tiene la pantalla con todas las opciones. La de verdad es:`n$esperada" }
     }
 
-    It "la maqueta dibuja exactamente las opciones que hay" {
-        $reales = Get-OpcionesDelMenu
-        $reales.Count | Should BeGreaterThan 5
-
-        # Un numero de opcion en la maqueta: al principio de linea o en la
-        # segunda columna, y siempre con dos espacios antes del texto.
-        $dibujados = @([regex]::Matches($maqueta.Texto, '(?m)(?:^|\s{2})\s*(\d{1,2})\s{2}\S') |
-            ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object -Unique)
-
-        $esperados = @($reales.Num | Sort-Object -Unique)
-
-        $faltan = @($esperados | Where-Object { $dibujados -notcontains $_ })
-        $sobran = @($dibujados | Where-Object { $esperados -notcontains $_ })
-
-        if ($faltan.Count -gt 0 -or $sobran.Count -gt 0) {
-            $msg = "$($maqueta.Archivo) no coincide con Get-Opciones."
-            if ($faltan.Count -gt 0) { $msg += "`n  Faltan en la maqueta: $($faltan -join ', ')" }
-            if ($sobran.Count -gt 0) { $msg += "`n  Sobran en la maqueta: $($sobran -join ', ')" }
-            throw $msg
-        }
-    }
-
-    It "el texto de cada opcion es el que pinta el menu" {
-        foreach ($o in (Get-OpcionesDelMenu)) {
-            # Los Setup se dibujan con el nombre del runtime recortado a dos
-            # columnas, asi que solo se exige el nombre; el resto va entero.
-            if ($maqueta.Texto -notmatch [regex]::Escape($o.Texto)) {
-                throw "$($maqueta.Archivo) no dibuja la opcion $($o.Num) '$($o.Texto)'"
+    # Los numeros del menu cambiaron en la 2.10 (Android y PHP estaban
+    # intercalados). Una "opcion N" junto a su comando dice cual es: si no es
+    # ese comando, la documentacion manda al usuario a otra cosa.
+    It "cada 'opcion N' que se nombra junto a su comando es la de ese comando" {
+        $porNum = @{}; foreach ($o in $pantallas.Opciones) { $porNum[[int]$o.Num] = $o }
+        $fuentes = @(Get-DocumentosDelKit) + @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts'), (Join-Path $KitRoot 'lib') -Filter *.ps1 -File -Recurse)
+        $vistos = 0; $mal = @()
+        foreach ($f in $fuentes) {
+            $texto = Get-Content -LiteralPath $f.FullName -Raw
+            foreach ($m in [regex]::Matches("$texto", '(?i)opcion \**(\d+)\**,? (?:o `|\()((?:Start|Setup|Clear|Doctor|Use|Restore|Export|Import|Install|Uninstall|Update|Verify|Find|Run)-[\w-]+)')) {
+                $vistos++
+                $o = $porNum[[int]$m.Groups[1].Value]
+                $bat = $m.Groups[2].Value -replace '\.bat$', ''
+                if (-not $o -or ($o.Bat -replace '\.bat$', '') -ne $bat) { $mal += "$($f.Name): 'opcion $($m.Groups[1].Value)' junto a $bat, y la $($m.Groups[1].Value) es $(if ($o) { $o.Bat } else { 'ninguna' })" }
             }
+        }
+        $vistos | Should BeGreaterThan 10
+        if ($mal.Count) { throw ("Opciones que no son la de su comando:`n  " + ($mal -join "`n  ")) }
+    }
+
+    It "las extensiones de depurar dicen la opcion que depura (Doctor lo ensena)" {
+        $porNum = @{}; foreach ($o in $pantallas.Opciones) { $porNum[[int]$o.Num] = $o }
+        foreach ($x in @(Get-DebugExtensionsNecesarias -Android -Php)) {
+            $o = $porNum[[int]$x.Opcion]
+            "$($x.Para)=$($o.Pide)" | Should Be $(if ($x.Para -eq 'Android') { 'Android=android-depurar' } else { 'PHP=php-xdebug' })
         }
     }
 

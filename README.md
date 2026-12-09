@@ -25,8 +25,9 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 
 ## Por donde entrar: `Menu.bat`
 
-El kit tiene 60 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
-pantalla que ademas responde la pregunta con la que uno llega: **que hay instalado**.
+El kit tiene 60 comandos y nadie se los sabe de memoria. `Menu.bat` los reune por
+grupos, en una pantalla que ademas responde la pregunta con la que uno llega: **que hay
+instalado**.
 
 ```
   ============================================================
@@ -37,32 +38,55 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
 
      0  Empezar en un equipo nuevo
 
-   INSTALAR
+     i  Instalar  Python, Java, Node y 6 mas                1-9
+     u  Usar      un shell, activarlo en toda terminal    20-24
+     m  Mantener  diagnostico, actualizar, desinstalar    30-38
+     e  Entorno   devenv.json, llevarlo a otra maquina    40-45
+     o  Otros     software sin admin, Visual C++...       50-54
+     a  Android   la app, el telefono, firmar una APK     60-74
+     p  PHP       el proyecto, pruebas, analisis, estilo  80-91
+
+     t  Todas las opciones          q  Salir
+```
+
+Una letra abre su grupo, y dentro Intro vuelve. **Un numero va directo a su opcion
+desde cualquier pantalla**: quien ya sabe que el registro de Android es la 63 no tiene
+que pasar por el grupo. Los numeros van seguidos dentro de cada grupo (Android del 60 al
+74, PHP del 80 al 91) y en el orden en que se usan. La `t` las ensena todas:
+
+```
+  ============================================================
+   CriisDevKit v2.9.0   -   todas las opciones
+  ============================================================
+
+     0  Empezar en un equipo nuevo
+
+   INSTALAR   (i)
      1  Python     [3.12]          6  Maven
      2  Java                       7  Gradle
      3  Node                       8  .NET SDK
      4  Angular                    9  VS Code
      5  Git
 
-   ABRIR
+   USAR   (u)
     20  Abrir un shell
     21  Activar en toda terminal
     22  Desactivar todo (Use-Env)
     23  Dar los JDK a VS Code
     24  CA de la empresa en Java
 
-   MANTENER
+   MANTENER   (m)
     30  Diagnostico
     31  Diagnostico y reparar
     32  Informe para un ticket
-    33  Ver actualizaciones
-    34  Desinstalar
-    35  Verificar lo instalado
+    33  Probar la red de la empresa
+    34  Verificar lo instalado
+    35  Ver actualizaciones
     36  Aplicar actualizaciones
     37  Actualizar el propio kit
-    38  Probar la red de la empresa
+    38  Desinstalar
 
-   ENTORNO
+   ENTORNO   (e)
     40  Reproducir un devenv.json
     41  Guardar devenv.json
     42  Fijar versiones (lock)
@@ -70,45 +94,45 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
     44  Traer de otra maquina
     45  Dejar listo un proyecto
 
-   OTROS
+   OTROS   (o)
     50  Instalar software sin admin
     51  Runtime de Visual C++
     52  Por que no arranca un programa
     53  Pruebas del kit
     54  Que bloquea un archivo o un puerto
 
-   ANDROID
+   ANDROID   (a)
     60  Compilar y probar una app
-    61  Abrir el telefono
-    62  Ver el registro de la app
-    63  Depurar la app en VS Code
-    64  Limpiar la cache de Gradle
-    65  Quitar la app o borrar sus datos
+    61  Depurar la app en VS Code
+    62  Ejecutar las pruebas de la app
+    63  Ver el registro de la app
+    64  Informe de la app para un ticket
+    65  Abrir el telefono
     66  Captura o video de la pantalla
-    67  Ejecutar las pruebas de la app
-    68  Inspeccionar una APK (sin instalar)
-    69  Gestionar los telefonos virtuales
+    67  Abrir un enlace en la app (deep link)
+    68  Ajustes del telefono para probar
+    69  Quitar la app o borrar sus datos
+    70  Traer un archivo del telefono (o shell)
+    71  Gestionar los telefonos virtuales
+    72  Inspeccionar una APK (sin instalar)
     73  Firmar una APK
-    74  Traer un archivo del telefono (o shell)
-    80  Abrir un enlace en la app (deep link)
-    81  Ajustes del telefono para probar
-    82  Informe de la app para un ticket
+    74  Limpiar la cache de Gradle
 
-   PHP
-    70  Instalar PHP y Composer
-    71  Abrir PHP (shell)
-    72  Revisar extensiones de un proyecto
-    75  Servidor web de desarrollo (php -S)
-    76  Preparar un proyecto (composer)
-    77  Ejecutar las pruebas (PHPUnit/Pest)
-    78  Revisar sin ejecutar (lint + validate)
-    79  Depurar con Xdebug en VS Code
-    83  Analisis estatico (PHPStan)
-    84  Estilo de codigo (revisar o arreglar)
-    85  Consola del framework (artisan, bin/console)
-    86  Scripts de Composer (composer run)
+   PHP   (p)
+    80  Instalar PHP y Composer
+    81  Abrir PHP (shell)
+    82  Preparar un proyecto (composer)
+    83  Revisar extensiones de un proyecto
+    84  Servidor web de desarrollo (php -S)
+    85  Depurar con Xdebug en VS Code
+    86  Consola del framework (artisan, bin/console)
+    87  Scripts de Composer (composer run)
+    88  Ejecutar las pruebas (PHPUnit/Pest)
+    89  Revisar sin ejecutar (lint + validate)
+    90  Analisis estatico (PHPStan)
+    91  Estilo de codigo (revisar o arreglar)
 
-    q  Salir
+     Intro  volver          q  salir
 ```
 
 **No reimplementa nada.** Cada opcion llama al mismo `.bat` que usarias a mano, asi

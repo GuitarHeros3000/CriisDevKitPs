@@ -75,7 +75,7 @@ if (-not @($scripts | Where-Object { $_.Nombre -ceq $nombre }).Count) {
     Write-Lista; exit 1
 }
 if (-not (Test-Path -LiteralPath (Join-Path $carpeta 'vendor'))) {
-    Write-Host "Ojo: no hay vendor\ (composer install, opcion 76); si el script usa algo de las dependencias, fallara." -ForegroundColor Yellow
+    Write-Host "Ojo: no hay vendor\ (composer install, opcion 82); si el script usa algo de las dependencias, fallara." -ForegroundColor Yellow
 }
 
 # El PHP que pide el proyecto, su Composer, y el entorno del kit.

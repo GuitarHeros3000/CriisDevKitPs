@@ -64,11 +64,11 @@ no reinstala. Se guarda por telefono y paquete en
 Con el mismo hash se ahorra tambien leer la APK con `aapt` (su paquete, su minSdk...):
 lo que dijo de una APK se guarda en `%LOCALAPPDATA%\CriisDevKit\android-apk-badging`
 y, si la APK es identica, se lee de ahi en vez de lanzar `aapt` otra vez. Vale para
-abrirla, para ver lo que escribe (62) y para inspeccionarla (68). Se guardan las 100
+abrirla, para ver lo que escribe (63) y para inspeccionarla (72). Se guardan las 100
 usadas mas recientemente; borrar esa carpeta no rompe nada.
 
-La opcion **61** abre solo el telefono, sin compilar nada. La **62** y la **63**, mas
-abajo: ver lo que escribe la app, y depurarla en VS Code. La **64** limpia la cache de
+La opcion **65** abre solo el telefono, sin compilar nada. La **61** y la **63**, mas
+abajo: depurar la app en VS Code, y ver lo que escribe. La **74** limpia la cache de
 Gradle (`Clear-AndroidGradle.bat`) cuando una compilacion se queda rara: para los
 daemon de Gradle y borra `~/.gradle/caches`, `~/.gradle/daemon` y el `build\` del
 proyecto; conserva las distribuciones de Gradle (no las vuelve a bajar) salvo
@@ -89,7 +89,7 @@ que decide que se baja.
   dinamicas (`1.+`) y los `-SNAPSHOT`. Para refrescarlos ya:  `-ConRed`.
 - Va por proyecto y por tarea (compilar, release y pruebas resuelven cosas
   distintas). La nota se guarda en `%LOCALAPPDATA%\CriisDevKit\android-gradle-offline.txt`
-  y la opcion 64 la borra con la cache.
+  y la opcion 74 la borra con la cache.
 
 Desde una consola es lo mismo:
 
@@ -121,7 +121,7 @@ como ya hace con PKIX. `Get-GradleErrorHint` tiene la lista. Y si el fallo es de
 compilador (Kotlin, Java o recursos), lista los primeros **archivo:linea** para ir
 directo al error sin rebuscar en la salida (`Get-GradleErrorLocations`).
 
-## Ver lo que escribe la app (62)
+## Ver lo que escribe la app (63)
 
 ```powershell
 .\bin\start\Start-AndroidLog.bat                         La app del ultimo proyecto
@@ -152,7 +152,7 @@ Se puede acotar y guardar:
 "grep" dentro del registro (sin distinguir mayusculas). Se combinan entre si. El filtro
 lo decide `Test-LogcatLinea`, cubierto con pruebas y mutacion.
 
-Para un ticket, mejor la opcion 82: junta el registro, el ultimo crash, los datos del
+Para un ticket, mejor la opcion 64: junta el registro, el ultimo crash, los datos del
 telefono y de la app y una foto en un solo `.zip`.
 
 ## Captura o video de la pantalla (66)
@@ -174,9 +174,9 @@ screencap` (los bytes tal cual, sin que Windows corrompa el PNG); el video, `adb
 screenrecord` dentro del telefono y luego lo trae. La ruta y el recorte los deciden
 `Get-AndroidCaptureFile` y `Get-AndroidScreenrecordArgs`, cubiertos con pruebas y mutacion.
 
-## Informe de la app para un ticket (82)
+## Informe de la app para un ticket (64)
 
-Opcion **82**, o `Start-AndroidReport.bat`. Lo que se pregunta siempre en un ticket de
+Opcion **64**, o `Start-AndroidReport.bat`. Lo que se pregunta siempre en un ticket de
 una app ("que version?", "en que movil?", "que Android?", "tienes el registro?") ya
 contestado, en un `.zip` para adjuntar:
 
@@ -189,7 +189,7 @@ contestado, en un `.zip` para adjuntar:
 
 | Archivo | Que lleva |
 |---|---|
-| `RESUMEN.txt` | el telefono (modelo, Android, pantalla, idioma), la app (version, si estaba abierta), los ajustes de prueba de la opcion 81 y el principio del ultimo crash |
+| `RESUMEN.txt` | el telefono (modelo, Android, pantalla, idioma), la app (version, si estaba abierta), los ajustes de prueba de la opcion 68 y el principio del ultimo crash |
 | `registro-app.txt` | solo lo de la app: sus procesos (tambien los de antes de cerrarse) y lo que dice de ella el sistema |
 | `registro.txt` | todo el registro del telefono (solo con el emulador, mira abajo) |
 | `crash.txt` | el ultimo crash de la app, con toda su traza |
@@ -214,7 +214,7 @@ cuelan lineas del sistema en medio de la traza y la cortaban. El registro y la f
 guardan byte a byte (`Save-AdbSalida`, el mismo camino que la foto de la opcion 66):
 leidos por PowerShell, una tilde del registro llegaba rota.
 
-## Ejecutar las pruebas de la app (67)
+## Ejecutar las pruebas de la app (62)
 
 ```powershell
 .\bin\start\Start-AndroidApp.bat -Pruebas
@@ -230,7 +230,7 @@ El resultado sale de los XML de JUnit que deja Gradle (`build\test-results`): el
 y la lista de fallos los calcula `Get-AndroidTestSummary`, cubierto con pruebas y
 mutacion. El codigo de salida es 0 si todas pasan y 1 si alguna falla (para un script).
 
-## Inspeccionar una APK, sin instalarla (68)
+## Inspeccionar una APK, sin instalarla (72)
 
 ```powershell
 .\bin\start\Start-AndroidApkInfo.bat -Apk C:\descargas\app.apk
@@ -248,7 +248,7 @@ Ademas muestra la **firma**: con que certificado esta firmada (el sujeto) y sus 
 `apksigner verify --print-certs` (`Get-ApkSignerInfo`). Si la APK no esta firmada, lo
 dice; y si falta apksigner o un JDK, lo avisa sin cortar el resto de la inspeccion.
 
-## Depurar en VS Code (63)
+## Depurar en VS Code (61)
 
 ```powershell
 .\bin\start\Start-AndroidApp.bat -Depurar
@@ -299,7 +299,7 @@ necesita red: se instala sola la primera vez que depuras.
 La extension de Java de VS Code importa los proyectos por Gradle, y no entiende el
 plugin de Android: sin las clases de Android, sin autocompletar y con rojo en lo que
 compila bien. Lo que si sabe leer es un proyecto de Eclipse con su lista de clases, y
-eso es lo que deja la 63, todo en `Android\vscode`, **nada dentro del proyecto**:
+eso es lo que deja la 61, todo en `Android\vscode`, **nada dentro del proyecto**:
 
 | | |
 |---|---|
@@ -333,7 +333,7 @@ Lo que se probo antes de llegar aqui, para no repetirlo:
 
 Lo que no da: el disenador de layouts ni la ayuda en los XML de Android, que siguen
 siendo de Android Studio. Si anades un recurso, la 60 lo compila y VS Code lo ve; si
-anades una **libreria**, la 63 lo detecta sola (cambia un `build.gradle`) y rehace la
+anades una **libreria**, la 61 lo detecta sola (cambia un `build.gradle`) y rehace la
 lista. Con Kotlin no ayuda: la extension de Java no lee Kotlin.
 
 ### La depuracion
@@ -522,10 +522,10 @@ la app y la abre. Si el emulador ya estaba abierto lo reutiliza.
 
 - **`-EnFrio`**: arranca Android de cero, pero conserva las apps y sus datos.
 - **`-Borrar`**: deja el telefono como recien comprado.
-- **`-Desinstalar -Paquete com.empresa.app`** (opcion 65): quita solo esa app del
+- **`-Desinstalar -Paquete com.empresa.app`** (opcion 69): quita solo esa app del
   telefono que ya este abierto o conectado, sin tocar el SDK. Sin emulador abierto, del
   movil por USB (no hace falta ni tener el emulador instalado).
-- **`-Limpiar -Paquete com.empresa.app`** (tambien opcion 65): borra los datos de la app
+- **`-Limpiar -Paquete com.empresa.app`** (tambien opcion 69): borra los datos de la app
   (`adb shell pm clear`) **sin desinstalarla** -preferencias, bases de datos, cache-, de
   modo que la deja como recien instalada. Util para repetir el primer arranque o el
   onboarding una y otra vez sin reinstalar. En el menu, pon `d` delante del paquete.
@@ -553,7 +553,7 @@ Deja la APK firmada al lado de la original, cambiando `-unsigned` por `-signed` 
 
 ### Traer un archivo del telefono (o shell)
 
-Opcion **74**, o `Start-AndroidPull.bat`. Usa el telefono que ya este abierto (o el
+Opcion **70**, o `Start-AndroidPull.bat`. Usa el telefono que ya este abierto (o el
 movil por USB, ver mas abajo); no arranca ni instala nada:
 
 ```powershell
@@ -568,9 +568,9 @@ almacen privado de otra app (`/data/data/<paquete>`) sin root; para eso, en una 
 depurable, usa el shell con `run-as <paquete>`. Lo normal -`/sdcard`, `Download`,
 archivos que la app deja accesibles- se trae sin mas.
 
-### Abrir un enlace en la app: deep links e intents (80)
+### Abrir un enlace en la app: deep links e intents (67)
 
-Opcion **80**, o `Start-AndroidLink.bat`. Prueba que tu app abre un enlace sin tener
+Opcion **67**, o `Start-AndroidLink.bat`. Prueba que tu app abre un enlace sin tener
 que mandartelo por correo ni escribirlo en el navegador del telefono:
 
 ```powershell
@@ -598,9 +598,9 @@ shell, asi que `?a=1&b=2` llega entero. Con `-SinPaquete` no se dice que app, co
 cuando el usuario pulsa el enlace: sirve para ver si tus App Links (`https://`) estan
 verificados (si no lo estan, sale el navegador o el selector).
 
-### Ajustes del telefono para probar, y dejarlos como estaban (81)
+### Ajustes del telefono para probar, y dejarlos como estaban (68)
 
-Opcion **81**, o `Start-AndroidSettings.bat`. Lo que conviene mirar antes de dar una
+Opcion **68**, o `Start-AndroidSettings.bat`. Lo que conviene mirar antes de dar una
 app por buena, sin buscar cada cosa en un rincon distinto de los Ajustes de Android:
 
 ```powershell
@@ -665,8 +665,8 @@ depurar funcionan igual; no hace falta el emulador.
 ```
 
 **Sin `-Usb`, si no hay ningun emulador abierto.** Los comandos que actuan sobre un
-telefono ya abierto -el registro (62), quitar o limpiar la app (65), la captura (66),
-traer un archivo (74), abrir un enlace (80), los ajustes (81) y el informe (82)- usan
+telefono ya abierto -el registro (63), quitar o limpiar la app (69), la captura (66),
+traer un archivo (70), abrir un enlace (67), los ajustes (68) y el informe (64)- usan
 el movil conectado sin que se lo digas, y lo avisan en una linea:
 
 ```
@@ -674,7 +674,7 @@ No hay ningun emulador abierto: uso el movil por USB R58M123ABC (Pixel 7).
 ```
 
 Con un emulador abierto siguen usando el emulador; `-Usb` es para el movil aunque haya
-uno. Los que **abren** el telefono (60, 61, 63, 67) siguen arrancando el emulador si no
+uno. Los que **abren** el telefono (60, 61, 62, 65) siguen arrancando el emulador si no
 se pide `-Usb`: un movil enchufado para cargar no es motivo para no abrirlo.
 
 La primera vez, el telefono pregunta **"Permitir depuracion por USB"**: acepta (marca
@@ -726,10 +726,10 @@ antes de cerrarlo seguia ahi al abrirlo horas despues). Se guardan en
 `%LOCALAPPDATA%\CriisDevKit\android-avd`, fuera de la carpeta de trabajo: escriben
 gigas mientras funcionan.
 
-### Gestionarlos (69)
+### Gestionarlos (71)
 
 Los telefonos se crean solos al compilar y abrir una app, pero tambien se pueden ver y
-mantener (opcion **69**):
+mantener (opcion **71**):
 
 ```powershell
 .\bin\start\Start-AndroidPhones.bat                   lista: RAM, pantalla, imagen y si arranca rapido

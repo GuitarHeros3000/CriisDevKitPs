@@ -873,7 +873,7 @@ Describe "PHP: la cache del cacert.pem del kit" {
     }
 }
 
-Describe "PHP: analisis estatico (PHPStan / Psalm, opcion 83)" {
+Describe "PHP: analisis estatico (PHPStan / Psalm, opcion 90)" {
 
     # Una release de la API de GitHub, con lo que se mira de ella.
     function Rel {
@@ -978,11 +978,11 @@ Describe "PHP: analisis estatico (PHPStan / Psalm, opcion 83)" {
             "$($r.Origen)|$($r.Version)" | Should Be 'bajado|1.12.34'
             Assert-MockCalled Invoke-JsonApi -Scope It -Times 1 -Exactly -ParameterFilter { $Uri -match 'page=2' }
         }
-        It "si lo que pide el proyecto no tiene SHA-256: no lo baja, y dice que use el suyo (76)" {
+        It "si lo que pide el proyecto no tiene SHA-256: no lo baja, y dice que use el suyo (82)" {
             $d = Join-Path $RaizTmp 'stan-3'; $script:Pagina1 = $releases
             $r = Resolve-PhpPhar -Dir $d -Restriccion '1.12.27' -Ahora $ahora
             $r.Ruta | Should BeNullOrEmpty
-            $r.Error | Should Match "'1\.12\.27'.*opcion 76"
+            $r.Error | Should Match "'1\.12\.27'.*opcion 82"
             Assert-MockCalled Invoke-Download -Scope It -Times 0 -Exactly
         }
     }
@@ -1177,7 +1177,7 @@ public static class PhpFalso {
     }
 }
 
-Describe "PHP: estilo de codigo (PHP-CS-Fixer / Pint / PHPCS, opcion 84)" {
+Describe "PHP: estilo de codigo (PHP-CS-Fixer / Pint / PHPCS, opcion 91)" {
 
     function Proyecto {
         param([string]$Nombre, [string]$Composer, [string[]]$Archivos = @(), [string[]]$Carpetas = @())
@@ -1209,8 +1209,8 @@ Describe "PHP: estilo de codigo (PHP-CS-Fixer / Pint / PHPCS, opcion 84)" {
             Plan (Get-PhpEstiloPlan -Proyecto (Proyecto 'kit-sueltas' -Carpetas 'app', 'tests', 'public')) | Should Be 'php-cs-fixer||||app,tests|'
         }
         It "la configuracion de Pint o PHPCS sin la herramienta: no se cambia por PSR-12, se dice" {
-            (Get-PhpEstiloPlan -Proyecto (Proyecto 'pint-sin' -Archivos 'pint.json')).Error | Should Match 'Laravel Pint \(pint\.json\).*opcion 76'
-            (Get-PhpEstiloPlan -Proyecto (Proyecto 'phpcs-sin' -Archivos 'phpcs.xml')).Error | Should Match 'PHPCS \(phpcs\.xml\).*opcion 76'
+            (Get-PhpEstiloPlan -Proyecto (Proyecto 'pint-sin' -Archivos 'pint.json')).Error | Should Match 'Laravel Pint \(pint\.json\).*opcion 82'
+            (Get-PhpEstiloPlan -Proyecto (Proyecto 'phpcs-sin' -Archivos 'phpcs.xml')).Error | Should Match 'PHPCS \(phpcs\.xml\).*opcion 82'
             (Get-PhpEstiloPlan -Proyecto (Proyecto 'nada' -Carpetas 'src') -Herramienta 'phpcs').Error | Should Match 'PHPCS pero no esta'
             (Get-PhpEstiloPlan -Proyecto (Proyecto 'nada' -Carpetas 'src') -Herramienta 'prettier').Error | Should Match "no 'prettier'"
         }
@@ -1391,7 +1391,7 @@ public static class PhpEntorno { public static void Main() { System.Console.Writ
     }
 }
 
-Describe "PHP: la consola del framework (artisan, bin/console; opcion 85)" {
+Describe "PHP: la consola del framework (artisan, bin/console; opcion 86)" {
 
     function Proyecto {
         param([string]$Nombre, [string[]]$Archivos = @(), [string[]]$Carpetas = @())
@@ -1476,7 +1476,7 @@ Describe "PHP: la consola del framework (artisan, bin/console; opcion 85)" {
     }
 }
 
-Describe "PHP: los scripts de Composer (opcion 86)" {
+Describe "PHP: los scripts de Composer (opcion 87)" {
 
     $cj = @'
 {
@@ -1528,7 +1528,7 @@ Describe "PHP: los scripts de Composer (opcion 86)" {
             $cuerpo | Should Match 'Get-PhpProxyVariables -Proxy \$Proxy'
         }
     }
-    It "preparar (76) y revisar (72) llaman a Composer con el mismo entorno" {
+    It "preparar (82) y revisar (83) llaman a Composer con el mismo entorno" {
         foreach ($n in 'Start-PhpProject.ps1', 'Start-PhpCheck.ps1', 'Start-PhpScript.ps1') {
             (Get-Content -LiteralPath (Resolve-KitScript -Nombre $n) -Raw) | Should Match 'Get-ComposerEntorno -PhpPath'
         }
@@ -1574,7 +1574,7 @@ Describe "PHP: los scripts de Composer (opcion 86)" {
     }
 }
 
-Describe "PHP: lo que comparten el analisis (83) y el estilo (84)" {
+Describe "PHP: lo que comparten el analisis (90) y el estilo (91)" {
 
     Context "el .phar del kit con la version que pide el proyecto" {
         Mock Resolve-PhpPhar { [PSCustomObject]@{ Ruta = "C:\h\$Herramienta-1.0.0.phar"; Version = '1.0.0'; Origen = $script:Origen; Error = $null; Pidio = $Restriccion } }
@@ -1648,7 +1648,7 @@ Describe "PHP: la carpeta del proyecto, en un solo sitio" {
 
     Context "lo que no es una carpeta" {
         Mock Write-Host { }
-        It "una que no existe, o un archivo (revisar, la 72, lo aceptaba): lo dice y no devuelve nada" {
+        It "una que no existe, o un archivo (revisar, la 83, lo aceptaba): lo dice y no devuelve nada" {
             Resolve-PhpProyecto -Path (Join-Path $base 'no-existe') | Should BeNullOrEmpty
             Resolve-PhpProyecto -Path $archivo | Should BeNullOrEmpty
             Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -like 'No existe la carpeta:*' } -Times 2 -Exactly
@@ -1662,7 +1662,7 @@ Describe "PHP: la carpeta del proyecto, en un solo sitio" {
         }
     }
 
-    It "revisar (72) con un archivo, y preparar (76) con una carpeta que no existe: lo dicen antes de buscar PHP" {
+    It "revisar (83) con un archivo, y preparar (82) con una carpeta que no existe: lo dicen antes de buscar PHP" {
         $env:CRIISDEVKIT_NOLOG = '1'
         $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Path $archivo 2>&1 | Out-String
         $LASTEXITCODE | Should Be 1
@@ -1744,7 +1744,7 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
         }
 
         It "sin ultima vez: vacio es la actual (sin -Path) y no se apunta nada" {
-            $o = Opcion 77 @('')
+            $o = Opcion 88 @('')
             $script:Preguntas[0] | Should Be '   Carpeta del proyecto (vacio = la actual)'
             $o | Should Match '^ARGS\s*$'
             Test-Path -LiteralPath $apuntada | Should Be $false
@@ -1762,22 +1762,22 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
         }
 
         It "la que se da se apunta ANTES de ejecutar, y la proxima vez basta con Intro" {
-            $o = Opcion 77 @("`"$proy`"")
+            $o = Opcion 88 @("`"$proy`"")
             $o | Should Match ([regex]::Escape("ANTES $proy"))
-            $o = Opcion 83 @('', '')
+            $o = Opcion 90 @('', '')
             $script:Preguntas[0] | Should Be "   Carpeta del proyecto [$proy]"
             $o | Should Match ([regex]::Escape("ARGS -Path `"$proy`""))
         }
 
         It "una que no existe llega al comando (que lo dice) pero no quita la de antes" {
-            $o = Opcion 75 @((Join-Path $dir 'no-existe'), '')
+            $o = Opcion 84 @((Join-Path $dir 'no-existe'), '')
             $o | Should Match 'ARGS -Path .*no-existe'
             Get-PhpLastProject -Archivo $apuntada | Should Be $proy
         }
 
-        It "un proyecto nuevo (76) se apunta al terminar, cuando ya existe" {
+        It "un proyecto nuevo (82) se apunta al terminar, cuando ya existe" {
             $nuevo = Join-Path $dir 'blog nuevo'
-            $o = Opcion 76 @('laravel', $nuevo)
+            $o = Opcion 82 @('laravel', $nuevo)
             $o | Should Match ([regex]::Escape("ARGS -Nuevo laravel -Path `"$nuevo`""))
             $o | Should Match ([regex]::Escape("ANTES $proy"))
             Get-PhpLastProject -Archivo $apuntada | Should Be $nuevo

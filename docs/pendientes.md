@@ -222,10 +222,10 @@ en la pagina de xdebug.org cambian (hoy el SHA va en el `title` del enlace).
 La logica testeable va con mutacion (que extensiones faltan, que VS Code se elige), pero
 aqui no hay VS Code, asi que falta verlo en el equipo:
 
-- Con `Start-AndroidApp -Depurar` (opcion 63), que el "Extension Pack for Java" se
+- Con `Start-AndroidApp -Depurar` (opcion 61), que el "Extension Pack for Java" se
   instala solo en tu VS Code -el del equipo- si no estaba, y que al abrirse el
   workspace no hay que instalar nada a mano.
-- Con `Start-PhpDebug` (opcion 79), lo mismo con "PHP Debug".
+- Con `Start-PhpDebug` (opcion 85), lo mismo con "PHP Debug".
 - En la red del trabajo, que la instalacion pasa por el proxy (si falla, el mensaje
   tiene que decirlo y no quedarse callado).
 - Que el proyecto se abre en el MISMO VS Code donde se instalo la extension, y que el
@@ -237,7 +237,7 @@ aqui no hay VS Code, asi que falta verlo en el equipo:
   que con el workspace de dos carpetas basta con eso (la documentacion de VS Code no
   aclara del todo como trata la confianza en un .code-workspace).
 - `Doctor`, seccion *Depuracion (VS Code)*: que nombra el mismo editor que luego usan
-  las opciones 63 y 79, y que la extension que falta pasa a "instalada" despues de
+  las opciones 61 y 85, y que la extension que falta pasa a "instalada" despues de
   depurar una vez.
 
 ### 11. Compilar sin red (--offline) si no cambiaron las dependencias
@@ -247,7 +247,7 @@ Probado con un gradlew.bat de mentira (con mutacion); falta con Gradle de verdad
 - Con el proyecto de 2019 (Gradle 5) y con uno actual: la segunda compilacion dice
   "Sin cambios en las dependencias" y tarda menos que la primera, en la red del
   trabajo.
-- Que tras anadir una dependencia nueva va con red sola, y que tras la opcion 64
+- Que tras anadir una dependencia nueva va con red sola, y que tras la opcion 74
   (limpiar la cache) tambien.
 - Que si la cache no tiene algo, el mensaje de Gradle de esa version lo reconoce
   `Test-GradleOfflineMiss` y repite con red (en Gradle 5 y en el actual).
@@ -259,25 +259,25 @@ Probado con un gradlew.bat de mentira (con mutacion); falta con Gradle de verdad
 Probado con instalaciones de mentira (con mutacion); falta con dos PHP de verdad (p. ej.
 8.4 y 8.2) y un proyecto que pida `"^8.1 <8.4"`:
 
-- Que el servidor (75), las pruebas, el lint (78), revisar (72) y `composer install`
-  usan la 8.2 y lo dicen en una linea; y que Xdebug (79) se instala en esa misma 8.2.
+- Que el servidor (84), las pruebas, el lint (89), revisar (83) y `composer install`
+  usan la 8.2 y lo dicen en una linea; y que Xdebug (85) se instala en esa misma 8.2.
 - Que con un proyecto que no pide version todo sigue con la 8.4 sin decir nada.
 - Que una instalacion de PHP anterior al marcador de origen (sin `.criisdevkit-origen`)
   saca bien su version completa preguntandole a php.
 
-### 13. Abrir un enlace en la app (opcion 80)
+### 13. Abrir un enlace en la app (opcion 67)
 
 El paso por Windows se probo con un .exe de verdad y el shell del telefono con un
 lector equivalente (con mutacion); falta con un telefono y una app con deep links:
 
 - Que `miapp://producto/42?a=1&b=2` llega ENTERO a la app (mirar el `intent.data` en
-  el registro, opcion 62), y que dice que pantalla lo abrio y cuanto tardo.
+  el registro, opcion 63), y que dice que pantalla lo abrio y cuanto tardo.
 - Con un scheme que la app no declara: "no tiene ninguna pantalla que abra ese
   enlace", y codigo 1.
 - Con la app ya delante y la actividad en `singleTop`: "la app ya estaba delante".
 - `-SinPaquete` con un `https://` no verificado: sale el navegador o el selector.
 
-### 14. Ajustes del telefono para probar (opcion 81)
+### 14. Ajustes del telefono para probar (opcion 68)
 
 Probado con un telefono de mentira que responde como el de verdad (las salidas,
 sacadas del codigo de Android) y el paso por Windows con un .exe de verdad (con
@@ -293,7 +293,7 @@ mutacion); falta con telefonos de verdad, uno Android 14 (`-Api 34`) y uno Andro
   nuevo, sin tocar nada.
 - Un movil de verdad que no deje escribir en `/data/local/tmp`: no cambia nada y lo dice.
 
-### 15. Informe de la app para un ticket (opcion 82)
+### 15. Informe de la app para un ticket (opcion 64)
 
 Probado con un telefono de mentira y, de punta a punta, con un adb.exe compilado que
 saca el registro y la foto byte a byte (con mutacion); falta con uno de verdad:
@@ -307,7 +307,7 @@ saca el registro y la foto byte a byte (con mutacion); falta con uno de verdad:
 - `-Completo`: que el bugreport llega dentro del `.zip` y cuanto tarda.
 - Que el `.zip` se abre bien en el Windows del trabajo y se adjunta al gestor de tickets.
 
-### 16. Analisis estatico de PHP (opcion 83)
+### 16. Analisis estatico de PHP (opcion 90)
 
 Probado de verdad en casa con PHP 8.4: baja PHPStan 2.4.0 y 1.12.34 de GitHub contra su
 SHA-256, y encuentra los errores de un proyecto de ejemplo. Falta en el equipo del
@@ -321,7 +321,7 @@ trabajo:
   saltar el aviso del firewall.
 - Un proyecto con Psalm en `vendor\bin`.
 
-### 17. Estilo de codigo PHP (opcion 84)
+### 17. Estilo de codigo PHP (opcion 91)
 
 Probado de verdad en casa con PHP 8.4: el PHP-CS-Fixer del kit (3.95.33, bajado contra
 su SHA-256) revisa, ensena el diff y arregla un proyecto con CRLF sin cambiarle los
@@ -333,7 +333,7 @@ revisa y arregla con phpcbf. Falta:
 - Un proyecto con su propio `.php-cs-fixer.dist.php` y `vendor\`.
 - En el equipo del trabajo: que la descarga pasa por el proxy.
 
-### 18. La consola del framework (opcion 85)
+### 18. La consola del framework (opcion 86)
 
 Probado en casa con PHP 8.4 y un `artisan` de prueba: los argumentos llegan tal cual
 (`-v`, `--env=prod`, con espacios), desde la carpeta del proyecto y con su codigo de
@@ -344,7 +344,7 @@ salida. Falta con proyectos de verdad:
 - En el trabajo, un comando que salga a internet con `-ConProxy`, y que la app sigue
   llegando a lo de `localhost`.
 
-### 19. Los scripts de Composer (opcion 86)
+### 19. Los scripts de Composer (opcion 87)
 
 Probado en casa con PHP 8.4 y Composer 2.11 de verdad: la lista, los argumentos (con
 `-v` y espacios), un `php` a secas, varios comandos seguidos y el codigo de un script
@@ -353,7 +353,7 @@ que falla. Falta:
 - `composer run dev` de un Laravel 11 de verdad (servidor, cola y Vite a la vez) durante
   mas de 5 minutos, y que Ctrl+C lo para todo.
 - En el trabajo: un script que descarga algo, por el proxy, y que `composer install`
-  (76) sigue funcionando igual con el `NO_PROXY` nuevo.
+  (82) sigue funcionando igual con el `NO_PROXY` nuevo.
 
 
 ## Decisiones tomadas

@@ -13,7 +13,7 @@
       - El bundle de CA raiz (cacert.pem) de curl.se, contra su .sha256. Se le
         anade la CA de la empresa (si la hay) para que el HTTPS funcione tanto
         dentro de la red del trabajo (que re-firma todo) como fuera.
-      - PHPStan (analisis estatico, opcion 83) y PHP-CS-Fixer (estilo, opcion
+      - PHPStan (analisis estatico, opcion 90) y PHP-CS-Fixer (estilo, opcion
         84), cuando el proyecto no trae los suyos: el .phar de sus releases de
         GitHub, contra el SHA-256 que GitHub publica de cada archivo (digest).
 #>
@@ -321,9 +321,9 @@ function Resolve-PhpProyecto {
 
             $carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
 
-        La comparten los comandos de PHP que trabajan sobre un proyecto (72, 75
-        a 79 y 83 a 86), que antes la resolvian cada uno a su manera: revisar (72)
-        aceptaba un archivo como carpeta.
+        La comparten los comandos de PHP que trabajan sobre un proyecto (82 a
+        91), que antes la resolvian cada uno a su manera: revisar (83) aceptaba
+        un archivo como carpeta.
     #>
     param([string]$Path)
     $c = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
@@ -702,8 +702,8 @@ function Get-PhpProxyVariables {
     <#
         Las variables con las que PHP y Composer (curl, por debajo) salen por el
         proxy de la empresa. Es el UNICO sitio que las monta: las usan el shell de
-        PHP (71, en Get-ComposerProxyLines), Composer (72, 76 y 86, en
-        Get-ComposerEntorno) y la consola del framework (85).
+        PHP (81, en Get-ComposerProxyLines), Composer (82, 83 y 87, en
+        Get-ComposerEntorno) y la consola del framework (86).
 
           HTTP_PROXY y HTTPS_PROXY  la URL de Get-ComposerProxyUrl (las dos:
                                     curl mira las dos, y Composer avisa si falta
@@ -1162,7 +1162,7 @@ function Write-PhpShell {
 }
 
 # --------------------------------------------------------------------------
-# Analisis estatico (opcion 83): PHPStan, o el PHPStan / Psalm del proyecto
+# Analisis estatico (opcion 90): PHPStan, o el PHPStan / Psalm del proyecto
 # --------------------------------------------------------------------------
 
 # Las herramientas que el kit baja cuando el proyecto no trae la suya: el phar
@@ -1312,7 +1312,7 @@ function Resolve-PhpPhar {
     }
     if (-not $rel) {
         $msg = if ($Restriccion) {
-            "El proyecto pide $($info.Nombre) '$Restriccion' y de esa version GitHub no publica el SHA-256: no se baja sin poder comprobarlo. Instala las dependencias del proyecto (opcion 76) y se usara el suyo, de vendor\bin."
+            "El proyecto pide $($info.Nombre) '$Restriccion' y de esa version GitHub no publica el SHA-256: no se baja sin poder comprobarlo. Instala las dependencias del proyecto (opcion 82) y se usara el suyo, de vendor\bin."
         } else { "GitHub no publica el SHA-256 del ultimo $($info.Nombre): no se baja sin poder comprobarlo." }
         return [PSCustomObject]@{ Ruta = $null; Version = $null; Origen = $null; Error = $msg }
     }
@@ -1330,7 +1330,7 @@ function Resolve-PhpPharDelProyecto {
     <#
         El .phar del kit (Resolve-PhpPhar) para un proyecto, con la version que
         pida su composer.json del paquete de esa herramienta (el Paquete de
-        $PhpKitPhars). Lo comparten el analisis (83) y el estilo (84).
+        $PhpKitPhars). Lo comparten el analisis (90) y el estilo (91).
 
         Devuelve lo de Resolve-PhpPhar (Ruta, Version, Origen, Error) mas
         Restriccion, Quien (para ensenarlo: "2.4.0, el del kit (el proyecto pide
@@ -1378,8 +1378,8 @@ function Write-PhpHerramientaSinResultado {
     <#
         El aviso de cuando la herramienta (-Nombre) no llego a dar resultados (lo
         que escribio no era su JSON): con que codigo salio y lo ultimo que dijo,
-        que es donde suele estar el porque. Lo comparten el analisis (83) y el
-        estilo (84).
+        que es donde suele estar el porque. Lo comparten el analisis (90) y el
+        estilo (91).
     #>
     param([Parameter(Mandatory=$true)][string]$Nombre, [Parameter(Mandatory=$true)]$Crudo)
     Write-Log "$Nombre no llego a dar resultados (codigo $($Crudo.Codigo)). Lo que dijo:" "ERROR"
@@ -1454,7 +1454,7 @@ function Get-PhpAnalisisPlan {
 
     if ($h -eq 'psalm') {
         $err = $null
-        if (-not $vendorPsalm) { $err = 'Psalm no esta en vendor\bin: el kit solo trae PHPStan. Instalalo en el proyecto (composer require --dev vimeo/psalm) o prepara sus dependencias (opcion 76).' }
+        if (-not $vendorPsalm) { $err = 'Psalm no esta en vendor\bin: el kit solo trae PHPStan. Instalalo en el proyecto (composer require --dev vimeo/psalm) o prepara sus dependencias (opcion 82).' }
         elseif (-not $psalmXml) { $err = 'Psalm necesita su psalm.xml en el proyecto (se crea con: vendor\bin\psalm --init).' }
         return [PSCustomObject]@{ Herramienta = 'psalm'; Script = 'vendor\bin\psalm'; Config = $psalmXml; Rutas = @(); SinVendor = $sinVendor; Error = $err }
     }
@@ -1630,7 +1630,7 @@ function Get-PhpAnalisisTop {
 }
 
 # --------------------------------------------------------------------------
-# Estilo de codigo (opcion 84): PHP-CS-Fixer, o el Pint / PHP-CS-Fixer / PHPCS
+# Estilo de codigo (opcion 91): PHP-CS-Fixer, o el Pint / PHP-CS-Fixer / PHPCS
 # del proyecto
 # --------------------------------------------------------------------------
 
@@ -1673,12 +1673,12 @@ function Get-PhpEstiloPlan {
     }
     $plan.Herramienta = $h
     if ($h -eq 'pint') {
-        if (-not (& $en 'vendor\bin\pint')) { $plan.Error = "El proyecto usa Laravel Pint$(if ($cfgPint) { ' (pint.json)' }) pero no esta en vendor\bin: prepara sus dependencias (opcion 76)." }
+        if (-not (& $en 'vendor\bin\pint')) { $plan.Error = "El proyecto usa Laravel Pint$(if ($cfgPint) { ' (pint.json)' }) pero no esta en vendor\bin: prepara sus dependencias (opcion 82)." }
         $plan.Script = 'vendor\bin\pint'; $plan.Config = $cfgPint
         return $plan
     }
     if ($h -eq 'phpcs') {
-        if (-not (& $en 'vendor\bin\phpcs')) { $plan.Error = "El proyecto usa PHPCS$(if ($cfgPhpcs) { " ($cfgPhpcs)" }) pero no esta en vendor\bin: prepara sus dependencias (opcion 76)." }
+        if (-not (& $en 'vendor\bin\phpcs')) { $plan.Error = "El proyecto usa PHPCS$(if ($cfgPhpcs) { " ($cfgPhpcs)" }) pero no esta en vendor\bin: prepara sus dependencias (opcion 82)." }
         $plan.Script = 'vendor\bin\phpcs'; $plan.Corrector = 'vendor\bin\phpcbf'; $plan.Config = $cfgPhpcs
     }
     else {
@@ -1863,7 +1863,7 @@ function Backup-PhpEstilo {
 }
 
 # --------------------------------------------------------------------------
-# La consola del framework (opcion 85): php artisan, php bin/console...
+# La consola del framework (opcion 86): php artisan, php bin/console...
 # --------------------------------------------------------------------------
 
 # Donde tiene cada framework su consola, en el orden en que se mira. La de
@@ -1885,7 +1885,7 @@ function Get-PhpConsolaFramework {
 function Split-PhpConsolaArgs {
     <#
         Separa, de lo que se le pasa al comando, las opciones del kit y lo que va
-        al framework (opcion 85) o al script de Composer (opcion 86, donde
+        al framework (opcion 86) o al script de Composer (opcion 87, donde
         -ConProxy no hace falta: Composer siempre lleva el proxy). Las del kit
         solo cuentan AL PRINCIPIO y con su nombre
         entero (-Path <carpeta>, -Version <linea de PHP>, -ConProxy); lo demas,
@@ -1940,7 +1940,7 @@ function Get-PhpConsolaEntorno {
 }
 
 # --------------------------------------------------------------------------
-# Los scripts de Composer (opcion 86): composer run-script con el PHP del
+# Los scripts de Composer (opcion 87): composer run-script con el PHP del
 # proyecto
 # --------------------------------------------------------------------------
 

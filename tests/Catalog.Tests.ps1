@@ -573,21 +573,8 @@ Describe "Cobertura del catalogo" {
         $txt | Should Match 'Get-RuntimeCatalog'
     }
 
-    # Cada opcion del menu llama a un .bat de la raiz. Uno mal escrito solo se
-    # notaria al pulsarlo.
-    It "todos los .bat que invoca el menu existen" {
-        $raiz = Split-Path -Parent $PSScriptRoot
-        $txt = Get-Content (Resolve-KitScript -Nombre "Menu.ps1") -Raw
-        $bats = @([regex]::Matches($txt, "Bat\s*=\s*'([^']+\.bat)'") | ForEach-Object { $_.Groups[1].Value })
-        $bats.Count | Should BeGreaterThan 5
-        # Se comprueba con el MISMO resolutor que usa el menu al ejecutarlos.
-        # Antes esto miraba "raiz o bin" por su cuenta, y por eso no detecto
-        # que el menu solo miraba la raiz: la prueba y el codigo resolvian
-        # las rutas de forma distinta.
-        foreach ($b in ($bats | Sort-Object -Unique)) {
-            if (-not (Resolve-KitCommand -Nombre $b)) { throw "el menu invoca $b y no existe" }
-        }
-    }
+    # Que todos los .bat que invoca el menu existan se prueba en Menu.Tests.ps1,
+    # con sus opciones de verdad (Get-Opciones) y no leyendo su texto.
 
     # Los Setup y los Start se componen a partir del catalogo, asi que se
     # comprueban aparte de los literales.

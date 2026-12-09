@@ -46,11 +46,11 @@ $carpeta = Resolve-PhpProyecto -Path $op.Path; if (-not $carpeta) { exit 1 }
 $fw = Get-PhpConsolaFramework -Proyecto $carpeta
 if (-not $fw) {
     Write-Host "En $carpeta no hay consola de un framework: ni artisan (Laravel), ni bin\console (Symfony), ni spark, bin\cake.php o yii." -ForegroundColor Red
-    Write-Host "Para un script suelto, el shell de PHP (opcion 71):  php mi-script.php" -ForegroundColor White
+    Write-Host "Para un script suelto, el shell de PHP (opcion 81):  php mi-script.php" -ForegroundColor White
     exit 1
 }
 if (-not (Test-Path -LiteralPath (Join-Path $carpeta 'vendor\autoload.php'))) {
-    Write-Host "$($fw.Framework) no arranca sin sus dependencias (falta vendor\). Preparalas antes: opcion 76, o" -ForegroundColor Red
+    Write-Host "$($fw.Framework) no arranca sin sus dependencias (falta vendor\). Preparalas antes: opcion 82, o" -ForegroundColor Red
     Write-Host "  .\bin\start\Start-PhpProject.bat -Path `"$carpeta`"" -ForegroundColor White
     exit 1
 }

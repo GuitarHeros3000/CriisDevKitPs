@@ -132,7 +132,7 @@ if ($Outdated) {
         Write-Host "No esta Composer para mirar las dependencias (reinstala con Setup-PhpEnv)." -ForegroundColor Yellow
     }
     elseif (-not (Test-Path -LiteralPath (Join-Path $carpeta 'vendor'))) {
-        Write-Host "No hay vendor\: haz antes 'composer install' (opcion 76) para poder comparar versiones." -ForegroundColor Yellow
+        Write-Host "No hay vendor\: haz antes 'composer install' (opcion 82) para poder comparar versiones." -ForegroundColor Yellow
     }
     else {
         Write-Host "Dependencias con version nueva (composer outdated)..." -ForegroundColor Yellow
