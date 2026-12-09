@@ -2935,7 +2935,7 @@ function Save-AdbSalida {
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Adb
-    $psi.Arguments = (@($Argumentos | ForEach-Object { if ($_ -eq '' -or $_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' ')
+    $psi.Arguments = Join-ArgumentosWindows -Argumentos $Argumentos
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true

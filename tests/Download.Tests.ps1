@@ -637,3 +637,44 @@ Describe "Firma Authenticode" {
         }
     }
 }
+
+Describe "Entrecomillar argumentos para un programa de Windows" {
+
+    # Un programa de verdad (Windows le parte la linea como a adb o a php) que dice
+    # cada argumento que recibio, entre < >.
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ('args-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $exe = Join-Path $dir 'eco.exe'
+    Add-Type -OutputAssembly $exe -OutputType ConsoleApplication -TypeDefinition 'public static class Eco { public static void Main(string[] a) { foreach (var x in a) System.Console.Write("<" + x + ">"); } }'
+    function Recibe {
+        param([string[]]$A)
+        $psi = New-Object Diagnostics.ProcessStartInfo $exe
+        $psi.Arguments = Join-ArgumentosWindows -Argumentos $A
+        $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true
+        $pr = [Diagnostics.Process]::Start($psi); $o = $pr.StandardOutput.ReadToEnd(); $pr.WaitForExit(); $o
+    }
+
+    It "cada argumento llega entero y tal cual, por raro que sea" {
+        $casos = @('simple', '', 'con espacio', 'C:\Mis cosas\', 'C:\ruta\', 'a"b', 'a\"b', '\\servidor\carpeta\x y\', "con`ttab", 'final\\', 'C:\a b\\', '"entre comillas"')
+        Recibe $casos | Should Be (($casos | ForEach-Object { "<$_>" }) -join '')
+    }
+    It "lo que no lo necesita va sin comillas: la linea queda como antes" {
+        Join-ArgumentosWindows -Argumentos @('-s', 'emulator-5554', 'exec-out', 'C:\ruta\sin\espacios\') | Should Be '-s emulator-5554 exec-out C:\ruta\sin\espacios\'
+    }
+    It "la barra final de una ruta con espacios va doblada (antes se comia la comilla de cierre)" {
+        ConvertTo-ArgumentoWindows -Texto 'C:\Mis cosas\' | Should Be '"C:\Mis cosas\\"'
+        ConvertTo-ArgumentoWindows -Texto 'a\"b' | Should Be '"a\\\"b"'
+        ConvertTo-ArgumentoWindows -Texto '' | Should Be '""'
+    }
+    It "el informe de Android y las herramientas de PHP usan esta, y no una copia" {
+        foreach ($n in 'Android.ps1', 'Php.ps1') {
+            $t = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) "lib\$n"))
+            $t | Should Match ([regex]::Escape('$psi.Arguments = Join-ArgumentosWindows -Argumentos $Argumentos'))
+            # La copia de antes (ConvertTo-AdbShellArg tiene otro -replace parecido,
+            # que es para el shell del telefono y se queda).
+            $t | Should Not Match ([regex]::Escape("{ '`"' + (`$_ -replace '`"', '\`"') + '`"' }"))
+        }
+    }
+
+    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+}
