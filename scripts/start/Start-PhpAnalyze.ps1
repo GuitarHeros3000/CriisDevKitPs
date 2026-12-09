@@ -104,7 +104,7 @@ else {
     $restr = $null
     $cj = Join-Path $carpeta 'composer.json'
     if (Test-Path -LiteralPath $cj) { $restr = Get-ComposerPaqueteRestriccion -Json ([IO.File]::ReadAllText($cj)) -Paquete 'phpstan/phpstan' }
-    $phar = Resolve-PhpStanPhar -Restriccion $restr -Actualizar:$Actualizar
+    $phar = Resolve-PhpPhar -Herramienta phpstan -Restriccion $restr -Actualizar:$Actualizar
     if ($phar.Error) { Write-Log $phar.Error "ERROR"; Write-Host ""; exit 1 }
     if ($phar.Origen -eq 'sin-red') { Write-Log "Sin respuesta de GitHub: se usa el PHPStan $($phar.Version) que ya habia." "WARN" }
     $script = $phar.Ruta

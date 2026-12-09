@@ -49,6 +49,7 @@ evalua bien.
 | Composer | `getcomposer.org` (canal estable de `/versions`) | el **SHA-256** del `.sha256sum` de junto al `.phar` |
 | Bundle de CA raiz (`cacert.pem`) | `curl.se` | su **SHA-256** |
 | PHPStan (opcion 83, si el proyecto no trae el suyo) | sus releases de GitHub (`phpstan.phar`) | el **SHA-256** que GitHub publica de cada archivo (`digest`) |
+| PHP-CS-Fixer (opcion 84, si el proyecto no trae formateador) | sus releases de GitHub (`php-cs-fixer.phar`) | igual: el **SHA-256** (`digest`) |
 
 Se elige la version **NTS** (sin hilos), que es la de linea de comandos, de 64 bits. En
 una maquina ARM se usa la x64 emulada (PHP no publica build nativa para Windows ARM,
@@ -234,6 +235,42 @@ hasta el 10. Psalm no tiene nivel por linea de comandos: va en su `psalm.xml`.
 Sin `vendor\` (sin `composer install`), PHPStan no conoce las clases de las dependencias
 y saldrian como que no existen: si el proyecto usa paquetes, el kit avisa antes de
 empezar.
+
+## Estilo de codigo (revisar o arreglar)
+
+Menu, opcion **84**, o `Start-PhpStyle.bat`. El formato del codigo: espacios, llaves,
+sangria, lineas en blanco...
+
+```powershell
+.\bin\start\Start-PhpStyle.bat                  revisa (no cambia nada)
+.\bin\start\Start-PhpStyle.bat -Diff            y ensena que cambiaria
+.\bin\start\Start-PhpStyle.bat -Arreglar        lo arregla (antes guarda una copia)
+.\bin\start\Start-PhpStyle.bat -Rutas src\Controller -Arreglar
+```
+
+**Con que.** El formateador del proyecto si lo trae en `vendor\bin`, con sus reglas:
+**Laravel Pint**, **PHP-CS-Fixer** o **PHPCS** (que arregla con `phpcbf`), en ese orden.
+Si no trae ninguno, el **PHP-CS-Fixer del kit**, bajado como el PHPStan de la opcion 83
+(de GitHub, contra su SHA-256), con la configuracion del proyecto
+(`.php-cs-fixer.dist.php`) si la tiene, o **PSR-12** sobre las carpetas del
+`composer.json` (tambien las de pruebas). Si el proyecto tiene `pint.json` o
+`phpcs.xml` pero no la herramienta, el kit no lo cambia por PSR-12 (no son sus
+reglas): te dice que instales sus dependencias (opcion 76).
+
+**Revisar no toca nada**: dice que archivos no cumplen (con PHPCS, cada aviso con su
+linea, y cuales no se arreglan solos) y sale con 1. **`-Arreglar`** primero revisa,
+copia los archivos que va a cambiar a `%LOCALAPPDATA%\CriisDevKit\estilo-copias`
+(se guardan las 10 ultimas), los arregla, y vuelve a revisar para decirte lo que
+queda: lo que no se arregla solo, como una clase sin namespace. Con git no hace falta
+la copia, pero no todos los proyectos estan en git.
+
+**Lo que no hace.** No deja nada en el proyecto: sin configuracion, PHP-CS-Fixer
+ofrece crear una y, como nadie contesta, la crea en el proyecto junto con un
+`.gitignore` (comprobado con la 3.95); la PSR-12 del kit va en un archivo temporal
+fuera. Y respeta el salto de linea del proyecto: PSR-12 pide LF, y en un proyecto de
+Windows con CRLF daria por mal formateados todos los archivos y al arreglar mezclaria
+los dos. El kit mira cual usa la mayoria de los `.php` y se lo dice a PHP-CS-Fixer (a
+PHPCS, le quita la regla de LF).
 
 ## Depurar con Xdebug en VS Code
 

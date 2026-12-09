@@ -873,20 +873,20 @@ Describe "PHP: analisis estatico (PHPStan / Psalm, opcion 83)" {
 
     Context "que version de PHPStan" {
         It "la mas nueva estable con su SHA-256 publicado (ni borradores, ni previas, ni sin digest)" {
-            $r = Select-PhpStanRelease -Releases $releases
+            $r = Select-PhpPharRelease -Releases $releases
             "$($r.Version)|$($r.Sha256)|$($r.Url)" | Should Be "2.4.0|$('a' * 64)|https://github.com/phpstan/phpstan/releases/download/2.4.0/phpstan.phar"
         }
         It "la que pide el composer.json, si la hay" {
-            (Select-PhpStanRelease -Releases $releases -Restriccion '^1.12').Version | Should Be '1.12.34'
-            (Select-PhpStanRelease -Releases $releases -Restriccion '~2.3.0') | Should BeNullOrEmpty
-            (Select-PhpStanRelease -Releases $releases -Restriccion '1.12.27') | Should BeNullOrEmpty
-            (Select-PhpStanRelease -Releases $releases -Restriccion '^3.0') | Should BeNullOrEmpty
+            (Select-PhpPharRelease -Releases $releases -Restriccion '^1.12').Version | Should Be '1.12.34'
+            (Select-PhpPharRelease -Releases $releases -Restriccion '~2.3.0') | Should BeNullOrEmpty
+            (Select-PhpPharRelease -Releases $releases -Restriccion '1.12.27') | Should BeNullOrEmpty
+            (Select-PhpPharRelease -Releases $releases -Restriccion '^3.0') | Should BeNullOrEmpty
         }
         It "una version suelta es esa exacta; lo que no se entiende no vale (no se baja otra rama)" {
-            (Select-PhpStanRelease -Releases $releases -Restriccion '1.12.34').Version | Should Be '1.12.34'
-            (Select-PhpStanRelease -Releases $releases -Restriccion '1.12.x-dev') | Should BeNullOrEmpty
-            (Select-PhpStanRelease -Releases $releases -Restriccion 'dev-main') | Should BeNullOrEmpty
-            (Select-PhpStanRelease -Releases $releases -Restriccion '^1.12 || ^2.0').Version | Should Be '2.4.0'
+            (Select-PhpPharRelease -Releases $releases -Restriccion '1.12.34').Version | Should Be '1.12.34'
+            (Select-PhpPharRelease -Releases $releases -Restriccion '1.12.x-dev') | Should BeNullOrEmpty
+            (Select-PhpPharRelease -Releases $releases -Restriccion 'dev-main') | Should BeNullOrEmpty
+            (Select-PhpPharRelease -Releases $releases -Restriccion '^1.12 || ^2.0').Version | Should Be '2.4.0'
         }
         It "el modo estricto es solo para elegir: el de avisar sigue sin avisar en falso" {
             $casos = @(@('2.4.0', '1.12.27'), @('2.4.0', 'dev-main'), @('1.12.27', '1.12.27'), @('2.4.0', '^2.0 || dev-main'), @('8.2.27', 'v8.2.27'))
@@ -894,7 +894,7 @@ Describe "PHP: analisis estatico (PHPStan / Psalm, opcion 83)" {
                 Should Be 'False/True False/True True/True True/True True/True'
         }
         It "por version, no por texto (2.10 va despues de 2.9)" {
-            (Select-PhpStanRelease -Releases @((Rel '2.9.0' "sha256:$sha1"), (Rel '2.10.0' "sha256:$sha1"))).Version | Should Be '2.10.0'
+            (Select-PhpPharRelease -Releases @((Rel '2.9.0' "sha256:$sha1"), (Rel '2.10.0' "sha256:$sha1"))).Version | Should Be '2.10.0'
         }
         It "la restriccion sale de require-dev o de require" {
             Get-ComposerPaqueteRestriccion -Json '{"require-dev":{"phpstan/phpstan":"^1.10"}}' -Paquete 'phpstan/phpstan' | Should Be '^1.10'
@@ -908,23 +908,23 @@ Describe "PHP: analisis estatico (PHPStan / Psalm, opcion 83)" {
         $dir = Join-Path $RaizTmp 'herramientas-locales'
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
         foreach ($n in 'phpstan-2.4.0.phar', 'phpstan-1.12.34.phar', 'phpstan-2.10.0.phar', 'phpstan-x.phar', 'otro.txt') { [IO.File]::WriteAllText((Join-Path $dir $n), 'x') }
-        $loc = @(Get-PhpStanLocales -Dir $dir)
+        $loc = @(Get-PhpPharLocales -Dir $dir)
         $ahora = [datetime]'2026-12-09 12:00'
 
         It "los que hay, el mas nuevo primero (por version)" {
             ($loc | ForEach-Object { $_.Version }) -join ' ' | Should Be '2.10.0 2.4.0 1.12.34'
         }
         It "con lo que pide el proyecto: el que lo cumpla, aunque haga mucho que no se pregunta" {
-            (Select-PhpStanLocal -Locales $loc -Restriccion '^1.12' -Ahora $ahora).Version | Should Be '1.12.34'
-            Select-PhpStanLocal -Locales $loc -Restriccion '^3.0' -Ahora $ahora | Should BeNullOrEmpty
+            (Select-PhpPharLocal -Locales $loc -Restriccion '^1.12' -Ahora $ahora).Version | Should Be '1.12.34'
+            Select-PhpPharLocal -Locales $loc -Restriccion '^3.0' -Ahora $ahora | Should BeNullOrEmpty
         }
         It "sin restriccion: el mas nuevo si se pregunto hace menos de una semana" {
-            (Select-PhpStanLocal -Locales $loc -Comprobado $ahora.AddDays(-3) -Ahora $ahora).Version | Should Be '2.10.0'
-            Select-PhpStanLocal -Locales $loc -Comprobado $ahora.AddDays(-8) -Ahora $ahora | Should BeNullOrEmpty
-            Select-PhpStanLocal -Locales $loc -Ahora $ahora | Should BeNullOrEmpty
+            (Select-PhpPharLocal -Locales $loc -Comprobado $ahora.AddDays(-3) -Ahora $ahora).Version | Should Be '2.10.0'
+            Select-PhpPharLocal -Locales $loc -Comprobado $ahora.AddDays(-8) -Ahora $ahora | Should BeNullOrEmpty
+            Select-PhpPharLocal -Locales $loc -Ahora $ahora | Should BeNullOrEmpty
             # Un reloj que fue para atras tampoco vale.
-            Select-PhpStanLocal -Locales $loc -Comprobado $ahora.AddDays(1) -Ahora $ahora | Should BeNullOrEmpty
-            Select-PhpStanLocal -Locales @() -Comprobado $ahora -Ahora $ahora | Should BeNullOrEmpty
+            Select-PhpPharLocal -Locales $loc -Comprobado $ahora.AddDays(1) -Ahora $ahora | Should BeNullOrEmpty
+            Select-PhpPharLocal -Locales @() -Comprobado $ahora -Ahora $ahora | Should BeNullOrEmpty
         }
     }
 
@@ -936,27 +936,27 @@ Describe "PHP: analisis estatico (PHPStan / Psalm, opcion 83)" {
 
         It "sin nada: pregunta, baja la ultima comprobando su SHA-256 y apunta cuando pregunto" {
             $d = Join-Path $RaizTmp 'stan-1'; $script:Pagina1 = $releases
-            $r = Resolve-PhpStanPhar -Dir $d -Ahora $ahora
+            $r = Resolve-PhpPhar -Dir $d -Ahora $ahora
             "$($r.Origen)|$($r.Version)|$(Split-Path -Leaf $r.Ruta)" | Should Be 'bajado|2.4.0|phpstan-2.4.0.phar'
             Assert-MockCalled Invoke-Download -Scope It -Times 1 -Exactly -ParameterFilter { $Sha256 -eq ('a' * 64) -and $OutFile -like '*phpstan-2.4.0.phar' }
             [datetime]::Parse(([IO.File]::ReadAllText((Join-Path $d 'phpstan-comprobado.txt'))), $null, 'RoundtripKind') | Should Be $ahora
         }
         It "la segunda vez, el mismo dia: el que hay, sin preguntar" {
             $d = Join-Path $RaizTmp 'stan-1'
-            $r = Resolve-PhpStanPhar -Dir $d -Ahora $ahora.AddHours(2)
+            $r = Resolve-PhpPhar -Dir $d -Ahora $ahora.AddHours(2)
             "$($r.Origen)|$($r.Version)" | Should Be 'local|2.4.0'
             Assert-MockCalled Invoke-JsonApi -Scope It -Times 0 -Exactly
         }
         It "una version de la rama vieja que no esta entre las 100 primeras: mira la pagina siguiente" {
             $d = Join-Path $RaizTmp 'stan-2'
             $script:Pagina1 = @(1..100 | ForEach-Object { Rel "2.0.$_" "sha256:$sha1" })
-            $r = Resolve-PhpStanPhar -Dir $d -Restriccion '^1.12' -Ahora $ahora
+            $r = Resolve-PhpPhar -Dir $d -Restriccion '^1.12' -Ahora $ahora
             "$($r.Origen)|$($r.Version)" | Should Be 'bajado|1.12.34'
             Assert-MockCalled Invoke-JsonApi -Scope It -Times 1 -Exactly -ParameterFilter { $Uri -match 'page=2' }
         }
         It "si lo que pide el proyecto no tiene SHA-256: no lo baja, y dice que use el suyo (76)" {
             $d = Join-Path $RaizTmp 'stan-3'; $script:Pagina1 = $releases
-            $r = Resolve-PhpStanPhar -Dir $d -Restriccion '1.12.27' -Ahora $ahora
+            $r = Resolve-PhpPhar -Dir $d -Restriccion '1.12.27' -Ahora $ahora
             $r.Ruta | Should BeNullOrEmpty
             $r.Error | Should Match "'1\.12\.27'.*opcion 76"
             Assert-MockCalled Invoke-Download -Scope It -Times 0 -Exactly
@@ -972,11 +972,11 @@ Describe "PHP: analisis estatico (PHPStan / Psalm, opcion 83)" {
             $d = Join-Path $RaizTmp 'stan-4'; New-Item -ItemType Directory -Path $d -Force | Out-Null
             [IO.File]::WriteAllText((Join-Path $d 'phpstan-2.3.0.phar'), 'x')
             [IO.File]::WriteAllText((Join-Path $d 'phpstan-comprobado.txt'), $ahora.AddDays(-30).ToString('o'))
-            $r = Resolve-PhpStanPhar -Dir $d -Ahora $ahora
+            $r = Resolve-PhpPhar -Dir $d -Ahora $ahora
             "$($r.Origen)|$($r.Version)" | Should Be 'sin-red|2.3.0'
         }
         It "sin ninguno: el error, para el usuario" {
-            (Resolve-PhpStanPhar -Dir (Join-Path $RaizTmp 'stan-5') -Ahora $ahora).Error | Should Match 'api\.github\.com'
+            (Resolve-PhpPhar -Dir (Join-Path $RaizTmp 'stan-5') -Ahora $ahora).Error | Should Match 'api\.github\.com'
         }
     }
 
@@ -1150,5 +1150,219 @@ public static class PhpFalso {
         $LASTEXITCODE | Should Be 1
         $o | Should Match 'No se sabe que revisar'
         $o | Should Match '-Rutas'
+    }
+}
+
+Describe "PHP: estilo de codigo (PHP-CS-Fixer / Pint / PHPCS, opcion 84)" {
+
+    function Proyecto {
+        param([string]$Nombre, [string]$Composer, [string[]]$Archivos = @(), [string[]]$Carpetas = @())
+        $p = Join-Path $RaizTmp "estilo-$Nombre"
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        if ($Composer) { [IO.File]::WriteAllText((Join-Path $p 'composer.json'), $Composer) }
+        foreach ($c in $Carpetas) { New-Item -ItemType Directory -Path (Join-Path $p $c) -Force | Out-Null }
+        foreach ($a in $Archivos) { New-Item -ItemType Directory -Path (Split-Path -Parent (Join-Path $p $a)) -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $p $a), 'x') }
+        return $p
+    }
+    function Plan { param($P) "$($P.Herramienta)|$($P.Script)|$($P.Corrector)|$($P.Config)|$(@($P.Rutas) -join ',')|$($P.Error)" }
+
+    Context "con que se revisa" {
+        It "el del proyecto, por orden: Pint, PHP-CS-Fixer, PHPCS" {
+            $todos = Proyecto 'todos' -Archivos 'vendor\bin\pint', 'vendor\bin\php-cs-fixer', 'vendor\bin\phpcs', 'pint.json'
+            Plan (Get-PhpEstiloPlan -Proyecto $todos) | Should Be 'pint|vendor\bin\pint||pint.json||'
+            $fixer = Proyecto 'fixer' -Archivos 'vendor\bin\php-cs-fixer', 'vendor\bin\phpcs', '.php-cs-fixer.dist.php'
+            Plan (Get-PhpEstiloPlan -Proyecto $fixer) | Should Be 'php-cs-fixer|vendor\bin\php-cs-fixer||.php-cs-fixer.dist.php||'
+            $cs = Proyecto 'phpcs' -Archivos 'vendor\bin\phpcs', 'phpcs.xml.dist'
+            Plan (Get-PhpEstiloPlan -Proyecto $cs) | Should Be 'phpcs|vendor\bin\phpcs|vendor\bin\phpcbf|phpcs.xml.dist||'
+            (Get-PhpEstiloPlan -Proyecto $todos -Herramienta 'PHPCS').Herramienta | Should Be 'phpcs'
+        }
+        It "sin herramienta: el PHP-CS-Fixer del kit, con la configuracion del proyecto si la tiene" {
+            Plan (Get-PhpEstiloPlan -Proyecto (Proyecto 'kit-cfg' -Archivos '.php-cs-fixer.php', '.php-cs-fixer.dist.php')) | Should Be 'php-cs-fixer|||.php-cs-fixer.php||'
+        }
+        It "sin herramienta ni configuracion: las carpetas del composer.json, tambien las de pruebas" {
+            $c = '{"autoload":{"psr-4":{"App\\":"src/"}},"autoload-dev":{"psr-4":{"Tests\\":"tests/"},"classmap":["database/"]}}'
+            Plan (Get-PhpEstiloPlan -Proyecto (Proyecto 'kit-rutas' -Composer $c -Carpetas 'src', 'tests', 'lib')) | Should Be 'php-cs-fixer||||src,tests|'
+            Plan (Get-PhpEstiloPlan -Proyecto (Proyecto 'kit-sueltas' -Carpetas 'app', 'tests', 'public')) | Should Be 'php-cs-fixer||||app,tests|'
+        }
+        It "la configuracion de Pint o PHPCS sin la herramienta: no se cambia por PSR-12, se dice" {
+            (Get-PhpEstiloPlan -Proyecto (Proyecto 'pint-sin' -Archivos 'pint.json')).Error | Should Match 'Laravel Pint \(pint\.json\).*opcion 76'
+            (Get-PhpEstiloPlan -Proyecto (Proyecto 'phpcs-sin' -Archivos 'phpcs.xml')).Error | Should Match 'PHPCS \(phpcs\.xml\).*opcion 76'
+            (Get-PhpEstiloPlan -Proyecto (Proyecto 'nada' -Carpetas 'src') -Herramienta 'phpcs').Error | Should Match 'PHPCS pero no esta'
+            (Get-PhpEstiloPlan -Proyecto (Proyecto 'nada' -Carpetas 'src') -Herramienta 'prettier').Error | Should Match "no 'prettier'"
+        }
+        It "la configuracion, en el orden en que la buscan" {
+            (Get-PhpEstiloPlan -Proyecto (Proyecto 'orden-cs' -Archivos 'vendor\bin\phpcs', 'phpcs.xml.dist', 'phpcs.xml', '.phpcs.xml')).Config | Should Be '.phpcs.xml'
+            (Get-PhpEstiloPlan -Proyecto (Proyecto 'orden-cs2' -Archivos 'vendor\bin\phpcs', 'phpcs.xml.dist', 'phpcs.xml')).Config | Should Be 'phpcs.xml'
+        }
+        It "las rutas del composer.json: con -ConDev, tambien las de autoload-dev" {
+            $c = '{"autoload":{"psr-4":{"App\\":"src/"}},"autoload-dev":{"psr-4":{"Tests\\":"tests/"}}}'
+            $p = Proyecto 'condev' -Composer $c -Carpetas 'src', 'tests'
+            (Get-ComposerAutoloadRutas -Json $c -Proyecto $p) -join ',' | Should Be 'src'
+            (Get-ComposerAutoloadRutas -Json $c -Proyecto $p -ConDev) -join ',' | Should Be 'src,tests'
+            (Get-ComposerAutoloadRutas -Json '{"autoload-dev":{"psr-4":{"Tests\\":"tests/"}}}' -Proyecto $p -ConDev) -join ',' | Should Be 'tests'
+        }
+    }
+
+    Context "el salto de linea del proyecto" {
+        $p = Join-Path $RaizTmp 'estilo-eol'
+        New-Item -ItemType Directory -Path (Join-Path $p 'src\Sub'), (Join-Path $p 'tests') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'src\A.php'), "<?php`r`n")
+        [IO.File]::WriteAllText((Join-Path $p 'src\Sub\B.php'), "<?php`r`n")
+        [IO.File]::WriteAllText((Join-Path $p 'src\C.php'), "<?php`n")
+        [IO.File]::WriteAllText((Join-Path $p 'src\no.txt'), "a`nb`nc`n")
+        [IO.File]::WriteAllText((Join-Path $p 'tests\T1.php'), "<?php`n")
+        [IO.File]::WriteAllText((Join-Path $p 'tests\T2.php'), "<?php`n")
+        [IO.File]::WriteAllText((Join-Path $p 'tests\T3.php'), "<?php`n")
+
+        It "el de la mayoria de sus .php (CRLF, lo normal en Windows, o LF)" {
+            (Get-PhpFinDeLinea -Proyecto $p -Rutas @('src')) | Should Be "`r`n"
+            (Get-PhpFinDeLinea -Proyecto $p -Rutas @('src', 'tests')) | Should Be "`n"
+            (Get-PhpFinDeLinea -Proyecto $p -Rutas @('src\A.php')) | Should Be "`r`n"
+            (Get-PhpFinDeLinea -Proyecto $p -Rutas @()) | Should Be "`n"
+        }
+        It "mira como mucho -Max archivos" {
+            # Los dos primeros son CRLF y detras van tres LF: con -Max 2 no llega a ellos.
+            $r = @('src\A.php', 'src\Sub\B.php', 'tests')
+            (Get-PhpFinDeLinea -Proyecto $p -Rutas $r -Max 2) | Should Be "`r`n"
+            (Get-PhpFinDeLinea -Proyecto $p -Rutas $r) | Should Be "`n"
+        }
+    }
+
+    It "la configuracion de PSR-12 que pone el kit: sus carpetas, sus archivos y su salto de linea" {
+        $t = Get-PhpCsFixerConfigTexto -Carpetas @('C:\Mis proy\src', "C:\o'brien\tests") -Archivos @('C:\p\x.php') -FinDeLinea "`r`n"
+        $t | Should Match ([regex]::Escape("->setRules(['@PSR12' => true])"))
+        $t | Should Match ([regex]::Escape('->setUsingCache(false)'))
+        $t | Should Match ([regex]::Escape('->setLineEnding("\r\n")'))
+        $t | Should Match ([regex]::Escape("PhpCsFixer\Finder::create()->in(['C:/Mis proy/src', 'C:/o\'brien/tests'])->append(['C:/p/x.php'])"))
+        $l = Get-PhpCsFixerConfigTexto -Carpetas @('C:\p\src')
+        $l | Should Match ([regex]::Escape('->setLineEnding("\n")'))
+        $l | Should Not Match 'append'
+    }
+
+    Context "como se le llama" {
+        It "PHP-CS-Fixer: JSON, sin preguntar, con la configuracion; revisar es --dry-run --diff" {
+            (Get-PhpEstiloArgs -Herramienta 'php-cs-fixer' -Script 'C:\h\php-cs-fixer-3.95.33.phar' -Config 'C:\t\cfg.php') -join ' ' |
+                Should Be 'C:\h\php-cs-fixer-3.95.33.phar fix --format=json --no-interaction --show-progress=none --config=C:\t\cfg.php --dry-run --diff'
+            (Get-PhpEstiloArgs -Herramienta 'php-cs-fixer' -Script 'vendor\bin\php-cs-fixer' -Config '.php-cs-fixer.php' -Solo @('src\A.php') -Arreglar) -join ' ' |
+                Should Be 'vendor\bin\php-cs-fixer fix --format=json --no-interaction --show-progress=none --config=.php-cs-fixer.php --path-mode=intersection src\A.php'
+        }
+        It "Pint: JSON, y --test para revisar" {
+            (Get-PhpEstiloArgs -Herramienta 'pint' -Script 'vendor\bin\pint' -Solo @('app')) -join ' ' | Should Be 'vendor\bin\pint --format=json --test app'
+            (Get-PhpEstiloArgs -Herramienta 'pint' -Script 'vendor\bin\pint' -Arreglar) -join ' ' | Should Be 'vendor\bin\pint --format=json'
+        }
+        It "PHPCS: sin configuracion, PSR-12 sobre las rutas (sin la regla de LF si el proyecto es CRLF); phpcbf sin informe" {
+            (Get-PhpEstiloArgs -Herramienta 'phpcs' -Script 'vendor\bin\phpcs' -Rutas @('src', 'tests') -SinFinDeLinea) -join ' ' |
+                Should Be 'vendor\bin\phpcs -q --no-colors --report=json --standard=PSR12 --exclude=Generic.Files.LineEndings src tests'
+            (Get-PhpEstiloArgs -Herramienta 'phpcs' -Script 'vendor\bin\phpcs' -Config 'phpcs.xml' -Rutas @('src')) -join ' ' | Should Be 'vendor\bin\phpcs -q --no-colors --report=json'
+            (Get-PhpEstiloArgs -Herramienta 'phpcs' -Script 'vendor\bin\phpcs' -Config 'phpcs.xml' -Solo @('src\A.php')) -join ' ' | Should Be 'vendor\bin\phpcs -q --no-colors --report=json src\A.php'
+            (Get-PhpEstiloArgs -Herramienta 'phpcs' -Script 'vendor\bin\phpcbf' -Rutas @('src') -Arreglar) -join ' ' | Should Be 'vendor\bin\phpcbf -q --no-colors --standard=PSR12 src'
+        }
+    }
+
+    Context "leer lo que dicen" {
+        $pr = 'C:\proyectos\app'
+        It "PHP-CS-Fixer (lo que escribio la 3.95 de verdad): los archivos, relativos, con su diff" {
+            $j = '{"about":"PHP CS Fixer 3.95.33 (f255e45) Adalbertus","files":[{"name":"src\\Mal.php","diff":"--- a\n+++ b\n@@ -1 +1 @@\n-x\n+y\n"},{"name":"tests\\MalTest.php"}],"time":{"total":0.013},"memory":20}'
+            $r = ConvertFrom-PhpCsFixerJson -Salida $j -Proyecto $pr
+            ($r.Archivos | ForEach-Object { "$($_.Archivo)=$([bool]$_.Diff)" }) -join ' ' | Should Be 'src\Mal.php=True tests\MalTest.php=False'
+        }
+        It "el de Pint, con / y rutas absolutas; sin nada que arreglar; y lo que no es su JSON" {
+            $r = ConvertFrom-PhpCsFixerJson -Salida '{"files":[{"name":"C:/proyectos/app/app/Models/User.php"},{"name":"routes/web.php"}]}' -Proyecto $pr
+            ($r.Archivos | ForEach-Object { $_.Archivo }) -join ' ' | Should Be 'app\Models\User.php routes\web.php'
+            $v = ConvertFrom-PhpCsFixerJson -Salida '{"about":"x","files":[],"time":{}}' -Proyecto $pr
+            "$($v.Leido)|$(@($v.Archivos).Count)" | Should Be 'True|0'
+            (ConvertFrom-PhpCsFixerJson -Salida 'PHP needs to be a minimum version of PHP 7.4.0' -Proyecto $pr).Leido | Should Be $false
+            (ConvertFrom-PhpCsFixerJson -Salida '{"otra":"cosa"}' -Proyecto $pr).Leido | Should Be $false
+        }
+        It "PHPCS (lo que escribio la 4.0 de verdad): solo los archivos con algo, cuantos y cuantos se arreglan solos" {
+            $j = '{"totals":{"errors":2,"warnings":1,"fixable":1},"files":{"C:\\proyectos\\app\\src\\Bien.php":{"errors":0,"warnings":0,"messages":[]},"C:\\proyectos\\app\\src\\Mal.php":{"errors":2,"warnings":1,"messages":[{"message":"Opening brace of a class must be on the line after the definition","source":"PSR2.Classes.ClassDeclaration.OpenBraceNewLine","severity":5,"fixable":true,"type":"ERROR","line":3,"column":11},{"message":"Each class must be in a namespace","source":"PSR1.Classes.ClassDeclaration.MissingNamespace","severity":5,"fixable":false,"type":"ERROR","line":3,"column":1},{"message":"Line exceeds 120 characters","source":"Generic.Files.LineLength.TooLong","severity":5,"fixable":false,"type":"WARNING","line":9,"column":121}]}}}'
+            $r = ConvertFrom-PhpcsJson -Salida $j -Proyecto $pr
+            "$($r.Leido)|$(@($r.Archivos).Count)|$($r.Archivos[0].Archivo)|$($r.Total)|$($r.Arreglables)" | Should Be 'True|1|src\Mal.php|3|1'
+            ($r.Archivos[0].Mensajes | ForEach-Object { "$($_.Linea):$($_.Tipo):$($_.Arreglable)" }) -join ' ' | Should Be '3:ERROR:True 3:ERROR:False 9:WARNING:False'
+            (ConvertFrom-PhpcsJson -Salida 'ERROR: the "PSR13" coding standard is not installed.' -Proyecto $pr).Leido | Should Be $false
+        }
+    }
+
+    Context "la copia antes de arreglar" {
+        $p = Join-Path $RaizTmp 'estilo-copia\mi proyecto'
+        New-Item -ItemType Directory -Path (Join-Path $p 'src\Sub') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'src\A.php'), 'antes A')
+        [IO.File]::WriteAllText((Join-Path $p 'src\Sub\B.php'), 'antes B')
+        $base = Join-Path $RaizTmp 'estilo-copia\copias'
+
+        It "copia los que se van a tocar, con sus carpetas, y dice donde" {
+            $d = Backup-PhpEstilo -Proyecto $p -Archivos @('src\A.php', 'src\Sub\B.php', 'src\no-existe.php') -Base $base -Ahora ([datetime]'2026-12-09 10:00:00')
+            Split-Path -Leaf $d | Should Be 'mi proyecto-20261209-100000'
+            [IO.File]::ReadAllText((Join-Path $d 'src\Sub\B.php')) | Should Be 'antes B'
+            @(Get-ChildItem -LiteralPath $d -Recurse -File).Count | Should Be 2
+        }
+        It "sin nada que copiar, nada (ni carpeta)" {
+            Backup-PhpEstilo -Proyecto $p -Archivos @('src\no-existe.php') -Base $base -Ahora ([datetime]'2026-12-09 11:00:00') | Should BeNullOrEmpty
+            Test-Path -LiteralPath (Join-Path $base 'mi proyecto-20261209-110000') | Should Be $false
+        }
+        It "deja solo las -Max mas nuevas" {
+            $otra = Join-Path $RaizTmp 'estilo-copia\copias-max'
+            foreach ($h in 1..3) {
+                $d = Backup-PhpEstilo -Proyecto $p -Archivos @('src\A.php') -Base $otra -Max 2 -Ahora ([datetime]"2026-12-09 12:0$($h):00")
+                # Como si se hubiera hecho hace unas horas, cada una despues de la anterior.
+                (Get-Item -LiteralPath $d).LastWriteTimeUtc = [datetime]::UtcNow.AddHours(-10 + $h)
+            }
+            (@(Get-ChildItem -LiteralPath $otra -Directory | Sort-Object Name | ForEach-Object { $_.Name }) -join ' ') | Should Be 'mi proyecto-20261209-120200 mi proyecto-20261209-120300'
+        }
+    }
+
+    Context "el PHP-CS-Fixer del kit, por el mismo camino que PHPStan" {
+        Mock Invoke-JsonApi {
+            return , @([PSCustomObject]@{ tag_name = 'v3.95.33'; draft = $false; prerelease = $false; assets = @(
+                [PSCustomObject]@{ name = 'php-cs-fixer.phar'; browser_download_url = 'https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/releases/download/v3.95.33/php-cs-fixer.phar'; digest = 'sha256:' + ('c' * 64) }
+                [PSCustomObject]@{ name = 'php-cs-fixer.phar.asc'; browser_download_url = 'x'; digest = 'sha256:' + ('d' * 64) }) })
+        }
+        Mock Invoke-Download { [IO.File]::WriteAllText($OutFile, 'phar'); $true }
+        It "su repositorio, su .phar (con la v de sus etiquetas) y sus archivos; los de PHPStan no cuentan" {
+            $d = Join-Path $RaizTmp 'fixer-kit'
+            New-Item -ItemType Directory -Path $d -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $d 'phpstan-9.9.9.phar'), 'x')
+            [IO.File]::WriteAllText((Join-Path $d 'phpstan-comprobado.txt'), (Get-Date).ToString('o'))
+            $r = Resolve-PhpPhar -Herramienta 'php-cs-fixer' -Dir $d
+            "$($r.Origen)|$($r.Version)|$(Split-Path -Leaf $r.Ruta)" | Should Be 'bajado|3.95.33|php-cs-fixer-3.95.33.phar'
+            Assert-MockCalled Invoke-JsonApi -Scope It -ParameterFilter { $Uri -like 'https://api.github.com/repos/PHP-CS-Fixer/PHP-CS-Fixer/releases*' }
+            Assert-MockCalled Invoke-Download -Scope It -Times 1 -Exactly -ParameterFilter { $Sha256 -eq ('c' * 64) }
+            Test-Path -LiteralPath (Join-Path $d 'php-cs-fixer-comprobado.txt') | Should Be $true
+            (@(Get-PhpPharLocales -Herramienta 'php-cs-fixer' -Dir $d) | ForEach-Object { $_.Version }) -join ' ' | Should Be '3.95.33'
+        }
+        It "una herramienta que el kit no trae es un error de programacion, no una descarga" {
+            { Resolve-PhpPhar -Herramienta 'prettier' -Dir (Join-Path $RaizTmp 'fixer-kit') } | Should Throw
+        }
+    }
+
+    Context "las variables de entorno solo para php" {
+        $exe = Join-Path $RaizTmp 'php-entorno\php.exe'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $exe) -Force | Out-Null
+        if (-not (Test-Path -LiteralPath $exe)) {
+            Add-Type -OutputAssembly $exe -OutputType ConsoleApplication -TypeDefinition @'
+public static class PhpEntorno { public static void Main() { System.Console.Write("[" + System.Environment.GetEnvironmentVariable("PHP_CS_FIXER_IGNORE_ENV") + "]"); } }
+'@
+        }
+        It "le llega a php y no se queda en la sesion" {
+            (Invoke-PhpHerramienta -Php $exe -Argumentos @('x') -Carpeta $RaizTmp -Entorno @{ 'PHP_CS_FIXER_IGNORE_ENV' = '1' }).Salida | Should Be '[1]'
+            (Invoke-PhpHerramienta -Php $exe -Argumentos @('x') -Carpeta $RaizTmp).Salida | Should Be '[]'
+            $env:PHP_CS_FIXER_IGNORE_ENV | Should BeNullOrEmpty
+        }
+    }
+
+    It "el comando: una ruta que no existe, o una configuracion sin su herramienta, se dicen antes de buscar PHP" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpStyle.ps1'
+        $p = Proyecto 'cmd' -Carpetas 'src'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Rutas 'src,no-esta' 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'No existe en el proyecto: no-esta'
+        $q = Proyecto 'cmd-pint' -Archivos 'pint.json'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $q 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'Laravel Pint'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path (Proyecto 'cmd-vacio') 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'No se sabe que revisar'
     }
 }
