@@ -11,8 +11,9 @@
 .PARAMETER Path
     La carpeta del proyecto (la que tiene composer.json). Por defecto, la actual.
 .PARAMETER Version
-    Revisa contra esa linea de PHP (ej: -Version 8.3) en vez de la mas reciente
-    instalada.
+    Revisa contra esa linea de PHP (ej: -Version 8.3). Sin ella, contra la que
+    usarian los demas comandos: la mas alta instalada que encaje con el
+    composer.json (o la mas reciente si no encaja ninguna).
 .PARAMETER Outdated
     Ademas, lista las dependencias con version nueva (composer outdated). Esto SI
     va a la red (consulta Packagist) y necesita el proyecto con 'composer install'
@@ -71,20 +72,12 @@ if ($null -eq $necesita) {
 # --------------------------------------------------------------------------
 # El PHP contra el que se compara
 # --------------------------------------------------------------------------
-$phps = @(Get-InstalledPhp | Sort-Object { try { [version]($_.Name -replace 'php-', '') } catch { [version]'0.0' } } -Descending)
-if ($phps.Count -eq 0) {
-    Write-Host ""
-    Write-Host "No hay PHP instalado con el que comparar." -ForegroundColor Red
-    Write-Host "Instalalo:  .\bin\setup\Setup-PhpEnv.bat" -ForegroundColor White
-    Write-Host ""
-    exit 1
-}
-$elegido = $phps[0]
-if (-not [string]::IsNullOrWhiteSpace($Version)) {
-    $m = @($phps | Where-Object { ($_.Name -replace 'php-', '') -eq $Version })
-    if (-not $m.Count) { Write-Host ""; Write-Host "PHP $Version no esta instalado." -ForegroundColor Red; Write-Host ""; exit 1 }
-    $elegido = $m[0]
-}
+# El PHP que pide el composer.json del proyecto, o el mas reciente (Select-KitPhp):
+# el mismo que usarian el servidor, las pruebas o Composer en este proyecto.
+Write-Host ""
+$sel = Select-KitPhp -Version $Version -Proyecto $carpeta
+if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
+$elegido = $sel.Php
 $exe = Join-Path $elegido.FullName 'php.exe'
 $ver = (Invoke-NativeCommand -FilePath $exe -Arguments @('-r', 'echo PHP_VERSION;') -Quiet).Output.Trim()
 Write-Host "PHP:" -ForegroundColor Yellow

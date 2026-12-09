@@ -364,6 +364,136 @@ Describe "PHP: leer el error de php -l" {
     }
 }
 
+Describe "PHP: que PHP usa cada comando (el que pide el proyecto)" {
+
+    # PHP instalados de mentira: la carpeta, su php.exe (no se ejecuta) y el
+    # marcador de origen con la version completa, como lo deja Setup-PhpEnv.
+    $raiz = Join-Path $RaizTmp 'elegir'
+    function Instalado { param([string]$Linea, [string]$Completa)
+        $d = Join-Path $raiz "php-$Linea"
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $d 'php.exe'), 'x')
+        if ($Completa) { [IO.File]::WriteAllText((Join-Path $d '.criisdevkit-origen'), "windows.php.net php-$Completa-nts-Win32-vs17-x64.zip`r`n") }
+        Get-Item -LiteralPath $d
+    }
+    function Proyecto { param([string]$Nombre, [string]$Json)
+        $d = Join-Path $raiz "proy-$Nombre"
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+        if ($null -ne $Json) { [IO.File]::WriteAllText((Join-Path $d 'composer.json'), $Json) }
+        $d
+    }
+    # Desordenados a proposito: el orden lo pone Select-KitPhp.
+    $p81 = Instalado '8.1' '8.1.31'
+    $p84 = Instalado '8.4' '8.4.3'
+    $p82 = Instalado '8.2' '8.2.27'
+    $todos = @($p81, $p84, $p82)
+    function Elegir { param([string]$Version, [string]$Proyecto) Select-KitPhp -Version $Version -Proyecto $Proyecto -Instalados $todos }
+
+    Context "la version completa de cada PHP" {
+        It "sale del marcador de origen, sin lanzar php" {
+            Mock Invoke-NativeCommand { throw 'no deberia lanzarse' }
+            Get-PhpFullVersion -Php $p82 | Should Be '8.2.27'
+        }
+    }
+
+    Context "la version completa de un PHP sin marcador (instalacion de antes)" {
+        $viejo = Instalado '8.0' $null
+        It "se le pregunta a php" {
+            Mock Invoke-NativeCommand { [PSCustomObject]@{ ExitCode = 0; Output = "8.0.30`r`n" } }
+            Get-PhpFullVersion -Php $viejo | Should Be '8.0.30'
+        }
+    }
+
+    Context "y si php tampoco contesta" {
+        $viejo = Instalado '7.4' $null
+        It "la linea de la carpeta" {
+            Mock Invoke-NativeCommand { [PSCustomObject]@{ ExitCode = -1; Output = 'no arranca' } }
+            Get-PhpFullVersion -Php $viejo | Should Be '7.4'
+        }
+    }
+
+    Context "elegir" {
+        It "un proyecto que pide '^8.1 <8.4': el mas alto que encaja (8.2), no el mas reciente" {
+            $s = Elegir -Proyecto (Proyecto 'a' '{ "require": { "php": "^8.1 <8.4" } }')
+            $s.Php.Name | Should Be 'php-8.2'
+            $s.Version | Should Be '8.2.27'
+            $s.Motivo | Should Be 'proyecto'
+            $s.MasReciente.Name | Should Be 'php-8.4'
+        }
+        It "decide con la version completa: '>=8.2.5 <8.3' lo cumple el 8.2.27 (con '8.2' a secas no)" {
+            (Elegir -Proyecto (Proyecto 'b' '{ "require": { "php": ">=8.2.5 <8.3" } }')).Php.Name | Should Be 'php-8.2'
+        }
+        It "si ninguno encaja, el mas reciente, y lo dice" {
+            $s = Elegir -Proyecto (Proyecto 'c' '{ "require": { "php": "^7.4" } }')
+            $s.Php.Name | Should Be 'php-8.4'
+            $s.Motivo | Should Be 'ninguna-encaja'
+        }
+        It "sin restriccion de PHP, sin composer.json, sin proyecto o con un JSON roto: el mas reciente" {
+            (Elegir -Proyecto (Proyecto 'd' '{ "require": { "monolog/monolog": "^3" } }')).Motivo | Should Be 'mas-reciente'
+            (Elegir -Proyecto (Proyecto 'e' $null)).Php.Name | Should Be 'php-8.4'
+            (Elegir).Php.Name | Should Be 'php-8.4'
+            (Elegir -Proyecto (Proyecto 'f' '{ roto')).Php.Name | Should Be 'php-8.4'
+        }
+        It "-Version manda sobre el proyecto" {
+            $s = Elegir -Version '8.1' -Proyecto (Proyecto 'g' '{ "require": { "php": "^8.4" } }')
+            $s.Php.Name | Should Be 'php-8.1'
+            $s.Motivo | Should Be 'pedida'
+        }
+        It "una -Version que no esta, o ningun PHP: error, sin elegir nada" {
+            $s = Elegir -Version '7.0'
+            $s.Error | Should Be 'no-instalada'
+            $s.Php | Should BeNullOrEmpty
+            (Select-KitPhp -Instalados @()).Error | Should Be 'sin-php'
+        }
+        It "ordena por version, no por texto: 8.10 va antes que 8.9" {
+            $a = Instalado '8.9' '8.9.0'; $b = Instalado '8.10' '8.10.0'
+            (Select-KitPhp -Instalados @($a, $b)).Php.Name | Should Be 'php-8.10'
+            @((Select-KitPhp -Instalados @($a, $b)).Todos | ForEach-Object { $_.Name }) -join ',' | Should Be 'php-8.10,php-8.9'
+        }
+    }
+
+    Context "lo que se dice" {
+        Mock Write-Host { }
+
+        It "los errores devuelven falso (el comando sale con 1) y dicen como instalar" {
+            Write-KitPhpSeleccion -Seleccion (Elegir -Version '7.0') | Should Be $false
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match 'Setup-PhpEnv\.bat -PhpVersion 7\.0' }
+            Write-KitPhpSeleccion -Seleccion (Select-KitPhp -Instalados @()) | Should Be $false
+        }
+        It "si el proyecto hizo elegir otro, cual y por que" {
+            Write-KitPhpSeleccion -Seleccion (Elegir -Proyecto (Proyecto 'h' '{ "require": { "php": "^8.1 <8.4" } }')) | Should Be $true
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match "^PHP 8\.2\.27: el que pide el composer\.json \('\^8\.1 <8\.4'\); el 8\.4 no encaja" }
+        }
+        It "si ninguno encaja, el aviso" {
+            Write-KitPhpSeleccion -Seleccion (Elegir -Proyecto (Proyecto 'i' '{ "require": { "php": "^7.4" } }')) | Should Be $true
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match "ninguno de los instalados encaja: se usa el 8\.4\.3" }
+        }
+        It "si es el de siempre (el mas reciente), no dice nada" {
+            Write-KitPhpSeleccion -Seleccion (Elegir -Proyecto (Proyecto 'j' '{ "require": { "php": ">=8.1" } }')) | Should Be $true
+            Write-KitPhpSeleccion -Seleccion (Elegir) | Should Be $true
+            Assert-MockCalled Write-Host -Scope It -Times 0 -Exactly
+        }
+    }
+
+    It "los 7 comandos de PHP eligen asi, y los de un proyecto le pasan su carpeta" {
+        foreach ($n in 'Start-PhpLint', 'Start-PhpServer', 'Start-PhpTest', 'Start-PhpCheck', 'Start-PhpDebug', 'Start-PhpProject', 'Start-PhpEnv') {
+            $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "$n.ps1") -Raw
+            "$n=$($t -match 'Select-KitPhp -Version \$Version' -and $t -match 'Write-KitPhpSeleccion -Seleccion \$sel' -and $t -notmatch 'Get-InstalledPhp')" | Should Be "$n=True"
+        }
+        foreach ($n in 'Start-PhpLint', 'Start-PhpServer', 'Start-PhpTest', 'Start-PhpCheck', 'Start-PhpDebug') {
+            $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "$n.ps1") -Raw
+            "$n=$($t -match 'Select-KitPhp -Version \$Version -Proyecto \$carpeta')" | Should Be "$n=True"
+        }
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpProject.ps1') -Raw) | Should Match 'Select-KitPhp -Version \$Version -Proyecto \$proyectoPhp'
+    }
+
+    It "Start-PhpDebug sabe el proyecto ANTES de elegir PHP (Xdebug va en el PHP del proyecto)" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpDebug.ps1') -Raw
+        $t.IndexOf('$carpeta = (Resolve-Path') | Should BeLessThan $t.IndexOf('Select-KitPhp')
+        $t.IndexOf('$carpeta = (Resolve-Path') | Should BeGreaterThan 0
+    }
+}
+
 Describe "PHP: el lint, en serie o en paralelo" {
 
     # Un php de mentira (un .bat) que hace de "php -l": si el archivo dice ROTO,

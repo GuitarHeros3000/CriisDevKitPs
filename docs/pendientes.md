@@ -254,6 +254,17 @@ Probado con un gradlew.bat de mentira (con mutacion); falta con Gradle de verdad
 - Con `-Pruebas` la primera vez: las pruebas resuelven librerias que compilar no
   baja, y por eso llevan su propia nota.
 
+### 12. Cada proyecto PHP con su linea de PHP
+
+Probado con instalaciones de mentira (con mutacion); falta con dos PHP de verdad (p. ej.
+8.4 y 8.2) y un proyecto que pida `"^8.1 <8.4"`:
+
+- Que el servidor (75), las pruebas, el lint (78), revisar (72) y `composer install`
+  usan la 8.2 y lo dicen en una linea; y que Xdebug (79) se instala en esa misma 8.2.
+- Que con un proyecto que no pide version todo sigue con la 8.4 sin decir nada.
+- Que una instalacion de PHP anterior al marcador de origen (sin `.criisdevkit-origen`)
+  saca bien su version completa preguntandole a php.
+
 
 ## Decisiones tomadas
 

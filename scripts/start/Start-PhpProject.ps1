@@ -16,7 +16,9 @@
 .PARAMETER Nuevo
     Empieza un proyecto nuevo de ese framework: laravel, symfony o slim.
 .PARAMETER Version
-    Usa esa linea de PHP (ej: -Version 8.3) en vez de la mas reciente instalada.
+    Usa esa linea de PHP (ej: -Version 8.3). Sin ella, para instalar, la mas alta
+    instalada que encaje con el composer.json del proyecto; con -Nuevo (aun no
+    hay composer.json), la mas reciente.
 .EXAMPLE
     .\Start-PhpProject.ps1
 .EXAMPLE
@@ -46,19 +48,15 @@ Write-Host ""
 # --------------------------------------------------------------------------
 # El PHP y su Composer
 # --------------------------------------------------------------------------
-$phps = @(Get-InstalledPhp | Sort-Object { try { [version]($_.Name -replace 'php-', '') } catch { [version]'0.0' } } -Descending)
-if ($phps.Count -eq 0) {
-    Write-Host "No hay PHP instalado." -ForegroundColor Red
-    Write-Host "  Instalalo:  .\bin\setup\Setup-PhpEnv.bat" -ForegroundColor White
-    Write-Host ""
-    exit 1
-}
-$elegido = $phps[0]
-if (-not [string]::IsNullOrWhiteSpace($Version)) {
-    $m = @($phps | Where-Object { ($_.Name -replace 'php-', '') -eq $Version })
-    if (-not $m.Count) { Write-Host "PHP $Version no esta instalado." -ForegroundColor Red; Write-Host ""; exit 1 }
-    $elegido = $m[0]
-}
+# Para instalar las dependencias, el PHP que pide su composer.json: con uno que no
+# encaja, 'composer install' falla por los requisitos de plataforma. Un proyecto
+# nuevo (-Nuevo) aun no tiene composer.json: el mas reciente.
+$proyectoPhp = if ([string]::IsNullOrWhiteSpace($Nuevo)) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
+} else { $null }
+$sel = Select-KitPhp -Version $Version -Proyecto $proyectoPhp
+if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
+$elegido = $sel.Php
 $phpExe = Join-Path $elegido.FullName 'php.exe'
 $phar   = Join-Path $elegido.FullName 'composer.phar'
 if (-not (Test-Path -LiteralPath $phar)) {

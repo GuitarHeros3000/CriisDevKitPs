@@ -11,7 +11,8 @@
     La carpeta del proyecto donde dejar el .vscode\launch.json. Por defecto, la
     actual.
 .PARAMETER Version
-    Usa esa linea de PHP (ej: -Version 8.3) en vez de la mas reciente instalada.
+    Usa esa linea de PHP (ej: -Version 8.3). Sin ella, la mas alta instalada que
+    encaje con el composer.json del proyecto (o la mas reciente si no pide nada).
 .EXAMPLE
     .\Start-PhpDebug.ps1
 .EXAMPLE
@@ -36,21 +37,17 @@ Write-Host "============================================" -ForegroundColor Cyan
 Write-Host ""
 
 # --------------------------------------------------------------------------
-# PHP y su build (linea, compilador, arquitectura)
+# El proyecto, su PHP y la build de ese PHP (linea, compilador, arquitectura)
 # --------------------------------------------------------------------------
-$phps = @(Get-InstalledPhp | Sort-Object { try { [version]($_.Name -replace 'php-', '') } catch { [version]'0.0' } } -Descending)
-if ($phps.Count -eq 0) {
-    Write-Host "No hay PHP instalado." -ForegroundColor Red
-    Write-Host "  Instalalo:  .\bin\setup\Setup-PhpEnv.bat" -ForegroundColor White
-    Write-Host ""
-    exit 1
-}
-$elegido = $phps[0]
-if (-not [string]::IsNullOrWhiteSpace($Version)) {
-    $m = @($phps | Where-Object { ($_.Name -replace 'php-', '') -eq $Version })
-    if (-not $m.Count) { Write-Host "PHP $Version no esta instalado." -ForegroundColor Red; Write-Host ""; exit 1 }
-    $elegido = $m[0]
-}
+$carpeta = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
+if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { Write-Log "No existe la carpeta del proyecto: $carpeta" "ERROR"; exit 1 }
+$carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
+
+# El PHP que pide el composer.json del proyecto: Xdebug tiene que ir en el MISMO
+# PHP con el que el servidor (Start-PhpServer) sirve este proyecto.
+$sel = Select-KitPhp -Version $Version -Proyecto $carpeta
+if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
+$elegido = $sel.Php
 
 $origen = ''
 $marcador = Join-Path $elegido.FullName '.criisdevkit-origen'
@@ -104,9 +101,6 @@ Write-Log "php.ini en modo debug (xdebug.mode=debug, puerto 9003)." "SUCCESS"
 # --------------------------------------------------------------------------
 # .vscode\launch.json en el proyecto
 # --------------------------------------------------------------------------
-$carpeta = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
-if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { Write-Log "No existe la carpeta del proyecto: $carpeta" "ERROR"; exit 1 }
-$carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
 $vscode = Join-Path $carpeta '.vscode'
 New-Item -ItemType Directory -Path $vscode -Force | Out-Null
 $launch = Join-Path $vscode 'launch.json'

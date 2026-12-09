@@ -19,24 +19,15 @@ Write-Host "  PHP y Composer" -ForegroundColor Cyan
 Write-Host "============================================" -ForegroundColor Cyan
 Write-Host ""
 
-$phps = @(Get-InstalledPhp | Sort-Object { try { [version]($_.Name -replace 'php-', '') } catch { [version]'0.0' } } -Descending)
-if ($phps.Count -eq 0) {
-    Write-Host "No hay PHP instalado." -ForegroundColor Red
+# El shell no es de un proyecto: el mas reciente, o el de -Version.
+$sel = Select-KitPhp -Version $Version
+if ($sel.Todos.Count) {
+    Write-Host "Instalado:" -ForegroundColor Yellow
+    foreach ($p in $sel.Todos) { Write-Host "  $($p.Name)" -ForegroundColor Green; Write-Host "    $($p.FullName)" -ForegroundColor Gray }
     Write-Host ""
-    Write-Host "Instalalo:  .\bin\setup\Setup-PhpEnv.bat" -ForegroundColor White
-    Write-Host ""
-    exit 1
 }
-
-Write-Host "Instalado:" -ForegroundColor Yellow
-foreach ($p in $phps) { Write-Host "  $($p.Name)" -ForegroundColor Green; Write-Host "    $($p.FullName)" -ForegroundColor Gray }
-
-$elegido = $phps[0]
-if (-not [string]::IsNullOrWhiteSpace($Version)) {
-    $m = @($phps | Where-Object { ($_.Name -replace 'php-', '') -eq $Version })
-    if (-not $m.Count) { Write-Host ""; Write-Host "PHP $Version no esta instalado." -ForegroundColor Red; Write-Host ""; exit 1 }
-    $elegido = $m[0]
-}
+if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
+$elegido = $sel.Php
 
 $tag = ($elegido.Name -replace 'php-', '') -replace '\.', ''
 $shell = Join-Path $elegido.FullName "php$tag-shell.bat"

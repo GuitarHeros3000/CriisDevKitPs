@@ -24,6 +24,23 @@ que Composer baja en uno se reaprovecha en los demas (menos descargas, mas rapid
 nota sobre todo con proxy). Vive en `Php\composer-cache`, aparte del home, y se puede
 borrar sin perder la config.
 
+### Con varias lineas de PHP: cada proyecto usa la suya
+
+Si tienes mas de una linea instalada (p. ej. 8.4 y 8.2), los comandos de un proyecto
+(servidor, pruebas, revisar, lint, depurar e instalar dependencias) usan **la mas alta
+que encaje con el `composer.json`** del proyecto (su clave `"php"`), no siempre la mas
+nueva. Un proyecto que pide `"^8.1 <8.4"` va con la 8.2 sin que tengas que decir nada, y
+el kit lo avisa en una linea ("PHP 8.2.27: el que pide el composer.json..."). Se decide
+con la version completa (8.2.27, leida de la instalacion), asi que `">=8.2.5"` se
+evalua bien.
+
+- Si el proyecto no pide version, o la que pide la cumple la mas nueva: la mas nueva,
+  como siempre, y sin decir nada.
+- Si no encaja ninguna: la mas nueva, con un aviso de que instales una que encaje.
+- `-Version 8.3` manda siempre sobre lo que diga el proyecto.
+- El shell (`Start-PhpEnv`) y un proyecto nuevo (`-Nuevo`) no tienen `composer.json`:
+  la mas nueva.
+
 ## Lo que instala, y como lo verifica
 
 | | De donde | Como se comprueba |
@@ -114,8 +131,8 @@ chocar con Composer luego. Entiende `^`, `~`, los comparadores y el comodin; lo 
 sepa leer con seguridad no lo da por mal (no avisa en falso).
 
 Devuelve codigo de salida 1 si falta alguna extension o la version no encaja, util para
-encadenarlo en un script. Con `-Version 8.3` compara contra esa linea en vez de la mas
-reciente.
+encadenarlo en un script. Compara contra el PHP que usarian los demas comandos en ese
+proyecto (ver *Con varias lineas de PHP*); con `-Version 8.3`, contra esa linea.
 
 Con **`-Outdated`** ademas lista las dependencias con version nueva (`composer outdated`,
 solo informativo). Eso si va a la red (consulta Packagist) y necesita el proyecto con
