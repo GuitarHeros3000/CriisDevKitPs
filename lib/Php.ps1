@@ -679,15 +679,123 @@ function Test-PhpLintExcluida {
 
 function Get-PhpLintError {
     <#
-        De la salida de "php -l", el mensaje del error de sintaxis (la linea
-        "Parse error: ..."), o $null si no hay (la sintaxis es correcta: php -l
+        De la salida de "php -l", el mensaje del error (la linea "Parse error: ..."
+        o "Fatal error: ..."), o $null si no hay (la sintaxis es correcta: php -l
         dice "No syntax errors detected"). El texto de php -l va en ingles pase lo
         que pase, asi que no depende del idioma del sistema.
     #>
     param([AllowEmptyString()][string]$Salida)
-    $m = [regex]::Match("$Salida", '(?im)^\s*(?:PHP\s+)?(Parse error:.*)$')
+    # Fatal error: los de compilacion, que php -l tambien caza (una funcion
+    # declarada dos veces, un 'break' fuera de un bucle...).
+    $m = [regex]::Match("$Salida", '(?im)^\s*(?:PHP\s+)?((?:Parse|Fatal) error:.*)$')
     if ($m.Success) { return $m.Groups[1].Value.Trim() }
     return $null
+}
+
+function Get-PhpLintHilos {
+    <#
+        Cuantos "php -l" a la vez con Start-PhpLint -Paralelo: uno por nucleo, como
+        mucho -Max (mas procesos que nucleos no acelera y en un portatil justo lo
+        satura), y al menos 1.
+    #>
+    param([int]$Nucleos = [Environment]::ProcessorCount, [int]$Max = 8)
+    return [Math]::Max(1, [Math]::Min($Nucleos, $Max))
+}
+
+function Invoke-PhpLint {
+    <#
+        "php -l" a cada uno de -Archivos. Devuelve, en el MISMO orden, Archivo, Ok
+        y Error (el "Parse error: ..." de php, o 'error de sintaxis' si no lo dice).
+
+        Con -Hilos 1 (lo normal) van uno tras otro, como siempre. Con mas, los
+        archivos se reparten entre -Hilos runspaces que los revisan a la vez. El
+        trabajo de cada uno es el MISMO bloque que en serie, asi que el resultado
+        no puede cambiar por ir en paralelo: solo el tiempo.
+
+        Un archivo que no se pudo revisar (php no arranca, un hilo que se cae)
+        sale como fallo, nunca como correcto.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Php,
+        [AllowEmptyCollection()][string[]]$Archivos = @(),
+        [int]$Hilos = 1
+    )
+
+    # Revisa una lista de @{ I; Ruta } y devuelve I, Codigo y Salida de cada uno.
+    $trabajo = {
+        param([string]$Php, [object[]]$Lista)
+        $ErrorActionPreference = 'Continue'
+        foreach ($t in $Lista) {
+            $codigo = -1; $salida = ''; $arranco = $false
+            try {
+                $o = @(& $Php -l $t.Ruta 2>&1 | ForEach-Object {
+                    if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" }
+                })
+                $codigo = $LASTEXITCODE
+                $salida = $o -join "`n"
+                $arranco = $true
+            }
+            catch { $salida = $_.Exception.Message }
+            [PSCustomObject]@{ I = $t.I; Codigo = $codigo; Salida = $salida; Arranco = $arranco }
+        }
+    }
+
+    $items = @(for ($i = 0; $i -lt $Archivos.Count; $i++) { [PSCustomObject]@{ I = $i; Ruta = $Archivos[$i] } })
+    $n = [Math]::Max(1, [Math]::Min($Hilos, $items.Count))
+    $crudos = @()
+    if ($n -eq 1) {
+        $crudos = @(& $trabajo $Php $items)
+    }
+    else {
+        # Reparto alterno (0,n,2n... al primero): los archivos grandes suelen ir
+        # juntos en la misma carpeta, y asi no caen todos en el mismo hilo.
+        $trozos = @(for ($k = 0; $k -lt $n; $k++) { , (New-Object System.Collections.Generic.List[object]) })
+        foreach ($it in $items) { $trozos[$it.I % $n].Add($it) }
+        $pool = [RunspaceFactory]::CreateRunspacePool(1, $n)
+        $pool.Open()
+        try {
+            $tareas = @(foreach ($tr in $trozos) {
+                $ps = [PowerShell]::Create()
+                $ps.RunspacePool = $pool
+                [void]$ps.AddScript($trabajo.ToString()).AddArgument($Php).AddArgument($tr.ToArray())
+                [PSCustomObject]@{ PS = $ps; Async = $ps.BeginInvoke() }
+            })
+            foreach ($t in $tareas) {
+                try { $crudos += @($t.PS.EndInvoke($t.Async)) } catch { }
+                $t.PS.Dispose()
+            }
+        }
+        finally { $pool.Close(); $pool.Dispose() }
+    }
+
+    return @(ConvertTo-PhpLintResultado -Archivos $Archivos -Crudos $crudos)
+}
+
+function ConvertTo-PhpLintResultado {
+    <#
+        De lo que devolvieron los trabajos de Invoke-PhpLint (I, Codigo, Salida,
+        Arranco, en el orden en que acabaron), el resultado por archivo en el
+        orden de -Archivos. El que no tenga resultado sale como fallo: no
+        revisado no es correcto.
+    #>
+    param([AllowEmptyCollection()][string[]]$Archivos = @(), [AllowEmptyCollection()][object[]]$Crudos = @())
+    $porIndice = @{}
+    foreach ($c in $Crudos) { if ($null -ne $c -and $null -ne $c.I) { $porIndice[[int]$c.I] = $c } }
+    return @(for ($i = 0; $i -lt $Archivos.Count; $i++) {
+        $c = $porIndice[$i]
+        if (-not $c) {
+            [PSCustomObject]@{ Archivo = $Archivos[$i]; Ok = $false; Error = 'no se pudo revisar (php no llego a ejecutarse)' }
+            continue
+        }
+        if (-not $c.Arranco) {
+            [PSCustomObject]@{ Archivo = $Archivos[$i]; Ok = $false; Error = "no se pudo revisar: $($c.Salida)" }
+            continue
+        }
+        $ok = ($c.Codigo -eq 0)
+        $err = if ($ok) { $null } else { Get-PhpLintError -Salida $c.Salida }
+        if (-not $ok -and -not $err) { $err = 'error de sintaxis' }
+        [PSCustomObject]@{ Archivo = $Archivos[$i]; Ok = $ok; Error = $err }
+    })
 }
 
 function Get-PhpBuildTokens {
