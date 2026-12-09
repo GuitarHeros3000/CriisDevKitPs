@@ -10,7 +10,8 @@
 .PARAMETER Path
     La carpeta del proyecto. Por defecto, la actual.
 .PARAMETER Version
-    Usa esa linea de PHP (ej: -Version 8.3) en vez de la mas reciente instalada.
+    Usa esa linea de PHP (ej: -Version 8.3). Sin ella, la mas alta instalada que
+    encaje con el composer.json del proyecto (o la mas reciente si no pide nada).
 .EXAMPLE
     .\Start-PhpTest.ps1
 .EXAMPLE
@@ -41,19 +42,10 @@ $carpeta = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else
 if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { Write-Host "No existe la carpeta: $carpeta" -ForegroundColor Red; Write-Host ""; exit 1 }
 $carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
 
-$phps = @(Get-InstalledPhp | Sort-Object { try { [version]($_.Name -replace 'php-', '') } catch { [version]'0.0' } } -Descending)
-if ($phps.Count -eq 0) {
-    Write-Host "No hay PHP instalado." -ForegroundColor Red
-    Write-Host "  Instalalo:  .\bin\setup\Setup-PhpEnv.bat" -ForegroundColor White
-    Write-Host ""
-    exit 1
-}
-$elegido = $phps[0]
-if (-not [string]::IsNullOrWhiteSpace($Version)) {
-    $m = @($phps | Where-Object { ($_.Name -replace 'php-', '') -eq $Version })
-    if (-not $m.Count) { Write-Host "PHP $Version no esta instalado." -ForegroundColor Red; Write-Host ""; exit 1 }
-    $elegido = $m[0]
-}
+# El PHP que pide el composer.json del proyecto, o el mas reciente (Select-KitPhp).
+$sel = Select-KitPhp -Version $Version -Proyecto $carpeta
+if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
+$elegido = $sel.Php
 $phpExe = Join-Path $elegido.FullName 'php.exe'
 
 $runner = Get-PhpTestRunner -Proyecto $carpeta
