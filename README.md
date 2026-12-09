@@ -52,7 +52,25 @@ instalado**.
 Una letra abre su grupo, y dentro Intro vuelve. **Un numero va directo a su opcion
 desde cualquier pantalla**: quien ya sabe que el registro de Android es la 63 no tiene
 que pasar por el grupo. Los numeros van seguidos dentro de cada grupo (Android del 60 al
-74, PHP del 80 al 91) y en el orden en que se usan. La `t` las ensena todas:
+74, PHP del 80 al 91) y en el orden en que se usan.
+
+Y si no sabes donde esta algo, **escribe lo que buscas**: `log`, `apk`, `proxy`,
+`xdebug`, `firmar apk`... Sin tildes ni mayusculas, y vale el principio de una palabra
+(`depur`). Se busca en el texto de cada opcion, en su comando (`Start-AndroidLog`) y en
+otras palabras con las que se la conoce (`logcat`, `phpstan`, `bugreport`). Si encuentra
+una sola, Intro la abre:
+
+```
+  ============================================================
+   CriisDevKit v2.9.0   >   buscar 'log'
+  ============================================================
+
+    63  Ver el registro de la app                     Android
+
+     Intro  abrir la 63          q  salir
+```
+
+La `t` las ensena todas:
 
 ```
   ============================================================

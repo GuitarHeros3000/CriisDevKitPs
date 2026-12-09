@@ -12,7 +12,8 @@ $KitRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "Helpers.ps1")
 . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @(
     'Get-Grupos', 'Get-Opciones', 'New-MenuLinea', 'Get-MenuTexto', 'Get-MenuCabecera', 'Format-Opcion',
-    'Get-MenuLineasGrupo', 'Get-PantallaMenu', 'Get-PantallaGrupo', 'Get-PantallaTodas', 'Resolve-EleccionMenu'))))
+    'Get-MenuLineasGrupo', 'Get-PantallaMenu', 'Get-PantallaGrupo', 'Get-PantallaTodas', 'Resolve-EleccionMenu',
+    'ConvertTo-MenuBusqueda', 'Get-MenuPalabras', 'Find-OpcionesMenu', 'Get-PantallaBusqueda'))))
 
 $Ops = @(Get-Opciones)
 $Grupos = @(Get-Grupos)
@@ -133,7 +134,69 @@ Describe "Menu: lo que se escribe" {
     It "lo que no existe: error, con el porque" {
         (Eleccion '99').Mensaje | Should Be 'No hay opcion 99.'
         (Eleccion '999999999999999999999').Accion | Should Be 'error'
-        (Eleccion ' xyz ').Mensaje | Should Be "'xyz' no es una opcion: una letra abre su grupo, y un numero va directo a la opcion."
+        (Eleccion ' x ').Mensaje | Should Be "'x' no es una opcion: una letra abre su grupo, un numero va a su opcion, y una palabra la busca."
+        (Eleccion ' xyz ').Mensaje | Should Be "Nada con 'xyz'. Prueba con otra palabra (log, apk, proxy...), o con la t para verlas todas."
+    }
+
+    It "una palabra que encuentra algo busca, desde cualquier pantalla; y el nombre de un grupo lo abre" {
+        $r = Eleccion ' log '
+        "$($r.Accion)|$($r.Busqueda)" | Should Be 'buscar|log'
+        (Eleccion 'apk' 'PHP').Accion | Should Be 'buscar'
+        (Eleccion 'todas').Accion | Should Be 'todas'
+        "$((Eleccion 'Android').Grupo.Id)|$((Eleccion 'php').Grupo.Id)" | Should Be 'ANDROID|PHP'
+    }
+
+    It "en una busqueda, Intro abre la unica que encontro; con varias, vuelve" {
+        $r = Eleccion '' 'BUSCAR:log'
+        "$($r.Accion)|$($r.Opcion.Num)" | Should Be 'opcion|63'
+        (Eleccion '' 'BUSCAR:apk').Accion | Should Be 'volver'
+    }
+}
+
+Describe "Menu: buscar una opcion escribiendo" {
+
+    function Buscar { param([string]$T) (@(Find-OpcionesMenu -Texto $T -Opciones $Ops -Grupos $Grupos) | ForEach-Object { $_.Num }) -join ' ' }
+
+    It "por su texto, por sus palabras de busqueda o por su comando" {
+        Buscar 'registro' | Should Be '63'
+        Buscar 'logcat' | Should Be '63'
+        Buscar 'apk' | Should Be '60 72 73'
+        Buscar 'xdebug' | Should Be '85'
+        Buscar 'proxy' | Should Be '24 33'
+        Buscar 'java' | Should Be '2 23 24'
+    }
+
+    It "sin mayusculas ni tildes, todas las palabras, y por el principio de cada una" {
+        Buscar "AN$([char]0xC1)LISIS" | Should Be '90'
+        Buscar 'firmar apk' | Should Be '73'
+        Buscar 'depur' | Should Be '61 85'
+        Buscar 'stan' | Should Be ''
+        Buscar 'Start-AndroidLog' | Should Be '63'
+        Buscar 'red' | Should Be '33 68'
+        Buscar 'php-cs-fixer' | Should Be '91'
+        Buscar 'zzz' | Should Be ''
+        Buscar '   ' | Should Be ''
+    }
+
+    It "el nombre del comando se parte por sus mayusculas (Start-AndroidApkInfo)" {
+        @(Get-MenuPalabras 'Start-AndroidApkInfo') -join ' ' | Should Be 'start android apk info'
+    }
+
+    It "la pantalla: cada una con su grupo; con una sola, Intro la abre" {
+        $t = Get-MenuTexto (Get-PantallaBusqueda -Texto 'apk' -Opciones $Ops -Grupos $Grupos)
+        $t | Should Match "CriisDevKit v.*>   buscar 'apk'"
+        $t | Should Match '(?m)^    72  Inspeccionar una APK \(sin instalar\) +Android$'
+        $t | Should Match 'Intro  volver'
+        Get-MenuTexto (Get-PantallaBusqueda -Texto 'log' -Opciones $Ops -Grupos $Grupos) | Should Match 'Intro  abrir la 63'
+    }
+
+    It "todas las opciones se encuentran por alguna palabra de su texto" {
+        foreach ($o in $Ops) {
+            $p = @(Get-MenuPalabras $o.Texto | Where-Object { $_.Length -ge 4 })[0]
+            if (-not $p) { continue }
+            # @() alrededor: en PowerShell 5.1 un [PSCustomObject] suelto no tiene .Count.
+            "$($o.Num)=$(@(Find-OpcionesMenu -Texto $p -Opciones $Ops -Grupos $Grupos | Where-Object { $_.Num -eq $o.Num }).Count)" | Should Be "$($o.Num)=1"
+        }
     }
 }
 
@@ -157,5 +220,10 @@ Describe "Menu: de verdad, con lo que se escribe por la entrada" {
     It "un error deja en la misma pantalla, y la t ensena todas" {
         Pantallas @('p', '99', '', 't', 'q') | Should Be '- entornos de desarrollo sin admin | > PHP | > PHP | - entornos de desarrollo sin admin | - todas las opciones'
         $script:Salida | Should Match 'No hay opcion 99\.'
+    }
+
+    It "una palabra busca, Intro vuelve, y lo que no se encuentra lo dice" {
+        Pantallas @('apk', '', 'zzz', 'q') | Should Be "- entornos de desarrollo sin admin | > buscar 'apk' | - entornos de desarrollo sin admin | - entornos de desarrollo sin admin"
+        $script:Salida | Should Match "Nada con 'zzz'"
     }
 }

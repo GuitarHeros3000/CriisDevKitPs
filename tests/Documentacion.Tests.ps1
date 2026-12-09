@@ -43,11 +43,13 @@ function Get-PantallasDelMenu {
     #>
     . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @(
         'Get-Grupos', 'Get-Opciones', 'New-MenuLinea', 'Get-MenuTexto', 'Get-MenuCabecera', 'Format-Opcion',
-        'Get-MenuLineasGrupo', 'Get-PantallaMenu', 'Get-PantallaTodas'))))
+        'Get-MenuLineasGrupo', 'Get-PantallaMenu', 'Get-PantallaTodas',
+        'ConvertTo-MenuBusqueda', 'Get-MenuPalabras', 'Find-OpcionesMenu', 'Get-PantallaBusqueda'))))
     $o = @(Get-Opciones); $g = @(Get-Grupos); $e = @{ python = '3.12' }
     return [PSCustomObject]@{
         Principal = Get-MenuTexto (Get-PantallaMenu -Opciones $o -Grupos $g -Estado $e)
         Todas     = Get-MenuTexto (Get-PantallaTodas -Opciones $o -Grupos $g -Estado $e)
+        Buscar    = Get-MenuTexto (Get-PantallaBusqueda -Texto 'log' -Opciones $o -Grupos $g)
         Opciones  = $o
     }
 }
@@ -78,6 +80,11 @@ Describe "La documentacion no contradice al codigo" {
         $esperada = $pantallas.Todas.Trim("`n")
         foreach ($o in $pantallas.Opciones) { $esperada | Should Match ([regex]::Escape($o.Texto)) }
         if ($bloques -notcontains $esperada) { throw "El README no tiene la pantalla con todas las opciones. La de verdad es:`n$esperada" }
+    }
+
+    It "y la del ejemplo de buscar ('log')" {
+        $esperada = $pantallas.Buscar.Trim("`n")
+        if ($bloques -notcontains $esperada) { throw "El README no tiene la busqueda de 'log' como la pinta el menu. La de verdad es:`n$esperada" }
     }
 
     # Los numeros del menu cambiaron en la 2.10 (Android y PHP estaban
