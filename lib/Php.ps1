@@ -40,6 +40,11 @@ $CacertShaUrl          = 'https://curl.se/ca/cacert.pem.sha256'
 $CacertCacheFile    = Join-Path $env:LOCALAPPDATA 'CriisDevKit\cacert-cache\cacert.pem'
 $CacertCacheMaxDias = 7
 
+# La carpeta del ultimo proyecto PHP que se dio en el menu: la que ofrece por
+# defecto la proxima vez (Get-PhpLastProject). Desde Menu.bat, "la actual" es
+# la carpeta del kit, que nunca es la del proyecto.
+$PhpUltimoProyecto  = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-proyecto.txt'
+
 # Xdebug (depurar paso a paso en VS Code): la DLL se baja de xdebug.org, que sirve
 # el .dll directo y publica su SHA-256 en el title de cada enlace de la pagina de
 # descargas. El nombre depende de la build de PHP (linea, compilador vs16/vs17,
@@ -328,6 +333,28 @@ function Resolve-PhpProyecto {
         return $null
     }
     return (Resolve-Path -LiteralPath $c).ProviderPath
+}
+
+function Get-PhpLastProject {
+    <# La carpeta del ultimo proyecto PHP que se dio en el menu, si sigue existiendo. #>
+    param([string]$Archivo = $PhpUltimoProyecto)
+    if (-not (Test-Path -LiteralPath $Archivo)) { return $null }
+    $r = ([IO.File]::ReadAllText($Archivo)).Trim()
+    if ($r -and (Test-Path -LiteralPath $r -PathType Container)) { return $r }
+    return $null
+}
+
+function Set-PhpLastProject {
+    <#
+        Recuerda la carpeta de un proyecto PHP (-Ruta, relativa a la actual o no)
+        como ruta completa, para que el menu la ofrezca la proxima vez. Si no es
+        una carpeta que exista, no la recuerda: se queda la de antes.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Ruta, [string]$Archivo = $PhpUltimoProyecto)
+    $c = $Ruta.Trim().Trim('"')
+    if (-not $c -or -not (Test-Path -LiteralPath $c -PathType Container)) { return }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::WriteAllText($Archivo, (Resolve-Path -LiteralPath $c).ProviderPath)
 }
 
 function Select-KitPhp {

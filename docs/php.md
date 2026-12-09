@@ -16,6 +16,12 @@ consola:
 .\bin\start\Start-PhpEnv.bat               abre una consola con PHP y Composer
 ```
 
+En el menu, las opciones de un proyecto (72, 75 a 79 y 83 a 86) preguntan su carpeta y
+**ofrecen la de la ultima vez**: `Carpeta del proyecto [C:\proyectos\mi-api]`, y con Intro
+se usa esa. Se apunta la que se da en cualquiera de ellas (tambien la de un proyecto
+nuevo de la 76, una vez creado) en `%LOCALAPPDATA%\CriisDevKit\php-proyecto.txt`; si la
+carpeta ya no existe, no se ofrece. Para la carpeta actual, escribe `.`.
+
 El shell que deja (`php<linea>-shell.bat`, p. ej. `php84-shell.bat`) abre una consola
 con `php` y `composer` en el PATH. `COMPOSER_HOME` (config) y `COMPOSER_CACHE_DIR` (los
 paquetes ya bajados) apuntan dentro del kit, no al perfil del usuario, asi que es
