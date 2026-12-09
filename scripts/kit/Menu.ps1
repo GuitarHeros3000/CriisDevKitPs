@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 53 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 54 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -122,6 +122,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 69; Grupo = 'ANDROID';   Texto = 'Gestionar los telefonos virtuales'; Bat = 'Start-AndroidPhones.bat'; Clave = $null; Pide = 'android-telefonos' }
     $ops += [PSCustomObject]@{ Num = 73; Grupo = 'ANDROID';   Texto = 'Firmar una APK'; Bat = 'Start-AndroidSign.bat'; Clave = $null; Pide = 'android-firmar' }
     $ops += [PSCustomObject]@{ Num = 74; Grupo = 'ANDROID';   Texto = 'Traer un archivo del telefono (o shell)'; Bat = 'Start-AndroidPull.bat'; Clave = $null; Pide = 'android-pull' }
+    $ops += [PSCustomObject]@{ Num = 80; Grupo = 'ANDROID';   Texto = 'Abrir un enlace en la app (deep link)'; Bat = 'Start-AndroidLink.bat'; Clave = $null; Pide = 'android-enlace' }
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini).
@@ -436,6 +437,14 @@ function Invoke-Opcion {
                 $d = Read-Texto -Prompt "   Carpeta del PC donde dejarlo (vacio = la actual)"
                 if ($d) { $argumentos += @('-Local', $d.Trim().Trim('"')) }
             }
+        }
+        'android-enlace' {
+            Write-Host ""
+            Write-Host "   El telefono tiene que estar abierto. Se abre con la app del ultimo proyecto compilado." -ForegroundColor DarkGray
+            Write-Host "   Te dice que pantalla lo abrio y cuanto tardo, o si nadie lo abre (el intent-filter no encaja)." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Enlace (p. ej. miapp://producto/42)"
+            if (-not $r) { return }
+            $argumentos = @('-Url', $r.Trim().Trim('"'))
         }
         'android-captura' {
             Write-Host ""

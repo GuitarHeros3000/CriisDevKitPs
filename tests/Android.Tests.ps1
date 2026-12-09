@@ -1679,6 +1679,134 @@ Describe "Limpiar la cache de Gradle" {
     }
 }
 
+Describe "Abrir un enlace en la app (deep link, opcion 80)" {
+
+    # Get-AndroidProjectInfo vive en Project.ps1. Se carga UNA vez aqui y no en
+    # cada Context: cargado dentro de un Context, su definicion tapaba el Mock y
+    # se ejecutaba la de verdad (la prueba pasaba por casualidad).
+    . (Join-Path $KitRoot 'lib\Project.ps1')
+
+    # Lo que haria el sh del telefono con lo que le llega de adb: partir por
+    # espacios, con '...' literal y \x como x fuera de las comillas. Y como sh,
+    # un & ; | < > sin comillas acaba el comando: lo de detras ya no le llega a am
+    # (es justo el fallo de un enlace con & sin entrecomillar).
+    function Split-ComoElTelefono {
+        param([string]$Linea)
+        $toks = New-Object System.Collections.Generic.List[string]
+        $sb = New-Object System.Text.StringBuilder; $en = $false; $hay = $false
+        for ($i = 0; $i -lt $Linea.Length; $i++) {
+            $c = $Linea[$i]
+            if ($en) { if ($c -eq "'") { $en = $false } else { [void]$sb.Append($c) }; continue }
+            if ('&;|<>'.IndexOf($c) -ge 0) { break }
+            if ($c -eq "'") { $en = $true; $hay = $true; continue }
+            if ($c -eq '\' -and $i + 1 -lt $Linea.Length) { $i++; [void]$sb.Append($Linea[$i]); $hay = $true; continue }
+            if ($c -eq ' ') { if ($hay) { $toks.Add($sb.ToString()); [void]$sb.Clear(); $hay = $false }; continue }
+            [void]$sb.Append($c); $hay = $true
+        }
+        if ($hay) { $toks.Add($sb.ToString()) }
+        return $toks.ToArray()
+    }
+
+    Context "lo que llega al telefono, pasando de verdad por Windows" {
+        # Un adb de mentira, pero un .exe de verdad: Windows le parte la linea de
+        # comandos como a adb. Dice cada argumento que recibio.
+        $exe = Join-Path $RaizTmp 'adb-falso\adb.exe'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $exe) -Force | Out-Null
+        if (-not (Test-Path -LiteralPath $exe)) {
+            Add-Type -OutputAssembly $exe -OutputType ConsoleApplication -TypeDefinition @'
+public static class AdbFalso { public static void Main(string[] a) { foreach (var x in a) System.Console.WriteLine("ARG<" + x + ">"); } }
+'@
+        }
+        function Recibido { param([string[]]$Args_)
+            $o = (Invoke-NativeCommand -FilePath $exe -Arguments (@('-s', 'emulator-5554', 'shell') + $Args_) -Quiet).Output
+            $a = @([regex]::Matches($o, 'ARG<(.*?)>\r?\n') | ForEach-Object { $_.Groups[1].Value })
+            # adb junta lo de despues de "shell" con espacios, y eso lee el sh.
+            Split-ComoElTelefono (($a | Select-Object -Skip 3) -join ' ')
+        }
+
+        It "un enlace con & y ? llega entero, con el paquete al final" {
+            $t = Recibido (Get-AndroidIntentArgs -Url 'miapp://oferta?id=7&origen=correo' -Paquete 'com.empresa.app')
+            ($t -join '|') | Should Be 'am|start|-W|-a|android.intent.action.VIEW|-d|miapp://oferta?id=7&origen=correo|com.empresa.app'
+        }
+
+        It "comillas simples, dobles y espacios tambien" {
+            $url = "miapp://buscar?q=`"dos palabras`"&autor=O'Brien"
+            $t = Recibido (Get-AndroidIntentArgs -Url $url -Extras @('nota=hola "tu" y yo'))
+            $t[6] | Should Be $url
+            ($t[7..9] -join '|') | Should Be '--es|nota|hola "tu" y yo'
+            $t.Count | Should Be 10
+        }
+    }
+
+    It "un intent sin enlace (solo -Accion), sin paquete y con extras" {
+        $a = @(Get-AndroidIntentArgs -Accion 'com.empresa.app.SINCRONIZAR' -Extras @('modo=total', 'dias=7'))
+        ($a -join ' ') | Should Be "am start -W -a 'com.empresa.app.SINCRONIZAR' --es 'modo' 'total' --es 'dias' '7'"
+    }
+
+    It "un extra sin clave=valor es un error, no un intent a medias" {
+        { Get-AndroidIntentArgs -Url 'x://y' -Extras @('sinigual') } | Should Throw
+        { Get-AndroidIntentArgs -Url 'x://y' -Extras @('=valor') } | Should Throw
+    }
+
+    Context "que paso (la salida de am start -W)" {
+        It "abierta: la pantalla y el tiempo" {
+            $s = "Starting: Intent { act=android.intent.action.VIEW dat=miapp://producto/42 pkg=com.empresa.app }`r`nStatus: ok`r`nLaunchState: COLD`r`nActivity: com.empresa.app/.DetalleActivity`r`nTotalTime: 812`r`nWaitTime: 815`r`nComplete`r`n"
+            $r = ConvertFrom-AmStartOutput -Salida $s
+            "$($r.Estado)|$($r.Actividad)|$($r.Ms)" | Should Be 'abierta|com.empresa.app/.DetalleActivity|812'
+        }
+        It "entregada: la app ya estaba delante (sin TotalTime, vale WaitTime)" {
+            $s = "Starting: Intent { ... }`r`nWarning: Activity not started, intent has been delivered to currently running top-most instance.`r`nStatus: ok`r`nLaunchState: UNKNOWN (0)`r`nActivity: com.empresa.app/.MainActivity`r`nWaitTime: 5`r`nComplete`r`n"
+            $r = ConvertFrom-AmStartOutput -Salida $s
+            "$($r.Estado)|$($r.Ms)" | Should Be 'entregada|5'
+        }
+        It "sin-app: nadie lo abre, aunque am salga con 0" {
+            $s = "Starting: Intent { act=android.intent.action.VIEW dat=miapp://x pkg=com.empresa.app }`r`nError: Activity not started, unable to resolve Intent { act=android.intent.action.VIEW dat=miapp://x flg=0x10000000 pkg=com.empresa.app }`r`n"
+            (ConvertFrom-AmStartOutput -Salida $s).Estado | Should Be 'sin-app'
+        }
+        It "error: un permiso, o algo que no se entiende" {
+            $r = ConvertFrom-AmStartOutput -Salida "Starting: Intent { ... }`r`njava.lang.SecurityException: Permission Denial: starting Intent { ... } not exported from uid 10123`r`n"
+            $r.Estado | Should Be 'error'
+            $r.Mensaje | Should Match '^java\.lang\.SecurityException: Permission Denial'
+            (ConvertFrom-AmStartOutput -Salida 'algo raro').Estado | Should Be 'error'
+        }
+    }
+
+    Context "el paquete de la app del proyecto" {
+        Mock Get-AndroidLastProject { 'C:\proyectos\app' }
+        Mock Get-AndroidProjectInfo { [PSCustomObject]@{ Fuente = 'C:\proyectos\app\app\build.gradle' } }
+        Mock Get-AndroidBuiltApk { [PSCustomObject]@{ FullName = 'C:\proyectos\app\app\build\outputs\apk\debug\app-debug.apk' } }
+        Mock Get-AndroidApkInfo { [PSCustomObject]@{ Paquete = 'com.empresa.app' } }
+        It "sale de la APK compilada del ultimo proyecto (el modulo, del build.gradle)" {
+            Get-AndroidPaqueteDelProyecto | Should Be 'com.empresa.app'
+            Assert-MockCalled Get-AndroidBuiltApk -Scope It -ParameterFilter { $Proyecto -eq 'C:\proyectos\app' -and $Modulo -eq 'C:\proyectos\app\app' }
+        }
+    }
+
+    Context "el paquete, si aun no se compilo" {
+        Mock Get-AndroidLastProject { 'C:\proyectos\app' }
+        Mock Get-AndroidProjectInfo { [PSCustomObject]@{ Fuente = 'C:\proyectos\app\app\build.gradle' } }
+        Mock Get-AndroidBuiltApk { $null }
+        Mock Get-AndroidApkInfo { throw 'no deberia leerse' }
+        It "nulo, sin intentar leer una APK que no hay" {
+            Get-AndroidPaqueteDelProyecto | Should BeNullOrEmpty
+            # Que de verdad llego hasta buscar la APK (y no se quedo antes).
+            Assert-MockCalled Get-AndroidBuiltApk -Scope It -Times 1 -Exactly
+        }
+    }
+
+    It "sin enlace ni accion, el comando lo pide y sale con 1 (antes de tocar adb)" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-AndroidLink.ps1') 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'Di que enlace abrir'
+    }
+
+    It "ver el registro (62) saca el paquete igual, del mismo sitio" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidLog.ps1') -Raw) | Should Match 'Get-AndroidPaqueteDelProyecto -Path \$Path'
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidLink.ps1') -Raw) | Should Match 'Get-AndroidPaqueteDelProyecto -Path \$Path'
+    }
+}
+
 Describe "Una APK ya hecha desde la opcion 60 (en -Path)" {
 
     $d = Join-Path $RaizTmp 'apk-suelta'

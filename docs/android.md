@@ -524,6 +524,36 @@ almacen privado de otra app (`/data/data/<paquete>`) sin root; para eso, en una 
 depurable, usa el shell con `run-as <paquete>`. Lo normal -`/sdcard`, `Download`,
 archivos que la app deja accesibles- se trae sin mas.
 
+### Abrir un enlace en la app: deep links e intents (80)
+
+Opcion **80**, o `Start-AndroidLink.bat`. Prueba que tu app abre un enlace sin tener
+que mandartelo por correo ni escribirlo en el navegador del telefono:
+
+```powershell
+.\bin\start\Start-AndroidLink.bat miapp://producto/42
+.\bin\start\Start-AndroidLink.bat "https://www.empresa.com/oferta?id=7&origen=correo"
+.\bin\start\Start-AndroidLink.bat https://www.empresa.com/x -SinPaquete    que elija Android
+.\bin\start\Start-AndroidLink.bat -Accion com.empresa.app.SINCRONIZAR -Extras modo=total
+```
+
+Es el `adb shell am start -W -a android.intent.action.VIEW -d <enlace> <paquete>` de la
+documentacion de Android, con el paquete de la app del ultimo proyecto que compilaste
+(asi lo abre **tu** app y no el navegador). Y dice que paso:
+
+- **Abierto en `com.empresa.app/.DetalleActivity` (812 ms)**: que pantalla lo abrio y
+  cuanto tardo.
+- **La app ya estaba delante**: le llego el enlace sin abrir otra pantalla; lo recibe
+  su `onNewIntent`, no `onCreate`.
+- **No tiene ninguna pantalla que abra ese enlace**: el `<intent-filter>` del
+  AndroidManifest no encaja (action `VIEW`, categories `DEFAULT` y `BROWSABLE`, y el
+  scheme/host/path), o la app no esta instalada.
+
+`adb shell` le pasa el comando al shell **del telefono**, que cortaba un enlace en el
+primer `&` (lo tomaba por "en segundo plano"): el kit entrecomilla cada trozo para ese
+shell, asi que `?a=1&b=2` llega entero. Con `-SinPaquete` no se dice que app, como
+cuando el usuario pulsa el enlace: sirve para ver si tus App Links (`https://`) estan
+verificados (si no lo estan, sale el navegador o el selector).
+
 ### En un telefono de verdad, por USB
 
 Con `-Usb`, en vez del telefono virtual usa uno de verdad conectado por cable, con la
