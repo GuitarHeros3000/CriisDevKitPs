@@ -795,6 +795,41 @@ function Restore-EnvVar {
     }
 }
 
+function ConvertTo-ArgumentoWindows {
+    <#
+        Un argumento escrito para que un programa de Windows lo lea ENTERO, con
+        las reglas con las que casi todos parten su linea de comandos (las de
+        CommandLineToArgvW: adb, php...). Sin espacios ni comillas va tal cual; si
+        no, entre comillas, con \" para una comilla de dentro y DOBLANDO las
+        barras que van justo delante de una comilla: "C:\Mis cosas\" se leia
+        como C:\Mis cosas" (la \ del final escapaba la comilla de cierre) y se
+        llevaba por delante el argumento siguiente.
+
+        Para ProcessStartInfo.Arguments, que es una sola cadena: con & se
+        encarga PowerShell, y Start-Process no entrecomilla nada.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    if ($Texto -eq '') { return '""' }
+    if ($Texto -notmatch '[\s"]') { return $Texto }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    $barras = 0
+    foreach ($c in $Texto.ToCharArray()) {
+        if ($c -eq [char]'\') { $barras++; continue }
+        if ($c -eq [char]'"') { [void]$sb.Append([char]'\', 2 * $barras + 1).Append('"'); $barras = 0; continue }
+        if ($barras) { [void]$sb.Append([char]'\', $barras); $barras = 0 }
+        [void]$sb.Append($c)
+    }
+    [void]$sb.Append([char]'\', 2 * $barras).Append('"')
+    return $sb.ToString()
+}
+
+function Join-ArgumentosWindows {
+    <# La linea de argumentos de un ProcessStartInfo: cada uno por ConvertTo-ArgumentoWindows, separados por un espacio. #>
+    param([AllowEmptyCollection()][string[]]$Argumentos = @())
+    return (@($Argumentos | ForEach-Object { ConvertTo-ArgumentoWindows -Texto $_ }) -join ' ')
+}
+
 function Invoke-NativeCommand {
     <#
     .SYNOPSIS

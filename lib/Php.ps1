@@ -1383,7 +1383,7 @@ function Invoke-PhpHerramienta {
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Php
-    $psi.Arguments = (@($Argumentos | ForEach-Object { if ($_ -eq '' -or $_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' ')
+    $psi.Arguments = Join-ArgumentosWindows -Argumentos $Argumentos
     $psi.WorkingDirectory = $Carpeta
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
