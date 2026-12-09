@@ -222,6 +222,19 @@ function Read-Texto {
     return $t.Trim()
 }
 
+function Read-CarpetaPhp {
+    <#
+        La carpeta del proyecto de una opcion de PHP, como argumentos (-Path ...).
+        Por defecto, la de la ultima vez (Get-PhpLastProject, de lib\Php.ps1): el
+        ciclo de trabajo es volver a la opcion y darle a Intro. Sin ella, vacio es
+        la carpeta actual, y no devuelve nada.
+    #>
+    $ultimo = Get-PhpLastProject
+    $r = if ($ultimo) { Read-Texto -Prompt "   Carpeta del proyecto" -PorDefecto $ultimo }
+         else { Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)" }
+    if ($r) { return @('-Path', $r.Trim().Trim('"')) }
+}
+
 function Invoke-Opcion {
     <#
         Ejecuta la opcion elegida. NO devuelve nada, y es a proposito: lo que
@@ -237,6 +250,10 @@ function Invoke-Opcion {
     # calculo a mano se rompe en cuanto cambia de sitio.
     $raiz = $DevKitRoot
     $argumentos = @()
+
+    # Las de PHP preguntan la carpeta del proyecto (Read-CarpetaPhp) y algunas
+    # parten lo escrito: eso vive en lib\Php.ps1, con sus pruebas.
+    if ($Op.Grupo -eq 'PHP') { . (Join-Path $raiz 'lib\Php.ps1') }
 
     switch ($Op.Pide) {
         'version' {
@@ -305,15 +322,13 @@ function Invoke-Opcion {
         'php-proyecto' {
             Write-Host ""
             Write-Host "   La carpeta del proyecto PHP (la que tiene composer.json)." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
-            if ($r) { $argumentos = @('-Path', $r.Trim('"')) }
+            $argumentos = @(Read-CarpetaPhp)
         }
         'php-servidor' {
             Write-Host ""
             Write-Host "   La carpeta del proyecto PHP. Si tiene 'public', sirve esa (Laravel/Symfony)." -ForegroundColor DarkGray
             Write-Host "   Se abre en http://localhost:PUERTO; para el servidor con Ctrl+C." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
-            if ($r) { $argumentos = @('-Path', $r.Trim('"')) }
+            $argumentos = @(Read-CarpetaPhp)
             $p = Read-Texto -Prompt "   Puerto [8000]"
             if ($p -and ($p.Trim() -match '^\d+$')) { $argumentos += @('-Puerto', $p.Trim()) }
         }
@@ -327,29 +342,23 @@ function Invoke-Opcion {
                 if (-not $d) { return }
                 $argumentos = @('-Nuevo', $r.Trim().ToLower(), '-Path', $d.Trim().Trim('"'))
             }
-            else {
-                $d = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
-                if ($d) { $argumentos = @('-Path', $d.Trim().Trim('"')) }
-            }
+            else { $argumentos = @(Read-CarpetaPhp) }
         }
         'php-pruebas' {
             Write-Host ""
             Write-Host "   La carpeta del proyecto PHP (con PHPUnit o Pest en vendor\bin)." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
-            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+            $argumentos = @(Read-CarpetaPhp)
         }
         'php-lint' {
             Write-Host ""
             Write-Host "   La carpeta del proyecto PHP. Revisa la sintaxis (.php) y el composer.json, sin ejecutar nada." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
-            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+            $argumentos = @(Read-CarpetaPhp)
         }
         'php-analisis' {
             Write-Host ""
             Write-Host "   Busca errores sin ejecutar nada (metodos que no existen, tipos que no encajan...)." -ForegroundColor DarkGray
             Write-Host "   Usa el PHPStan del proyecto si lo trae; si no, uno comprobado del kit." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
-            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+            $argumentos = @(Read-CarpetaPhp)
             $n = Read-Texto -Prompt "   Nivel, de 0 (lo basico) a 10 (vacio = el del proyecto, o 2)"
             if ($n) { $argumentos += @('-Nivel', $n.Trim()) }
         }
@@ -357,41 +366,29 @@ function Invoke-Opcion {
             Write-Host ""
             Write-Host "   Revisa el formato (espacios, llaves, lineas en blanco...) con el formateador del proyecto," -ForegroundColor DarkGray
             Write-Host "   o con PSR-12 si no trae ninguno. Revisar no cambia nada." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
-            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+            $argumentos = @(Read-CarpetaPhp)
             $a = Read-Texto -Prompt "   Arreglarlo ademas de revisarlo? Antes guarda una copia de lo que cambie [s/N]"
             if ($a -and $a.Trim().ToLower().StartsWith('s')) { $argumentos += @('-Arreglar') }
         }
         'php-consola' {
             Write-Host ""
             Write-Host "   php artisan (Laravel), php bin/console (Symfony)... con el PHP que pide el proyecto." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
-            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+            $argumentos = @(Read-CarpetaPhp)
             $c = Read-Texto -Prompt "   Comando (p. ej. migrate, make:controller Factura; vacio = la lista)"
-            if ($c) {
-                # Como se parte lo escrito vive en lib\Php.ps1, con sus pruebas.
-                . (Join-Path $raiz 'lib\Php.ps1')
-                $argumentos += @('--') + @(ConvertFrom-PhpConsolaTexto -Texto $c)
-            }
+            if ($c) { $argumentos += @('--') + @(ConvertFrom-PhpConsolaTexto -Texto $c) }
         }
         'php-scripts' {
             Write-Host ""
             Write-Host "   Los scripts del composer.json (test, lint, dev...). Vacio = ver cuales hay." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
-            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+            $argumentos = @(Read-CarpetaPhp)
             $c = Read-Texto -Prompt "   Script, y lo que quieras pasarle (vacio = la lista)"
-            if ($c) {
-                # Como se parte lo escrito vive en lib\Php.ps1, con sus pruebas.
-                . (Join-Path $raiz 'lib\Php.ps1')
-                $argumentos += @('--') + @(ConvertFrom-PhpConsolaTexto -Texto $c)
-            }
+            if ($c) { $argumentos += @('--') + @(ConvertFrom-PhpConsolaTexto -Texto $c) }
         }
         'php-xdebug' {
             Write-Host ""
             Write-Host "   Baja Xdebug, lo activa en el php.ini y escribe el .vscode\launch.json del proyecto." -ForegroundColor DarkGray
             Write-Host "   Da la carpeta del proyecto donde dejar el launch.json." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
-            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+            $argumentos = @(Read-CarpetaPhp)
         }
         'vcruntime'    {
             # Vaciar la ruta descargaba todo en verde y parecia que el programa ya
@@ -551,10 +548,19 @@ function Invoke-Opcion {
     Write-Host "   > $($Op.Bat) $($argumentos -join ' ')" -ForegroundColor DarkGray
     Write-Host ""
 
+    # La carpeta que se le dio a una opcion de PHP se ofrece la proxima vez
+    # (Read-CarpetaPhp). Se apunta antes, porque el servidor (75) se para con
+    # Ctrl+C; y otra vez despues, porque un proyecto nuevo (76) aun no existia.
+    $i = [array]::IndexOf(@($argumentos), '-Path')
+    $carpetaPhp = if ($Op.Grupo -eq 'PHP' -and $i -ge 0) { $argumentos[$i + 1] } else { $null }
+    if ($carpetaPhp) { Set-PhpLastProject -Ruta $carpetaPhp }
+
     # Se llama al .bat y no al .ps1 para que el comando sea EXACTAMENTE el que
     # se usaria a mano: mismo pause, mismo codigo de salida, misma salida.
     # CRIISDEVKIT_NOPAUSE no se define: aqui el pause es util, deja leer.
     & $bat @argumentos
+
+    if ($carpetaPhp) { Set-PhpLastProject -Ruta $carpetaPhp }
 }
 
 # --------------------------------------------------------------------------

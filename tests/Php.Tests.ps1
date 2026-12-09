@@ -1674,6 +1674,116 @@ Describe "PHP: la carpeta del proyecto, en un solo sitio" {
         $o | Should Not Match 'PHP instalado|no esta instalado|composer\.phar|Setup-PhpEnv'
     }
 }
+Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
+
+    # Del menu, las funciones de verdad (el menu entero no se puede cargar: al
+    # final se queda preguntando).
+    . (Join-Path $PSScriptRoot 'Helpers.ps1')
+    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @('Get-Opciones', 'Read-Texto', 'Read-CarpetaPhp', 'Invoke-Opcion'))))
+
+    $dir  = Join-Path $RaizTmp 'menu'
+    $arch = Join-Path $dir 'php-proyecto.txt'
+    $proy = Join-Path $dir 'mi proyecto'
+    New-Item -ItemType Directory -Path $proy -Force | Out-Null
+    # Lo que se apuntaria con las funciones de AQUI y no con las que carga la
+    # opcion: nunca en el %LOCALAPPDATA% de quien pasa las pruebas.
+    $PhpUltimoProyecto = Join-Path $dir 'fuera.txt'
+
+    It "la recuerda como ruta completa; una que no existe no quita la de antes; si la carpeta se va, no se ofrece" {
+        Get-PhpLastProject -Archivo $arch | Should BeNullOrEmpty
+        Push-Location -LiteralPath $dir
+        try { Set-PhpLastProject -Ruta ' ".\mi proyecto" ' -Archivo $arch } finally { Pop-Location }
+        Get-PhpLastProject -Archivo $arch | Should Be $proy
+        Set-PhpLastProject -Ruta (Join-Path $dir 'no-existe') -Archivo $arch
+        Get-PhpLastProject -Archivo $arch | Should Be $proy
+        $seVa = Join-Path $dir 'se-va'
+        New-Item -ItemType Directory -Path $seVa -Force | Out-Null
+        Set-PhpLastProject -Ruta $seVa -Archivo $arch
+        Remove-Item -LiteralPath $seVa -Recurse -Force
+        Get-PhpLastProject -Archivo $arch | Should BeNullOrEmpty
+    }
+
+    It "las 10 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @('Invoke-Opcion')), [ref]$null, [ref]$null)
+        $sw = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)
+        $pides = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Pide } | ForEach-Object { $_.Pide })
+        $pides.Count | Should Be 10
+        foreach ($p in $pides) {
+            $b = @($sw.Clauses | Where-Object { $_.Item1.Extent.Text -eq "'$p'" })[0].Item2.Extent.Text
+            "$p=$($b -match 'Read-CarpetaPhp')|$($b -match 'Read-Texto -Prompt "   Carpeta del proyecto')" | Should Be "$p=True|False"
+        }
+    }
+
+    Context "la pregunta y la opcion entera" {
+        # Lo que se contesta, en orden, y lo que se pregunto.
+        $script:Respuestas = @(); $script:Preguntas = @()
+        Mock Read-Host { $script:Preguntas += "$Prompt"; $r = @($script:Respuestas)[0]; $script:Respuestas = @($script:Respuestas | Select-Object -Skip 1); "$r" }
+        Mock Write-Host { }
+
+        # Un .bat de mentira en lugar del comando: dice que le llega y que habia
+        # apuntado ANTES de ejecutarlo (el servidor se para con Ctrl+C), y crea
+        # la carpeta de un proyecto nuevo, como create-project.
+        $bat = Join-Path $dir 'eco.bat'
+        [IO.File]::WriteAllText($bat, (@(
+            '@echo off'
+            'echo ARGS %*'
+            'set "A=%LOCALAPPDATA%\CriisDevKit\php-proyecto.txt"'
+            'if exist "%A%" for /f "usebackq delims=" %%l in ("%A%") do echo ANTES %%l'
+            'if "%~1"=="-Nuevo" mkdir "%~4"'
+        ) -join "`r`n"))
+        Mock Resolve-KitCommand { $bat }
+        $lad = Join-Path $dir 'lad'
+        $apuntada = Join-Path $lad 'CriisDevKit\php-proyecto.txt'
+        function Opcion { param([int]$Num, [string[]]$Contesta)
+            $script:Respuestas = $Contesta; $script:Preguntas = @()
+            $op = @(Get-Opciones | Where-Object { $_.Num -eq $Num })[0]
+            $antes = $env:LOCALAPPDATA
+            # lib\Php.ps1 se carga dentro de la opcion: con esto apunta aqui y no
+            # en el %LOCALAPPDATA% de quien pasa las pruebas.
+            try { $env:LOCALAPPDATA = $lad; @(Invoke-Opcion -Op $op -Estado @{}) -join "`n" } finally { $env:LOCALAPPDATA = $antes }
+        }
+
+        It "sin ultima vez: vacio es la actual (sin -Path) y no se apunta nada" {
+            $o = Opcion 77 @('')
+            $script:Preguntas[0] | Should Be '   Carpeta del proyecto (vacio = la actual)'
+            $o | Should Match '^ARGS\s*$'
+            Test-Path -LiteralPath $apuntada | Should Be $false
+        }
+
+        It "lo escrito llega sin comillas ni huecos (al copiar una ruta del Explorador vienen con comillas)" {
+            $script:Respuestas = @(' "C:\proyectos\mi api" ')
+            (@(Read-CarpetaPhp) -join '|') | Should Be '-Path|C:\proyectos\mi api'
+        }
+
+        It "la carpeta de una opcion que no es de PHP (45, dejar listo un proyecto) no se apunta" {
+            $o = Opcion 45 @($proy)
+            $o | Should Match ([regex]::Escape("ARGS -Path `"$proy`""))
+            "$(Test-Path -LiteralPath $apuntada)|$(Test-Path -LiteralPath $PhpUltimoProyecto)" | Should Be 'False|False'
+        }
+
+        It "la que se da se apunta ANTES de ejecutar, y la proxima vez basta con Intro" {
+            $o = Opcion 77 @("`"$proy`"")
+            $o | Should Match ([regex]::Escape("ANTES $proy"))
+            $o = Opcion 83 @('', '')
+            $script:Preguntas[0] | Should Be "   Carpeta del proyecto [$proy]"
+            $o | Should Match ([regex]::Escape("ARGS -Path `"$proy`""))
+        }
+
+        It "una que no existe llega al comando (que lo dice) pero no quita la de antes" {
+            $o = Opcion 75 @((Join-Path $dir 'no-existe'), '')
+            $o | Should Match 'ARGS -Path .*no-existe'
+            Get-PhpLastProject -Archivo $apuntada | Should Be $proy
+        }
+
+        It "un proyecto nuevo (76) se apunta al terminar, cuando ya existe" {
+            $nuevo = Join-Path $dir 'blog nuevo'
+            $o = Opcion 76 @('laravel', $nuevo)
+            $o | Should Match ([regex]::Escape("ARGS -Nuevo laravel -Path `"$nuevo`""))
+            $o | Should Match ([regex]::Escape("ANTES $proy"))
+            Get-PhpLastProject -Archivo $apuntada | Should Be $nuevo
+        }
+    }
+}
 # Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se
 # quedaba en %TEMP% una por ejecucion (250 en ocho meses, con las mutaciones).
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue
