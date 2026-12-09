@@ -649,35 +649,70 @@ function Get-ComposerProxyUrl {
     return "$($u.Scheme)://$userinfo$($u.Host):$($u.Port)"
 }
 
+function Get-PhpProxyVariables {
+    <#
+        Las variables con las que PHP y Composer (curl, por debajo) salen por el
+        proxy de la empresa. Es el UNICO sitio que las monta: las usan el shell de
+        PHP (71, en Get-ComposerProxyLines), Composer (72, 76 y 86, en
+        Get-ComposerEntorno) y la consola del framework (85).
+
+          HTTP_PROXY y HTTPS_PROXY  la URL de Get-ComposerProxyUrl (las dos:
+                                    curl mira las dos, y Composer avisa si falta
+                                    la de HTTPS)
+          NO_PROXY                  lo de esta maquina (localhost, 127.0.0.1, ::1)
+                                    y DESPUES lo que el usuario ya tuviera
+                                    (-NoProxyActual): sin lo primero, un servidor
+                                    local mandaria al proxy sus llamadas; pisando
+                                    lo segundo, lo de la intranet iria al proxy
+
+        Vacio si no hay proxy (-Proxy, ya resuelto).
+    #>
+    param([AllowEmptyString()][string]$Proxy, [AllowEmptyString()][string]$NoProxyActual = $env:NO_PROXY)
+    $v = [ordered]@{}
+    $url = Get-ComposerProxyUrl -Proxy $Proxy
+    if (-not $url) { return $v }
+    $v['HTTP_PROXY'] = $url
+    $v['HTTPS_PROXY'] = $url
+    $locales = @('localhost', '127.0.0.1', '::1')
+    $suyos = @("$NoProxyActual".Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $locales -notcontains $_ })
+    $v['NO_PROXY'] = (@($locales) + $suyos) -join ','
+    return $v
+}
+
 function Get-ComposerProxyLines {
     <#
         Las lineas 'set' que hacen que Composer salga por el proxy de la empresa,
-        o nada si no hay proxy.
+        o nada si no hay proxy: las variables de Get-PhpProxyVariables.
 
         Composer NO guarda el proxy en su config.json: solo lo lee del entorno,
         de HTTP_PROXY y HTTPS_PROXY (es curl por debajo). Por eso va en el shell
         del kit, igual que la CA de Node en NODE_EXTRA_CA_CERTS: es la unica forma
         de darselo sin tocar el entorno del usuario, y desaparece al cerrar la
         consola. El mismo proxy se le pone al vuelo (en $env:) cuando se llama a
-        Composer fuera del shell (ver Start-PhpProject).
+        Composer fuera del shell (Get-ComposerEntorno).
 
         Toma la direccion ya resuelta (-Proxy); vacia o invalida, no escribe nada.
     #>
     param([AllowEmptyString()][string]$Proxy)
-    $url = Get-ComposerProxyUrl -Proxy $Proxy
-    if (-not $url) { return @() }
+    # Sin el NO_PROXY de ahora: el .bat suma el que haya CUANDO se abre (abajo).
+    $v = Get-PhpProxyVariables -Proxy $Proxy -NoProxyActual ''
+    if (-not $v.Count) { return @() }
 
     # La URL lleva las credenciales en %XX (una cuenta de dominio, DOMINIO\usuario,
     # sale como %5C; una clave con @, como %40). Dentro de un .bat, cmd lee %4, %5...
     # como argumentos del script y los borra: DOMINIO%5Cusuario llegaba al proxy como
     # DOMINIOCusuario (y un 407). ConvertTo-CmdLiteral duplica el % y lo deja literal.
-    $lit = ConvertTo-CmdLiteral $url
+    $lit = ConvertTo-CmdLiteral $v['HTTP_PROXY']
+    $locales = ConvertTo-CmdLiteral $v['NO_PROXY']
 
-    # Las dos: curl mira HTTP_PROXY y HTTPS_PROXY (en Windows no distinguen
-    # mayusculas), y Composer avisa si falta la de HTTPS.
+    # NO_PROXY: lo de esta maquina mas lo que ya tenga el usuario al abrir el
+    # shell. Dos lineas y no un if con parentesis: un ) en su NO_PROXY lo
+    # romperia.
     return @(
         "set `"HTTP_PROXY=$lit`"",
-        "set `"HTTPS_PROXY=$lit`""
+        "set `"HTTPS_PROXY=$lit`"",
+        "if defined NO_PROXY set `"NO_PROXY=$locales,%NO_PROXY%`"",
+        "if not defined NO_PROXY set `"NO_PROXY=$locales`""
     )
 }
 
@@ -1784,20 +1819,15 @@ function ConvertFrom-PhpConsolaTexto {
 
 function Get-PhpConsolaEntorno {
     <#
-        Las variables de entorno para el framework. Con -ConProxy, el proxy de la
-        empresa (-Proxy, ya resuelto) para lo que la app saque a internet, y
-        NO_PROXY para que lo de esta maquina no vaya al proxy (sin el, una
-        llamada de la app a localhost acabaria en el proxy). Sin -ConProxy,
-        nada: casi ningun comando de consola sale a internet.
+        Las variables de entorno para el framework. Con -ConProxy, las del proxy
+        de la empresa (-Proxy, ya resuelto) para lo que la app saque a internet:
+        las de Get-PhpProxyVariables, con NO_PROXY para lo de esta maquina y lo
+        que ya tuviera el usuario. Sin -ConProxy, nada: casi ningun comando de
+        consola sale a internet.
     #>
     param([switch]$ConProxy, [AllowEmptyString()][string]$Proxy)
-    $e = @{}
-    if (-not $ConProxy) { return $e }
-    $url = Get-ComposerProxyUrl -Proxy $Proxy
-    if (-not $url) { return $e }
-    $e['HTTP_PROXY'] = $url; $e['HTTPS_PROXY'] = $url
-    $e['NO_PROXY'] = 'localhost,127.0.0.1,::1'
-    return $e
+    if (-not $ConProxy) { return [ordered]@{} }
+    return (Get-PhpProxyVariables -Proxy $Proxy)
 }
 
 # --------------------------------------------------------------------------
@@ -1820,9 +1850,10 @@ function Get-ComposerEntorno {
         Las variables con las que el kit llama a Composer, las mismas que pone su
         shell (Write-PhpShell): COMPOSER_HOME y COMPOSER_CACHE_DIR dentro del kit,
         COMPOSER_CAFILE (con la CA de la empresa) y, si hay proxy (-Proxy, ya
-        resuelto), HTTP_PROXY y HTTPS_PROXY. Con ellos, NO_PROXY para lo de esta
-        maquina: un script que arranca un servidor local (composer run dev) no
-        debe mandar al proxy las llamadas a localhost.
+        resuelto), las de Get-PhpProxyVariables: HTTP_PROXY, HTTPS_PROXY y
+        NO_PROXY con lo de esta maquina (un script que arranca un servidor local,
+        como composer run dev, no debe mandar al proxy sus llamadas a localhost)
+        SIN pisar el NO_PROXY que ya tuviera el usuario (lo de su intranet).
     #>
     param([Parameter(Mandatory=$true)][string]$PhpPath, [AllowEmptyString()][string]$Proxy)
     $e = [ordered]@{
@@ -1830,11 +1861,8 @@ function Get-ComposerEntorno {
         COMPOSER_CACHE_DIR = $ComposerCacheDir
         COMPOSER_CAFILE    = (Get-PhpCafile -PhpPath $PhpPath)
     }
-    $url = Get-ComposerProxyUrl -Proxy $Proxy
-    if ($url) {
-        $e['HTTP_PROXY'] = $url; $e['HTTPS_PROXY'] = $url
-        $e['NO_PROXY'] = 'localhost,127.0.0.1,::1'
-    }
+    $pv = Get-PhpProxyVariables -Proxy $Proxy
+    foreach ($k in $pv.Keys) { $e[$k] = $pv[$k] }
     return $e
 }
 

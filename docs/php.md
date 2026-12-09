@@ -92,6 +92,15 @@ Un cambio de proxy o de clave se recoge rehaciendo el shell: lo hace `Use-CorpCe
 `Doctor-Env -Fix` (`Update-GeneratedShells`) o volver a pasar por la opcion 70. El
 `Doctor-Env` muestra en su seccion de red si el shell de cada PHP lleva ya el proxy.
 
+Con el proxy va tambien **`NO_PROXY`**: lo de esta maquina (`localhost`, `127.0.0.1`,
+`::1`), para que un servidor local (`php artisan serve`, `composer run dev`) no mande al
+proxy sus propias llamadas, **mas lo que ya tengas tu** en tu `NO_PROXY` (por ejemplo,
+los servidores de la intranet): el kit lo suma, nunca lo sustituye. El shell lo suma al
+abrirse, asi que un cambio en tu `NO_PROXY` vale sin rehacerlo. Es lo mismo en todos los
+sitios donde el kit le da el proxy a PHP o a Composer: el shell (71), preparar (76),
+revisar (72), los scripts de Composer (86) y la consola del framework con `-ConProxy`
+(85). Lo monta una sola funcion, `Get-PhpProxyVariables`.
+
 ## En el Doctor
 
 `Doctor-Env` trae una seccion **PHP** que resume, de un vistazo, si todo esta en su
@@ -301,7 +310,8 @@ sin `.env` le recuerda copiar el `.env.example` y generar la clave (`key:generat
 **El proxy.** Por defecto la app no recibe el proxy de la empresa: casi ningun comando de
 consola sale a internet, y con `HTTP_PROXY` puesto hasta sus llamadas a `localhost`
 irian al proxy. Para los que si salen, **`-ConProxy`**: le pasa `HTTP_PROXY` y
-`HTTPS_PROXY`, con `NO_PROXY` para lo de esta maquina. Los certificados de la empresa
+`HTTPS_PROXY`, con `NO_PROXY` para lo de esta maquina y lo que ya tuvieras (ver "El
+proxy de la empresa"). Los certificados de la empresa
 ya los tiene: van en el `php.ini` del kit.
 
 ## Los scripts de Composer (composer run)
@@ -326,9 +336,9 @@ ensena la lista.
 - **Sin el limite de tiempo de Composer**: por defecto corta a los 5 minutos lo que
   lanza un script, y un servidor o un "watch" (`composer run dev`) se cortaba.
 - **Con el entorno del kit**: su cache de Composer, la CA de la empresa y el proxy, con
-  `NO_PROXY` para lo de esta maquina: un script que arranca un servidor local no manda
-  al proxy las llamadas a `localhost`. Preparar (76) y revisar (72) usan ahora el mismo
-  entorno.
+  `NO_PROXY` para lo de esta maquina (sumado al tuyo, ver "El proxy de la empresa"): un
+  script que arranca un servidor local no manda al proxy las llamadas a `localhost`.
+  Preparar (76) y revisar (72) usan el mismo entorno.
 - Un script que llama a `php` a secas (no `@php`) usa tambien el PHP del proyecto: va
   el primero del PATH mientras dura.
 
