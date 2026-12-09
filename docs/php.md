@@ -189,6 +189,10 @@ te dice una vez que carpeta confiar (la que contiene tus proyectos) para que no 
 pasar, sin tocar la seguridad de tu VS Code; si ya se abrio restringido:
 `Ctrl+Shift+P` > *Workspaces: Manage Workspace Trust* > *Trust*.
 
+`Doctor` lo resume en su seccion *Depuracion (VS Code)*: que VS Code se usaria, si ya
+tiene "PHP Debug" y, si es el portable del kit, si sigue en Modo restringido (`-Fix` lo
+quita). La extension se instala sola la primera vez que depuras, no con `-Fix`.
+
 ## Servidor web de desarrollo
 
 Menu, opcion **75**, o `Start-PhpServer.bat`. Levanta el servidor embebido de PHP

@@ -310,3 +310,143 @@ Describe "Doctor mas rapido" {
         }
     }
 }
+
+Describe "Doctor: la seccion de depuracion (VS Code)" {
+
+    $raiz = Join-Path ([IO.Path]::GetTempPath()) ("dbgdoc-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $sdkConTools = Join-Path $raiz 'sdk'
+    New-Item -ItemType Directory -Path (Join-Path $sdkConTools 'platform-tools') -Force | Out-Null
+    $sinSdk = Join-Path $raiz 'no-existe'
+
+    # Php.ps1 no lo carga Doctor.Tests; basta con que el comando exista para mockearlo.
+    function Get-InstalledPhp { @() }
+    function Check { param([string]$Etiqueta) @(@($script:JsonSections | Where-Object { $_.titulo -eq 'Depuracion (VS Code)' })[0].comprobaciones | Where-Object { $_.etiqueta.Trim() -eq $Etiqueta })[0] }
+    function Seccion { @($script:JsonSections | Where-Object { $_.titulo -eq 'Depuracion (VS Code)' }) }
+    $equipo = [PSCustomObject]@{ Etiqueta = 'VS Code del equipo'; Cli = 'C:\x\code.cmd'; Settings = (Join-Path $raiz 'equipo\settings.json'); DelKit = $false }
+
+    Mock Write-Host { }
+
+    Context "la lista de extensiones, en un solo sitio" {
+        It "Android pide el pack de Java (opcion 63) y PHP, PHP Debug (opcion 79)" {
+            $a = @(Get-DebugExtensionsNecesarias -Android)
+            $a.Count | Should Be 1
+            "$($a[0].Id)|$($a[0].Opcion)" | Should Be 'vscjava.vscode-java-pack|63'
+            $p = @(Get-DebugExtensionsNecesarias -Php)
+            $p.Count | Should Be 1
+            "$($p[0].Id)|$($p[0].Opcion)" | Should Be 'xdebug.php-debug|79'
+            @(Get-DebugExtensionsNecesarias -Android -Php).Count | Should Be 2
+            @(Get-DebugExtensionsNecesarias).Count | Should Be 0
+        }
+
+        # Si un script volviera a escribir su id a mano, el Doctor podria
+        # comprobar una extension distinta de la que se instala al depurar.
+        It "los dos comandos de depurar y el Doctor usan esa lista" {
+            (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidApp.ps1') -Raw) | Should Match 'Get-DebugExtensionsNecesarias -Android'
+            (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpDebug.ps1') -Raw) | Should Match 'Get-DebugExtensionsNecesarias -Php'
+            (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Doctor-Env.ps1') -Raw) | Should Match '(?m)^Test-DebugTooling\s*$'
+        }
+    }
+
+    Context "sin Android ni PHP no sale" {
+        $AndroidSdk = $sinSdk
+        Mock Get-InstalledPhp { @() }
+        Mock Get-VSCodeObjetivo { $equipo }
+        It "ni seccion ni avisos" {
+            Reset-Doctor
+            Test-DebugTooling
+            (Seccion).Count | Should Be 0
+            $script:Warnings | Should Be 0
+        }
+    }
+
+    Context "Android, en tu VS Code, sin el pack de Java" {
+        $AndroidSdk = $sdkConTools
+        Mock Get-InstalledPhp { @() }
+        Mock Get-VSCodeObjetivo { $equipo }
+        Mock Get-VSCodeExtensions { @('ms-python.python') }
+        It "dice el editor, que falta y que se instala solo; sin aviso ni reparacion" {
+            Reset-Doctor
+            Test-DebugTooling
+            (Check 'Editor').estado | Should Be 'ok'
+            (Check 'Editor').valor | Should Be 'VS Code del equipo'
+            # En tu VS Code no se toca la confianza: solo se dice como darla.
+            ((Check 'Editor').detalles -join ' ') | Should Match 'Manage Workspace Trust'
+            (Check 'Extension Pack for Java').estado | Should Be 'info'
+            ((Check 'Extension Pack for Java').detalles -join ' ') | Should Match 'opcion 63'
+            Check 'PHP Debug' | Should BeNullOrEmpty
+            Check 'Modo restringido' | Should BeNullOrEmpty
+            $script:Warnings | Should Be 0
+            $script:Fixes.Count | Should Be 0
+        }
+    }
+
+    Context "PHP, en tu VS Code, con PHP Debug ya puesta" {
+        $AndroidSdk = $sinSdk
+        Mock Get-InstalledPhp { @([PSCustomObject]@{ Name = 'php-8.3'; FullName = 'C:\x\php-8.3' }) }
+        Mock Get-VSCodeObjetivo { $equipo }
+        Mock Get-VSCodeExtensions { @('xdebug.php-debug') }
+        It "la da por buena y no habla de Java" {
+            Reset-Doctor
+            Test-DebugTooling
+            (Check 'PHP Debug').estado | Should Be 'ok'
+            Check 'Extension Pack for Java' | Should BeNullOrEmpty
+        }
+    }
+
+    Context "sin ningun VS Code" {
+        $AndroidSdk = $sdkConTools
+        Mock Get-InstalledPhp { @() }
+        Mock Get-VSCodeObjetivo { $null }
+        It "lo dice y como poner el del kit, sin hablar de extensiones" {
+            Reset-Doctor
+            Test-DebugTooling
+            (Check 'Editor').estado | Should Be 'info'
+            ((Check 'Editor').detalles -join ' ') | Should Match 'Setup-VSCodeEnv'
+            Check 'Extension Pack for Java' | Should BeNullOrEmpty
+        }
+    }
+
+    Context "el portable del kit, en Modo restringido" {
+        $AndroidSdk = $sdkConTools
+        $ajustes = Join-Path $raiz 'portable\settings.json'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $ajustes) -Force | Out-Null
+        [IO.File]::WriteAllText($ajustes, '{ "editor.fontSize": 14 }')
+        $kit = [PSCustomObject]@{ Etiqueta = 'VS Code 1.136 del kit'; Cli = 'C:\x\code.cmd'; Settings = $ajustes; DelKit = $true }
+        Mock Get-InstalledPhp { @() }
+        Mock Get-VSCodeObjetivo { $kit }
+        Mock Get-VSCodeExtensions { @('vscjava.vscode-java-pack') }
+
+        It "avisa y ofrece quitarlo con -Fix (es local)" {
+            Reset-Doctor
+            Test-DebugTooling
+            (Check 'Modo restringido').estado | Should Be 'warn'
+            $script:Fixes.Count | Should Be 1
+            $script:Fixes[0].Description | Should Match 'Modo restringido'
+        }
+
+        It "la reparacion lo quita sin perder tus ajustes, y despues sale en verde" {
+            Reset-Doctor
+            Test-DebugTooling
+            $f = $script:Fixes[0]; $a = $f.Arguments
+            & $f.Action @a
+            $o = Get-Content -LiteralPath $ajustes -Raw | ConvertFrom-Json
+            $o.'security.workspace.trust.enabled' | Should Be $false
+            $o.'editor.fontSize' | Should Be 14
+
+            Reset-Doctor
+            Test-DebugTooling
+            (Check 'Modo restringido').estado | Should Be 'ok'
+            $script:Fixes.Count | Should Be 0
+        }
+
+        It "con comentarios en su settings.json no se toca" {
+            [IO.File]::WriteAllText($ajustes, "{`n  // mio`n  `"editor.fontSize`": 14`n}")
+            Reset-Doctor
+            Test-DebugTooling
+            (Check 'Modo restringido').estado | Should Be 'info'
+            $script:Fixes.Count | Should Be 0
+        }
+    }
+
+    Remove-Item -LiteralPath $raiz -Recurse -Force -ErrorAction SilentlyContinue
+}

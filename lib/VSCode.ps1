@@ -201,6 +201,20 @@ function Get-VSCodeObjetivo {
     return $null
 }
 
+function Get-DebugExtensionsNecesarias {
+    <#
+        Las extensiones de VS Code que hacen falta para depurar cada cosa, en UN
+        sitio: las instalan Start-AndroidApp -Depurar y Start-PhpDebug, y el
+        Doctor comprueba las mismas. Devuelve Id, Nombre, Para y Opcion (la del
+        menu que la instala sola).
+    #>
+    param([switch]$Android, [switch]$Php)
+    $res = @()
+    if ($Android) { $res += [PSCustomObject]@{ Id = 'vscjava.vscode-java-pack'; Nombre = 'Extension Pack for Java'; Para = 'Android'; Opcion = 63 } }
+    if ($Php)     { $res += [PSCustomObject]@{ Id = 'xdebug.php-debug';          Nombre = 'PHP Debug';               Para = 'PHP';     Opcion = 79 } }
+    return $res
+}
+
 function Install-VSCodeDebugExtensions {
     <#
         Se asegura de que el VS Code a usar para depurar tenga instaladas las

@@ -351,7 +351,7 @@ if ($Depurar) {
 
     # Depurar Java necesita el "Extension Pack for Java" (trae el depurador). Se
     # instala solo en ese VS Code, antes de abrirlo.
-    $ext = Install-VSCodeDebugExtensions -Ids @('vscjava.vscode-java-pack') -Editor $editor
+    $ext = Install-VSCodeDebugExtensions -Ids @(Get-DebugExtensionsNecesarias -Android | ForEach-Object { $_.Id }) -Editor $editor
     if (-not $ext.Editor) {
         Write-Log "  No encuentro VS Code para dejar lista la extension de Java; instalala tu desde el editor." "WARN"
     }

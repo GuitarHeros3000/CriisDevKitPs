@@ -122,7 +122,7 @@ else {
 # usas (el del equipo primero; el del kit solo si no hay otro), en vez de dejartelo
 # a ti. Se elige una vez y se nombra, para que sepas en cual abrir el proyecto.
 $editor = Get-VSCodeObjetivo
-$ext = Install-VSCodeDebugExtensions -Ids @('xdebug.php-debug') -Editor $editor
+$ext = Install-VSCodeDebugExtensions -Ids @(Get-DebugExtensionsNecesarias -Php | ForEach-Object { $_.Id }) -Editor $editor
 
 # El Modo restringido tambien desactiva la depuracion de PHP. En el portable del kit
 # se quita; en tu VS Code se dice que carpeta confiar una vez (mas abajo).

@@ -120,6 +120,7 @@ Test-AndroidInstall
 Test-PhpInstall
 Test-VSCodeInstall
 Test-VSCodeJavaRuntimes
+Test-DebugTooling
 Test-CorpNet
 if ($Red) { Test-CorpNetEndToEnd }
 if ($Cache) { Test-DownloadCacheDeep }
