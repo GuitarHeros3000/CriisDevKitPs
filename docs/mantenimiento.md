@@ -216,6 +216,12 @@ si conserva los valores de verdad. Se escribe **antes** de las reparaciones a pr
 si lo generas junto con `-Fix`, lo util para el ticket es lo que fallaba, no como quedo
 despues.
 
+En `%LOCALAPPDATA%\CriisDevKit\informes` se quedan **los 20 ultimos de cada tipo** (los
+`.md` del `-Report`, los `.json` del `-Json` y los `.zip` del informe de Android, la
+opcion 64): al guardar uno nuevo se borran los mas viejos. Solo los que el kit nombra
+asi (`doctor-<fecha>.md`...): lo que dejes tu en esa carpeta no se toca, y lo que
+mandes a otra con `-ReportPath` o `-JsonPath` tampoco.
+
 ### -Json
 
 Lo mismo, pero para que lo lea una maquina: comprobar el entorno en un pipeline, o

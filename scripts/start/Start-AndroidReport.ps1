@@ -123,6 +123,9 @@ else { Write-Host ("  {0} {1,-10} {2}" -f '[ok]', 'Crash', 'ninguno en el regist
 Write-Host ""
 
 $tam = (Get-Item -LiteralPath $r.Archivo).Length
+# En la carpeta de los informes (sin -Salida) se quedan los ultimos; donde lo
+# mande el usuario no se toca nada.
+if ([string]::IsNullOrWhiteSpace($Salida)) { [void](Remove-AndroidInformesViejos) }
 Write-Log ("Guardado: {0}  ({1:N0} KB)" -f $r.Archivo, ($tam / 1KB)) "SUCCESS"
 Write-Log "  La carpeta: $(Split-Path -Parent $r.Archivo)" "INFO"
 Write-Host ""

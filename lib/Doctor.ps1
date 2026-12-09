@@ -2473,15 +2473,18 @@ function Save-DoctorReport {
         nombre del equipo, ni las rutas que los llevan aparecen tal cual. El JSON
         (Save-DoctorJson), que es para una maquina y se queda en el equipo,
         conserva los valores de verdad.
-    #>
-    param([string]$Destino)
 
-    if ([string]::IsNullOrWhiteSpace($Destino)) {
-        $dir = Join-Path $env:LOCALAPPDATA "CriisDevKit\informes"
-        if (-not (Test-Path -LiteralPath $dir)) {
-            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        Sin -Destino va a -Carpeta (la de los informes), donde se quedan los
+        $KitInformesGuardar ultimos.
+    #>
+    param([string]$Destino, [string]$Carpeta = $KitInformesDir)
+
+    $enCarpeta = [string]::IsNullOrWhiteSpace($Destino)
+    if ($enCarpeta) {
+        if (-not (Test-Path -LiteralPath $Carpeta)) {
+            New-Item -ItemType Directory -Path $Carpeta -Force | Out-Null
         }
-        $Destino = Join-Path $dir ("doctor-{0}.md" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        $Destino = Join-Path $Carpeta ("doctor-{0}.md" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
     }
     else {
         $padre = Split-Path -Parent $Destino
@@ -2543,6 +2546,7 @@ function Save-DoctorReport {
 
     try {
         Set-Content -LiteralPath $Destino -Value $contenido -Encoding UTF8
+        if ($enCarpeta) { [void](Remove-KitArchivosViejos -Carpeta $Carpeta -Patron '^doctor-\d{8}-\d{6}\.md$' -Dejar $KitInformesGuardar) }
         return $Destino
     }
     catch {
@@ -2564,15 +2568,18 @@ function Save-DoctorJson {
         Lleva version_formato por lo mismo que el manifiesto de Export-Env: si
         algun dia cambia la forma, quien lo consuma puede enterarse en vez de
         romperse por sorpresa.
-    #>
-    param([string]$Destino)
 
-    if ([string]::IsNullOrWhiteSpace($Destino)) {
-        $dir = Join-Path $env:LOCALAPPDATA "CriisDevKit\informes"
-        if (-not (Test-Path -LiteralPath $dir)) {
-            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        Sin -Destino va a -Carpeta (la de los informes), donde se quedan los
+        $KitInformesGuardar ultimos.
+    #>
+    param([string]$Destino, [string]$Carpeta = $KitInformesDir)
+
+    $enCarpeta = [string]::IsNullOrWhiteSpace($Destino)
+    if ($enCarpeta) {
+        if (-not (Test-Path -LiteralPath $Carpeta)) {
+            New-Item -ItemType Directory -Path $Carpeta -Force | Out-Null
         }
-        $Destino = Join-Path $dir ("doctor-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        $Destino = Join-Path $Carpeta ("doctor-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
     }
     else {
         $padre = Split-Path -Parent $Destino
@@ -2610,6 +2617,7 @@ function Save-DoctorJson {
     # convertidas en la cadena "System.Object[]".
     $texto = $datos | ConvertTo-Json -Depth 6
     [IO.File]::WriteAllText($Destino, $texto, (New-Object System.Text.UTF8Encoding($false)))
+    if ($enCarpeta) { [void](Remove-KitArchivosViejos -Carpeta $Carpeta -Patron '^doctor-\d{8}-\d{6}\.json$' -Dejar $KitInformesGuardar) }
 
     return $Destino
 }

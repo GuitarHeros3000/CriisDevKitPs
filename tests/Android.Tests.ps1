@@ -17,6 +17,10 @@ $KitRoot = Split-Path -Parent $PSScriptRoot
 $RaizTmp = Join-Path ([IO.Path]::GetTempPath()) ("android-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $RaizTmp -Force | Out-Null
 
+# La carpeta de los informes, dentro de la temporal: en ella se borran los
+# viejos, y ninguna prueba puede tocar los informes de quien las pasa.
+$KitInformesDir = Join-Path $RaizTmp 'informes-por-defecto'
+
 function Archivo {
     param([string]$Url, [string]$Os, [string]$Sha = 'aaaa', [long]$Bytes = 1048576, [string]$ArchHost)
     $os_ = if ($Os) { "<host-os>$Os</host-os>" } else { '' }
@@ -2312,6 +2316,32 @@ Describe "Informe de la app para un ticket (opcion 64)" {
         Get-AndroidInformeFile -BaseDir 'C:\inf' -Ahora $h | Should Be 'C:\inf\android-20261209-101502.zip'
         Get-AndroidInformeFile -Salida '"D:\tickets"' -Paquete 'com.x' -Ahora $h | Should Be 'D:\tickets\android-com.x-20261209-101502.zip'
         Get-AndroidInformeFile -Salida 'D:\tickets\4821.zip' -Paquete 'com.x' | Should Be 'D:\tickets\4821.zip'
+        # Sin -BaseDir, la carpeta de los informes ($KitInformesDir: aqui, una temporal).
+        (Get-AndroidInformeFile -Ahora $h) | Should Be ([IO.Path]::Combine($KitInformesDir, 'android-20261209-101502.zip'))
+    }
+
+    It "en la carpeta de los informes se quedan los 20 ultimos (de cualquier app); lo demas, y lo abierto, no se toca" {
+        $inf = Join-Path $RaizTmp 'informes'
+        New-Item -ItemType Directory -Path $inf -Force | Out-Null
+        $hace = (Get-Date).AddDays(-60)
+        foreach ($i in 1..23) {
+            $f = Join-Path $inf $(if ($i % 3) { "android-com.app$($i % 2)-202610{0:00}-120000.zip" -f $i } else { "android-202610{0:00}-120000.zip" -f $i })
+            [IO.File]::WriteAllText($f, 'x'); [IO.File]::SetLastWriteTime($f, $hace.AddDays($i))
+        }
+        foreach ($n in 'android-notas.zip', 'doctor-20261001-120000.json', 'mio.zip') { $f = Join-Path $inf $n; [IO.File]::WriteAllText($f, 'x'); [IO.File]::SetLastWriteTime($f, $hace) }
+        # El mas viejo, abierto (en otra ventana): se queda para la proxima.
+        $abierto = [IO.File]::Open((Join-Path $inf 'android-com.app1-20261001-120000.zip'), 'Open', 'Read', 'Read')
+        try { Remove-AndroidInformesViejos -Dir $inf | Should Be 2 }
+        finally { $abierto.Dispose() }
+        $quedan = @(Get-ChildItem -LiteralPath $inf | ForEach-Object { $_.Name })
+        "$(@($quedan | Where-Object { $_ -match '^android-.*2026\d{4}-\d{6}\.zip$' }).Count)|$($quedan -contains 'android-com.app1-20261001-120000.zip')|$($quedan -contains 'android-com.app0-20261002-120000.zip')|$($quedan -contains 'android-20261003-120000.zip')" |
+            Should Be '21|True|False|False'
+        @('android-notas.zip', 'doctor-20261001-120000.json', 'mio.zip' | Where-Object { $quedan -contains $_ }).Count | Should Be 3
+    }
+
+    It "el informe (64) solo limpia la carpeta de los informes, no la que diga -Salida" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidReport.ps1') -Raw) |
+            Should Match 'if \(\[string\]::IsNullOrWhiteSpace\(\$Salida\)\) \{ \[void\]\(Remove-AndroidInformesViejos\) \}'
     }
 
     Context "la salida de adb, byte a byte (con un .exe de verdad)" {
