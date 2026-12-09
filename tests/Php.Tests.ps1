@@ -997,10 +997,69 @@ Describe "PHP: analisis estatico (PHPStan / Psalm, opcion 90)" {
             [IO.File]::WriteAllText((Join-Path $d 'phpstan-2.3.0.phar'), 'x')
             [IO.File]::WriteAllText((Join-Path $d 'phpstan-comprobado.txt'), $ahora.AddDays(-30).ToString('o'))
             $r = Resolve-PhpPhar -Dir $d -Ahora $ahora
-            "$($r.Origen)|$($r.Version)" | Should Be 'sin-red|2.3.0'
+            "$($r.Origen)|$($r.Version)|$([IO.File]::GetLastWriteTime($r.Ruta) -eq $ahora)" | Should Be 'sin-red|2.3.0|True'
         }
         It "sin ninguno: el error, para el usuario" {
             (Resolve-PhpPhar -Dir (Join-Path $RaizTmp 'stan-5') -Ahora $ahora).Error | Should Match 'api\.github\.com'
+        }
+    }
+
+    Context "cuantas se guardan: las 3 usadas por ultima vez" {
+        Mock Invoke-JsonApi { return , @($releases) }
+        Mock Invoke-Download { [IO.File]::WriteAllText($OutFile, 'phar'); $true }
+        $ahora = [datetime]'2026-12-09 12:00'
+        # Un .phar por version, usado hace tantas horas.
+        function Phars { param([string]$Dir, [hashtable]$HaceHoras)
+            New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+            foreach ($v in $HaceHoras.Keys) { $f = Join-Path $Dir "phpstan-$v.phar"; [IO.File]::WriteAllText($f, 'x'); [IO.File]::SetLastWriteTime($f, $ahora.AddHours(-$HaceHoras[$v])) }
+        }
+        function Quedan { param([string]$Dir, [string]$H = 'phpstan') (@(Get-PhpPharLocales -Herramienta $H -Dir $Dir) | ForEach-Object { $_.Version }) -join ' ' }
+
+        It "por uso y no por version: la mas alta se va si hace mas que no se usa; lo demas de la carpeta no se toca" {
+            $d = Join-Path $RaizTmp 'guardar-1'
+            Phars $d @{ '2.5.0' = 50; '2.4.0' = 2; '2.3.0' = 3; '1.12.34' = 1; '2.2.0' = 90 }
+            [IO.File]::WriteAllText((Join-Path $d 'php-cs-fixer-3.95.33.phar'), 'x'); [IO.File]::WriteAllText((Join-Path $d 'phpstan-comprobado.txt'), 'x')
+            (Remove-PhpPharViejos -Herramienta 'phpstan' -Dir $d -Dejar 3) -join ' ' | Should Be '2.5.0 2.2.0'
+            Quedan $d | Should Be '2.4.0 2.3.0 1.12.34'
+            "$(Quedan $d 'php-cs-fixer')|$(Test-Path -LiteralPath (Join-Path $d 'phpstan-comprobado.txt'))" | Should Be '3.95.33|True'
+        }
+
+        It "a la misma hora, las mas altas; y uno en uso (abierto en otra consola) se deja para la proxima" {
+            $d = Join-Path $RaizTmp 'guardar-2'
+            Phars $d @{ '2.1.0' = 5; '2.2.0' = 5; '2.3.0' = 5; '2.4.0' = 5; '2.0.0' = 5 }
+            $abierto = [IO.File]::Open((Join-Path $d 'phpstan-2.0.0.phar'), 'Open', 'Read', 'Read')
+            try { (Remove-PhpPharViejos -Herramienta 'phpstan' -Dir $d -Dejar 3) -join ' ' | Should Be '2.1.0' }
+            finally { $abierto.Dispose() }
+            Quedan $d | Should Be '2.4.0 2.3.0 2.2.0 2.0.0'
+        }
+
+        It "al bajar una nueva se queda con ella y las 2 usadas por ultima vez; usar una la marca como usada" {
+            $d = Join-Path $RaizTmp 'guardar-3'
+            Phars $d @{ '2.1.0' = 30; '2.2.0' = 20; '2.3.0' = 10 }
+            $r = Resolve-PhpPhar -Dir $d -Ahora $ahora
+            "$($r.Origen)|$($r.Version)|$([IO.File]::GetLastWriteTime($r.Ruta) -eq $ahora)" | Should Be 'bajado|2.4.0|True'
+            Quedan $d | Should Be '2.4.0 2.3.0 2.2.0'
+            # La segunda vez se usa la que hay, y queda apuntado.
+            $r = Resolve-PhpPhar -Dir $d -Ahora $ahora.AddHours(5)
+            "$($r.Origen)|$([IO.File]::GetLastWriteTime($r.Ruta) -eq $ahora.AddHours(5))" | Should Be 'local|True'
+        }
+
+        It "un proyecto que pide una version vieja no la baja cada vez: se la queda al bajarla y se usa despues" {
+            $d = Join-Path $RaizTmp 'guardar-4'
+            Phars $d @{ '2.4.0' = 1; '2.3.0' = 2; '2.2.0' = 3 }
+            (Resolve-PhpPhar -Dir $d -Restriccion '^1.12' -Ahora $ahora).Origen | Should Be 'bajado'
+            Quedan $d | Should Be '2.4.0 2.3.0 1.12.34'
+            $r = Resolve-PhpPhar -Dir $d -Restriccion '^1.12' -Ahora $ahora.AddDays(1)
+            "$($r.Origen)|$($r.Version)" | Should Be 'local|1.12.34'
+        }
+
+        It "si GitHub dice que la ultima es una que ya estaba, tambien queda como usada" {
+            $d = Join-Path $RaizTmp 'guardar-5'
+            Phars $d @{ '2.4.0' = 500 }
+            [IO.File]::WriteAllText((Join-Path $d 'phpstan-comprobado.txt'), $ahora.AddDays(-30).ToString('o'))
+            $r = Resolve-PhpPhar -Dir $d -Ahora $ahora
+            "$($r.Origen)|$([IO.File]::GetLastWriteTime($r.Ruta) -eq $ahora)" | Should Be 'local|True'
+            Assert-MockCalled Invoke-JsonApi -Scope It -Times 1 -Exactly
         }
     }
 

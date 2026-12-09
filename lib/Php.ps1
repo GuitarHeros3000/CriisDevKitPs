@@ -1179,6 +1179,10 @@ $PhpKitPhars = @{
 # Sin restriccion del proyecto, la ultima version se pregunta como mucho una vez
 # por semana: entre medias se usa la que haya (y se puede trabajar sin red).
 $PhpPharComprobadoMax = 7
+# Cuantas versiones de cada herramienta se guardan: las usadas mas recientemente
+# (ver Remove-PhpPharViejos). Cada semana podia llegar una nueva y no se borraba
+# ninguna.
+$PhpPharGuardar = 3
 # El nivel cuando el proyecto no trae su phpstan.neon. El 0 de PHPStan se deja
 # fuera hasta un metodo que no existe (comprobado con la 2.4); el 2 avisa de lo
 # que casi siempre es un fallo de verdad (metodos y propiedades que no existen,
@@ -1261,6 +1265,33 @@ function Select-PhpPharLocal {
     return $null
 }
 
+function Remove-PhpPharViejos {
+    <#
+        Deja en -Dir los -Dejar .phar de -Herramienta usados mas recientemente y
+        borra los demas. La hora de uso es su fecha de modificacion, que pone
+        Resolve-PhpPhar cada vez que da uno (Set-PhpPharUsado).
+
+        Por uso y no por version: un proyecto que pide una version vieja
+        (PHPStan ^1.12) se quedaria fuera de las tres mas altas, se borraria
+        nada mas bajarla y se volveria a bajar cada vez. Lo que no se puede
+        borrar (en uso en otra consola) se deja para la proxima. Devuelve las
+        versiones borradas.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Herramienta, [string]$Dir = $PhpHerramientas, [int]$Dejar = $PhpPharGuardar)
+    $porUso = @(Get-PhpPharLocales -Herramienta $Herramienta -Dir $Dir | Sort-Object @{ Expression = { [IO.File]::GetLastWriteTimeUtc($_.Ruta) }; Descending = $true }, @{ Expression = { [version]$_.Version }; Descending = $true })
+    $borradas = @()
+    foreach ($p in @($porUso | Select-Object -Skip $Dejar)) {
+        try { Remove-Item -LiteralPath $p.Ruta -Force -ErrorAction Stop; $borradas += $p.Version } catch { }
+    }
+    return $borradas
+}
+
+function Set-PhpPharUsado {
+    <# Apunta que se usa un .phar: su fecha de modificacion pasa a -Ahora (ver Remove-PhpPharViejos). #>
+    param([Parameter(Mandatory=$true)][string]$Ruta, [datetime]$Ahora = (Get-Date))
+    try { [IO.File]::SetLastWriteTime($Ruta, $Ahora) } catch { }
+}
+
 function Resolve-PhpPhar {
     <#
         El .phar de una -Herramienta del kit ($PhpKitPhars) que se usa: uno ya
@@ -1269,6 +1300,9 @@ function Resolve-PhpPhar {
         GitHub no responde, el mas nuevo que haya (si cumple lo que pide el
         proyecto). Devuelve Ruta, Version, Origen ('local' | 'bajado' |
         'sin-red') y Error (para el usuario).
+
+        El que da lo apunta como usado ahora, y al bajar uno nuevo se quedan
+        solo los $PhpPharGuardar usados por ultima vez (Remove-PhpPharViejos).
     #>
     param(
         [string]$Herramienta = 'phpstan',
@@ -1288,7 +1322,7 @@ function Resolve-PhpPhar {
     }
     if (-not $Actualizar) {
         $l = Select-PhpPharLocal -Locales $locales -Restriccion $Restriccion -Comprobado $comprobado -Ahora $Ahora
-        if ($l) { return [PSCustomObject]@{ Ruta = $l.Ruta; Version = $l.Version; Origen = 'local'; Error = $null } }
+        if ($l) { Set-PhpPharUsado -Ruta $l.Ruta -Ahora $Ahora; return [PSCustomObject]@{ Ruta = $l.Ruta; Version = $l.Version; Origen = 'local'; Error = $null } }
     }
 
     $cab = @{ 'User-Agent' = "CriisDevKit/$KitVersion"; 'Accept' = 'application/vnd.github+json' }
@@ -1296,7 +1330,7 @@ function Resolve-PhpPhar {
     $releases = @(Invoke-JsonApi -Uri "$($info.Api)?per_page=100" -Headers $cab -Quiet | ForEach-Object { $_ })
     if (-not @($releases | Where-Object { $_ }).Count) {
         $l = @($locales | Where-Object { -not $Restriccion -or (Test-PhpVersionSatisface -Version $_.Version -Restriccion $Restriccion -Estricto) })[0]
-        if ($l) { return [PSCustomObject]@{ Ruta = $l.Ruta; Version = $l.Version; Origen = 'sin-red'; Error = $null } }
+        if ($l) { Set-PhpPharUsado -Ruta $l.Ruta -Ahora $Ahora; return [PSCustomObject]@{ Ruta = $l.Ruta; Version = $l.Version; Origen = 'sin-red'; Error = $null } }
         return [PSCustomObject]@{ Ruta = $null; Version = $null; Origen = $null; Error = "No se pudo preguntar a GitHub por $($info.Nombre) (sin red, o el proxy no deja pasar api.github.com)." }
     }
     New-Item -ItemType Directory -Path $Dir -Force | Out-Null
@@ -1321,8 +1355,12 @@ function Resolve-PhpPhar {
         if (-not (Invoke-Download -Uri $rel.Url -OutFile $destino -Sha256 $rel.Sha256 -Description "$($info.Nombre) $($rel.Version)")) {
             return [PSCustomObject]@{ Ruta = $null; Version = $null; Origen = $null; Error = "No se pudo bajar $($info.Nombre) $($rel.Version) (arriba esta por que)." }
         }
+        # Uno mas: se quedan los usados por ultima vez, y este es el ultimo.
+        Set-PhpPharUsado -Ruta $destino -Ahora $Ahora
+        [void](Remove-PhpPharViejos -Herramienta $Herramienta -Dir $Dir)
         return [PSCustomObject]@{ Ruta = $destino; Version = $rel.Version; Origen = 'bajado'; Error = $null }
     }
+    Set-PhpPharUsado -Ruta $destino -Ahora $Ahora
     return [PSCustomObject]@{ Ruta = $destino; Version = $rel.Version; Origen = 'local'; Error = $null }
 }
 
