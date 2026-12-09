@@ -87,11 +87,7 @@ foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Va
 
 # Como se llama la app: lo dice su APK, que es lo mismo que se instala.
 if (-not $Paquete -and -not $Todo) {
-    if (-not $Path) { $Path = Get-AndroidLastProject }
-    $info = if ($Path) { Get-AndroidProjectInfo -Ruta $Path } else { $null }
-    $apk = if ($info) { Get-AndroidBuiltApk -Proyecto $Path -Modulo (Split-Path -Parent $info.Fuente) } else { $null }
-    $datos = if ($apk) { Get-AndroidApkInfo -Apk $apk.FullName -Sdk $AndroidSdk } else { $null }
-    if ($datos) { $Paquete = $datos.Paquete }
+    $Paquete = Get-AndroidPaqueteDelProyecto -Path $Path
 }
 if (-not $Paquete -and -not $Todo) {
     Write-Log "No se sabe que app mirar: compilala primero (Start-AndroidApp), o di cual con -Paquete com.empresa.app." "ERROR"

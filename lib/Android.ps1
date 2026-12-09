@@ -2381,6 +2381,97 @@ function Resolve-AndroidDeviceSerie {
     return [PSCustomObject]@{ Serie = $pick[0].Serie; Motivo = $null }
 }
 
+function Get-AndroidPaqueteDelProyecto {
+    <#
+        El paquete (com.empresa.app) de la app de un proyecto, leido de la APK que
+        se compilo (es lo mismo que se instala), o $null si aun no hay APK. Sin
+        -Path, el ultimo proyecto de Start-AndroidApp. Lo usan ver el registro
+        (62) y abrir un enlace (80). Necesita lib\Project.ps1 cargado.
+    #>
+    param([string]$Path, [string]$Sdk = $AndroidSdk)
+    if (-not $Path) { $Path = Get-AndroidLastProject }
+    if (-not $Path) { return $null }
+    $info = Get-AndroidProjectInfo -Ruta $Path
+    if (-not $info) { return $null }
+    $apk = Get-AndroidBuiltApk -Proyecto $Path -Modulo (Split-Path -Parent $info.Fuente)
+    if (-not $apk) { return $null }
+    $datos = Get-AndroidApkInfo -Apk $apk.FullName -Sdk $Sdk
+    if ($datos) { return $datos.Paquete }
+    return $null
+}
+
+function ConvertTo-AdbShellArg {
+    <#
+        Un argumento para "adb shell", a prueba de las DOS capas que lo leen:
+
+        1. adb junta los argumentos con espacios y se los da al shell (sh) del
+           TELEFONO, que los vuelve a partir: un enlace como miapp://x?a=1&b=2 se
+           cortaba en el '&' (lo tomaba por "en segundo plano"). Por eso va entre
+           comillas simples de sh, y una ' de dentro como '\''.
+        2. PowerShell 5.1 no escapa las comillas dobles al pasar un argumento a un
+           .exe, y adb (como todo programa de Windows) las quitaria: se le pasan
+           como \".
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $sh = "'" + ("$Texto" -replace "'", "'\''") + "'"
+    return ($sh -replace '"', '\"')
+}
+
+function Get-AndroidIntentArgs {
+    <#
+        Lo que va detras de "adb -s <serie> shell" para abrir un enlace o lanzar un
+        intent: am start -W (espera a que abra y dice cuanto tardo y que pantalla
+        lo abrio), la accion, el enlace (-d), los extras de texto (--es clave
+        valor) y, si se da, el paquete (asi lo abre ESA app y no el navegador).
+        Cada trozo pasa por ConvertTo-AdbShellArg.
+    #>
+    param(
+        [string]$Url,
+        [string]$Accion = 'android.intent.action.VIEW',
+        [string]$Paquete,
+        [AllowEmptyCollection()][string[]]$Extras = @()
+    )
+    $a = @('am', 'start', '-W', '-a', (ConvertTo-AdbShellArg $Accion))
+    if (-not [string]::IsNullOrWhiteSpace($Url)) { $a += @('-d', (ConvertTo-AdbShellArg $Url.Trim())) }
+    foreach ($e in @($Extras | Where-Object { $_ })) {
+        $i = $e.IndexOf('=')
+        if ($i -lt 1) { throw "Extra sin forma clave=valor: '$e'" }
+        $a += @('--es', (ConvertTo-AdbShellArg $e.Substring(0, $i).Trim()), (ConvertTo-AdbShellArg $e.Substring($i + 1)))
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Paquete)) { $a += (ConvertTo-AdbShellArg $Paquete.Trim()) }
+    return $a
+}
+
+function ConvertFrom-AmStartOutput {
+    <#
+        Que paso con un "am start -W": Estado 'abierta' (abrio una pantalla),
+        'entregada' (la app ya estaba delante y le llego el intent: onNewIntent),
+        'sin-app' (nadie lo abre: el intent-filter no encaja, o la app no esta) o
+        'error'. Ademas Actividad (la pantalla que lo abrio), Ms (TotalTime, o
+        WaitTime si no lo hay) y Mensaje (la linea de error, si la hay).
+
+        No se mira el codigo de salida: segun la version de Android, am termina
+        con 0 aunque diga "Error: Activity not started".
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    $t = "$Salida"
+    $act = [regex]::Match($t, '(?m)^Activity:\s*(\S+)')
+    $ms = [regex]::Match($t, '(?m)^TotalTime:\s*(\d+)')
+    if (-not $ms.Success) { $ms = [regex]::Match($t, '(?m)^WaitTime:\s*(\d+)') }
+    $err = [regex]::Match($t, '(?m)^(Error:.*|.*Exception.*)$')
+    $estado = if ($t -match 'unable to resolve Intent') { 'sin-app' }
+              elseif ($err.Success) { 'error' }
+              elseif ($t -match 'intent has been delivered to currently running') { 'entregada' }
+              elseif ($t -match '(?m)^Status:\s*ok') { 'abierta' }
+              else { 'error' }
+    return [PSCustomObject]@{
+        Estado    = $estado
+        Actividad = if ($act.Success) { $act.Groups[1].Value } else { $null }
+        Ms        = if ($ms.Success) { [int]$ms.Groups[1].Value } else { $null }
+        Mensaje   = if ($err.Success) { $err.Groups[1].Value.Trim() } else { $null }
+    }
+}
+
 function Get-AndroidUninstallResult {
     <#
         Como leer la salida de "adb uninstall": ok (se quito), no-estaba (la app

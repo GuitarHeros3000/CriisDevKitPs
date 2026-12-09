@@ -265,6 +265,18 @@ Probado con instalaciones de mentira (con mutacion); falta con dos PHP de verdad
 - Que una instalacion de PHP anterior al marcador de origen (sin `.criisdevkit-origen`)
   saca bien su version completa preguntandole a php.
 
+### 13. Abrir un enlace en la app (opcion 80)
+
+El paso por Windows se probo con un .exe de verdad y el shell del telefono con un
+lector equivalente (con mutacion); falta con un telefono y una app con deep links:
+
+- Que `miapp://producto/42?a=1&b=2` llega ENTERO a la app (mirar el `intent.data` en
+  el registro, opcion 62), y que dice que pantalla lo abrio y cuanto tardo.
+- Con un scheme que la app no declara: "no tiene ninguna pantalla que abra ese
+  enlace", y codigo 1.
+- Con la app ya delante y la actividad en `singleTop`: "la app ya estaba delante".
+- `-SinPaquete` con un `https://` no verificado: sale el navegador o el selector.
+
 
 ## Decisiones tomadas
 
