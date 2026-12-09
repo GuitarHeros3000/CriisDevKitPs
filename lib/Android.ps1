@@ -119,6 +119,12 @@ $AndroidInstallHashes = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-apk-ins
 $AndroidOfflineNotas = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-gradle-offline.txt'
 $AndroidOfflineMaxHoras = 24
 
+# Lo que dijo aapt de cada APK, guardado por el SHA-256 de la APK: una identica
+# (compilar sin tocar nada, abrir los logs, inspeccionarla) no vuelve a lanzar
+# aapt. Se guardan las ultimas $AndroidApkBadgingMax (ver Get-AndroidApkInfo).
+$AndroidApkBadgingCache = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-apk-badging'
+$AndroidApkBadgingMax = 100
+
 # El keystore de PRUEBAS del kit, para firmar una APK y poder instalarla o pasarla
 # sin Play Store. NO sirve para publicar en Play Store (ahi la firma la gestiona
 # Google y hay que subir una clave propia). Clave fija y conocida a proposito: es
@@ -1135,8 +1141,41 @@ function Get-AndroidApkInfo {
         aapt2 y despues aapt: el aapt2 de las 28.0.3 (las de AGP 3.x) no tiene
         "dump badging", y con solo esas instaladas la app se instalaba pero no
         se abria.
+
+        Lo que dice aapt se guarda por el SHA-256 de la APK en -Cache: una APK
+        identica se lee de ahi sin lanzar aapt (uno o dos procesos, que en un
+        equipo con antivirus de empresa se notan; el hash de 30 MB son ~60 ms).
+        Se guarda el texto de aapt tal cual, no lo ya leido: si
+        ConvertFrom-AaptBadging aprende algo nuevo, vale tambien para lo guardado.
+        -Hash evita calcularlo otra vez a quien ya lo tiene (Start-AndroidEmulator).
+        Solo se guarda lo que se pudo leer: un fallo (sin build-tools...) se
+        reintenta la proxima vez.
     #>
-    param([Parameter(Mandatory=$true)][string]$Apk, [Parameter(Mandatory=$true)][string]$Sdk)
+    param(
+        [Parameter(Mandatory=$true)][string]$Apk,
+        [Parameter(Mandatory=$true)][string]$Sdk,
+        [string]$Hash,
+        [string]$Cache = $AndroidApkBadgingCache,
+        [int]$Max = $AndroidApkBadgingMax
+    )
+    # Solo un SHA-256 de verdad se usa como nombre de archivo.
+    if ($Hash -notmatch '^[0-9A-Fa-f]{64}$') {
+        $Hash = ''
+        try { $Hash = (Get-FileHash -LiteralPath $Apk -Algorithm SHA256).Hash } catch { }
+    }
+    $guardado = if ($Hash -and $Cache) { Join-Path $Cache ($Hash.ToLowerInvariant() + '.txt') } else { $null }
+    if ($guardado -and (Test-Path -LiteralPath $guardado)) {
+        try {
+            $info = ConvertFrom-AaptBadging -Texto ([IO.File]::ReadAllText($guardado))
+            if ($info.Paquete) {
+                # Usada ahora: es de las que se conservan al recortar.
+                (Get-Item -LiteralPath $guardado).LastWriteTimeUtc = [datetime]::UtcNow
+                return $info
+            }
+        }
+        catch { }
+    }
+
     $herramientas = @(Get-ChildItem -LiteralPath (Join-Path $Sdk 'build-tools') -Directory -ErrorAction SilentlyContinue |
         Sort-Object { try { [version]$_.Name } catch { [version]'0.0' } } -Descending |
         ForEach-Object { Join-Path $_.FullName 'aapt2.exe'; Join-Path $_.FullName 'aapt.exe' } | Where-Object { Test-Path -LiteralPath $_ })
@@ -1144,9 +1183,38 @@ function Get-AndroidApkInfo {
         $r = Invoke-NativeCommand -FilePath $h -Arguments @('dump', 'badging', $Apk) -Quiet
         if ($r.ExitCode -ne 0) { continue }
         $info = ConvertFrom-AaptBadging -Texto $r.Output
-        if ($info.Paquete) { return $info }
+        if ($info.Paquete) {
+            if ($guardado) { Save-AndroidApkBadging -Archivo $guardado -Texto $r.Output -Max $Max }
+            return $info
+        }
     }
     return $null
+}
+
+function Save-AndroidApkBadging {
+    <#
+        Guarda lo que dijo aapt de una APK (ver Get-AndroidApkInfo) y deja solo las
+        -Max usadas mas recientemente. Primero a un temporal y luego se renombra:
+        otro comando del kit leyendo a la vez nunca ve un archivo a medias. Todo
+        es por ir mas rapido: si algo falla, se calla y la proxima vez se lanza aapt.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Archivo, [Parameter(Mandatory=$true)][string]$Texto, [int]$Max = $AndroidApkBadgingMax)
+    try {
+        $dir = Split-Path -Parent $Archivo
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $tmp = "$Archivo.$PID.tmp"
+        [IO.File]::WriteAllText($tmp, $Texto, (New-Object System.Text.UTF8Encoding($false)))
+        # Si ya estaba (uno roto que no se pudo leer), se sustituye: si no, esa APK
+        # lanzaria aapt para siempre.
+        # [NullString]: un $null a secas PowerShell lo pasa como '' y Replace falla.
+        if (Test-Path -LiteralPath $Archivo) { [IO.File]::Replace($tmp, $Archivo, [NullString]::Value) }
+        else { [IO.File]::Move($tmp, $Archivo) }
+        $todas = @(Get-ChildItem -LiteralPath $dir -Filter '*.txt' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending)
+        if ($Max -gt 0 -and $todas.Count -gt $Max) {
+            $todas | Select-Object -Skip $Max | Remove-Item -Force -ErrorAction SilentlyContinue
+        }
+    }
+    catch { Remove-Item -LiteralPath "$Archivo.$PID.tmp" -Force -ErrorAction SilentlyContinue }
 }
 
 function Get-ApkSignerInfo {

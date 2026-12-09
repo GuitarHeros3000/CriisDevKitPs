@@ -232,13 +232,13 @@ else {
 }  # fin del "else" de -Usb
 
 if ($Apk) {
-    $info = Get-AndroidApkInfo -Apk $Apk -Sdk $AndroidSdk
-
     # Si la APK es identica a la que ya tiene el telefono (mismo hash) y la app
     # sigue ahi, instalar no cambiaria nada: un "1, Intro" sin tocar el codigo
-    # se salta el paso lento y es casi instantaneo.
+    # se salta el paso lento y es casi instantaneo. El mismo hash sirve para leer
+    # su paquete sin volver a lanzar aapt si ya se leyo esa APK.
     $hashApk = $null
     try { $hashApk = (Get-FileHash -LiteralPath $Apk -Algorithm SHA256).Hash } catch { }
+    $info = Get-AndroidApkInfo -Apk $Apk -Sdk $AndroidSdk -Hash $hashApk
     $sinCambios = $false
     if ($hashApk -and $info -and $info.Paquete) {
         $guardado = Get-AndroidInstalledHash -Serie $serie -Paquete $info.Paquete
