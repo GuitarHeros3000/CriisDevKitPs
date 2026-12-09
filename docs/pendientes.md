@@ -307,6 +307,20 @@ saca el registro y la foto byte a byte (con mutacion); falta con uno de verdad:
 - `-Completo`: que el bugreport llega dentro del `.zip` y cuanto tarda.
 - Que el `.zip` se abre bien en el Windows del trabajo y se adjunta al gestor de tickets.
 
+### 16. Analisis estatico de PHP (opcion 83)
+
+Probado de verdad en casa con PHP 8.4: baja PHPStan 2.4.0 y 1.12.34 de GitHub contra su
+SHA-256, y encuentra los errores de un proyecto de ejemplo. Falta en el equipo del
+trabajo:
+
+- Que `api.github.com` y la descarga del phar pasan por el proxy de la empresa (y si
+  hay espejo interno, que lo tenga).
+- Con un proyecto de verdad con su `phpstan.neon` y `vendor\`: que usa su PHPStan y su
+  configuracion, y cuanto tarda.
+- Que PHPStan en paralelo (abre conexiones en 127.0.0.1 entre sus procesos) no hace
+  saltar el aviso del firewall.
+- Un proyecto con Psalm en `vendor\bin`.
+
 
 ## Decisiones tomadas
 
