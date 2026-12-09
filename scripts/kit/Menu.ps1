@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 55 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 56 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -124,6 +124,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 74; Grupo = 'ANDROID';   Texto = 'Traer un archivo del telefono (o shell)'; Bat = 'Start-AndroidPull.bat'; Clave = $null; Pide = 'android-pull' }
     $ops += [PSCustomObject]@{ Num = 80; Grupo = 'ANDROID';   Texto = 'Abrir un enlace en la app (deep link)'; Bat = 'Start-AndroidLink.bat'; Clave = $null; Pide = 'android-enlace' }
     $ops += [PSCustomObject]@{ Num = 81; Grupo = 'ANDROID';   Texto = 'Ajustes del telefono para probar'; Bat = 'Start-AndroidSettings.bat'; Clave = $null; Pide = 'android-ajustes' }
+    $ops += [PSCustomObject]@{ Num = 82; Grupo = 'ANDROID';   Texto = 'Informe de la app para un ticket'; Bat = 'Start-AndroidReport.bat'; Clave = $null; Pide = 'android-informe' }
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini).
@@ -466,6 +467,13 @@ function Invoke-Opcion {
                 if (-not $i) { return }
                 $argumentos += @('-Idioma', $i)
             }
+        }
+        'android-informe' {
+            Write-Host ""
+            Write-Host "   El telefono tiene que estar abierto. Junta en un .zip el registro, el ultimo crash," -ForegroundColor DarkGray
+            Write-Host "   los datos del telefono y de la app, y una foto de la pantalla." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Anadir el informe completo de Android (bugreport: 1-3 min, decenas de MB)? [s/N]"
+            $argumentos = if ($r -and $r.Trim().ToLower().StartsWith('s')) { @('-Completo') } else { @() }
         }
         'android-captura' {
             Write-Host ""

@@ -293,6 +293,20 @@ mutacion); falta con telefonos de verdad, uno Android 14 (`-Api 34`) y uno Andro
   nuevo, sin tocar nada.
 - Un movil de verdad que no deje escribir en `/data/local/tmp`: no cambia nada y lo dice.
 
+### 15. Informe de la app para un ticket (opcion 82)
+
+Probado con un telefono de mentira y, de punta a punta, con un adb.exe compilado que
+saca el registro y la foto byte a byte (con mutacion); falta con uno de verdad:
+
+- Con la app recien caida: `crash.txt` trae la traza entera y `RESUMEN.txt` la version
+  de la app, el modelo y el Android correctos.
+- Que `registro-app.txt` coge lo de la app aunque se haya cerrado y vuelto a abrir
+  (otro proceso), y nada de otras apps.
+- Con un movil por USB: sin `registro.txt` (salvo `-TodoElRegistro`) y sin su numero de
+  serie en ningun archivo.
+- `-Completo`: que el bugreport llega dentro del `.zip` y cuanto tarda.
+- Que el `.zip` se abre bien en el Windows del trabajo y se adjunta al gestor de tickets.
+
 
 ## Decisiones tomadas
 

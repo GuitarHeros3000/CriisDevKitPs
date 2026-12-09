@@ -97,20 +97,10 @@ if ($Video) {
 }
 else {
     # exec-out y no "shell screencap -p > archivo": por "shell", Windows mete un
-    # \r antes de cada \n y el PNG sale corrupto. exec-out da los bytes tal cual.
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $adb
-    $psi.Arguments = "-s $serie exec-out screencap -p"
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardOutput = $true
-    $psi.CreateNoWindow = $true
-    $proc = [System.Diagnostics.Process]::Start($psi)
-    $fs = [System.IO.File]::Create($destino)
-    try { $proc.StandardOutput.BaseStream.CopyTo($fs) } finally { $fs.Dispose(); $proc.WaitForExit() }
-    if ($proc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $destino) -or (Get-Item -LiteralPath $destino).Length -eq 0) {
-        Remove-Item -LiteralPath $destino -Force -ErrorAction SilentlyContinue
-        Write-Log "No se pudo hacer la foto (codigo $($proc.ExitCode))." "ERROR"; exit 1
-    }
+    # \r antes de cada \n y el PNG sale corrupto. exec-out da los bytes tal cual,
+    # y Save-AdbSalida los guarda sin tocarlos (el informe de la 82 hace lo mismo).
+    $f = Save-AdbSalida -Adb $adb -Argumentos @('-s', $serie, 'exec-out', 'screencap', '-p') -Destino $destino
+    if (-not $f.Ok) { Write-Log "No se pudo hacer la foto (codigo $($f.Codigo))$(if ($f.Error) { ": $($f.Error)" })." "ERROR"; exit 1 }
 }
 
 $tam = (Get-Item -LiteralPath $destino).Length
