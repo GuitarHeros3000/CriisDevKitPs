@@ -1528,3 +1528,7 @@ Describe "PHP: los scripts de Composer (opcion 86)" {
         }
     }
 }
+
+# Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se
+# quedaba en %TEMP% una por ejecucion (250 en ocho meses, con las mutaciones).
+Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

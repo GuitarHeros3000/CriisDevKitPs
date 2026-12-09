@@ -38,3 +38,24 @@ Describe "Merge-PesterResults" {
         $m.Failed | Should Be 0
     }
 }
+
+Describe "Las pruebas no dejan nada en %TEMP%" {
+
+    # Php.Tests.ps1 creaba su carpeta temporal y no la borraba: 250 en %TEMP% en
+    # ocho meses, una por ejecucion. Todo archivo de pruebas que crea la suya al
+    # empezar ($X = Join-Path ([IO.Path]::GetTempPath()) ...) la borra al final,
+    # fuera de cualquier Describe.
+    It "cada archivo que crea su carpeta temporal la borra al terminar" {
+        $vistos = 0; $mal = @()
+        foreach ($f in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.Tests.ps1') {
+            $t = [IO.File]::ReadAllText($f.FullName)
+            foreach ($m in [regex]::Matches($t, '(?m)^\$(\w+)\s*=\s*Join-Path \(\[(?:System\.)?IO\.Path\]::GetTempPath\(\)\)')) {
+                $vistos++
+                $v = $m.Groups[1].Value
+                if (-not [regex]::IsMatch($t, "(?m)^Remove-Item -LiteralPath \`$$v\b[^\r\n]*-Recurse")) { $mal += "$($f.Name) (`$$v)" }
+            }
+        }
+        $vistos | Should BeGreaterThan 3
+        ($mal -join ', ') | Should Be ''
+    }
+}
