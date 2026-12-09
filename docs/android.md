@@ -222,6 +222,11 @@ en los autores"** marcando tambien la carpeta padre; si ya se abrio restringido:
 portable del kit** (aislado, solo para esto) el kit quita el Modo restringido el mismo
 y, si hay proxy de empresa, se lo deja puesto.
 
+**Antes de depurar**, `Doctor` (seccion *Depuracion (VS Code)*) dice que VS Code se
+usaria, si ya tiene la extension y, si es el portable del kit, si sigue en Modo
+restringido (`-Fix` lo quita; es local). La extension no la instala `-Fix`, porque
+necesita red: se instala sola la primera vez que depuras.
+
 ### Que prepara, y por que asi
 
 La extension de Java de VS Code importa los proyectos por Gradle, y no entiende el

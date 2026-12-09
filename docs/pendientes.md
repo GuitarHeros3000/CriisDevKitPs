@@ -236,6 +236,9 @@ aqui no hay VS Code, asi que falta verlo en el equipo:
   restringido, tampoco con otro proyecto de la misma carpeta. Comprobar en particular
   que con el workspace de dos carpetas basta con eso (la documentacion de VS Code no
   aclara del todo como trata la confianza en un .code-workspace).
+- `Doctor`, seccion *Depuracion (VS Code)*: que nombra el mismo editor que luego usan
+  las opciones 63 y 79, y que la extension que falta pasa a "instalada" despues de
+  depurar una vez.
 
 
 ## Decisiones tomadas

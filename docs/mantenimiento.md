@@ -269,9 +269,12 @@ arreglar sin descargar, y pide confirmacion antes:
 | `JAVA_HOME` roto | Apuntando a una carpeta que ya no existe |
 | PATH duplicado | Entradas repetidas |
 | PATH con rutas muertas | **Solo las que cuelgan de las carpetas del kit** |
+| Modo restringido | En el **VS Code portable del kit**, si es el que se usaria para depurar. El de tu VS Code no se toca |
 
 Lo que necesita reinstalar (un `node.exe` corrupto, un `ng.cmd` que falta) no se
-toca: se te dice que reejecutes el setup correspondiente.
+toca: se te dice que reejecutes el setup correspondiente. Tampoco se instalan las
+extensiones de depuracion de VS Code que falten (necesitan red): la seccion
+*Depuracion (VS Code)* las lista y se instalan solas la primera vez que depuras.
 
 **Las rutas muertas ajenas nunca se borran.** Una ruta que hoy no existe puede ser
 una unidad de red o un USB desconectado en este momento; borrarla seria destruir

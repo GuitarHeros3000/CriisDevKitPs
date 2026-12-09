@@ -1345,6 +1345,79 @@ function Test-VSCodeJavaRuntimes {
     }
 }
 
+function Test-DebugTooling {
+    <#
+        Depurar en VS Code (Android y PHP): si el VS Code que se usaria -el MISMO
+        que eligen Start-AndroidApp -Depurar y Start-PhpDebug (Get-VSCodeObjetivo)-
+        tiene las extensiones de depuracion y, si es el portable del kit, si esta
+        sin Modo restringido.
+
+        Solo sale si hay algo que depurar (el SDK de Android o algun PHP del kit):
+        a quien no usa ninguno no se le habla de extensiones que no necesita.
+
+        Una extension que falta es 'info' y no aviso: se instala sola la primera
+        vez que depuras. -Fix NO la instala: necesita red, y Doctor solo repara en
+        local (ver Add-Fix). Lo que si repara es el Modo restringido del portable
+        del kit, que es reescribir su settings.json. El de tu VS Code no se toca:
+        su seguridad es tuya; solo se dice como confiar una carpeta.
+    #>
+    $sdk = Get-Variable -Name AndroidSdk -ValueOnly -ErrorAction SilentlyContinue
+    $hayAndroid = [bool]($sdk -and (Test-Path -LiteralPath (Join-Path $sdk 'platform-tools')))
+    $hayPhp = [bool]((Get-Command Get-InstalledPhp -ErrorAction SilentlyContinue) -and @(Get-InstalledPhp).Count -gt 0)
+    if (-not $hayAndroid -and -not $hayPhp) { return }
+
+    Write-Section "Depuracion (VS Code)"
+
+    $ed = Get-VSCodeObjetivo
+    if (-not $ed) {
+        Write-Check "Editor" "no hay VS Code" 'info'
+        Write-Detail "Depurar necesita uno: el tuyo, o el portable con  .\bin\setup\Setup-VSCodeEnv.bat"
+        return
+    }
+    Write-Check "Editor" $ed.Etiqueta 'ok'
+    if (-not $ed.DelKit) {
+        Write-Detail "Si un proyecto abre en Modo restringido: Ctrl+Shift+P > 'Workspaces: Manage Workspace Trust' > Trust."
+    }
+
+    $necesarias = @(Get-DebugExtensionsNecesarias -Android:$hayAndroid -Php:$hayPhp)
+    $faltan = @(Select-VSCodeExtensionsFaltan -Instaladas @(Get-VSCodeExtensions -SettingsPath $ed.Settings) `
+                                              -Necesita @($necesarias | ForEach-Object { $_.Id }))
+    foreach ($n in $necesarias) {
+        if ($faltan -contains $n.Id) {
+            Write-Check $n.Nombre "falta (para depurar $($n.Para))" 'info'
+            Write-Detail "Se instala sola la primera vez que depures (opcion $($n.Opcion) del menu)."
+        }
+        else {
+            Write-Check $n.Nombre "instalada" 'ok'
+        }
+    }
+
+    if (-not $ed.DelKit) { return }
+
+    # El portable del kit: el Modo restringido le quita extensiones y depuracion.
+    $s = Read-VSCodeSettings -Ruta $ed.Settings
+    if (-not $s.Legible) {
+        Write-Check "Modo restringido" "settings.json con comentarios; no se puede leer" 'info'
+        return
+    }
+    $apagado = ($s.Ajustes -and $s.Ajustes.PSObject.Properties['security.workspace.trust.enabled'] -and
+                $s.Ajustes.'security.workspace.trust.enabled' -eq $false)
+    if ($apagado) {
+        Write-Check "Modo restringido" "desactivado" 'ok'
+        return
+    }
+    Write-Check "Modo restringido" "activo: sin extensiones ni depuracion en carpetas nuevas" 'warn'
+    Write-Detail "Se quita solo la primera vez que depures, o ya mismo con -Fix."
+    Add-Fix -Description "quitar el Modo restringido de $($ed.Etiqueta)" `
+            -Arguments @{ Ruta = $ed.Settings } `
+            -Action {
+                param($Ruta)
+                if (-not (Set-VSCodePortableDebugSettings -SettingsPath $Ruta)) {
+                    throw "su settings.json lleva comentarios; no se reescribe"
+                }
+            }
+}
+
 function Test-DotnetInstall {
     Write-Section ".NET SDK"
 
