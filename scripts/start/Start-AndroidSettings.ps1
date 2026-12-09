@@ -77,12 +77,19 @@ Write-Log "========================================" "INFO"
 Write-Log "  Ajustes del telefono para probar" "INFO"
 Write-Log "========================================" "INFO"
 
+# Lo que se pide, ajuste a ajuste de la tabla ($AndroidAjustes): cada uno tiene
+# aqui arriba su parametro, con el mismo nombre que su Param.
+$pide = @{}
+foreach ($f in $AndroidAjustes) { if ($PSBoundParameters.ContainsKey($f.Param)) { $pide[$f.Param] = $PSBoundParameters[$f.Param] } }
+
 # La app del idioma: la que se diga o la del ultimo proyecto (sale de su APK,
 # sin tocar el telefono).
-if ($Idioma -and [string]::IsNullOrWhiteSpace($Paquete)) { $Paquete = Get-AndroidPaqueteDelProyecto -Path $Path }
+if (@($AndroidAjustes | Where-Object { $_.Clase -eq 'locale' -and $pide.ContainsKey($_.Param) }).Count -and [string]::IsNullOrWhiteSpace($Paquete)) {
+    $Paquete = Get-AndroidPaqueteDelProyecto -Path $Path
+}
 
-# Lo que se pide, comprobado ANTES de tocar el telefono.
-$pedido = Get-AndroidAjustesPedidos -Tema $Tema -Idioma $Idioma -Letra $Letra -Red $Red -Animaciones $Animaciones -Paquete $Paquete
+# Comprobado ANTES de tocar el telefono.
+$pedido = Get-AndroidAjustesPedidos -Pedido $pide -Paquete $Paquete
 if ($pedido.Errores.Count) {
     foreach ($e in $pedido.Errores) { Write-Log $e "ERROR" }
     exit 1

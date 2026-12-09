@@ -259,3 +259,23 @@ La diferencia es que ahora se avisa en vez de descartarlos en silencio:
 Los comodines si se anadieron, porque `"node": "14.x"` es de lo mas comun en un campo
 `engines` y antes se interpretaba como **exactamente 14.0.0**: cualquier Node 14.21
 quedaba descartado y nadie se enteraba.
+
+## Anadir un ajuste de prueba del telefono (opcion 81)
+
+Los ajustes de `Start-AndroidSettings` (tema, letra, red, animaciones, idioma) son
+una tabla, `$AndroidAjustes` en `lib\Android.ps1`. Un ajuste nuevo es:
+
+1. Una fila en la tabla: su `Clase` (como se habla con Android: `setting`, `uimode`,
+   `avion` o `locale`), sus `Valores` o su `Escala`, como se ensena (`Textos`,
+   `Mixto`), la `Ayuda` del error y los numeros que ofrece el menu (`Menu`).
+2. Su parametro en `Start-AndroidSettings.ps1`, con el mismo nombre que el `Param`
+   de la fila (y su `.PARAMETER`).
+
+Entender lo que se pide, apuntar el valor de antes en el telefono, ensenarlo,
+deshacerlo con `-Restaurar` y el menu salen de la fila. Una `Clase` nueva si pide
+tocar `Read-AndroidAjuste` y `Write-AndroidAjuste`.
+
+Lo que **no** se cambia es el `Id` de una fila que ya existe: es la clave que queda
+apuntada en los telefonos, y cambiarlo dejaria sin deshacer lo ya cambiado. Lo vigila
+una prueba (`Android.Tests.ps1`, "la tabla de ajustes"), igual que la que comprueba
+que cada fila tiene su parametro y la que anade una fila de mentira y la recorre entera.

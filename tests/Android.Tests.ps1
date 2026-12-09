@@ -1911,7 +1911,7 @@ function Invoke-TelefonoFalso {
 Describe "Ajustes del telefono para probar (opcion 81)" {
 
     $arch = '/data/local/tmp/criisdevkit-ajustes.txt'
-    function Pedido { param([hashtable]$P) (Get-AndroidAjustesPedidos @P).Cambios }
+    function Pedido { param([hashtable]$P) $q = @{} + $P; $paq = $q['Paquete']; $q.Remove('Paquete'); (Get-AndroidAjustesPedidos -Pedido $q -Paquete $paq).Cambios }
 
     Context "lo que se pide, antes de tocar el telefono" {
         It "cada ajuste, en lo que entiende Android" {
@@ -1931,14 +1931,14 @@ Describe "Ajustes del telefono para probar (opcion 81)" {
             $c['idioma:com.empresa.app'] | Should Be ''
         }
         It "lo que no se entiende es un error y no se cambia nada" {
-            $p = Get-AndroidAjustesPedidos -Tema 'negro' -Letra '3' -Red 'quizas' -Animaciones 'pocas' -Idioma 'espanol!' -Paquete 'com.empresa.app'
+            $p = Get-AndroidAjustesPedidos -Pedido @{ Tema = 'negro'; Letra = '3'; Red = 'quizas'; Animaciones = 'pocas'; Idioma = 'espanol!' } -Paquete 'com.empresa.app'
             $p.Cambios.Count | Should Be 0
             ($p.Errores -join '|') | Should Match "^Tema: .*'negro'.*\|Letra: .*'3'.*\|Red: .*'quizas'.*\|Animaciones: .*'pocas'.*\|Idioma: .*'espanol!'"
-            (Get-AndroidAjustesPedidos -Letra '0,4').Errores.Count | Should Be 1
-            (Get-AndroidAjustesPedidos -Letra 'grande').Errores.Count | Should Be 1
+            (Get-AndroidAjustesPedidos -Pedido @{ Letra = '0,4' }).Errores.Count | Should Be 1
+            (Get-AndroidAjustesPedidos -Pedido @{ Letra = 'grande' }).Errores.Count | Should Be 1
         }
         It "el idioma sin saber de que app es un error" {
-            (Get-AndroidAjustesPedidos -Idioma 'es').Errores[0] | Should Match 'no se sabe de que app'
+            (Get-AndroidAjustesPedidos -Pedido @{ Idioma = 'es' }).Errores[0] | Should Match 'no se sabe de que app'
         }
     }
 
@@ -1958,13 +1958,13 @@ Describe "Ajustes del telefono para probar (opcion 81)" {
             (ConvertFrom-AndroidAjustesEleccion -Texto '1 2').Error | Should Match 'se contradicen'
             (ConvertFrom-AndroidAjustesEleccion -Texto '3 5').Error | Should Match 'se contradicen'
             (ConvertFrom-AndroidAjustesEleccion -Texto 'r 1').Error | Should Match 'va sola'
-            (ConvertFrom-AndroidAjustesEleccion -Texto '1 x').Error | Should Match "No hay opcion 'x'"
+            (ConvertFrom-AndroidAjustesEleccion -Texto '1 x').Error | Should Be "No hay opcion 'x': elige numeros del 1 al 9, 'i' o 'r'."
         }
         It "cada numero del menu es un ajuste que el comando entiende" {
             foreach ($n in 1..9) {
                 $a = @((ConvertFrom-AndroidAjustesEleccion -Texto "$n").Argumentos)
                 $p = @{}; for ($i = 0; $i -lt $a.Count; $i += 2) { $p[$a[$i].TrimStart('-')] = $a[$i + 1] }
-                $r = Get-AndroidAjustesPedidos @p
+                $r = Get-AndroidAjustesPedidos -Pedido $p
                 "$n|$($r.Errores.Count)|$($r.Cambios.Count -gt 0)" | Should Be "$n|0|True"
             }
         }
@@ -2072,6 +2072,10 @@ Describe "Ajustes del telefono para probar (opcion 81)" {
             $e = @(Get-AndroidAjustesEstado -Adb 'adb' -Serie 's' -Paquete 'com.empresa.app')
             ($e | ForEach-Object { "$($_.Nombre)=$($_.Valor)<$($_.Antes)>" }) -join ' | ' |
                 Should Be 'Tema=oscuro<claro> | Letra=normal<> | Red=si<> | Animaciones=no<si> | Idioma de la app=el del telefono<> | Idioma de com.otra.app=fr<el del telefono>'
+            # La app de -Paquete, aunque tambien este apuntada, sale una vez.
+            [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Idioma = 'ar'; Paquete = 'com.empresa.app' }))
+            (@(Get-AndroidAjustesEstado -Adb 'adb' -Serie 's' -Paquete 'com.empresa.app' | Where-Object { $_.Nombre -like 'Idioma*' } | ForEach-Object { "$($_.Nombre)=$($_.Valor)" }) -join ' | ') |
+                Should Be 'Idioma de la app=ar | Idioma de com.otra.app=fr'
         }
 
         It "como esta, en un Android viejo: lo que no se puede leer sale con su porque" {
@@ -2086,13 +2090,70 @@ Describe "Ajustes del telefono para probar (opcion 81)" {
     It "de lo apuntado solo cuentan los ajustes conocidos (un error de cat, o basura, no)" {
         # Una clave desconocida llegaria a Write-AndroidAjuste, que se niega:
         # -Restaurar se cortaria a medias.
-        $g = ConvertFrom-AndroidAjustesGuardados -Texto "cat: /data/local/tmp/x: No such file or directory`nPATH=/system/bin`ntema=no`nidioma:com.empresa.app=`n"
+        # Un idioma sin app tampoco es un ajuste; y si una clave sale dos veces,
+        # vale la primera.
+        $g = ConvertFrom-AndroidAjustesGuardados -Texto "cat: /data/local/tmp/x: No such file or directory`nPATH=/system/bin`ntema=no`nidioma:=ar`nidioma:com.empresa.app=`ntema=yes`n"
         (@($g.Keys | ForEach-Object { "$_=$($g[$_])" }) -join ' ') | Should Be 'tema=no idioma:com.empresa.app='
     }
 
     It "el menu (81) usa la misma eleccion que se prueba aqui" {
         (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Menu.ps1') -Raw) |
-            Should Match "'android-ajustes' \{[\s\S]*?lib\\Android\.ps1'\)\s+\`$el = ConvertFrom-AndroidAjustesEleccion -Texto \`$r"
+            Should Match "'android-ajustes' \{[\s\S]*?lib\\Android\.ps1'\)[\s\S]*?Get-AndroidAjustesMenu[\s\S]*?\`$el = ConvertFrom-AndroidAjustesEleccion -Texto \`$r"
+    }
+
+    Context "la tabla de ajustes" {
+        Mock Invoke-AndroidShell { Invoke-TelefonoFalso -Argumentos $Argumentos }
+
+        It "las claves que se apuntan en el telefono no cambian (lo ya apuntado se puede deshacer)" {
+            (@($AndroidAjustes | ForEach-Object { Get-AndroidAjusteClaves -Fila $_ -Paquete 'com.x' }) -join ' ') |
+                Should Be 'tema letra red anim.window_animation_scale anim.transition_animation_scale anim.animator_duration_scale idioma:com.x'
+        }
+
+        It "cada ajuste tiene su parametro en Start-AndroidSettings, y no sobra ninguno" {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-KitScript -Nombre 'Start-AndroidSettings.ps1'), [ref]$null, [ref]$null)
+            $params = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+            $deAjuste = @($params | Where-Object { @('Restaurar', 'Paquete', 'Path', 'Usb', 'Serie') -notcontains $_ })
+            (@($deAjuste | Sort-Object) -join ' ') | Should Be (@($AndroidAjustes | ForEach-Object { $_.Param } | Sort-Object) -join ' ')
+        }
+
+        It "con -Idioma y sin -Paquete, la app sale del proyecto ANTES de comprobar lo pedido" {
+            # Si no, "-Idioma ar" a secas diria que no se sabe de que app.
+            (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidSettings.ps1') -Raw) |
+                Should Match "\`$_\.Clase -eq 'locale' -and \`$pide\.ContainsKey\(\`$_\.Param\)[^\r\n]*IsNullOrWhiteSpace\(\`$Paquete\)[\s\S]*?\`$Paquete = Get-AndroidPaqueteDelProyecto -Path \`$Path[\s\S]*?\`$pedido = Get-AndroidAjustesPedidos -Pedido \`$pide -Paquete \`$Paquete"
+        }
+
+        It "anadir un ajuste es anadir una fila: se entiende, se cambia, se ensena, se deshace y sale en el menu" {
+            $antes = $script:AndroidAjustes
+            try {
+                # Un ajuste que no existe (mostrar los toques en pantalla), solo en la tabla.
+                $script:AndroidAjustes = @($antes) + [PSCustomObject]@{
+                    Id = 'toques'; Nombre = 'Toques'; Param = 'Toques'; Clase = 'setting'; Ns = 'system'; Settings = @('show_touches')
+                    Valores = [ordered]@{ no = '0'; si = '1' }; PorDefecto = '0'; Mixto = 'a medias'; Ayuda = 'no o si'
+                    Menu = [ordered]@{ '10' = @('si', 'ver los toques') }
+                }
+                Nuevo-Telefono
+                $p = Get-AndroidAjustesPedidos -Pedido @{ Toques = 'SI' }
+                (@($p.Cambios.Keys | ForEach-Object { "$_=$($p.Cambios[$_])" }) -join ' ') | Should Be 'toques=1'
+                $f = @(Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios $p.Cambios)
+                "$($f[0].Ok)|$($script:Tel.Ajustes['system/show_touches'])|$($script:Tel.Archivos[$arch])" | Should Be "True|1|toques=null`n"
+                $e = @(Get-AndroidAjustesEstado -Adb 'adb' -Serie 's' | Where-Object { $_.Nombre -eq 'Toques' })[0]
+                "$($e.Valor)|$($e.Antes)" | Should Be 'si|no'
+                (ConvertFrom-AndroidAjustesEleccion -Texto '10').Argumentos -join ' ' | Should Be '-Toques si'
+                (ConvertFrom-AndroidAjustesEleccion -Texto '11').Error | Should Match 'del 1 al 10,'
+                @(Get-AndroidAjustesMenu) -join "`n" | Should Match '10 ver los toques'
+                @(Restore-AndroidAjustesPrueba -Adb 'adb' -Serie 's')[0].Ok | Should Be $true
+                $script:Tel.Ajustes.ContainsKey('system/show_touches') | Should Be $false
+                (Get-AndroidAjustesPedidos -Pedido @{ Toques = 'a ratos' }).Errores[0] | Should Be "Toques: no o si; no 'a ratos'."
+            }
+            finally { $script:AndroidAjustes = $antes }
+        }
+
+        It "el menu ensena lo de la tabla" {
+            $l = @(Get-AndroidAjustesMenu)
+            $l[0] | Should Be '     1 tema oscuro      2 tema claro'
+            $l[1] | Should Match '^     3 letra grande\s+4 letra la mas grande\s+5 letra normal$'
+            $l[-1] | Should Match '^     i idioma de la app\s+r dejarlo todo como estaba'
+        }
     }
 
     Context "como se ensena cada valor" {
