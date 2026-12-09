@@ -1679,6 +1679,41 @@ Describe "Limpiar la cache de Gradle" {
     }
 }
 
+Describe "Una APK ya hecha desde la opcion 60 (en -Path)" {
+
+    $d = Join-Path $RaizTmp 'apk-suelta'
+    New-Item -ItemType Directory -Path (Join-Path $d 'carpeta.apk') -Force | Out-Null
+    $apk = Join-Path $d 'la que me pasaron.APK'
+    [IO.File]::WriteAllText($apk, 'no es una apk de verdad')
+    [IO.File]::WriteAllText((Join-Path $d 'notas.txt'), 'otro archivo')
+
+    It "reconoce una .apk que existe (con espacios, comillas o en mayusculas)" {
+        Test-AndroidApkRuta -Ruta $apk | Should Be $true
+        Test-AndroidApkRuta -Ruta "`"$apk`"" | Should Be $true
+    }
+    It "no confunde con una APK: una carpeta, una .apk que no existe, otro archivo o nada" {
+        Test-AndroidApkRuta -Ruta (Join-Path $d 'carpeta.apk') | Should Be $false
+        Test-AndroidApkRuta -Ruta (Join-Path $d 'no-existe.apk') | Should Be $false
+        Test-AndroidApkRuta -Ruta (Join-Path $d 'notas.txt') | Should Be $false
+        Test-AndroidApkRuta -Ruta $d | Should Be $false
+        Test-AndroidApkRuta -Ruta '' | Should Be $false
+    }
+
+    # Sin tocar el SDK: con -Depurar, una APK se corta enseguida diciendo que no se
+    # puede depurar. Si -Path no se tomara como APK, diria "No existe la carpeta".
+    It "Start-AndroidApp -Path <una .apk> va por el camino de -Apk" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-AndroidApp.ps1') -Path $apk -Depurar 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'no se puede depurar'
+        $o | Should Not Match 'No existe la carpeta'
+    }
+
+    It "el menu (60) dice que vale tambien una .apk" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Menu.ps1') -Raw) | Should Match "android-app'\) \{ Write-Host .*\.apk ya hecha"
+    }
+}
+
 Describe "Compilar sin red (--offline) si no cambio nada de las dependencias" {
 
     Mock Write-Host { }

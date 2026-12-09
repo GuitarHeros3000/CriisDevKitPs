@@ -2148,6 +2148,19 @@ function Get-AndroidBuiltApk {
         Where-Object { $_.FullName -notmatch '\\androidTest\\' } | Sort-Object LastWriteTime -Descending)[0]
 }
 
+function Test-AndroidApkRuta {
+    <#
+        Si -Ruta es una APK ya hecha (un archivo .apk que existe) y no la carpeta
+        de un proyecto. Start-AndroidApp la acepta en -Path igual que en -Apk: en
+        el menu (opcion 60) solo se pregunta una ruta, y escribir ahi la de una APK
+        decia "No existe la carpeta".
+    #>
+    param([AllowEmptyString()][string]$Ruta)
+    $r = "$Ruta".Trim().Trim('"')
+    if (-not $r -or $r -notmatch '(?i)\.apk$') { return $false }
+    return (Test-Path -LiteralPath $r -PathType Leaf)
+}
+
 function Get-AndroidLastProject {
     <# La carpeta del ultimo proyecto de Start-AndroidApp, si sigue existiendo. #>
     param([string]$Archivo = $AndroidUltimoProyecto)

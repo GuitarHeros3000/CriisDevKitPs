@@ -371,6 +371,7 @@ function Invoke-Opcion {
             Write-Host "   La carpeta del proyecto: la que tiene gradlew.bat." -ForegroundColor DarkGray
             if ($Op.Pide -eq 'android-pruebas') { Write-Host "   Ejecuta las pruebas unitarias y ensena cuantas pasan y cuantas fallan." -ForegroundColor DarkGray }
             else { Write-Host "   La primera vez instala lo que falte (puede ser 1 GB); despues, solo compila y abre." -ForegroundColor DarkGray }
+            if ($Op.Pide -eq 'android-app') { Write-Host "   O la ruta de una .apk ya hecha (la que te pasaron): la instala y la abre sin compilar." -ForegroundColor DarkGray }
             $r = Read-Texto -Prompt "   Carpeta del proyecto" -PorDefecto (Get-AndroidLastProject)
             if (-not $r) { return }
             $argumentos = @('-Path', $r.Trim('"'))

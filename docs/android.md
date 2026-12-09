@@ -99,6 +99,7 @@ Desde una consola es lo mismo:
 .\bin\start\Start-AndroidApp.bat -Api 30              En un telefono con Android 11
 .\bin\start\Start-AndroidApp.bat -SoloCompilar        Sin el telefono
 .\bin\start\Start-AndroidApp.bat -Apk C:\ruta\app.apk Una APK ya hecha, sin compilar
+                                                      (en el menu: la 60, con la ruta de la .apk)
 .\bin\start\Start-AndroidApp.bat -Release             En modo release (assembleRelease)
 .\bin\start\Start-AndroidApp.bat -ConRed              Consultando la red aunque no cambiara nada
 ```

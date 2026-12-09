@@ -20,7 +20,7 @@
     El ciclo de trabajo es cambiar el codigo y volver a ejecutar esto.
 .PARAMETER Path
     La carpeta del proyecto (la que tiene gradlew.bat). Por defecto, la de la
-    ultima vez.
+    ultima vez. Si es un archivo .apk, es como -Apk: la instala y la abre.
 .PARAMETER Api
     La version de Android del telefono. Por defecto 26 (Android 8), o la
     minima de la app si pide una mas alta.
@@ -111,6 +111,10 @@ $ProgressPreference = "SilentlyContinue"
 Write-Log "========================================" "INFO"
 Write-Log $(if ($Pruebas) { "  Pruebas de una app de Android" } else { "  Compilar y probar una app de Android" }) "INFO"
 Write-Log "========================================" "INFO"
+
+# Una APK ya hecha dada como -Path (lo que se escribe en la opcion 60 del menu):
+# es lo mismo que -Apk.
+if (-not $Apk -and (Test-AndroidApkRuta -Ruta $Path)) { $Apk = $Path; $Path = $null }
 
 # -Pruebas solo ejecuta las pruebas unitarias: no abre nada, no es para una APK
 # ya hecha ni para depurar, y no usa el telefono.
