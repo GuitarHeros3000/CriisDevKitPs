@@ -505,17 +505,16 @@ Describe "PHP: que PHP usa cada comando (el que pide el proyecto)" {
             $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "$n.ps1") -Raw
             "$n=$($t -match 'Select-KitPhp -Version \$Version' -and $t -match 'Write-KitPhpSeleccion -Seleccion \$sel' -and $t -notmatch 'Get-InstalledPhp')" | Should Be "$n=True"
         }
-        foreach ($n in 'Start-PhpLint', 'Start-PhpServer', 'Start-PhpTest', 'Start-PhpCheck', 'Start-PhpDebug') {
+        foreach ($n in 'Start-PhpLint', 'Start-PhpServer', 'Start-PhpTest', 'Start-PhpCheck', 'Start-PhpDebug', 'Start-PhpProject') {
             $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "$n.ps1") -Raw
             "$n=$($t -match 'Select-KitPhp -Version \$Version -Proyecto \$carpeta')" | Should Be "$n=True"
         }
-        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpProject.ps1') -Raw) | Should Match 'Select-KitPhp -Version \$Version -Proyecto \$proyectoPhp'
     }
 
     It "Start-PhpDebug sabe el proyecto ANTES de elegir PHP (Xdebug va en el PHP del proyecto)" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpDebug.ps1') -Raw
-        $t.IndexOf('$carpeta = (Resolve-Path') | Should BeLessThan $t.IndexOf('Select-KitPhp')
-        $t.IndexOf('$carpeta = (Resolve-Path') | Should BeGreaterThan 0
+        $t.IndexOf('$carpeta = Resolve-PhpProyecto') | Should BeLessThan $t.IndexOf('Select-KitPhp')
+        $t.IndexOf('$carpeta = Resolve-PhpProyecto') | Should BeGreaterThan 0
     }
 }
 
@@ -1628,6 +1627,51 @@ Describe "PHP: lo que comparten el analisis (83) y el estilo (84)" {
             $t | Should Match 'ConvertTo-PhpRutas -Rutas \$Rutas'
             $t | Should Not Match 'Get-ComposerPaqueteRestriccion|Select-Object -Last 25|"\$_"\.Split\('
         }
+    }
+}
+Describe "PHP: la carpeta del proyecto, en un solo sitio" {
+
+    $base = Join-Path $RaizTmp 'carpeta proy'
+    New-Item -ItemType Directory -Path (Join-Path $base 'sub') -Force | Out-Null
+    $archivo = Join-Path $base 'composer.json'
+    [IO.File]::WriteAllText($archivo, '{}')
+
+    It "la de -Path (con comillas o huecos), relativa o no, como ruta completa; sin -Path, la actual" {
+        Resolve-PhpProyecto -Path " `"$base`" " | Should Be $base
+        Push-Location -LiteralPath $base
+        try {
+            Resolve-PhpProyecto -Path '.\sub' | Should Be (Join-Path $base 'sub')
+            Resolve-PhpProyecto | Should Be $base
+        }
+        finally { Pop-Location }
+    }
+
+    Context "lo que no es una carpeta" {
+        Mock Write-Host { }
+        It "una que no existe, o un archivo (revisar, la 72, lo aceptaba): lo dice y no devuelve nada" {
+            Resolve-PhpProyecto -Path (Join-Path $base 'no-existe') | Should BeNullOrEmpty
+            Resolve-PhpProyecto -Path $archivo | Should BeNullOrEmpty
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -like 'No existe la carpeta:*' } -Times 2 -Exactly
+        }
+    }
+
+    It "los 10 comandos de PHP de un proyecto la usan, y no les queda su copia" {
+        foreach ($n in 'Analyze', 'Check', 'Console', 'Debug', 'Lint', 'Project', 'Script', 'Server', 'Style', 'Test') {
+            $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "Start-Php$n.ps1") -Raw
+            "$n=$($t -match 'Resolve-PhpProyecto -Path \$(op\.)?Path; if \(-not \$carpeta\) \{ exit 1 \}')|$($t -match '\(Get-Location\)\.Path')" | Should Be "$n=True|False"
+        }
+    }
+
+    It "revisar (72) con un archivo, y preparar (76) con una carpeta que no existe: lo dicen antes de buscar PHP" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Path $archivo 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'No existe la carpeta:'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-PhpProject.ps1') -Path (Join-Path $base 'no-existe') 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'No existe la carpeta:'
+        # Sin llegar a elegir PHP: ni "No hay PHP instalado" ni "No esta Composer".
+        $o | Should Not Match 'PHP instalado|no esta instalado|composer\.phar|Setup-PhpEnv'
     }
 }
 # Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se

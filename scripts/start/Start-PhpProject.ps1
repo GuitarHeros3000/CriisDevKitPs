@@ -48,13 +48,13 @@ Write-Host ""
 # --------------------------------------------------------------------------
 # El PHP y su Composer
 # --------------------------------------------------------------------------
-# Para instalar las dependencias, el PHP que pide su composer.json: con uno que no
-# encaja, 'composer install' falla por los requisitos de plataforma. Un proyecto
-# nuevo (-Nuevo) aun no tiene composer.json: el mas reciente.
-$proyectoPhp = if ([string]::IsNullOrWhiteSpace($Nuevo)) {
-    if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
-} else { $null }
-$sel = Select-KitPhp -Version $Version -Proyecto $proyectoPhp
+# El proyecto, una sola vez (sin -Nuevo; con -Nuevo aun no existe). Para instalar
+# sus dependencias, el PHP que pide su composer.json: con uno que no encaja,
+# 'composer install' falla por los requisitos de plataforma. Un proyecto nuevo
+# aun no tiene composer.json: el mas reciente.
+$carpeta = $null
+if ([string]::IsNullOrWhiteSpace($Nuevo)) { $carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 } }
+$sel = Select-KitPhp -Version $Version -Proyecto $carpeta
 if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
 $elegido = $sel.Php
 $phpExe = Join-Path $elegido.FullName 'php.exe'
@@ -91,9 +91,6 @@ if (-not [string]::IsNullOrWhiteSpace($Nuevo)) {
     $rc = $LASTEXITCODE
 }
 else {
-    $carpeta = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
-    if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { Write-Host "No existe la carpeta: $carpeta" -ForegroundColor Red; Write-Host ""; exit 1 }
-    $carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
     if (-not (Test-Path -LiteralPath (Join-Path $carpeta 'composer.json'))) {
         Write-Host "No hay composer.json en:" -ForegroundColor Red
         Write-Host "  $carpeta"

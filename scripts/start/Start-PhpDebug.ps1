@@ -39,9 +39,7 @@ Write-Host ""
 # --------------------------------------------------------------------------
 # El proyecto, su PHP y la build de ese PHP (linea, compilador, arquitectura)
 # --------------------------------------------------------------------------
-$carpeta = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
-if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { Write-Log "No existe la carpeta del proyecto: $carpeta" "ERROR"; exit 1 }
-$carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
+$carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
 
 # El PHP que pide el composer.json del proyecto: Xdebug tiene que ir en el MISMO
 # PHP con el que el servidor (Start-PhpServer) sirve este proyecto.

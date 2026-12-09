@@ -308,6 +308,28 @@ function Get-PhpFullVersion {
     return ($Php.Name -replace '^php-', '')
 }
 
+function Resolve-PhpProyecto {
+    <#
+        La carpeta del proyecto de un comando de PHP: la de -Path (sin comillas ni
+        huecos alrededor) o, si no se da, la actual; como ruta completa. Si no
+        existe, o es un archivo, lo dice y devuelve $null, y el comando sale:
+
+            $carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
+
+        La comparten los comandos de PHP que trabajan sobre un proyecto (72, 75
+        a 79 y 83 a 86), que antes la resolvian cada uno a su manera: revisar (72)
+        aceptaba un archivo como carpeta.
+    #>
+    param([string]$Path)
+    $c = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
+    if (-not (Test-Path -LiteralPath $c -PathType Container)) {
+        Write-Host "No existe la carpeta: $c" -ForegroundColor Red
+        Write-Host ""
+        return $null
+    }
+    return (Resolve-Path -LiteralPath $c).ProviderPath
+}
+
 function Select-KitPhp {
     <#
         El PHP del kit que usa cada comando de PHP, en UN sitio (antes cada uno
