@@ -426,7 +426,7 @@ function Invoke-Opcion {
         }
         'android-app-datos' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto. El nombre de la app es su paquete (com.empresa.app)." -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).El nombre de la app es su paquete (com.empresa.app)." -ForegroundColor DarkGray
             Write-Host "   Intro = quitarla entera; pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla)." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   App (o 'd com.empresa.app' para solo borrar datos)"
             if (-not $r) { return }
@@ -470,7 +470,7 @@ function Invoke-Opcion {
         }
         'android-pull' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto. Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt)." -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt)." -ForegroundColor DarkGray
             Write-Host "   Escribe 's' para abrir en su lugar un shell de adb en el telefono." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Ruta en el telefono (o 's' para shell)"
             if (-not $r) { return }
@@ -485,7 +485,7 @@ function Invoke-Opcion {
         }
         'android-enlace' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto. Se abre con la app del ultimo proyecto compilado." -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).Se abre con la app del ultimo proyecto compilado." -ForegroundColor DarkGray
             Write-Host "   Te dice que pantalla lo abrio y cuanto tardo, o si nadie lo abre (el intent-filter no encaja)." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Enlace (p. ej. miapp://producto/42)"
             if (-not $r) { return }
@@ -496,7 +496,7 @@ function Invoke-Opcion {
             # Los numeros y lo que significan salen de la tabla de ajustes
             # (lib\Android.ps1, $AndroidAjustes), con sus pruebas.
             . (Join-Path $raiz 'lib\Android.ps1')
-            Write-Host "   El telefono tiene que estar abierto. Todo se puede deshacer con la 'r'." -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).Todo se puede deshacer con la 'r'." -ForegroundColor DarkGray
             foreach ($l in @(Get-AndroidAjustesMenu)) { Write-Host $l -ForegroundColor DarkGray }
             $r = Read-Texto -Prompt "   Que cambiar (uno o varios, p. ej. 1 6)"
             $el = ConvertFrom-AndroidAjustesEleccion -Texto $r
@@ -510,14 +510,14 @@ function Invoke-Opcion {
         }
         'android-informe' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto. Junta en un .zip el registro, el ultimo crash," -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).Junta en un .zip el registro, el ultimo crash," -ForegroundColor DarkGray
             Write-Host "   los datos del telefono y de la app, y una foto de la pantalla." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Anadir el informe completo de Android (bugreport: 1-3 min, decenas de MB)? [s/N]"
             $argumentos = if ($r -and $r.Trim().ToLower().StartsWith('s')) { @('-Completo') } else { @() }
         }
         'android-captura' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto. Intro = una foto; 'v' = grabar un video." -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).Intro = una foto; 'v' = grabar un video." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Foto [Intro] o video (v)"
             if ($r -and $r.Trim().ToLower().StartsWith('v')) {
                 $argumentos = @('-Video')

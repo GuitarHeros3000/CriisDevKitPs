@@ -18,7 +18,8 @@
 .PARAMETER Shell
     En vez de traer un archivo, abre un shell interactivo de adb en el telefono.
 .PARAMETER Usb
-    Un telefono de verdad por USB en vez del emulador.
+    Un telefono de verdad por USB aunque haya un emulador abierto. Sin
+    ninguno abierto, el movil conectado se usa solo, sin -Usb.
 .PARAMETER Serie
     Con -Usb y varios conectados, cual (su serie de "adb devices").
 .EXAMPLE

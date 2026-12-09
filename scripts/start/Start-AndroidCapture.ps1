@@ -21,7 +21,8 @@
     Donde guardarlo: una carpeta (dentro, con nombre por la fecha) o un archivo
     concreto. Por defecto, Imagenes\CriisDevKit-Android.
 .PARAMETER Usb
-    En un telefono de verdad conectado por USB, no en el emulador.
+    En un telefono de verdad conectado por USB, aunque haya un emulador abierto.
+    Sin ninguno abierto, el movil conectado se usa solo, sin -Usb.
 .PARAMETER Serie
     Que telefono, si hay varios (el serie de "adb devices").
 .EXAMPLE
@@ -60,22 +61,11 @@ if (-not (Test-Path -LiteralPath $adb)) { Write-Log "No esta adb: abre el telefo
 $e = Get-AndroidEnvironment -Sdk $AndroidSdk
 foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
 
-# Que telefono. Con -Usb, el de verdad conectado. Si no, uno de los del kit si
-# hay alguno abierto (con otros al lado, el primero de la lista no tiene por que
-# ser el bueno).
-if ($Usb) {
-    $sel = Select-AndroidUsbDevice -Dispositivos @(Get-AndroidUsbDevices -Adb $adb) -Serie $Serie
-    if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
-    $serie = $sel.Serie
-}
-else {
-    $emus = @(Get-AndroidEmulators -Adb $adb)
-    if (-not $emus.Count) { Write-Log "No hay ningun telefono abierto: abrelo primero (Start-AndroidEmulator), o si es de verdad por USB usa -Usb." "ERROR"; exit 1 }
-    $casa = $AndroidAvdHome.TrimEnd('\') + '\'
-    $nuestros = @($emus | Where-Object { $_.Avd -and $_.Avd.StartsWith($casa, [StringComparison]::OrdinalIgnoreCase) })
-    $candidatos = if ($nuestros.Count) { $nuestros } else { $emus }
-    $serie = $candidatos[0].Serie
-}
+# Que telefono: el emulador del kit abierto, o el movil por USB si no hay
+# ninguno, o con -Usb.
+$sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie
+if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
+$serie = $sel.Serie
 
 $destino = Get-AndroidCaptureFile -Salida $Salida -Video:$Video
 $dir = Split-Path -Parent $destino

@@ -3122,10 +3122,13 @@ Describe "Android: localizar una herramienta de build-tools" {
 
 Describe "Android: elegir el telefono sobre el que actuar" {
 
-    It "con -Usb, devuelve lo que diga Select-AndroidUsbDevice" {
-        Mock Get-AndroidUsbDevices { @() }
-        Mock Select-AndroidUsbDevice { [PSCustomObject]@{ Serie = 'ABC123'; Motivo = $null } }
-        (Resolve-AndroidDeviceSerie -Adb 'adb' -Usb).Serie | Should Be 'ABC123'
+    # En su Context: un Mock dentro de un It llega a todo lo que hay debajo.
+    Context "con -Usb" {
+        It "devuelve lo que diga Select-AndroidUsbDevice" {
+            Mock Get-AndroidUsbDevices { @() }
+            Mock Select-AndroidUsbDevice { [PSCustomObject]@{ Serie = 'ABC123'; Motivo = $null } }
+            (Resolve-AndroidDeviceSerie -Adb 'adb' -Usb).Serie | Should Be 'ABC123'
+        }
     }
 
     It "sin -Usb, prefiere el emulador del kit aunque no sea el primero" {
@@ -3143,11 +3146,95 @@ Describe "Android: elegir el telefono sobre el que actuar" {
         (Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd').Serie | Should Be 'emulator-5590'
     }
 
-    It "sin ningun telefono, Serie nula y un motivo que lo explica" {
+    It "sin ningun telefono, Serie nula y un motivo que dice las dos salidas" {
         Mock Get-AndroidEmulators { @() }
+        Mock Get-AndroidUsbDevices { @() }
         $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd'
         $r.Serie  | Should BeNullOrEmpty
-        $r.Motivo | Should Match 'telefono'
+        $r.Motivo | Should Match 'abre el emulador \(opcion 61\), o conecta un movil por USB'
+    }
+
+    Context "sin emulador abierto, el movil por USB sin pedirlo" {
+        Mock Write-Log { }
+        Mock Get-AndroidEmulators { @() }
+        # Lo que hay por USB lo fija cada prueba: en Pester 3.4 un Mock dentro de un
+        # It se queda para todo el Context, y el segundo no pisa al primero.
+        $script:Usbs = @()
+        Mock Get-AndroidUsbDevices { $script:Usbs }
+
+        It "uno listo: ese, sin -Usb, y lo dice (es un telefono de verdad)" {
+            $script:Usbs = @([PSCustomObject]@{ Serie = 'ABC123'; Estado = 'device'; Modelo = 'Pixel 7' })
+            $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd'
+            "$($r.Serie)|$($r.Usb)|$($r.Motivo)" | Should Be 'ABC123|True|'
+            Assert-MockCalled Write-Log -Scope It -Times 1 -Exactly -ParameterFilter { $Message -eq 'No hay ningun emulador abierto: uso el movil por USB ABC123 (Pixel 7).' }
+        }
+
+        It "varios: pide -Serie, y con -Serie usa ese" {
+            $script:Usbs = @([PSCustomObject]@{ Serie = 'ABC123'; Estado = 'device'; Modelo = $null }, [PSCustomObject]@{ Serie = 'DEF456'; Estado = 'device'; Modelo = $null })
+            $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd'
+            "$($r.Serie)|$($r.Usb)" | Should Be '|False'
+            $r.Motivo | Should Match 'varios telefonos USB'
+            (Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd' -Serie 'DEF456').Serie | Should Be 'DEF456'
+        }
+
+        It "sin autorizar: dice que se acepte el aviso del telefono" {
+            $script:Usbs = @([PSCustomObject]@{ Serie = 'ABC123'; Estado = 'unauthorized'; Modelo = $null })
+            (Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd').Motivo | Should Match 'sin autorizar'
+        }
+    }
+
+    Context "con un emulador abierto y un movil conectado" {
+        Mock Write-Log { }
+        Mock Get-AndroidEmulators { @([PSCustomObject]@{ Serie = 'emulator-5554'; Avd = 'C:\kit\avd\kit-api34.avd' }) }
+        Mock Get-AndroidUsbDevices { @([PSCustomObject]@{ Serie = 'ABC123'; Estado = 'device'; Modelo = $null }) }
+
+        It "sin -Usb, el emulador (como siempre), sin mirar el USB" {
+            $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd'
+            "$($r.Serie)|$($r.Usb)" | Should Be 'emulator-5554|False'
+            Assert-MockCalled Get-AndroidUsbDevices -Scope It -Times 0 -Exactly
+        }
+
+        It "con -Usb, el movil, y sin anunciarlo: se pidio" {
+            $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd' -Usb
+            "$($r.Serie)|$($r.Usb)" | Should Be 'ABC123|True'
+            Assert-MockCalled Write-Log -Scope It -Times 0 -Exactly
+        }
+    }
+
+    Context "-Paquete, con varios emuladores del kit (el registro, 62)" {
+        Mock Get-AndroidEmulators { @(
+            [PSCustomObject]@{ Serie = 'emulator-5554'; Avd = 'C:\kit\avd\kit-api26.avd' },
+            [PSCustomObject]@{ Serie = 'emulator-5556'; Avd = 'C:\kit\avd\kit-api34.avd' }) }
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ ExitCode = 0; Output = $(if ($Arguments -contains 'emulator-5556') { "4321`r`n" } else { '' }) } }
+
+        It "el que tiene la app en marcha, aunque no sea el primero; sin -Paquete, el primero" {
+            (Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd' -Paquete 'com.empresa.app').Serie | Should Be 'emulator-5556'
+            Assert-MockCalled Invoke-NativeCommand -Scope It -ParameterFilter { ($Arguments -join ' ') -eq '-s emulator-5556 shell pidof com.empresa.app' }
+            (Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd').Serie | Should Be 'emulator-5554'
+        }
+    }
+
+    It "los 7 comandos que actuan sobre un telefono abierto eligen aqui, y ninguno tiene su copia" {
+        foreach ($n in 'Capture', 'Emulator', 'Link', 'Log', 'Pull', 'Report', 'Settings') {
+            $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "Start-Android$n.ps1") -Raw
+            # Las copias que tenian el registro y la captura: su propio "emulador del
+            # kit" y su propio -Usb (el 61 si elige el USB a mano: arranca, no actua).
+            $copia = ($t -match '\$casa = \$AndroidAvdHome') -or ($n -ne 'Emulator' -and $t -match 'Select-AndroidUsbDevice')
+            "$n=$($t -match 'Resolve-AndroidDeviceSerie -Adb \$adb -Usb:\$Usb -Serie \$Serie')|$copia" | Should Be "$n=True|False"
+        }
+        # El registro, con varios emuladores, el que tenga la app en marcha.
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidLog.ps1') -Raw) |
+            Should Match 'Resolve-AndroidDeviceSerie [^\r\n]*-Paquete \$\(if \(\$Todo\) \{ '''' \} else \{ \$Paquete \}\)'
+    }
+
+    It "el informe (82) avisa de lo que lleva un movil de verdad tambien si se eligio solo" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidReport.ps1') -Raw) |
+            Should Match 'if \(\$sel\.Usb\) \{ Write-Log "  Lleva TODO lo del movil'
+    }
+
+    It "quitar o limpiar la app (65) no piden el emulador instalado: puede ser un movil por USB" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Raw) |
+            Should Match 'if \(-not \$Usb -and -not \(\$Desinstalar -or \$Limpiar\) -and -not \(Test-Path -LiteralPath \$emu\)\)'
     }
 }
 

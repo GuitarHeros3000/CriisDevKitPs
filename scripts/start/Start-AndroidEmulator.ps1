@@ -105,7 +105,9 @@ if (-not (Test-Path -LiteralPath $adb)) {
     Write-Log "No esta adb (platform-tools): instalalo con  .\bin\setup\Setup-AndroidEnv.bat" "ERROR"
     exit 1
 }
-if (-not $Usb -and -not (Test-Path -LiteralPath $emu)) {
+# El emulador solo hace falta para arrancarlo: quitar o limpiar la app usan el
+# telefono que haya, y sin ninguno abierto puede ser un movil por USB.
+if (-not $Usb -and -not ($Desinstalar -or $Limpiar) -and -not (Test-Path -LiteralPath $emu)) {
     Write-Log "El emulador no esta instalado." "ERROR"
     Write-Log "  Instalalo con:  .\bin\setup\Setup-AndroidEnv.bat -Emulador" "WARN"
     exit 1
