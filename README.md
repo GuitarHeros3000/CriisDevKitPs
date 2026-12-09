@@ -25,7 +25,7 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 
 ## Por donde entrar: `Menu.bat`
 
-El kit tiene 59 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
+El kit tiene 60 comandos y nadie se los sabe de memoria. `Menu.bat` los reune en una
 pantalla que ademas responde la pregunta con la que uno llega: **que hay instalado**.
 
 ```
@@ -106,6 +106,7 @@ pantalla que ademas responde la pregunta con la que uno llega: **que hay instala
     83  Analisis estatico (PHPStan)
     84  Estilo de codigo (revisar o arreglar)
     85  Consola del framework (artisan, bin/console)
+    86  Scripts de Composer (composer run)
 
     q  Salir
 ```
@@ -126,7 +127,7 @@ del trabajo, no la ventana**.
 CriisDevKitPs/
 ├── Empezar.bat               Empieza por aqui en un equipo nuevo
 ├── Menu.bat                  Todo lo que sabe hacer el kit
-├── bin/                      Los 59 comandos, agrupados igual que scripts/
+├── bin/                      Los 60 comandos, agrupados igual que scripts/
 │   ├── setup/                Setup-*.bat   instalar un runtime (y el SDK de Android)
 │   ├── start/                Start-*.bat   abrir su shell (y el emulador, y una app de Android)
 │   ├── env/                  Export, Import, Restore, Setup-Project, Uninstall,

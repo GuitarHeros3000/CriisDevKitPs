@@ -1446,3 +1446,85 @@ Describe "PHP: la consola del framework (artisan, bin/console; opcion 85)" {
         $o | Should Match 'Falta el valor de -Path'
     }
 }
+
+Describe "PHP: los scripts de Composer (opcion 86)" {
+
+    $cj = @'
+{
+  "scripts": {
+    "post-autoload-dump": "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+    "test": "phpunit",
+    "dev": ["Composer\\Config::disableProcessTimeout", "npx concurrently \"php artisan serve\" \"npm run dev\""],
+    "post-install-cmd": "@php -r \"echo 1;\"",
+    "lint": "php-cs-fixer fix --dry-run"
+  },
+  "scripts-descriptions": { "lint": "Revisa el estilo sin tocar nada" }
+}
+'@
+
+    It "los scripts del proyecto primero (en su orden), con su descripcion o lo que lanzan; los eventos aparte" {
+        $s = @(Get-ComposerScripts -Json $cj)
+        ($s | ForEach-Object { "$($_.Nombre)=$($_.Evento)" }) -join ' ' | Should Be 'test=False dev=False lint=False post-autoload-dump=True post-install-cmd=True'
+        ($s | Where-Object { $_.Nombre -eq 'lint' }).Descripcion | Should Be 'Revisa el estilo sin tocar nada'
+        ($s | Where-Object { $_.Nombre -eq 'dev' }).Descripcion | Should Be 'Composer\Config::disableProcessTimeout && npx concurrently "php artisan serve" "npm run dev"'
+    }
+    It "sin scripts, o un composer.json que no se lee: ninguno" {
+        @(Get-ComposerScripts -Json '{"require":{}}').Count | Should Be 0
+        @(Get-ComposerScripts -Json '{ roto').Count | Should Be 0
+        @(Get-ComposerScripts -Json '').Count | Should Be 0
+        # Un script del proyecto que se llama casi como un evento no es un evento.
+        (Get-ComposerScripts -Json '{"scripts":{"post-deploy":"x"}}').Evento | Should Be $false
+    }
+
+    It "el entorno de Composer: el del kit, y con proxy, tambien NO_PROXY para localhost" {
+        $e = Get-ComposerEntorno -PhpPath 'C:\k\Php\php-8.4' -Proxy 'http://proxy.empresa:8080'
+        (@($e.Keys) -join ' ') | Should Be 'COMPOSER_HOME COMPOSER_CACHE_DIR COMPOSER_CAFILE HTTP_PROXY HTTPS_PROXY NO_PROXY'
+        "$($e['COMPOSER_HOME'] -eq $ComposerHome)|$($e['COMPOSER_CAFILE'])|$($e['HTTPS_PROXY'])|$($e['NO_PROXY'])" |
+            Should Be 'True|C:\k\Php\php-8.4\extras\ssl\cacert.pem|http://proxy.empresa:8080|localhost,127.0.0.1,::1'
+        (@((Get-ComposerEntorno -PhpPath 'C:\k\Php\php-8.4' -Proxy '').Keys) -join ' ') | Should Be 'COMPOSER_HOME COMPOSER_CACHE_DIR COMPOSER_CAFILE'
+    }
+    It "preparar (76) y revisar (72) llaman a Composer con el mismo entorno" {
+        foreach ($n in 'Start-PhpProject.ps1', 'Start-PhpCheck.ps1', 'Start-PhpScript.ps1') {
+            (Get-Content -LiteralPath (Resolve-KitScript -Nombre $n) -Raw) | Should Match 'Get-ComposerEntorno -PhpPath'
+        }
+    }
+
+    It "como se lanza: run-script sin el limite de 5 minutos, desde el proyecto, y lo del script detras de --" {
+        (Get-ComposerScriptArgs -Phar 'C:\k\composer.phar' -Carpeta 'C:\mis proy\app' -Nombre 'dev') -join '|' |
+            Should Be 'C:\k\composer.phar|run-script|--timeout=0|--working-dir=C:\mis proy\app|dev'
+        (Get-ComposerScriptArgs -Phar 'c.phar' -Carpeta 'C:\p' -Nombre 'test' -Argumentos @('--filter=Factura', '-v')) -join '|' |
+            Should Be 'c.phar|run-script|--timeout=0|--working-dir=C:\p|test|--|--filter=Factura|-v'
+    }
+
+    Context "el comando, sin llegar a PHP" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpScript.ps1'
+        $p = Join-Path $RaizTmp 'scripts-cmd'
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'composer.json'), $cj)
+
+        It "sin nombre: la lista (no hace falta PHP) y sale con 0" {
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'lint\s+Revisa el estilo sin tocar nada'
+            $o | Should Match '(?s)Los que Composer lanza solo.*post-autoload-dump'
+        }
+        It "un nombre que no esta (con mayusculas distintas tampoco): lo dice, ensena la lista y sale con 1" {
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p Test 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match "No hay ningun script 'Test'"
+            $o | Should Match 'Scripts del composer\.json'
+        }
+        It "sin composer.json, o sin scripts" {
+            $sin = Join-Path $RaizTmp 'scripts-sin'
+            New-Item -ItemType Directory -Path $sin -Force | Out-Null
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $sin 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'No hay composer\.json'
+            [IO.File]::WriteAllText((Join-Path $sin 'composer.json'), '{"require":{}}')
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $sin 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'no tiene scripts'
+        }
+    }
+}

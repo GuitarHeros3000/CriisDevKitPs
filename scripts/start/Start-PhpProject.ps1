@@ -69,11 +69,8 @@ if (-not (Test-Path -LiteralPath $phar)) {
 # El mismo entorno que el shell del kit (ver Write-PhpShell): config y cache
 # dentro del kit, la CA, y el proxy de la empresa si lo hay. Composer solo lee el
 # proxy del entorno, asi que se le pone aqui al vuelo.
-$env:COMPOSER_HOME      = $ComposerHome
-$env:COMPOSER_CACHE_DIR = $ComposerCacheDir
-$env:COMPOSER_CAFILE    = Get-PhpCafile -PhpPath $elegido.FullName
-$proxyUrl = Get-ComposerProxyUrl -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
-if ($proxyUrl) { $env:HTTP_PROXY = $proxyUrl; $env:HTTPS_PROXY = $proxyUrl }
+$ce = Get-ComposerEntorno -PhpPath $elegido.FullName -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
+foreach ($k in $ce.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $ce[$k] }
 
 # --------------------------------------------------------------------------
 # Crear uno nuevo, o instalar las dependencias

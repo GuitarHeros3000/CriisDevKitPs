@@ -141,11 +141,8 @@ if ($Outdated) {
     }
     else {
         Write-Host "Dependencias con version nueva (composer outdated)..." -ForegroundColor Yellow
-        $env:COMPOSER_HOME      = $ComposerHome
-        $env:COMPOSER_CACHE_DIR = $ComposerCacheDir
-        $env:COMPOSER_CAFILE    = Get-PhpCafile -PhpPath $elegido.FullName
-        $proxyUrl = Get-ComposerProxyUrl -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
-        if ($proxyUrl) { $env:HTTP_PROXY = $proxyUrl; $env:HTTPS_PROXY = $proxyUrl }
+        $ce = Get-ComposerEntorno -PhpPath $elegido.FullName -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
+        foreach ($k in $ce.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $ce[$k] }
 
         $o = Invoke-NativeCommand -FilePath $exe -Arguments @($phar, 'outdated', '--format=json', '--no-interaction', '--working-dir', $carpeta) -Quiet
         $viejas = @(Get-ComposerOutdated -Json ([string]$o.Output))

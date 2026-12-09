@@ -304,6 +304,37 @@ irian al proxy. Para los que si salen, **`-ConProxy`**: le pasa `HTTP_PROXY` y
 `HTTPS_PROXY`, con `NO_PROXY` para lo de esta maquina. Los certificados de la empresa
 ya los tiene: van en el `php.ini` del kit.
 
+## Los scripts de Composer (composer run)
+
+Menu, opcion **86**, o `Start-PhpScript.bat`. Los `scripts` del `composer.json` del
+proyecto (`test`, `lint`, `dev`...):
+
+```powershell
+.\bin\start\Start-PhpScript.bat                          cuales hay y que hace cada uno
+.\bin\start\Start-PhpScript.bat test
+.\bin\start\Start-PhpScript.bat test --filter=Factura    lo de detras, se le pasa al script
+.\bin\start\Start-PhpScript.bat -Path C:\proyectos\tienda dev
+```
+
+Sin nombre, ensena los scripts con su descripcion (la de `scripts-descriptions`) o lo
+que lanzan, y aparte los que Composer lanza solo al instalar o actualizar
+(`post-autoload-dump`...). Con un nombre lo lanza con `composer run-script`, con el
+Composer del kit y **el PHP que pide el proyecto**, desde su carpeta, y sale con el
+codigo del script. Un nombre que no esta (Composer distingue mayusculas) lo dice y
+ensena la lista.
+
+- **Sin el limite de tiempo de Composer**: por defecto corta a los 5 minutos lo que
+  lanza un script, y un servidor o un "watch" (`composer run dev`) se cortaba.
+- **Con el entorno del kit**: su cache de Composer, la CA de la empresa y el proxy, con
+  `NO_PROXY` para lo de esta maquina: un script que arranca un servidor local no manda
+  al proxy las llamadas a `localhost`. Preparar (76) y revisar (72) usan ahora el mismo
+  entorno.
+- Un script que llama a `php` a secas (no `@php`) usa tambien el PHP del proyecto: va
+  el primero del PATH mientras dura.
+
+Los argumentos funcionan como en la consola del framework (85): las opciones del kit
+(`-Path`, `-Version`) solo al principio, lo demas para el script, y `--` para separar.
+
 ## Depurar con Xdebug en VS Code
 
 Menu, opcion **79**, o `Start-PhpDebug.bat`. Deja listo el depurar paso a paso:
