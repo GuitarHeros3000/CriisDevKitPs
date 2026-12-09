@@ -554,6 +554,60 @@ shell, asi que `?a=1&b=2` llega entero. Con `-SinPaquete` no se dice que app, co
 cuando el usuario pulsa el enlace: sirve para ver si tus App Links (`https://`) estan
 verificados (si no lo estan, sale el navegador o el selector).
 
+### Ajustes del telefono para probar, y dejarlos como estaban (81)
+
+Opcion **81**, o `Start-AndroidSettings.bat`. Lo que conviene mirar antes de dar una
+app por buena, sin buscar cada cosa en un rincon distinto de los Ajustes de Android:
+
+```powershell
+.\bin\start\Start-AndroidSettings.bat                          como esta cada ajuste
+.\bin\start\Start-AndroidSettings.bat -Tema oscuro -Letra 1,3  tema oscuro y letra grande
+.\bin\start\Start-AndroidSettings.bat -Red no                  modo avion: la app sin red
+.\bin\start\Start-AndroidSettings.bat -Idioma ar               la app en arabe (de derecha a izquierda)
+.\bin\start\Start-AndroidSettings.bat -Animaciones no          sin animaciones
+.\bin\start\Start-AndroidSettings.bat -Restaurar               todo como estaba antes del kit
+```
+
+| Ajuste | Valores | Para ver |
+|---|---|---|
+| `-Tema` | `oscuro`, `claro`, `auto` | colores fijos que no se leen en oscuro |
+| `-Letra` | de `0,5` a `2` (`1` = normal, `1,3` = grande) | textos cortados, botones que se salen |
+| `-Red` | `no` (modo avion), `si` | que avisa sin red, y que se recupera al volver |
+| `-Animaciones` | `no`, `si` | las pruebas de interfaz (Espresso) fallan menos sin ellas |
+| `-Idioma` | `es`, `en-US`, `ar`, `pt-BR`... o `sistema` | traducciones que faltan, textos largos, derecha a izquierda |
+
+En el menu se eligen por numero (`1 6` = tema oscuro y sin red) y la `r` lo deja todo
+como estaba. La app lo nota al momento: si esta abierta, Android rehace la pantalla,
+como cuando el usuario cambia el ajuste.
+
+**Dejarlo como estaba.** Antes de cambiar nada, el kit apunta **en el propio telefono**
+(`/data/local/tmp/criisdevkit-ajustes.txt`) como estaba cada ajuste, y solo la primera
+vez: si cambias el tema dos veces, `-Restaurar` vuelve al de antes del kit, no al de en
+medio. Que viva en el telefono y no en el PC hace que un movil por USB se pueda dejar
+como estaba desde otro PC, y que dos emuladores que usan el mismo puerto en dias
+distintos no se confundan. Si no se puede apuntar, no se cambia nada. Sin nada,
+`Start-AndroidSettings` ensena cada ajuste y, en amarillo, los que cambio el kit con
+lo que habia antes.
+
+**El idioma es el de la app**, no el de todo el telefono: es lo de Ajustes > Apps >
+Idioma de la app. El de todo el telefono no se puede cambiar desde fuera sin ser root.
+La app es la del ultimo proyecto compilado, o la de `-Paquete`.
+
+**Que Android hace falta.** El idioma por app llego en Android 13, y quitar la red desde
+fuera en Android 9. El telefono que crea `Start-AndroidApp` es Android 8 (API 26) salvo
+que la app pida uno mas alto: en ese, tema, letra y animaciones si, pero idioma y red no
+(el kit lo dice y no toca nada). Para esos dos, abre la app en uno mas nuevo:
+
+```powershell
+.\bin\start\Start-AndroidApp.bat -Api 34          la app en un Android 14
+.\bin\start\Start-AndroidSettings.bat -Idioma ar -Red no
+```
+
+**Lo que se quedo fuera.** "No mantener actividades" (Opciones de desarrollador) es
+otro clasico para probar que la app no pierde lo que tenia en pantalla, pero desde
+`adb` solo se guarda el ajuste: Android no lo aplica hasta reiniciar, y en las
+versiones nuevas ni asi. Ese, a mano en las Opciones de desarrollador.
+
 ### En un telefono de verdad, por USB
 
 Con `-Usb`, en vez del telefono virtual usa uno de verdad conectado por cable, con la
