@@ -1679,7 +1679,7 @@ Describe "Limpiar la cache de Gradle" {
     }
 }
 
-Describe "Abrir un enlace en la app (deep link, opcion 80)" {
+Describe "Abrir un enlace en la app (deep link, opcion 67)" {
 
     # Get-AndroidProjectInfo vive en Project.ps1. Se carga UNA vez aqui y no en
     # cada Context: cargado dentro de un Context, su definicion tapaba el Mock y
@@ -1801,13 +1801,13 @@ public static class AdbFalso { public static void Main(string[] a) { foreach (va
         $o | Should Match 'Di que enlace abrir'
     }
 
-    It "ver el registro (62) saca el paquete igual, del mismo sitio" {
+    It "ver el registro (63) saca el paquete igual, del mismo sitio" {
         (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidLog.ps1') -Raw) | Should Match 'Get-AndroidPaqueteDelProyecto -Path \$Path'
         (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidLink.ps1') -Raw) | Should Match 'Get-AndroidPaqueteDelProyecto -Path \$Path'
     }
 }
 
-# El telefono de mentira de los ajustes (81) y del informe (82).
+# El telefono de mentira de los ajustes (68) y del informe (64).
 # Lo que haria el sh del telefono con lo que le llega de adb: partir por
 # espacios, '...' literal y \x como x fuera de las comillas. Un > & ; | <
 # sin comillas es un operador, no texto: sale como <>> <&>...
@@ -1908,7 +1908,7 @@ function Invoke-TelefonoFalso {
     }
     return "/system/bin/sh: $($t[0]): inaccessible or not found"
 }
-Describe "Ajustes del telefono para probar (opcion 81)" {
+Describe "Ajustes del telefono para probar (opcion 68)" {
 
     $arch = '/data/local/tmp/criisdevkit-ajustes.txt'
     function Pedido { param([hashtable]$P) $q = @{} + $P; $paq = $q['Paquete']; $q.Remove('Paquete'); (Get-AndroidAjustesPedidos -Pedido $q -Paquete $paq).Cambios }
@@ -1942,7 +1942,7 @@ Describe "Ajustes del telefono para probar (opcion 81)" {
         }
     }
 
-    Context "lo que se elige en el menu (81)" {
+    Context "lo que se elige en el menu (68)" {
         It "numeros, comas, 'i' y 'r'" {
             ((ConvertFrom-AndroidAjustesEleccion -Texto '1 6').Argumentos -join ' ') | Should Be '-Tema oscuro -Red no'
             ((ConvertFrom-AndroidAjustesEleccion -Texto '3,8').Argumentos -join ' ') | Should Be '-Letra 1.3 -Animaciones no'
@@ -2096,7 +2096,7 @@ Describe "Ajustes del telefono para probar (opcion 81)" {
         (@($g.Keys | ForEach-Object { "$_=$($g[$_])" }) -join ' ') | Should Be 'tema=no idioma:com.empresa.app='
     }
 
-    It "el menu (81) usa la misma eleccion que se prueba aqui" {
+    It "el menu (68) usa la misma eleccion que se prueba aqui" {
         (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Menu.ps1') -Raw) |
             Should Match "'android-ajustes' \{[\s\S]*?lib\\Android\.ps1'\)[\s\S]*?Get-AndroidAjustesMenu[\s\S]*?\`$el = ConvertFrom-AndroidAjustesEleccion -Texto \`$r"
     }
@@ -2208,7 +2208,7 @@ public static class AdbFalso { public static void Main(string[] a) { foreach (va
     }
 }
 
-Describe "Informe de la app para un ticket (opcion 82)" {
+Describe "Informe de la app para un ticket (opcion 64)" {
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -3151,7 +3151,7 @@ Describe "Android: elegir el telefono sobre el que actuar" {
         Mock Get-AndroidUsbDevices { @() }
         $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd'
         $r.Serie  | Should BeNullOrEmpty
-        $r.Motivo | Should Match 'abre el emulador \(opcion 61\), o conecta un movil por USB'
+        $r.Motivo | Should Match 'abre el emulador \(opcion 65\), o conecta un movil por USB'
     }
 
     Context "sin emulador abierto, el movil por USB sin pedirlo" {
@@ -3218,7 +3218,7 @@ Describe "Android: elegir el telefono sobre el que actuar" {
         foreach ($n in 'Capture', 'Emulator', 'Link', 'Log', 'Pull', 'Report', 'Settings') {
             $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "Start-Android$n.ps1") -Raw
             # Las copias que tenian el registro y la captura: su propio "emulador del
-            # kit" y su propio -Usb (el 61 si elige el USB a mano: arranca, no actua).
+            # kit" y su propio -Usb (el 65 si elige el USB a mano: arranca, no actua).
             $copia = ($t -match '\$casa = \$AndroidAvdHome') -or ($n -ne 'Emulator' -and $t -match 'Select-AndroidUsbDevice')
             "$n=$($t -match 'Resolve-AndroidDeviceSerie -Adb \$adb -Usb:\$Usb -Serie \$Serie')|$copia" | Should Be "$n=True|False"
         }
@@ -3227,12 +3227,12 @@ Describe "Android: elegir el telefono sobre el que actuar" {
             Should Match 'Resolve-AndroidDeviceSerie [^\r\n]*-Paquete \$\(if \(\$Todo\) \{ '''' \} else \{ \$Paquete \}\)'
     }
 
-    It "el informe (82) avisa de lo que lleva un movil de verdad tambien si se eligio solo" {
+    It "el informe (64) avisa de lo que lleva un movil de verdad tambien si se eligio solo" {
         (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidReport.ps1') -Raw) |
             Should Match 'if \(\$sel\.Usb\) \{ Write-Log "  Lleva TODO lo del movil'
     }
 
-    It "quitar o limpiar la app (65) no piden el emulador instalado: puede ser un movil por USB" {
+    It "quitar o limpiar la app (69) no piden el emulador instalado: puede ser un movil por USB" {
         (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Raw) |
             Should Match 'if \(-not \$Usb -and -not \(\$Desinstalar -or \$Limpiar\) -and -not \(Test-Path -LiteralPath \$emu\)\)'
     }

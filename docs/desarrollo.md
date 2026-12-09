@@ -44,11 +44,12 @@ porque la sintaxis de asercion cambio (`Should Be` paso a `Should -Be`).
 | `Catalog.Tests.ps1` | El catalogo, `devenv.json` y el lockfile, y que ningun comando se quede sin un runtime |
 | `CorpNet.Tests.ps1` | Lo que se escribe en la configuracion del usuario: el `settings.xml` de Maven, el `pip.ini`, el PEM de la CA |
 | `Doctor.Tests.ps1` | La tuberia de `-Json`, que la red se compruebe a la vez (y en orden), y leer la version de `ng` y `npm` sin ejecutarlos |
-| `Documentacion.Tests.ps1` | Que la documentacion no contradiga al codigo: version, opciones del menu, cuenta de comandos y enlaces |
+| `Documentacion.Tests.ps1` | Que la documentacion no contradiga al codigo: el menu del README letra a letra, que cada "opcion N" sea la de su comando, cuenta de comandos y enlaces |
 | `Download.Tests.ps1` | El diagnostico de un 407, los cuatro estados de la firma Authenticode, y descargas de verdad contra un servidor local que se corta, ignora `Range`, cambia el archivo o hace de proxy con clave; y la cache |
 | `InstallNoAdmin.Tests.ps1` | El ambito de una instalacion y si de verdad se evito el admin |
 | `Installers.Tests.ps1` | Leer un `.exe` (32, 64 bits y arm64), abrir un bundle Burn con la firma original en medio, sacar los archivos de un MSI sin msiexec, y sacar un zip sin salirse de la carpeta ni dejarla a medias |
 | `Locks.Tests.ps1` | Parsear netstat (el respaldo) y filtrar por puerto, para decir que tiene ocupado un archivo o un puerto |
+| `Menu.Tests.ps1` | El menu por grupos: que hace cada cosa que se escribe en cada pantalla, numeros unicos y seguidos por grupo, y que cada opcion llama a un `.bat` que existe |
 | `KitUpdate.Tests.ps1` | Poner una version nueva del kit sin tocar lo del usuario, dejar pendientes los `.bat` en marcha, volver atras, y que el zip que publica el CI sea el que busca `Update-Kit` |
 | `Project.Tests.ps1` | Que pide un proyecto: la linea de Python de un `requires-python`, las dependencias de `pyproject.toml` (con corchetes dentro), el JDK de un `pom.xml` y un `.venv` roto |
 | `PaqueteAndroid.Tests.ps1` | Que el zip de Android para repartir (`tools\Build-PaqueteAndroid.ps1`) se genere, arranque y lleve solo lo de Android: ni Doctor, ni Update-Kit, ni las demas librerias enteras, ni el menu del kit |
@@ -260,7 +261,7 @@ Los comodines si se anadieron, porque `"node": "14.x"` es de lo mas comun en un 
 `engines` y antes se interpretaba como **exactamente 14.0.0**: cualquier Node 14.21
 quedaba descartado y nadie se enteraba.
 
-## Anadir un ajuste de prueba del telefono (opcion 81)
+## Anadir un ajuste de prueba del telefono (opcion 68)
 
 Los ajustes de `Start-AndroidSettings` (tema, letra, red, animaciones, idioma) son
 una tabla, `$AndroidAjustes` en `lib\Android.ps1`. Un ajuste nuevo es:

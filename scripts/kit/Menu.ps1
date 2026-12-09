@@ -3,9 +3,10 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 60 comandos y nadie se los sabe de memoria. Esto los reune en
-    una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
-    que uno llega.
+    El kit tiene 60 comandos y nadie se los sabe de memoria. Esto los reune por
+    grupos, en una pantalla que ademas dice QUE HAY INSTALADO, que es la
+    pregunta con la que uno llega. Una letra abre su grupo; un numero va directo
+    a su opcion desde cualquier pantalla; la t las ensena todas.
 
     No reimplementa nada: cada opcion llama al mismo .bat que se usaria a mano,
     asi que hereda su salida, sus confirmaciones y sus codigos de error. Si
@@ -49,97 +50,120 @@ function Get-EstadoRuntimes {
 }
 
 # --------------------------------------------------------------------------
-# Opciones
+# Opciones y grupos
 # --------------------------------------------------------------------------
+
+function Get-Grupos {
+    <#
+        Los grupos del menu, en el orden en que salen en la pantalla principal:
+        la letra que abre cada uno, su nombre y de que va, en una linea. Las
+        opciones de un grupo llevan numeros seguidos (Android del 60 al 74, PHP
+        del 80 al 91...): el rango que se ensena al lado dice donde esta cada
+        cosa sin abrirlo.
+    #>
+    $setup = @(Get-RuntimeCatalog | ForEach-Object { $_.Nombre })
+    $instalar = if ($setup.Count -gt 3) { "$($setup[0..2] -join ', ') y $($setup.Count - 3) mas" } else { $setup -join ', ' }
+    return @(
+        [PSCustomObject]@{ Id = 'INSTALAR'; Letra = 'i'; Nombre = 'Instalar'; Resumen = $instalar }
+        [PSCustomObject]@{ Id = 'USAR';     Letra = 'u'; Nombre = 'Usar';     Resumen = 'un shell, activarlo en toda terminal' }
+        [PSCustomObject]@{ Id = 'MANTENER'; Letra = 'm'; Nombre = 'Mantener'; Resumen = 'diagnostico, actualizar, desinstalar' }
+        [PSCustomObject]@{ Id = 'ENTORNO';  Letra = 'e'; Nombre = 'Entorno';  Resumen = 'devenv.json, llevarlo a otra maquina' }
+        [PSCustomObject]@{ Id = 'OTROS';    Letra = 'o'; Nombre = 'Otros';    Resumen = 'software sin admin, Visual C++...' }
+        [PSCustomObject]@{ Id = 'ANDROID';  Letra = 'a'; Nombre = 'Android';  Resumen = 'la app, el telefono, firmar una APK' }
+        [PSCustomObject]@{ Id = 'PHP';      Letra = 'p'; Nombre = 'PHP';      Resumen = 'el proyecto, pruebas, analisis, estilo' }
+    )
+}
 
 function Get-Opciones {
     <#
-        Cada opcion es: numero, texto, el .bat al que llama y si necesita que le
-        pidamos argumentos. Los Setup salen del catalogo; el resto van a mano
-        porque no son uno por runtime.
+        Cada opcion es: numero, grupo, seccion dentro del grupo (o ninguna), texto,
+        el .bat al que llama y que hay que preguntar antes. Los Setup salen del
+        catalogo; el resto van a mano porque no son uno por runtime.
+
+        Los numeros van seguidos dentro de cada grupo y en el orden en que se
+        usan. Hasta la 2.10 Android y PHP estaban intercalados (70-72 PHP, 73-74
+        Android, 75-79 PHP, 80-82 Android...), porque cada opcion nueva cogia el
+        siguiente numero libre.
     #>
-    $ops = @()
+    function Nueva { param($Num, $Grupo, $Seccion, $Texto, $Bat, $Pide)
+        [PSCustomObject]@{ Num = $Num; Grupo = $Grupo; Seccion = $Seccion; Texto = $Texto; Bat = $Bat; Clave = $null; Pide = $Pide }
+    }
+
+    # Empezar va aparte y con el 0: es lo primero que hace falta en un equipo
+    # nuevo, y enterrado en un grupo no lo encontraba nadie.
+    $ops = @(Nueva 0 'PRIMERO' $null 'Empezar en un equipo nuevo' 'Empezar.bat' $null)
+
     $n = 1
     foreach ($e in (Get-RuntimeCatalog)) {
-        $ops += [PSCustomObject]@{
-            Num = $n; Grupo = 'INSTALAR'; Texto = $e.Nombre
-            Bat = "Setup-$($e.Carpeta)Env.bat"; Clave = $e.Clave; Pide = 'version'
-        }
+        $o = Nueva $n 'INSTALAR' $null $e.Nombre "Setup-$($e.Carpeta)Env.bat" 'version'
+        $o.Clave = $e.Clave
+        $ops += $o
         $n++
     }
 
-    $ops += [PSCustomObject]@{ Num = 20; Grupo = 'ABRIR';     Texto = 'Abrir un shell';            Bat = $null;                 Clave = $null; Pide = 'runtime' }
-    $ops += [PSCustomObject]@{ Num = 21; Grupo = 'ABRIR';     Texto = 'Activar en toda terminal';  Bat = 'Use-Env.bat';         Clave = $null; Pide = 'useenv' }
-    $ops += [PSCustomObject]@{ Num = 22; Grupo = 'ABRIR';     Texto = 'Desactivar todo (Use-Env)'; Bat = 'Use-Env.bat';         Clave = $null; Pide = 'off' }
-    $ops += [PSCustomObject]@{ Num = 23; Grupo = 'ABRIR';     Texto = 'Dar los JDK a VS Code';     Bat = 'Use-VSCodeJava.bat';  Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 24; Grupo = 'ABRIR';     Texto = 'CA de la empresa en Java';  Bat = 'Use-CorpCert.bat';    Clave = $null; Pide = $null }
+    $ops += Nueva 20 'USAR' $null 'Abrir un shell'             $null                'runtime'
+    $ops += Nueva 21 'USAR' $null 'Activar en toda terminal'   'Use-Env.bat'        'useenv'
+    $ops += Nueva 22 'USAR' $null 'Desactivar todo (Use-Env)'  'Use-Env.bat'        'off'
+    $ops += Nueva 23 'USAR' $null 'Dar los JDK a VS Code'      'Use-VSCodeJava.bat' $null
+    $ops += Nueva 24 'USAR' $null 'CA de la empresa en Java'   'Use-CorpCert.bat'   $null
 
-    $ops += [PSCustomObject]@{ Num = 30; Grupo = 'MANTENER';  Texto = 'Diagnostico';               Bat = 'Doctor-Env.bat';      Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 31; Grupo = 'MANTENER';  Texto = 'Diagnostico y reparar';     Bat = 'Doctor-Env.bat';      Clave = $null; Pide = 'fix' }
-    $ops += [PSCustomObject]@{ Num = 32; Grupo = 'MANTENER';  Texto = 'Informe para un ticket';    Bat = 'Doctor-Env.bat';      Clave = $null; Pide = 'report' }
-    $ops += [PSCustomObject]@{ Num = 33; Grupo = 'MANTENER';  Texto = 'Ver actualizaciones';       Bat = 'Update-Env.bat';      Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 34; Grupo = 'MANTENER';  Texto = 'Desinstalar';               Bat = 'Uninstall-Env.bat';   Clave = $null; Pide = 'desinstalar' }
-    $ops += [PSCustomObject]@{ Num = 35; Grupo = 'MANTENER';  Texto = 'Verificar lo instalado';    Bat = 'Verify-Env.bat';      Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 36; Grupo = 'MANTENER';  Texto = 'Aplicar actualizaciones';   Bat = 'Update-Env.bat';      Clave = $null; Pide = 'apply' }
-    $ops += [PSCustomObject]@{ Num = 37; Grupo = 'MANTENER';  Texto = 'Actualizar el propio kit';  Bat = 'Update-Kit.bat';      Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 38; Grupo = 'MANTENER';  Texto = 'Probar la red de la empresa'; Bat = 'Doctor-Env.bat';   Clave = $null; Pide = 'red' }
+    $ops += Nueva 30 'MANTENER' 'Ver como esta' 'Diagnostico'                 'Doctor-Env.bat'    $null
+    $ops += Nueva 31 'MANTENER' 'Ver como esta' 'Diagnostico y reparar'       'Doctor-Env.bat'    'fix'
+    $ops += Nueva 32 'MANTENER' 'Ver como esta' 'Informe para un ticket'      'Doctor-Env.bat'    'report'
+    $ops += Nueva 33 'MANTENER' 'Ver como esta' 'Probar la red de la empresa' 'Doctor-Env.bat'    'red'
+    $ops += Nueva 34 'MANTENER' 'Ver como esta' 'Verificar lo instalado'      'Verify-Env.bat'    $null
+    $ops += Nueva 35 'MANTENER' 'Actualizar'    'Ver actualizaciones'         'Update-Env.bat'    $null
+    $ops += Nueva 36 'MANTENER' 'Actualizar'    'Aplicar actualizaciones'     'Update-Env.bat'    'apply'
+    $ops += Nueva 37 'MANTENER' 'Actualizar'    'Actualizar el propio kit'    'Update-Kit.bat'    $null
+    $ops += Nueva 38 'MANTENER' 'Quitar'        'Desinstalar'                 'Uninstall-Env.bat' 'desinstalar'
 
-    # Empezar va aparte y con el 0: es lo primero que hace falta en un equipo
-    # nuevo, y enterrado en ENTORNO no lo encontraba nadie. Ademas, meterlo con
-    # el 39 delante del 40 dejaba esa decena empezando en un numero raro.
-    $ops += [PSCustomObject]@{ Num = 0;  Grupo = 'PRIMERO';   Texto = 'Empezar en un equipo nuevo'; Bat = 'Empezar.bat';        Clave = $null; Pide = $null }
+    $ops += Nueva 40 'ENTORNO' $null 'Reproducir un devenv.json' 'Restore-Env.bat'   'ruta'
+    $ops += Nueva 41 'ENTORNO' $null 'Guardar devenv.json'       'Restore-Env.bat'   'save'
+    $ops += Nueva 42 'ENTORNO' $null 'Fijar versiones (lock)'    'Restore-Env.bat'   'lock'
+    $ops += Nueva 43 'ENTORNO' $null 'Llevar a otra maquina'     'Export-Env.bat'    $null
+    $ops += Nueva 44 'ENTORNO' $null 'Traer de otra maquina'     'Import-Env.bat'    'ruta-zip'
+    $ops += Nueva 45 'ENTORNO' $null 'Dejar listo un proyecto'   'Setup-Project.bat' 'proyecto'
 
-    $ops += [PSCustomObject]@{ Num = 40; Grupo = 'ENTORNO';   Texto = 'Reproducir un devenv.json'; Bat = 'Restore-Env.bat';     Clave = $null; Pide = 'ruta' }
-    $ops += [PSCustomObject]@{ Num = 41; Grupo = 'ENTORNO';   Texto = 'Guardar devenv.json';       Bat = 'Restore-Env.bat';     Clave = $null; Pide = 'save' }
-    $ops += [PSCustomObject]@{ Num = 42; Grupo = 'ENTORNO';   Texto = 'Fijar versiones (lock)';    Bat = 'Restore-Env.bat';     Clave = $null; Pide = 'lock' }
-    $ops += [PSCustomObject]@{ Num = 43; Grupo = 'ENTORNO';   Texto = 'Llevar a otra maquina';     Bat = 'Export-Env.bat';      Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 44; Grupo = 'ENTORNO';   Texto = 'Traer de otra maquina';     Bat = 'Import-Env.bat';      Clave = $null; Pide = 'ruta-zip' }
-    $ops += [PSCustomObject]@{ Num = 45; Grupo = 'ENTORNO';   Texto = 'Dejar listo un proyecto';   Bat = 'Setup-Project.bat';   Clave = $null; Pide = 'proyecto' }
-
-    $ops += [PSCustomObject]@{ Num = 50; Grupo = 'OTROS';     Texto = 'Instalar software sin admin'; Bat = 'Install-NoAdmin.bat'; Clave = $null; Pide = 'instalador' }
-    $ops += [PSCustomObject]@{ Num = 51; Grupo = 'OTROS';     Texto = 'Runtime de Visual C++';     Bat = 'Install-VCRuntime.bat'; Clave = $null; Pide = 'vcruntime' }
-    $ops += [PSCustomObject]@{ Num = 52; Grupo = 'OTROS';     Texto = 'Por que no arranca un programa'; Bat = 'Doctor-App.bat'; Clave = $null; Pide = 'app' }
-    $ops += [PSCustomObject]@{ Num = 53; Grupo = 'OTROS';     Texto = 'Pruebas del kit';           Bat = 'Run-Tests.bat';       Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 54; Grupo = 'OTROS';     Texto = 'Que bloquea un archivo o un puerto'; Bat = 'Find-Lock.bat'; Clave = $null; Pide = 'bloqueo' }
+    $ops += Nueva 50 'OTROS' $null 'Instalar software sin admin'        'Install-NoAdmin.bat'   'instalador'
+    $ops += Nueva 51 'OTROS' $null 'Runtime de Visual C++'              'Install-VCRuntime.bat' 'vcruntime'
+    $ops += Nueva 52 'OTROS' $null 'Por que no arranca un programa'     'Doctor-App.bat'        'app'
+    $ops += Nueva 53 'OTROS' $null 'Pruebas del kit'                    'Run-Tests.bat'         $null
+    $ops += Nueva 54 'OTROS' $null 'Que bloquea un archivo o un puerto' 'Find-Lock.bat'         'bloqueo'
 
     # Grupo propio y no INSTALAR: aquel sale del catalogo de runtimes, y el SDK
-    # de Android no es un runtime con versiones que elegir. Ni OTROS, que es
-    # donde nadie lo buscaria.
-    #
-    # Dos opciones y no tres: habia una para instalar, otra para el proyecto y
-    # otra para el telefono, y no se sabia por cual empezar. Ahora la 60 hace
-    # todo (instala lo que falte la primera vez, compila y abre la app), y la
-    # 61 es solo el telefono. Setup-AndroidEnv sigue para quien lo quiera a mano.
-    $ops += [PSCustomObject]@{ Num = 60; Grupo = 'ANDROID';   Texto = 'Compilar y probar una app'; Bat = 'Start-AndroidApp.bat'; Clave = $null; Pide = 'android-app' }
-    $ops += [PSCustomObject]@{ Num = 61; Grupo = 'ANDROID';   Texto = 'Abrir el telefono';         Bat = 'Start-AndroidEmulator.bat'; Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 62; Grupo = 'ANDROID';   Texto = 'Ver el registro de la app'; Bat = 'Start-AndroidLog.bat'; Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 63; Grupo = 'ANDROID';   Texto = 'Depurar la app en VS Code'; Bat = 'Start-AndroidApp.bat'; Clave = $null; Pide = 'android-depurar' }
-    $ops += [PSCustomObject]@{ Num = 64; Grupo = 'ANDROID';   Texto = 'Limpiar la cache de Gradle'; Bat = 'Clear-AndroidGradle.bat'; Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 65; Grupo = 'ANDROID';   Texto = 'Quitar la app o borrar sus datos'; Bat = 'Start-AndroidEmulator.bat'; Clave = $null; Pide = 'android-app-datos' }
-    $ops += [PSCustomObject]@{ Num = 66; Grupo = 'ANDROID';   Texto = 'Captura o video de la pantalla'; Bat = 'Start-AndroidCapture.bat'; Clave = $null; Pide = 'android-captura' }
-    $ops += [PSCustomObject]@{ Num = 67; Grupo = 'ANDROID';   Texto = 'Ejecutar las pruebas de la app'; Bat = 'Start-AndroidApp.bat'; Clave = $null; Pide = 'android-pruebas' }
-    $ops += [PSCustomObject]@{ Num = 68; Grupo = 'ANDROID';   Texto = 'Inspeccionar una APK (sin instalar)'; Bat = 'Start-AndroidApkInfo.bat'; Clave = $null; Pide = 'android-apk-info' }
-    $ops += [PSCustomObject]@{ Num = 69; Grupo = 'ANDROID';   Texto = 'Gestionar los telefonos virtuales'; Bat = 'Start-AndroidPhones.bat'; Clave = $null; Pide = 'android-telefonos' }
-    $ops += [PSCustomObject]@{ Num = 73; Grupo = 'ANDROID';   Texto = 'Firmar una APK'; Bat = 'Start-AndroidSign.bat'; Clave = $null; Pide = 'android-firmar' }
-    $ops += [PSCustomObject]@{ Num = 74; Grupo = 'ANDROID';   Texto = 'Traer un archivo del telefono (o shell)'; Bat = 'Start-AndroidPull.bat'; Clave = $null; Pide = 'android-pull' }
-    $ops += [PSCustomObject]@{ Num = 80; Grupo = 'ANDROID';   Texto = 'Abrir un enlace en la app (deep link)'; Bat = 'Start-AndroidLink.bat'; Clave = $null; Pide = 'android-enlace' }
-    $ops += [PSCustomObject]@{ Num = 81; Grupo = 'ANDROID';   Texto = 'Ajustes del telefono para probar'; Bat = 'Start-AndroidSettings.bat'; Clave = $null; Pide = 'android-ajustes' }
-    $ops += [PSCustomObject]@{ Num = 82; Grupo = 'ANDROID';   Texto = 'Informe de la app para un ticket'; Bat = 'Start-AndroidReport.bat'; Clave = $null; Pide = 'android-informe' }
+    # de Android no es un runtime con versiones que elegir. La 60 hace todo
+    # (instala lo que falte la primera vez, compila y abre la app); el resto es
+    # trabajar con la app, con el telefono y con las APK.
+    $ops += Nueva 60 'ANDROID' 'La app'       'Compilar y probar una app'               'Start-AndroidApp.bat'      'android-app'
+    $ops += Nueva 61 'ANDROID' 'La app'       'Depurar la app en VS Code'               'Start-AndroidApp.bat'      'android-depurar'
+    $ops += Nueva 62 'ANDROID' 'La app'       'Ejecutar las pruebas de la app'          'Start-AndroidApp.bat'      'android-pruebas'
+    $ops += Nueva 63 'ANDROID' 'La app'       'Ver el registro de la app'               'Start-AndroidLog.bat'      $null
+    $ops += Nueva 64 'ANDROID' 'La app'       'Informe de la app para un ticket'        'Start-AndroidReport.bat'   'android-informe'
+    $ops += Nueva 65 'ANDROID' 'El telefono'  'Abrir el telefono'                       'Start-AndroidEmulator.bat' $null
+    $ops += Nueva 66 'ANDROID' 'El telefono'  'Captura o video de la pantalla'          'Start-AndroidCapture.bat'  'android-captura'
+    $ops += Nueva 67 'ANDROID' 'El telefono'  'Abrir un enlace en la app (deep link)'   'Start-AndroidLink.bat'     'android-enlace'
+    $ops += Nueva 68 'ANDROID' 'El telefono'  'Ajustes del telefono para probar'        'Start-AndroidSettings.bat' 'android-ajustes'
+    $ops += Nueva 69 'ANDROID' 'El telefono'  'Quitar la app o borrar sus datos'        'Start-AndroidEmulator.bat' 'android-app-datos'
+    $ops += Nueva 70 'ANDROID' 'El telefono'  'Traer un archivo del telefono (o shell)' 'Start-AndroidPull.bat'     'android-pull'
+    $ops += Nueva 71 'ANDROID' 'El telefono'  'Gestionar los telefonos virtuales'       'Start-AndroidPhones.bat'   'android-telefonos'
+    $ops += Nueva 72 'ANDROID' 'APK y Gradle' 'Inspeccionar una APK (sin instalar)'     'Start-AndroidApkInfo.bat'  'android-apk-info'
+    $ops += Nueva 73 'ANDROID' 'APK y Gradle' 'Firmar una APK'                          'Start-AndroidSign.bat'     'android-firmar'
+    $ops += Nueva 74 'ANDROID' 'APK y Gradle' 'Limpiar la cache de Gradle'              'Clear-AndroidGradle.bat'   $null
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini).
-    $ops += [PSCustomObject]@{ Num = 70; Grupo = 'PHP';       Texto = 'Instalar PHP y Composer'; Bat = 'Setup-PhpEnv.bat'; Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 71; Grupo = 'PHP';       Texto = 'Abrir PHP (shell)'; Bat = 'Start-PhpEnv.bat'; Clave = $null; Pide = $null }
-    $ops += [PSCustomObject]@{ Num = 72; Grupo = 'PHP';       Texto = 'Revisar extensiones de un proyecto'; Bat = 'Start-PhpCheck.bat'; Clave = $null; Pide = 'php-proyecto' }
-    $ops += [PSCustomObject]@{ Num = 75; Grupo = 'PHP';       Texto = 'Servidor web de desarrollo (php -S)'; Bat = 'Start-PhpServer.bat'; Clave = $null; Pide = 'php-servidor' }
-    $ops += [PSCustomObject]@{ Num = 76; Grupo = 'PHP';       Texto = 'Preparar un proyecto (composer)'; Bat = 'Start-PhpProject.bat'; Clave = $null; Pide = 'php-preparar' }
-    $ops += [PSCustomObject]@{ Num = 77; Grupo = 'PHP';       Texto = 'Ejecutar las pruebas (PHPUnit/Pest)'; Bat = 'Start-PhpTest.bat'; Clave = $null; Pide = 'php-pruebas' }
-    $ops += [PSCustomObject]@{ Num = 78; Grupo = 'PHP';       Texto = 'Revisar sin ejecutar (lint + validate)'; Bat = 'Start-PhpLint.bat'; Clave = $null; Pide = 'php-lint' }
-    $ops += [PSCustomObject]@{ Num = 79; Grupo = 'PHP';       Texto = 'Depurar con Xdebug en VS Code'; Bat = 'Start-PhpDebug.bat'; Clave = $null; Pide = 'php-xdebug' }
-    $ops += [PSCustomObject]@{ Num = 83; Grupo = 'PHP';       Texto = 'Analisis estatico (PHPStan)'; Bat = 'Start-PhpAnalyze.bat'; Clave = $null; Pide = 'php-analisis' }
-    $ops += [PSCustomObject]@{ Num = 84; Grupo = 'PHP';       Texto = 'Estilo de codigo (revisar o arreglar)'; Bat = 'Start-PhpStyle.bat'; Clave = $null; Pide = 'php-estilo' }
-    $ops += [PSCustomObject]@{ Num = 85; Grupo = 'PHP';       Texto = 'Consola del framework (artisan, bin/console)'; Bat = 'Start-PhpConsole.bat'; Clave = $null; Pide = 'php-consola' }
-    $ops += [PSCustomObject]@{ Num = 86; Grupo = 'PHP';       Texto = 'Scripts de Composer (composer run)'; Bat = 'Start-PhpScript.bat'; Clave = $null; Pide = 'php-scripts' }
+    $ops += Nueva 80 'PHP' 'Instalar y abrir' 'Instalar PHP y Composer'                      'Setup-PhpEnv.bat'     $null
+    $ops += Nueva 81 'PHP' 'Instalar y abrir' 'Abrir PHP (shell)'                            'Start-PhpEnv.bat'     $null
+    $ops += Nueva 82 'PHP' 'El proyecto'      'Preparar un proyecto (composer)'              'Start-PhpProject.bat' 'php-preparar'
+    $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar extensiones de un proyecto'           'Start-PhpCheck.bat'   'php-proyecto'
+    $ops += Nueva 84 'PHP' 'El proyecto'      'Servidor web de desarrollo (php -S)'          'Start-PhpServer.bat'  'php-servidor'
+    $ops += Nueva 85 'PHP' 'El proyecto'      'Depurar con Xdebug en VS Code'                'Start-PhpDebug.bat'   'php-xdebug'
+    $ops += Nueva 86 'PHP' 'El proyecto'      'Consola del framework (artisan, bin/console)' 'Start-PhpConsole.bat' 'php-consola'
+    $ops += Nueva 87 'PHP' 'El proyecto'      'Scripts de Composer (composer run)'           'Start-PhpScript.bat'  'php-scripts'
+    $ops += Nueva 88 'PHP' 'El codigo'        'Ejecutar las pruebas (PHPUnit/Pest)'          'Start-PhpTest.bat'    'php-pruebas'
+    $ops += Nueva 89 'PHP' 'El codigo'        'Revisar sin ejecutar (lint + validate)'       'Start-PhpLint.bat'    'php-lint'
+    $ops += Nueva 90 'PHP' 'El codigo'        'Analisis estatico (PHPStan)'                  'Start-PhpAnalyze.bat' 'php-analisis'
+    $ops += Nueva 91 'PHP' 'El codigo'        'Estilo de codigo (revisar o arreglar)'        'Start-PhpStyle.bat'   'php-estilo'
 
     return $ops
 }
@@ -147,60 +171,45 @@ function Get-Opciones {
 # --------------------------------------------------------------------------
 # Pintado
 # --------------------------------------------------------------------------
+#
+# Cada pantalla es una lista de lineas, y cada linea, trozos de texto con su
+# color. Se construyen aparte de pintarlas (Write-MenuLineas) para que las
+# pruebas comparen la maqueta del README con lo que el menu pinta de verdad.
 
-function Show-Menu {
-    param($Opciones, $Estado)
-
-    Clear-Host
-    Write-Host ""
-    Write-Host "  ============================================================" -ForegroundColor Cyan
-    Write-Host "   CriisDevKit v$KitVersion" -NoNewline -ForegroundColor Cyan
-    Write-Host "   -   entornos de desarrollo sin admin" -ForegroundColor DarkGray
-    Write-Host "  ============================================================" -ForegroundColor Cyan
-
-    # Lo instalado, arriba del todo: es la pregunta con la que uno llega.
-    $puestos = @($Estado.Keys | Where-Object { $Estado[$_] } | Sort-Object)
-    Write-Host ""
-    if ($puestos.Count -eq 0) {
-        Write-Host "   Instalado: nada todavia" -ForegroundColor DarkGray
+function New-MenuLinea {
+    <# Una linea: texto y color alternados (New-MenuLinea '  0  ' Cyan 'Empezar' ''). '' = el color normal. #>
+    $partes = @()
+    for ($i = 0; $i -lt $args.Count; $i += 2) {
+        $partes += [PSCustomObject]@{ Texto = [string]$args[$i]; Color = $(if ($i + 1 -lt $args.Count) { [string]$args[$i + 1] } else { '' }) }
     }
-    else {
-        Write-Host "   Instalado: " -NoNewline -ForegroundColor DarkGray
-        Write-Host (($puestos | ForEach-Object { "$_ $($Estado[$_])" }) -join "   ") -ForegroundColor Green
-    }
+    return [PSCustomObject]@{ Partes = $partes }
+}
 
-    # El arranque guiado, antes que nada: en un equipo nuevo es lo unico que
-    # hace falta saber, y el resto del menu se puede ignorar.
-    foreach ($o in ($Opciones | Where-Object { $_.Grupo -eq 'PRIMERO' })) {
-        Write-Host ""
-        Write-Host ("    {0,2}  {1}" -f $o.Num, $o.Texto) -ForegroundColor Cyan
-    }
-
-    $setup = @($Opciones | Where-Object { $_.Grupo -eq 'INSTALAR' })
-    Write-Host ""
-    Write-Host "   INSTALAR" -ForegroundColor Yellow
-
-    # Dos columnas: nueve runtimes en una sola lista dejan media pantalla vacia.
-    $mitad = [math]::Ceiling($setup.Count / 2)
-    for ($i = 0; $i -lt $mitad; $i++) {
-        $linea = "    " + (Format-Opcion -Op $setup[$i] -Estado $Estado)
-        if ($i + $mitad -lt $setup.Count) {
-            $linea = $linea.PadRight(34) + (Format-Opcion -Op $setup[$i + $mitad] -Estado $Estado)
-        }
-        Write-Host $linea
-    }
-
-    foreach ($g in @('ABRIR', 'MANTENER', 'ENTORNO', 'OTROS', 'ANDROID', 'PHP')) {
-        Write-Host ""
-        Write-Host "   $g" -ForegroundColor Yellow
-        foreach ($o in ($Opciones | Where-Object { $_.Grupo -eq $g })) {
-            Write-Host ("    {0,2}  {1}" -f $o.Num, $o.Texto)
+function Write-MenuLineas {
+    param([object[]]$Lineas)
+    foreach ($l in $Lineas) {
+        $p = @($l.Partes)
+        for ($i = 0; $i -lt $p.Count; $i++) {
+            $w = @{ Object = $p[$i].Texto; NoNewline = ($i -lt $p.Count - 1) }
+            if ($p[$i].Color) { $w.ForegroundColor = $p[$i].Color }
+            Write-Host @w
         }
     }
+}
 
-    Write-Host ""
-    Write-Host "    q  Salir" -ForegroundColor DarkGray
-    Write-Host ""
+function Get-MenuTexto {
+    <# Las lineas como texto, sin colores ni espacios al final: lo que se ve. #>
+    param([object[]]$Lineas)
+    return (@($Lineas | ForEach-Object { ((@($_.Partes) | ForEach-Object { $_.Texto }) -join '').TrimEnd() }) -join "`n")
+}
+
+function Get-MenuCabecera {
+    param([string]$Titulo)
+    return @(
+        (New-MenuLinea '  ============================================================' 'Cyan')
+        (New-MenuLinea "   CriisDevKit v$KitVersion" 'Cyan' "   $Titulo" 'DarkGray')
+        (New-MenuLinea '  ============================================================' 'Cyan')
+    )
 }
 
 function Format-Opcion {
@@ -208,6 +217,138 @@ function Format-Opcion {
 
     $marca = if ($Op.Clave -and $Estado[$Op.Clave]) { "[$($Estado[$Op.Clave])]" } else { '' }
     return ("{0,2}  {1} {2}" -f $Op.Num, $Op.Texto.PadRight(10), $marca)
+}
+
+function Get-MenuLineasGrupo {
+    <#
+        Las opciones de un grupo, por secciones si las tiene (sin ellas con
+        -SinSecciones: en la lista de todas, el titulo del grupo y el de sus
+        secciones se confundian). Instalar va en dos columnas y con la version
+        instalada al lado: nueve runtimes en una sola lista dejaban media
+        pantalla vacia.
+    #>
+    param($Grupo, $Opciones, $Estado, [switch]$SinSecciones)
+    $ops = @($Opciones | Where-Object { $_.Grupo -eq $Grupo.Id } | Sort-Object Num)
+    $l = @()
+    if ($Grupo.Id -eq 'INSTALAR') {
+        $mitad = [math]::Ceiling($ops.Count / 2)
+        for ($i = 0; $i -lt $mitad; $i++) {
+            $linea = "    " + (Format-Opcion -Op $ops[$i] -Estado $Estado)
+            if ($i + $mitad -lt $ops.Count) { $linea = $linea.PadRight(34) + (Format-Opcion -Op $ops[$i + $mitad] -Estado $Estado) }
+            $l += New-MenuLinea $linea ''
+        }
+        return $l
+    }
+    $seccion = $null
+    foreach ($o in $ops) {
+        if (-not $SinSecciones -and $o.Seccion -and $o.Seccion -ne $seccion) {
+            if ($seccion) { $l += New-MenuLinea '' }
+            $l += New-MenuLinea "   $($o.Seccion)" 'DarkCyan'
+            $seccion = $o.Seccion
+        }
+        $l += New-MenuLinea ("    {0,2}  {1}" -f $o.Num, $o.Texto) ''
+    }
+    return $l
+}
+
+function Get-PantallaMenu {
+    <#
+        La pantalla principal: lo instalado, el 0 y una linea por grupo, con su
+        letra, de que va y que numeros tiene. Antes estaban todas las opciones
+        aqui: 80 lineas, mas que una ventana de consola.
+    #>
+    param($Opciones, $Grupos, $Estado)
+    $l = @(Get-MenuCabecera -Titulo '-   entornos de desarrollo sin admin')
+
+    # Lo instalado, arriba del todo: es la pregunta con la que uno llega.
+    $puestos = @($Estado.Keys | Where-Object { $Estado[$_] } | Sort-Object)
+    $l += New-MenuLinea ''
+    if ($puestos.Count -eq 0) { $l += New-MenuLinea '   Instalado: nada todavia' 'DarkGray' }
+    else { $l += New-MenuLinea '   Instalado: ' 'DarkGray' (($puestos | ForEach-Object { "$_ $($Estado[$_])" }) -join '   ') 'Green' }
+
+    # El arranque guiado, antes que nada: en un equipo nuevo es lo unico que
+    # hace falta saber, y el resto del menu se puede ignorar.
+    foreach ($o in @($Opciones | Where-Object { $_.Grupo -eq 'PRIMERO' })) {
+        $l += New-MenuLinea ''
+        $l += New-MenuLinea ("     {0}  {1}" -f $o.Num, $o.Texto) 'Cyan'
+    }
+
+    $l += New-MenuLinea ''
+    foreach ($g in $Grupos) {
+        $nums = @($Opciones | Where-Object { $_.Grupo -eq $g.Id } | ForEach-Object { [int]$_.Num } | Sort-Object)
+        $rango = if ($nums.Count) { "$($nums[0])-$($nums[-1])" } else { '' }
+        $l += New-MenuLinea "     $($g.Letra)  " 'Cyan' $g.Nombre.PadRight(10) 'Yellow' $g.Resumen.PadRight(40) '' $rango.PadLeft(5) 'DarkGray'
+    }
+    $l += New-MenuLinea ''
+    $l += New-MenuLinea '     t  Todas las opciones          q  Salir' 'DarkGray'
+    $l += New-MenuLinea ''
+    return $l
+}
+
+function Get-PantallaGrupo {
+    <# La pantalla de un grupo: sus opciones, y como volver. #>
+    param($Grupo, $Opciones, $Estado)
+    $l = @(Get-MenuCabecera -Titulo ">   $($Grupo.Nombre)")
+    $l += New-MenuLinea ''
+    $l += @(Get-MenuLineasGrupo -Grupo $Grupo -Opciones $Opciones -Estado $Estado)
+    $l += New-MenuLinea ''
+    $l += New-MenuLinea '     Intro  volver          q  salir' 'DarkGray'
+    $l += New-MenuLinea ''
+    return $l
+}
+
+function Get-PantallaTodas {
+    <# Todas las opciones de todos los grupos, como era el menu antes (la "t"). #>
+    param($Opciones, $Grupos, $Estado)
+    $l = @(Get-MenuCabecera -Titulo '-   todas las opciones')
+    foreach ($o in @($Opciones | Where-Object { $_.Grupo -eq 'PRIMERO' })) {
+        $l += New-MenuLinea ''
+        $l += New-MenuLinea ("     {0}  {1}" -f $o.Num, $o.Texto) 'Cyan'
+    }
+    foreach ($g in $Grupos) {
+        $l += New-MenuLinea ''
+        $l += New-MenuLinea "   $($g.Nombre.ToUpperInvariant())" 'Yellow' "   ($($g.Letra))" 'DarkGray'
+        $l += @(Get-MenuLineasGrupo -Grupo $g -Opciones $Opciones -Estado $Estado -SinSecciones)
+    }
+    $l += New-MenuLinea ''
+    $l += New-MenuLinea '     Intro  volver          q  salir' 'DarkGray'
+    $l += New-MenuLinea ''
+    return $l
+}
+
+function Resolve-EleccionMenu {
+    <#
+        Que hacer con lo que se escribe en el menu (-Texto), segun la pantalla en
+        la que se este (-Vista: '' la principal, TODAS, o el Id de un grupo).
+        Devuelve Accion y, segun ella, Grupo, Opcion o Mensaje:
+
+          salir   q
+          volver  Intro dentro de un grupo (o de "todas")
+          nada    Intro en la principal: se vuelve a pintar
+          grupo   su letra, desde cualquier pantalla
+          todas   t
+          opcion  su numero, desde cualquier pantalla: quien se lo sabe no
+                  tiene que pasar por el grupo
+          error   lo demas, con el porque
+    #>
+    param([AllowEmptyString()][string]$Texto, [string]$Vista, [object[]]$Opciones, [object[]]$Grupos)
+    # Sin pasar a minusculas: -eq e -in ya no distinguen.
+    $t = "$Texto".Trim()
+    $r = @{ Accion = 'error'; Grupo = $null; Opcion = $null; Mensaje = $null }
+    if (-not $t) { $r.Accion = $(if ($Vista) { 'volver' } else { 'nada' }) }
+    elseif ($t -in @('q', 'salir', 'exit')) { $r.Accion = 'salir' }
+    elseif ($t -eq 't') { $r.Accion = 'todas' }
+    elseif ($g = @($Grupos | Where-Object { $_.Letra -eq $t })[0]) { $r.Accion = 'grupo'; $r.Grupo = $g }
+    elseif ($t -match '^\d+$') {
+        # Como texto y sin ceros delante: "07" es la 7, y un numero larguisimo
+        # no revienta al convertirlo.
+        $num = $t.TrimStart('0'); if (-not $num) { $num = '0' }
+        $o = @($Opciones | Where-Object { [string]$_.Num -eq $num })[0]
+        if ($o) { $r.Accion = 'opcion'; $r.Opcion = $o }
+        else { $r.Mensaje = "No hay opcion $num." }
+    }
+    else { $r.Mensaje = "'$("$Texto".Trim())' no es una opcion: una letra abre su grupo, y un numero va directo a la opcion." }
+    return [PSCustomObject]$r
 }
 
 # --------------------------------------------------------------------------
@@ -426,7 +567,7 @@ function Invoke-Opcion {
         }
         'android-app-datos' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).El nombre de la app es su paquete (com.empresa.app)." -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). El nombre de la app es su paquete (com.empresa.app)." -ForegroundColor DarkGray
             Write-Host "   Intro = quitarla entera; pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla)." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   App (o 'd com.empresa.app' para solo borrar datos)"
             if (-not $r) { return }
@@ -470,7 +611,7 @@ function Invoke-Opcion {
         }
         'android-pull' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt)." -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt)." -ForegroundColor DarkGray
             Write-Host "   Escribe 's' para abrir en su lugar un shell de adb en el telefono." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Ruta en el telefono (o 's' para shell)"
             if (-not $r) { return }
@@ -485,7 +626,7 @@ function Invoke-Opcion {
         }
         'android-enlace' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).Se abre con la app del ultimo proyecto compilado." -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Se abre con la app del ultimo proyecto compilado." -ForegroundColor DarkGray
             Write-Host "   Te dice que pantalla lo abrio y cuanto tardo, o si nadie lo abre (el intent-filter no encaja)." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Enlace (p. ej. miapp://producto/42)"
             if (-not $r) { return }
@@ -496,7 +637,7 @@ function Invoke-Opcion {
             # Los numeros y lo que significan salen de la tabla de ajustes
             # (lib\Android.ps1, $AndroidAjustes), con sus pruebas.
             . (Join-Path $raiz 'lib\Android.ps1')
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).Todo se puede deshacer con la 'r'." -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Todo se puede deshacer con la 'r'." -ForegroundColor DarkGray
             foreach ($l in @(Get-AndroidAjustesMenu)) { Write-Host $l -ForegroundColor DarkGray }
             $r = Read-Texto -Prompt "   Que cambiar (uno o varios, p. ej. 1 6)"
             $el = ConvertFrom-AndroidAjustesEleccion -Texto $r
@@ -510,14 +651,14 @@ function Invoke-Opcion {
         }
         'android-informe' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).Junta en un .zip el registro, el ultimo crash," -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Junta en un .zip el registro, el ultimo crash," -ForegroundColor DarkGray
             Write-Host "   los datos del telefono y de la app, y una foto de la pantalla." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Anadir el informe completo de Android (bugreport: 1-3 min, decenas de MB)? [s/N]"
             $argumentos = if ($r -and $r.Trim().ToLower().StartsWith('s')) { @('-Completo') } else { @() }
         }
         'android-captura' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB).Intro = una foto; 'v' = grabar un video." -ForegroundColor DarkGray
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Intro = una foto; 'v' = grabar un video." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Foto [Intro] o video (v)"
             if ($r -and $r.Trim().ToLower().StartsWith('v')) {
                 $argumentos = @('-Video')
@@ -549,8 +690,8 @@ function Invoke-Opcion {
     Write-Host ""
 
     # La carpeta que se le dio a una opcion de PHP se ofrece la proxima vez
-    # (Read-CarpetaPhp). Se apunta antes, porque el servidor (75) se para con
-    # Ctrl+C; y otra vez despues, porque un proyecto nuevo (76) aun no existia.
+    # (Read-CarpetaPhp). Se apunta antes, porque el servidor (84) se para con
+    # Ctrl+C; y otra vez despues, porque un proyecto nuevo (82) aun no existia.
     $i = [array]::IndexOf(@($argumentos), '-Path')
     $carpetaPhp = if ($Op.Grupo -eq 'PHP' -and $i -ge 0) { $argumentos[$i + 1] } else { $null }
     if ($carpetaPhp) { Set-PhpLastProject -Ruta $carpetaPhp }
@@ -566,37 +707,40 @@ function Invoke-Opcion {
 # --------------------------------------------------------------------------
 
 $opciones = Get-Opciones
+$grupos = Get-Grupos
+
+# Donde se esta: '' la pantalla principal, TODAS, o el Id de un grupo. Despues
+# de una opcion se vuelve a la misma pantalla: el trabajo suele ser ir y venir
+# entre opciones del mismo grupo.
+$vista = ''
 
 while ($true) {
     $estado = Get-EstadoRuntimes
-    Show-Menu -Opciones $opciones -Estado $estado
+    $lineas = if ($vista -eq 'TODAS') { Get-PantallaTodas -Opciones $opciones -Grupos $grupos -Estado $estado }
+              elseif ($vista) { Get-PantallaGrupo -Grupo @($grupos | Where-Object { $_.Id -eq $vista })[0] -Opciones $opciones -Estado $estado }
+              else { Get-PantallaMenu -Opciones $opciones -Grupos $grupos -Estado $estado }
+    Clear-Host
+    Write-Host ""
+    Write-MenuLineas -Lineas $lineas
 
-    $sel = Read-Host "   Opcion"
-    if ([string]::IsNullOrWhiteSpace($sel)) { continue }
-    $sel = $sel.Trim()
+    $sel = Read-Host $(if ($vista) { "   Opcion" } else { "   Letra del grupo, o numero de la opcion" })
+    $e = Resolve-EleccionMenu -Texto $sel -Vista $vista -Opciones $opciones -Grupos $grupos
 
-    if ($sel -in @('q', 'Q', 'salir', 'exit')) {
+    # Con if y no con switch: dentro de un switch, continue y break son del
+    # switch, no de este bucle.
+    if ($e.Accion -eq 'salir') { Write-Host ""; break }
+    if ($e.Accion -eq 'volver') { $vista = ''; continue }
+    if ($e.Accion -eq 'todas') { $vista = 'TODAS'; continue }
+    if ($e.Accion -eq 'grupo') { $vista = $e.Grupo.Id; continue }
+    if ($e.Accion -eq 'nada') { continue }
+    if ($e.Accion -eq 'error') {
         Write-Host ""
-        break
-    }
-
-    $num = 0
-    if (-not [int]::TryParse($sel, [ref]$num)) {
-        Write-Host ""
-        Write-Host "   '$sel' no es una opcion." -ForegroundColor Yellow
-        Start-Sleep -Seconds 1
+        Write-Host "   $($e.Mensaje)" -ForegroundColor Yellow
+        Start-Sleep -Seconds 2
         continue
     }
 
-    $op = @($opciones | Where-Object { $_.Num -eq $num })
-    if ($op.Count -eq 0) {
-        Write-Host ""
-        Write-Host "   No hay opcion $num." -ForegroundColor Yellow
-        Start-Sleep -Seconds 1
-        continue
-    }
-
-    Invoke-Opcion -Op $op[0] -Estado $estado
+    Invoke-Opcion -Op $e.Opcion -Estado $estado
 
     if ($Once) { break }
 

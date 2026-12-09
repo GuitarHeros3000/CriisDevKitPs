@@ -327,13 +327,13 @@ Describe "Doctor: la seccion de depuracion (VS Code)" {
     Mock Write-Host { }
 
     Context "la lista de extensiones, en un solo sitio" {
-        It "Android pide el pack de Java (opcion 63) y PHP, PHP Debug (opcion 79)" {
+        It "Android pide el pack de Java (opcion 61) y PHP, PHP Debug (opcion 85)" {
             $a = @(Get-DebugExtensionsNecesarias -Android)
             $a.Count | Should Be 1
-            "$($a[0].Id)|$($a[0].Opcion)" | Should Be 'vscjava.vscode-java-pack|63'
+            "$($a[0].Id)|$($a[0].Opcion)" | Should Be 'vscjava.vscode-java-pack|61'
             $p = @(Get-DebugExtensionsNecesarias -Php)
             $p.Count | Should Be 1
-            "$($p[0].Id)|$($p[0].Opcion)" | Should Be 'xdebug.php-debug|79'
+            "$($p[0].Id)|$($p[0].Opcion)" | Should Be 'xdebug.php-debug|85'
             @(Get-DebugExtensionsNecesarias -Android -Php).Count | Should Be 2
             @(Get-DebugExtensionsNecesarias).Count | Should Be 0
         }
@@ -372,7 +372,7 @@ Describe "Doctor: la seccion de depuracion (VS Code)" {
             # En tu VS Code no se toca la confianza: solo se dice como darla.
             ((Check 'Editor').detalles -join ' ') | Should Match 'Manage Workspace Trust'
             (Check 'Extension Pack for Java').estado | Should Be 'info'
-            ((Check 'Extension Pack for Java').detalles -join ' ') | Should Match 'opcion 63'
+            ((Check 'Extension Pack for Java').detalles -join ' ') | Should Match 'opcion 61'
             Check 'PHP Debug' | Should BeNullOrEmpty
             Check 'Modo restringido' | Should BeNullOrEmpty
             $script:Warnings | Should Be 0

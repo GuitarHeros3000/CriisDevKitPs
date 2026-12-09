@@ -210,8 +210,8 @@ function Get-DebugExtensionsNecesarias {
     #>
     param([switch]$Android, [switch]$Php)
     $res = @()
-    if ($Android) { $res += [PSCustomObject]@{ Id = 'vscjava.vscode-java-pack'; Nombre = 'Extension Pack for Java'; Para = 'Android'; Opcion = 63 } }
-    if ($Php)     { $res += [PSCustomObject]@{ Id = 'xdebug.php-debug';          Nombre = 'PHP Debug';               Para = 'PHP';     Opcion = 79 } }
+    if ($Android) { $res += [PSCustomObject]@{ Id = 'vscjava.vscode-java-pack'; Nombre = 'Extension Pack for Java'; Para = 'Android'; Opcion = 61 } }
+    if ($Php)     { $res += [PSCustomObject]@{ Id = 'xdebug.php-debug';          Nombre = 'PHP Debug';               Para = 'PHP';     Opcion = 85 } }
     return $res
 }
 

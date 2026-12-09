@@ -7,7 +7,7 @@ la empresa.
 
 ## Como se usa
 
-Menu (`Menu.bat`), opciones **70** (instalar) y **71** (abrir el shell). O desde una
+Menu (`Menu.bat`), opciones **80** (instalar) y **81** (abrir el shell). O desde una
 consola:
 
 ```powershell
@@ -16,10 +16,10 @@ consola:
 .\bin\start\Start-PhpEnv.bat               abre una consola con PHP y Composer
 ```
 
-En el menu, las opciones de un proyecto (72, 75 a 79 y 83 a 86) preguntan su carpeta y
+En el menu, las opciones de un proyecto (82 a 91) preguntan su carpeta y
 **ofrecen la de la ultima vez**: `Carpeta del proyecto [C:\proyectos\mi-api]`, y con Intro
 se usa esa. Se apunta la que se da en cualquiera de ellas (tambien la de un proyecto
-nuevo de la 76, una vez creado) en `%LOCALAPPDATA%\CriisDevKit\php-proyecto.txt`; si la
+nuevo de la 82, una vez creado) en `%LOCALAPPDATA%\CriisDevKit\php-proyecto.txt`; si la
 carpeta ya no existe, no se ofrece. Para la carpeta actual, escribe `.`.
 
 El shell que deja (`php<linea>-shell.bat`, p. ej. `php84-shell.bat`) abre una consola
@@ -54,8 +54,8 @@ evalua bien.
 | PHP (Windows, NTS x64) | `windows.php.net` (su `releases.json`) | el **SHA-256** que publica ese mismo indice |
 | Composer | `getcomposer.org` (canal estable de `/versions`) | el **SHA-256** del `.sha256sum` de junto al `.phar` |
 | Bundle de CA raiz (`cacert.pem`) | `curl.se` | su **SHA-256** |
-| PHPStan (opcion 83, si el proyecto no trae el suyo) | sus releases de GitHub (`phpstan.phar`) | el **SHA-256** que GitHub publica de cada archivo (`digest`) |
-| PHP-CS-Fixer (opcion 84, si el proyecto no trae formateador) | sus releases de GitHub (`php-cs-fixer.phar`) | igual: el **SHA-256** (`digest`) |
+| PHPStan (opcion 90, si el proyecto no trae el suyo) | sus releases de GitHub (`phpstan.phar`) | el **SHA-256** que GitHub publica de cada archivo (`digest`) |
+| PHP-CS-Fixer (opcion 91, si el proyecto no trae formateador) | sus releases de GitHub (`php-cs-fixer.phar`) | igual: el **SHA-256** (`digest`) |
 
 Se elige la version **NTS** (sin hilos), que es la de linea de comandos, de 64 bits. En
 una maquina ARM se usa la x64 emulada (PHP no publica build nativa para Windows ARM,
@@ -73,7 +73,7 @@ la **anade** (no la sustituye). El `php.ini` apunta ahi con `openssl.cafile` y
 Asi, en la red del trabajo -donde todo el TLS lo re-firma la CA de la empresa- Composer
 y las llamadas `https` de PHP confian en el certificado; y en casa siguen valiendo las
 raices publicas. Si la CA de la empresa se guarda **despues** de instalar PHP, cualquier
-`Setup-*` del kit la reaplica (`Sync-CorpNet`), o se vuelve a pasar por la opcion 70.
+`Setup-*` del kit la reaplica (`Sync-CorpNet`), o se vuelve a pasar por la opcion 80.
 
 El bundle vive en `Php\php-<linea>\extras\ssl\cacert.pem`. Como las raices publicas
 cambian pocas veces al ano, el kit guarda una copia (`%LOCALAPPDATA%\CriisDevKit\cacert-cache`)
@@ -95,7 +95,7 @@ queda como `DOMINIO%5Cusuario`; una clave con `@`, como `%40`), y dentro del `.b
 una prueba que ejecuta el `.bat` de verdad y comprueba que la URL llega intacta.
 
 Un cambio de proxy o de clave se recoge rehaciendo el shell: lo hace `Use-CorpCert`,
-`Doctor-Env -Fix` (`Update-GeneratedShells`) o volver a pasar por la opcion 70. El
+`Doctor-Env -Fix` (`Update-GeneratedShells`) o volver a pasar por la opcion 80. El
 `Doctor-Env` muestra en su seccion de red si el shell de cada PHP lleva ya el proxy.
 
 Con el proxy va tambien **`NO_PROXY`**: lo de esta maquina (`localhost`, `127.0.0.1`,
@@ -103,9 +103,9 @@ Con el proxy va tambien **`NO_PROXY`**: lo de esta maquina (`localhost`, `127.0.
 proxy sus propias llamadas, **mas lo que ya tengas tu** en tu `NO_PROXY` (por ejemplo,
 los servidores de la intranet): el kit lo suma, nunca lo sustituye. El shell lo suma al
 abrirse, asi que un cambio en tu `NO_PROXY` vale sin rehacerlo. Es lo mismo en todos los
-sitios donde el kit le da el proxy a PHP o a Composer: el shell (71), preparar (76),
-revisar (72), los scripts de Composer (86) y la consola del framework con `-ConProxy`
-(85). Lo monta una sola funcion, `Get-PhpProxyVariables`.
+sitios donde el kit le da el proxy a PHP o a Composer: el shell (81), preparar (82),
+revisar (83), los scripts de Composer (87) y la consola del framework con `-ConProxy`
+(86). Lo monta una sola funcion, `Get-PhpProxyVariables`.
 
 ## En el Doctor
 
@@ -129,7 +129,7 @@ Si no hay ninguna linea instalada, lo dice y recuerda el `Setup-PhpEnv.bat`.
 
 ## Revisar un proyecto antes de empezar
 
-Menu, opcion **72**, o desde una consola:
+Menu, opcion **83**, o desde una consola:
 
 ```powershell
 .\bin\start\Start-PhpCheck.bat                   revisa la carpeta actual
@@ -157,7 +157,7 @@ solo informativo). Eso si va a la red (consulta Packagist) y necesita el proyect
 
 ## Preparar un proyecto (Composer)
 
-Menu, opcion **76**, o `Start-PhpProject.bat`. Usa el Composer del kit (con su cache,
+Menu, opcion **82**, o `Start-PhpProject.bat`. Usa el Composer del kit (con su cache,
 su CA y el proxy de la empresa si lo hay, puestos al vuelo) sin abrir antes el shell:
 
 ```powershell
@@ -172,7 +172,7 @@ Sin `-Nuevo`, hace `composer install` en un proyecto que ya tiene `composer.json
 
 ## Ejecutar las pruebas (PHPUnit / Pest)
 
-Menu, opcion **77**, o `Start-PhpTest.bat`. Detecta el runner en `vendor\bin` (Pest si
+Menu, opcion **88**, o `Start-PhpTest.bat`. Detecta el runner en `vendor\bin` (Pest si
 esta, si no PHPUnit), lo corre con el PHP del kit y al terminar resume cuantas pruebas
 pasan y cuantas fallan:
 
@@ -183,12 +183,12 @@ pasan y cuantas fallan:
 
 Ademas de lo que imprime el propio runner, el kit anade una linea
 ("Todas pasan: N" o "Fallan F de N"), como con las pruebas de Android. Si no encuentra
-PHPUnit ni Pest, recuerda hacer antes `composer install` (opcion 76). El codigo de
+PHPUnit ni Pest, recuerda hacer antes `composer install` (opcion 82). El codigo de
 salida es el del runner: 0 si todo pasa.
 
 ## Revisar sin ejecutar (lint + validate)
 
-Menu, opcion **78**, o `Start-PhpLint.bat`. Comprueba la salud del proyecto **sin
+Menu, opcion **89**, o `Start-PhpLint.bat`. Comprueba la salud del proyecto **sin
 ejecutar nada** (rapido y seguro):
 
 ```powershell
@@ -211,7 +211,7 @@ archivos o mas, al terminar te dice el comando para probarlo.
 
 ## Analisis estatico (PHPStan / Psalm)
 
-Menu, opcion **83**, o `Start-PhpAnalyze.bat`. Busca errores **sin ejecutar nada**, mas
+Menu, opcion **90**, o `Start-PhpAnalyze.bat`. Busca errores **sin ejecutar nada**, mas
 alla de la sintaxis: metodos que no existen, argumentos de mas o de menos, tipos que no
 encajan, codigo que nunca se ejecuta...
 
@@ -237,7 +237,7 @@ Si el `composer.json` pide una version de PHPStan (`"phpstan/phpstan": "^1.12"`)
 la mas nueva que la cumpla: una configuracion de la 1.x no siempre vale en la 2.x. De
 algunas versiones viejas GitHub no publica el SHA-256 (las de antes de mediados de 2025);
 si el proyecto pide justo una de esas, el kit no la baja sin poder comprobarla y te dice
-que instales sus dependencias (opcion 76): entonces se usa la suya, de `vendor\bin`.
+que instales sus dependencias (opcion 82): entonces se usa la suya, de `vendor\bin`.
 
 **Que revisa y a que nivel.** Con el `phpstan.neon` del proyecto (o `phpstan.neon.dist`,
 `phpstan.dist.neon`...), lo que diga el. Sin el, las carpetas del autoload del
@@ -253,7 +253,7 @@ empezar.
 
 ## Estilo de codigo (revisar o arreglar)
 
-Menu, opcion **84**, o `Start-PhpStyle.bat`. El formato del codigo: espacios, llaves,
+Menu, opcion **91**, o `Start-PhpStyle.bat`. El formato del codigo: espacios, llaves,
 sangria, lineas en blanco...
 
 ```powershell
@@ -265,12 +265,12 @@ sangria, lineas en blanco...
 
 **Con que.** El formateador del proyecto si lo trae en `vendor\bin`, con sus reglas:
 **Laravel Pint**, **PHP-CS-Fixer** o **PHPCS** (que arregla con `phpcbf`), en ese orden.
-Si no trae ninguno, el **PHP-CS-Fixer del kit**, bajado como el PHPStan de la opcion 83
+Si no trae ninguno, el **PHP-CS-Fixer del kit**, bajado como el PHPStan de la opcion 90
 (de GitHub, contra su SHA-256), con la configuracion del proyecto
 (`.php-cs-fixer.dist.php`) si la tiene, o **PSR-12** sobre las carpetas del
 `composer.json` (tambien las de pruebas). Si el proyecto tiene `pint.json` o
 `phpcs.xml` pero no la herramienta, el kit no lo cambia por PSR-12 (no son sus
-reglas): te dice que instales sus dependencias (opcion 76).
+reglas): te dice que instales sus dependencias (opcion 82).
 
 **Revisar no toca nada**: dice que archivos no cumplen (con PHPCS, cada aviso con su
 linea, y cuales no se arreglan solos) y sale con 1. **`-Arreglar`** primero revisa,
@@ -289,7 +289,7 @@ PHPCS, le quita la regla de LF).
 
 ## La consola del framework (artisan, bin/console)
 
-Menu, opcion **85**, o `Start-PhpConsole.bat`. El `php artisan ...` de Laravel o el
+Menu, opcion **86**, o `Start-PhpConsole.bat`. El `php artisan ...` de Laravel o el
 `php bin/console ...` de Symfony (tambien `spark` de CodeIgniter 4, `bin\cake.php` de
 CakePHP y `yii`), ejecutado desde la carpeta del proyecto con **el PHP que pide su
 `composer.json`**:
@@ -301,7 +301,7 @@ CakePHP y `yii`), ejecutado desde la carpeta del proyecto con **el PHP que pide 
 .\bin\start\Start-PhpConsole.bat tinker                 interactivo, como siempre
 ```
 
-Es lo mismo que escribir `php artisan ...` en el shell de PHP (opcion 71), sin tener que
+Es lo mismo que escribir `php artisan ...` en el shell de PHP (opcion 81), sin tener que
 ir a la carpeta ni elegir la version de PHP. Lo que le pases va **tal cual** al
 framework, y sale con su mismo codigo de salida. Las opciones del kit solo cuentan **al
 principio** y con su nombre entero: `-Path` (el proyecto), `-Version` (la linea de PHP)
@@ -310,7 +310,7 @@ abreviaturas, y el `-v` (mas detalle) de artisan o de Symfony se lo habria queda
 `-Version`. Para pasarle al framework algo que se llame igual, va detras de `--`.
 
 Antes de empezar comprueba lo que haria fallar al framework con un error poco claro: sin
-`vendor\` no arranca (te dice que prepares las dependencias, opcion 76), y a un Laravel
+`vendor\` no arranca (te dice que prepares las dependencias, opcion 82), y a un Laravel
 sin `.env` le recuerda copiar el `.env.example` y generar la clave (`key:generate`).
 
 **El proxy.** Por defecto la app no recibe el proxy de la empresa: casi ningun comando de
@@ -322,7 +322,7 @@ ya los tiene: van en el `php.ini` del kit.
 
 ## Los scripts de Composer (composer run)
 
-Menu, opcion **86**, o `Start-PhpScript.bat`. Los `scripts` del `composer.json` del
+Menu, opcion **87**, o `Start-PhpScript.bat`. Los `scripts` del `composer.json` del
 proyecto (`test`, `lint`, `dev`...):
 
 ```powershell
@@ -344,16 +344,16 @@ ensena la lista.
 - **Con el entorno del kit**: su cache de Composer, la CA de la empresa y el proxy, con
   `NO_PROXY` para lo de esta maquina (sumado al tuyo, ver "El proxy de la empresa"): un
   script que arranca un servidor local no manda al proxy las llamadas a `localhost`.
-  Preparar (76) y revisar (72) usan el mismo entorno.
+  Preparar (82) y revisar (83) usan el mismo entorno.
 - Un script que llama a `php` a secas (no `@php`) usa tambien el PHP del proyecto: va
   el primero del PATH mientras dura.
 
-Los argumentos funcionan como en la consola del framework (85): las opciones del kit
+Los argumentos funcionan como en la consola del framework (86): las opciones del kit
 (`-Path`, `-Version`) solo al principio, lo demas para el script, y `--` para separar.
 
 ## Depurar con Xdebug en VS Code
 
-Menu, opcion **79**, o `Start-PhpDebug.bat`. Deja listo el depurar paso a paso:
+Menu, opcion **85**, o `Start-PhpDebug.bat`. Deja listo el depurar paso a paso:
 
 ```powershell
 .\bin\start\Start-PhpDebug.bat -Path C:\proyectos\mi-api
@@ -365,7 +365,7 @@ modo debug (puerto **9003**) y escribe un `.vscode\launch.json` de "Listen for X
 en el proyecto. Ademas **instala sola la extension "PHP Debug"** en el VS Code que usas
 (se prefiere el del equipo; si no hay, el portable del kit), con el proxy de la empresa;
 si no puede, te lo dice. Despues, en VS Code: pon un breakpoint y pulsa **F5**; lanza tu
-PHP (p. ej. el servidor de la opcion 75) y el breakpoint parara. Si ya habia un
+PHP (p. ej. el servidor de la opcion 84) y el breakpoint parara. Si ya habia un
 `launch.json`, no lo toca.
 
 Si VS Code abre el proyecto en **Modo restringido**, la depuracion no funciona. El kit
@@ -379,7 +379,7 @@ quita). La extension se instala sola la primera vez que depuras, no con `-Fix`.
 
 ## Servidor web de desarrollo
 
-Menu, opcion **75**, o `Start-PhpServer.bat`. Levanta el servidor embebido de PHP
+Menu, opcion **84**, o `Start-PhpServer.bat`. Levanta el servidor embebido de PHP
 (`php -S`) sobre un proyecto, para verlo en el navegador sin montar Apache ni Nginx:
 
 ```powershell
@@ -400,9 +400,9 @@ URL (`-SinNavegador` para no abrirlo).
 ## Si algo falla
 
 - **Composer no se fia del HTTPS ("SSL certificate problem"):** falta la CA. En la red
-  del trabajo, guardala con la opcion de la CA de la empresa y vuelve a pasar por la 70.
+  del trabajo, guardala con la opcion de la CA de la empresa y vuelve a pasar por la 80.
 - **"openssl extension is required":** el `php.ini` no se cargo; comprueba que abres el
-  shell del kit (que lo pone), o reinstala con la opcion 70.
+  shell del kit (que lo pone), o reinstala con la opcion 80.
 - **No descarga (proxy):** el kit usa el proxy que tengas configurado; si pide usuario y
   clave, ponlo en `HTTPS_PROXY` antes de instalar.
 

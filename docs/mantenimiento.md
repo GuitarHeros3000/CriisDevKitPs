@@ -178,7 +178,7 @@ que de verdad importa porque cada una confia en su propio almacen de certificado
 con `ls-remote`, `pip`/Python con una peticion HTTPS, y Maven/Gradle con el JDK (su
 `cacerts`). Si una falla, dice si es el **certificado** de la empresa (ponle la CA), el
 **proxy** (pide usuario y clave) o el **cortafuegos** (no se llego). Es mas lento; por eso
-no va por defecto. Tambien en el menu, opcion **38**.
+no va por defecto. Tambien en el menu, opcion **33**.
 
 ```powershell
 .\bin\kit\Doctor-Env.bat -Red

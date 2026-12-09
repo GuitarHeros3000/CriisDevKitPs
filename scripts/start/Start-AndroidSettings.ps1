@@ -162,7 +162,7 @@ if (@($estado | Where-Object { $_.Viejo }).Count) {
     Write-Host "  Lo que este Android no tiene: abre la app en un telefono mas nuevo,  Start-AndroidApp.bat -Api 34  (Android 14)" -ForegroundColor Gray
 }
 if (@($estado | Where-Object { $_.Antes }).Count) {
-    Write-Host "  Lo amarillo lo cambio el kit. Para dejarlo como estaba:  Start-AndroidSettings.bat -Restaurar   (opcion 81, r)" -ForegroundColor Gray
+    Write-Host "  Lo amarillo lo cambio el kit. Para dejarlo como estaba:  Start-AndroidSettings.bat -Restaurar   (opcion 68, r)" -ForegroundColor Gray
 }
 else {
     Write-Host "  Para cambiar algo:  Start-AndroidSettings.bat -Tema oscuro -Letra 1.3 -Red no -Animaciones no -Idioma ar" -ForegroundColor Gray

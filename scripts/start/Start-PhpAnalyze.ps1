@@ -119,7 +119,7 @@ if ($plan.Herramienta -eq 'phpstan') {
 if ($plan.SinVendor) {
     Write-Host ""
     Write-Host "Sin vendor\ (composer install), el analizador no conoce las clases de las dependencias:" -ForegroundColor Yellow
-    Write-Host "saldran como que no existen. Preparalo antes con la opcion 76 (Start-PhpProject)." -ForegroundColor Yellow
+    Write-Host "saldran como que no existen. Preparalo antes con la opcion 82 (Start-PhpProject)." -ForegroundColor Yellow
 }
 Write-Host ""
 

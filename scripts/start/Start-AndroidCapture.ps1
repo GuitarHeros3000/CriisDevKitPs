@@ -88,7 +88,7 @@ if ($Video) {
 else {
     # exec-out y no "shell screencap -p > archivo": por "shell", Windows mete un
     # \r antes de cada \n y el PNG sale corrupto. exec-out da los bytes tal cual,
-    # y Save-AdbSalida los guarda sin tocarlos (el informe de la 82 hace lo mismo).
+    # y Save-AdbSalida los guarda sin tocarlos (el informe de la 64 hace lo mismo).
     $f = Save-AdbSalida -Adb $adb -Argumentos @('-s', $serie, 'exec-out', 'screencap', '-p') -Destino $destino
     if (-not $f.Ok) { Write-Log "No se pudo hacer la foto (codigo $($f.Codigo))$(if ($f.Error) { ": $($f.Error)" })." "ERROR"; exit 1 }
 }
