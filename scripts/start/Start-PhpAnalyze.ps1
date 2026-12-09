@@ -70,9 +70,7 @@ Write-Host ""
 # --------------------------------------------------------------------------
 # Proyecto, que pide, y PHP
 # --------------------------------------------------------------------------
-$carpeta = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
-if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { Write-Host "No existe la carpeta: $carpeta" -ForegroundColor Red; Write-Host ""; exit 1 }
-$carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
+$carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
 
 if ($Nivel -and -not (Test-PhpStanNivel -Nivel $Nivel)) {
     Write-Host "Nivel no valido: '$Nivel'. De 0 (lo basico) a 10 (lo mas estricto), o max." -ForegroundColor Red; Write-Host ""; exit 1

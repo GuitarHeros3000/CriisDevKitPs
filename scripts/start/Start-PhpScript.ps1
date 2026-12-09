@@ -38,9 +38,7 @@ $ProgressPreference = "SilentlyContinue"
 $op = Split-PhpConsolaArgs -Argumentos @($args)
 if ($op.Error) { Write-Host $op.Error -ForegroundColor Red; exit 1 }
 
-$carpeta = if ([string]::IsNullOrWhiteSpace($op.Path)) { (Get-Location).Path } else { "$($op.Path)".Trim().Trim('"') }
-if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { Write-Host "No existe la carpeta: $carpeta" -ForegroundColor Red; exit 1 }
-$carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
+$carpeta = Resolve-PhpProyecto -Path $op.Path; if (-not $carpeta) { exit 1 }
 $cj = Join-Path $carpeta 'composer.json'
 if (-not (Test-Path -LiteralPath $cj)) { Write-Host "No hay composer.json en: $carpeta" -ForegroundColor Red; exit 1 }
 

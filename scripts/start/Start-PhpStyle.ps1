@@ -67,9 +67,7 @@ Write-Host ""
 # --------------------------------------------------------------------------
 # Proyecto, con que, y PHP
 # --------------------------------------------------------------------------
-$carpeta = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
-if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { Write-Host "No existe la carpeta: $carpeta" -ForegroundColor Red; Write-Host ""; exit 1 }
-$carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
+$carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
 $Rutas = ConvertTo-PhpRutas -Rutas $Rutas
 foreach ($r in $Rutas) {
     if (-not (Test-Path -LiteralPath (Join-Path $carpeta $r))) { Write-Host "No existe en el proyecto: $r" -ForegroundColor Red; Write-Host ""; exit 1 }

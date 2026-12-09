@@ -38,9 +38,7 @@ Write-Host ""
 # --------------------------------------------------------------------------
 # Proyecto, PHP y runner
 # --------------------------------------------------------------------------
-$carpeta = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
-if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { Write-Host "No existe la carpeta: $carpeta" -ForegroundColor Red; Write-Host ""; exit 1 }
-$carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
+$carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
 
 # El PHP que pide el composer.json del proyecto, o el mas reciente (Select-KitPhp).
 $sel = Select-KitPhp -Version $Version -Proyecto $carpeta

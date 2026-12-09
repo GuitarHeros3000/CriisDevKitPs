@@ -42,12 +42,7 @@ Write-Host ""
 # --------------------------------------------------------------------------
 # El proyecto y su composer.json
 # --------------------------------------------------------------------------
-$carpeta = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
-if (-not (Test-Path -LiteralPath $carpeta)) {
-    Write-Host "No existe la carpeta: $carpeta" -ForegroundColor Red
-    Write-Host ""
-    exit 1
-}
+$carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
 $composer = Join-Path $carpeta 'composer.json'
 if (-not (Test-Path -LiteralPath $composer)) {
     Write-Host "No hay composer.json en:" -ForegroundColor Red
