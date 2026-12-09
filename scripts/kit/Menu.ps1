@@ -77,93 +77,95 @@ function Get-Grupos {
 function Get-Opciones {
     <#
         Cada opcion es: numero, grupo, seccion dentro del grupo (o ninguna), texto,
-        el .bat al que llama y que hay que preguntar antes. Los Setup salen del
-        catalogo; el resto van a mano porque no son uno por runtime.
+        el .bat al que llama, que hay que preguntar antes y, al final, otras
+        palabras con las que se la busca (log, logcat...: las que no salen en su
+        texto, ver Find-OpcionesMenu). Los Setup salen del catalogo; el resto van
+        a mano porque no son uno por runtime.
 
         Los numeros van seguidos dentro de cada grupo y en el orden en que se
         usan. Hasta la 2.10 Android y PHP estaban intercalados (70-72 PHP, 73-74
         Android, 75-79 PHP, 80-82 Android...), porque cada opcion nueva cogia el
         siguiente numero libre.
     #>
-    function Nueva { param($Num, $Grupo, $Seccion, $Texto, $Bat, $Pide)
-        [PSCustomObject]@{ Num = $Num; Grupo = $Grupo; Seccion = $Seccion; Texto = $Texto; Bat = $Bat; Clave = $null; Pide = $Pide }
+    function Nueva { param($Num, $Grupo, $Seccion, $Texto, $Bat, $Pide, $Busca)
+        [PSCustomObject]@{ Num = $Num; Grupo = $Grupo; Seccion = $Seccion; Texto = $Texto; Bat = $Bat; Clave = $null; Pide = $Pide; Busca = $Busca }
     }
 
     # Empezar va aparte y con el 0: es lo primero que hace falta en un equipo
     # nuevo, y enterrado en un grupo no lo encontraba nadie.
-    $ops = @(Nueva 0 'PRIMERO' $null 'Empezar en un equipo nuevo' 'Empezar.bat' $null)
+    $ops = @(Nueva 0 'PRIMERO' $null 'Empezar en un equipo nuevo' 'Empezar.bat' $null 'inicio primeros pasos equipo nuevo')
 
     $n = 1
     foreach ($e in (Get-RuntimeCatalog)) {
-        $o = Nueva $n 'INSTALAR' $null $e.Nombre "Setup-$($e.Carpeta)Env.bat" 'version'
+        $o = Nueva $n 'INSTALAR' $null $e.Nombre "Setup-$($e.Carpeta)Env.bat" 'version' "$($e.Clave) $($e.Carpeta)"
         $o.Clave = $e.Clave
         $ops += $o
         $n++
     }
 
-    $ops += Nueva 20 'USAR' $null 'Abrir un shell'             $null                'runtime'
-    $ops += Nueva 21 'USAR' $null 'Activar en toda terminal'   'Use-Env.bat'        'useenv'
-    $ops += Nueva 22 'USAR' $null 'Desactivar todo (Use-Env)'  'Use-Env.bat'        'off'
-    $ops += Nueva 23 'USAR' $null 'Dar los JDK a VS Code'      'Use-VSCodeJava.bat' $null
-    $ops += Nueva 24 'USAR' $null 'CA de la empresa en Java'   'Use-CorpCert.bat'   $null
+    $ops += Nueva 20 'USAR' $null 'Abrir un shell'             $null                'runtime' 'consola terminal cmd'
+    $ops += Nueva 21 'USAR' $null 'Activar en toda terminal'   'Use-Env.bat'        'useenv' 'use-env path global'
+    $ops += Nueva 22 'USAR' $null 'Desactivar todo (Use-Env)'  'Use-Env.bat'        'off' 'use-env off path'
+    $ops += Nueva 23 'USAR' $null 'Dar los JDK a VS Code'      'Use-VSCodeJava.bat' $null 'java jdk vscode'
+    $ops += Nueva 24 'USAR' $null 'CA de la empresa en Java'   'Use-CorpCert.bat'   $null 'certificado cacerts proxy ssl tls'
 
-    $ops += Nueva 30 'MANTENER' 'Ver como esta' 'Diagnostico'                 'Doctor-Env.bat'    $null
-    $ops += Nueva 31 'MANTENER' 'Ver como esta' 'Diagnostico y reparar'       'Doctor-Env.bat'    'fix'
-    $ops += Nueva 32 'MANTENER' 'Ver como esta' 'Informe para un ticket'      'Doctor-Env.bat'    'report'
-    $ops += Nueva 33 'MANTENER' 'Ver como esta' 'Probar la red de la empresa' 'Doctor-Env.bat'    'red'
-    $ops += Nueva 34 'MANTENER' 'Ver como esta' 'Verificar lo instalado'      'Verify-Env.bat'    $null
-    $ops += Nueva 35 'MANTENER' 'Actualizar'    'Ver actualizaciones'         'Update-Env.bat'    $null
-    $ops += Nueva 36 'MANTENER' 'Actualizar'    'Aplicar actualizaciones'     'Update-Env.bat'    'apply'
-    $ops += Nueva 37 'MANTENER' 'Actualizar'    'Actualizar el propio kit'    'Update-Kit.bat'    $null
-    $ops += Nueva 38 'MANTENER' 'Quitar'        'Desinstalar'                 'Uninstall-Env.bat' 'desinstalar'
+    $ops += Nueva 30 'MANTENER' 'Ver como esta' 'Diagnostico'                 'Doctor-Env.bat'    $null 'doctor'
+    $ops += Nueva 31 'MANTENER' 'Ver como esta' 'Diagnostico y reparar'       'Doctor-Env.bat'    'fix' 'doctor fix arreglar'
+    $ops += Nueva 32 'MANTENER' 'Ver como esta' 'Informe para un ticket'      'Doctor-Env.bat'    'report' 'doctor report ticket'
+    $ops += Nueva 33 'MANTENER' 'Ver como esta' 'Probar la red de la empresa' 'Doctor-Env.bat'    'red' 'proxy certificado ssl tls internet'
+    $ops += Nueva 34 'MANTENER' 'Ver como esta' 'Verificar lo instalado'      'Verify-Env.bat'    $null 'verify checksum sha'
+    $ops += Nueva 35 'MANTENER' 'Actualizar'    'Ver actualizaciones'         'Update-Env.bat'    $null 'update versiones nuevas'
+    $ops += Nueva 36 'MANTENER' 'Actualizar'    'Aplicar actualizaciones'     'Update-Env.bat'    'apply' 'update'
+    $ops += Nueva 37 'MANTENER' 'Actualizar'    'Actualizar el propio kit'    'Update-Kit.bat'    $null 'update kit version'
+    $ops += Nueva 38 'MANTENER' 'Quitar'        'Desinstalar'                 'Uninstall-Env.bat' 'desinstalar' 'uninstall borrar quitar eliminar'
 
-    $ops += Nueva 40 'ENTORNO' $null 'Reproducir un devenv.json' 'Restore-Env.bat'   'ruta'
-    $ops += Nueva 41 'ENTORNO' $null 'Guardar devenv.json'       'Restore-Env.bat'   'save'
-    $ops += Nueva 42 'ENTORNO' $null 'Fijar versiones (lock)'    'Restore-Env.bat'   'lock'
-    $ops += Nueva 43 'ENTORNO' $null 'Llevar a otra maquina'     'Export-Env.bat'    $null
-    $ops += Nueva 44 'ENTORNO' $null 'Traer de otra maquina'     'Import-Env.bat'    'ruta-zip'
-    $ops += Nueva 45 'ENTORNO' $null 'Dejar listo un proyecto'   'Setup-Project.bat' 'proyecto'
+    $ops += Nueva 40 'ENTORNO' $null 'Reproducir un devenv.json' 'Restore-Env.bat'   'ruta' 'devenv restore'
+    $ops += Nueva 41 'ENTORNO' $null 'Guardar devenv.json'       'Restore-Env.bat'   'save' 'devenv save'
+    $ops += Nueva 42 'ENTORNO' $null 'Fijar versiones (lock)'    'Restore-Env.bat'   'lock' 'devenv lock lockfile'
+    $ops += Nueva 43 'ENTORNO' $null 'Llevar a otra maquina'     'Export-Env.bat'    $null 'export zip offline sin internet'
+    $ops += Nueva 44 'ENTORNO' $null 'Traer de otra maquina'     'Import-Env.bat'    'ruta-zip' 'import zip offline sin internet'
+    $ops += Nueva 45 'ENTORNO' $null 'Dejar listo un proyecto'   'Setup-Project.bat' 'proyecto' 'proyecto setup-project'
 
-    $ops += Nueva 50 'OTROS' $null 'Instalar software sin admin'        'Install-NoAdmin.bat'   'instalador'
-    $ops += Nueva 51 'OTROS' $null 'Runtime de Visual C++'              'Install-VCRuntime.bat' 'vcruntime'
-    $ops += Nueva 52 'OTROS' $null 'Por que no arranca un programa'     'Doctor-App.bat'        'app'
-    $ops += Nueva 53 'OTROS' $null 'Pruebas del kit'                    'Run-Tests.bat'         $null
-    $ops += Nueva 54 'OTROS' $null 'Que bloquea un archivo o un puerto' 'Find-Lock.bat'         'bloqueo'
+    $ops += Nueva 50 'OTROS' $null 'Instalar software sin admin'        'Install-NoAdmin.bat'   'instalador' 'portable instalador msi exe programa'
+    $ops += Nueva 51 'OTROS' $null 'Runtime de Visual C++'              'Install-VCRuntime.bat' 'vcruntime' 'dll msvcp vcruntime visual'
+    $ops += Nueva 52 'OTROS' $null 'Por que no arranca un programa'     'Doctor-App.bat'        'app' 'dll error exe falta'
+    $ops += Nueva 53 'OTROS' $null 'Pruebas del kit'                    'Run-Tests.bat'         $null 'tests pester'
+    $ops += Nueva 54 'OTROS' $null 'Que bloquea un archivo o un puerto' 'Find-Lock.bat'         'bloqueo' 'lock bloqueado proceso puerto archivo'
 
     # Grupo propio y no INSTALAR: aquel sale del catalogo de runtimes, y el SDK
     # de Android no es un runtime con versiones que elegir. La 60 hace todo
     # (instala lo que falte la primera vez, compila y abre la app); el resto es
     # trabajar con la app, con el telefono y con las APK.
-    $ops += Nueva 60 'ANDROID' 'La app'       'Compilar y probar una app'               'Start-AndroidApp.bat'      'android-app'
-    $ops += Nueva 61 'ANDROID' 'La app'       'Depurar la app en VS Code'               'Start-AndroidApp.bat'      'android-depurar'
-    $ops += Nueva 62 'ANDROID' 'La app'       'Ejecutar las pruebas de la app'          'Start-AndroidApp.bat'      'android-pruebas'
-    $ops += Nueva 63 'ANDROID' 'La app'       'Ver el registro de la app'               'Start-AndroidLog.bat'      $null
-    $ops += Nueva 64 'ANDROID' 'La app'       'Informe de la app para un ticket'        'Start-AndroidReport.bat'   'android-informe'
-    $ops += Nueva 65 'ANDROID' 'El telefono'  'Abrir el telefono'                       'Start-AndroidEmulator.bat' $null
-    $ops += Nueva 66 'ANDROID' 'El telefono'  'Captura o video de la pantalla'          'Start-AndroidCapture.bat'  'android-captura'
-    $ops += Nueva 67 'ANDROID' 'El telefono'  'Abrir un enlace en la app (deep link)'   'Start-AndroidLink.bat'     'android-enlace'
-    $ops += Nueva 68 'ANDROID' 'El telefono'  'Ajustes del telefono para probar'        'Start-AndroidSettings.bat' 'android-ajustes'
-    $ops += Nueva 69 'ANDROID' 'El telefono'  'Quitar la app o borrar sus datos'        'Start-AndroidEmulator.bat' 'android-app-datos'
-    $ops += Nueva 70 'ANDROID' 'El telefono'  'Traer un archivo del telefono (o shell)' 'Start-AndroidPull.bat'     'android-pull'
-    $ops += Nueva 71 'ANDROID' 'El telefono'  'Gestionar los telefonos virtuales'       'Start-AndroidPhones.bat'   'android-telefonos'
-    $ops += Nueva 72 'ANDROID' 'APK y Gradle' 'Inspeccionar una APK (sin instalar)'     'Start-AndroidApkInfo.bat'  'android-apk-info'
-    $ops += Nueva 73 'ANDROID' 'APK y Gradle' 'Firmar una APK'                          'Start-AndroidSign.bat'     'android-firmar'
-    $ops += Nueva 74 'ANDROID' 'APK y Gradle' 'Limpiar la cache de Gradle'              'Clear-AndroidGradle.bat'   $null
+    $ops += Nueva 60 'ANDROID' 'La app'       'Compilar y probar una app'               'Start-AndroidApp.bat'      'android-app' 'build compilar run gradle apk emulador instalar'
+    $ops += Nueva 61 'ANDROID' 'La app'       'Depurar la app en VS Code'               'Start-AndroidApp.bat'      'android-depurar' 'debug depurar breakpoint'
+    $ops += Nueva 62 'ANDROID' 'La app'       'Ejecutar las pruebas de la app'          'Start-AndroidApp.bat'      'android-pruebas' 'tests unitarias junit'
+    $ops += Nueva 63 'ANDROID' 'La app'       'Ver el registro de la app'               'Start-AndroidLog.bat'      $null 'log logcat crash'
+    $ops += Nueva 64 'ANDROID' 'La app'       'Informe de la app para un ticket'        'Start-AndroidReport.bat'   'android-informe' 'bugreport ticket zip crash'
+    $ops += Nueva 65 'ANDROID' 'El telefono'  'Abrir el telefono'                       'Start-AndroidEmulator.bat' $null 'emulador avd'
+    $ops += Nueva 66 'ANDROID' 'El telefono'  'Captura o video de la pantalla'          'Start-AndroidCapture.bat'  'android-captura' 'screenshot foto video screenrecord'
+    $ops += Nueva 67 'ANDROID' 'El telefono'  'Abrir un enlace en la app (deep link)'   'Start-AndroidLink.bat'     'android-enlace' 'deep link intent url'
+    $ops += Nueva 68 'ANDROID' 'El telefono'  'Ajustes del telefono para probar'        'Start-AndroidSettings.bat' 'android-ajustes' 'tema oscuro dark idioma letra avion animaciones red'
+    $ops += Nueva 69 'ANDROID' 'El telefono'  'Quitar la app o borrar sus datos'        'Start-AndroidEmulator.bat' 'android-app-datos' 'desinstalar uninstall borrar datos clear'
+    $ops += Nueva 70 'ANDROID' 'El telefono'  'Traer un archivo del telefono (o shell)' 'Start-AndroidPull.bat'     'android-pull' 'pull adb shell'
+    $ops += Nueva 71 'ANDROID' 'El telefono'  'Gestionar los telefonos virtuales'       'Start-AndroidPhones.bat'   'android-telefonos' 'avd emulador ram'
+    $ops += Nueva 72 'ANDROID' 'APK y Gradle' 'Inspeccionar una APK (sin instalar)'     'Start-AndroidApkInfo.bat'  'android-apk-info' 'aapt manifest permisos version'
+    $ops += Nueva 73 'ANDROID' 'APK y Gradle' 'Firmar una APK'                          'Start-AndroidSign.bat'     'android-firmar' 'apksigner keystore release firma'
+    $ops += Nueva 74 'ANDROID' 'APK y Gradle' 'Limpiar la cache de Gradle'              'Clear-AndroidGradle.bat'   $null 'gradle cache'
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini).
-    $ops += Nueva 80 'PHP' 'Instalar y abrir' 'Instalar PHP y Composer'                      'Setup-PhpEnv.bat'     $null
-    $ops += Nueva 81 'PHP' 'Instalar y abrir' 'Abrir PHP (shell)'                            'Start-PhpEnv.bat'     $null
-    $ops += Nueva 82 'PHP' 'El proyecto'      'Preparar un proyecto (composer)'              'Start-PhpProject.bat' 'php-preparar'
-    $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar extensiones de un proyecto'           'Start-PhpCheck.bat'   'php-proyecto'
-    $ops += Nueva 84 'PHP' 'El proyecto'      'Servidor web de desarrollo (php -S)'          'Start-PhpServer.bat'  'php-servidor'
-    $ops += Nueva 85 'PHP' 'El proyecto'      'Depurar con Xdebug en VS Code'                'Start-PhpDebug.bat'   'php-xdebug'
-    $ops += Nueva 86 'PHP' 'El proyecto'      'Consola del framework (artisan, bin/console)' 'Start-PhpConsole.bat' 'php-consola'
-    $ops += Nueva 87 'PHP' 'El proyecto'      'Scripts de Composer (composer run)'           'Start-PhpScript.bat'  'php-scripts'
-    $ops += Nueva 88 'PHP' 'El codigo'        'Ejecutar las pruebas (PHPUnit/Pest)'          'Start-PhpTest.bat'    'php-pruebas'
-    $ops += Nueva 89 'PHP' 'El codigo'        'Revisar sin ejecutar (lint + validate)'       'Start-PhpLint.bat'    'php-lint'
-    $ops += Nueva 90 'PHP' 'El codigo'        'Analisis estatico (PHPStan)'                  'Start-PhpAnalyze.bat' 'php-analisis'
-    $ops += Nueva 91 'PHP' 'El codigo'        'Estilo de codigo (revisar o arreglar)'        'Start-PhpStyle.bat'   'php-estilo'
+    $ops += Nueva 80 'PHP' 'Instalar y abrir' 'Instalar PHP y Composer'                      'Setup-PhpEnv.bat'     $null 'instalar composer'
+    $ops += Nueva 81 'PHP' 'Instalar y abrir' 'Abrir PHP (shell)'                            'Start-PhpEnv.bat'     $null 'consola terminal'
+    $ops += Nueva 82 'PHP' 'El proyecto'      'Preparar un proyecto (composer)'              'Start-PhpProject.bat' 'php-preparar' 'composer install laravel symfony slim nuevo'
+    $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar extensiones de un proyecto'           'Start-PhpCheck.bat'   'php-proyecto' 'extensiones ext requisitos composer.json'
+    $ops += Nueva 84 'PHP' 'El proyecto'      'Servidor web de desarrollo (php -S)'          'Start-PhpServer.bat'  'php-servidor' 'servidor web localhost'
+    $ops += Nueva 85 'PHP' 'El proyecto'      'Depurar con Xdebug en VS Code'                'Start-PhpDebug.bat'   'php-xdebug' 'xdebug debug depurar breakpoint'
+    $ops += Nueva 86 'PHP' 'El proyecto'      'Consola del framework (artisan, bin/console)' 'Start-PhpConsole.bat' 'php-consola' 'artisan bin/console migrate laravel symfony'
+    $ops += Nueva 87 'PHP' 'El proyecto'      'Scripts de Composer (composer run)'           'Start-PhpScript.bat'  'php-scripts' 'composer run scripts'
+    $ops += Nueva 88 'PHP' 'El codigo'        'Ejecutar las pruebas (PHPUnit/Pest)'          'Start-PhpTest.bat'    'php-pruebas' 'phpunit pest tests'
+    $ops += Nueva 89 'PHP' 'El codigo'        'Revisar sin ejecutar (lint + validate)'       'Start-PhpLint.bat'    'php-lint' 'lint sintaxis validate'
+    $ops += Nueva 90 'PHP' 'El codigo'        'Analisis estatico (PHPStan)'                  'Start-PhpAnalyze.bat' 'php-analisis' 'phpstan psalm'
+    $ops += Nueva 91 'PHP' 'El codigo'        'Estilo de codigo (revisar o arreglar)'        'Start-PhpStyle.bat'   'php-estilo' 'php-cs-fixer pint phpcs formato psr-12'
 
     return $ops
 }
@@ -316,29 +318,95 @@ function Get-PantallaTodas {
     return $l
 }
 
+function ConvertTo-MenuBusqueda {
+    <# Un texto para comparar: en minusculas y sin tildes (el menu no las lleva; quien busca, a veces si). #>
+    param([AllowEmptyString()][string]$Texto)
+    $d = "$Texto".ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD)
+    return (-join @($d.ToCharArray() | Where-Object { [Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne 'NonSpacingMark' })).Trim()
+}
+
+function Get-MenuPalabras {
+    <#
+        Las palabras de un texto para buscar: sin mayusculas ni tildes, partido
+        por lo que no es letra o numero, y los nombres de comando por sus
+        mayusculas (Start-AndroidLog: start, android, log).
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    return @((ConvertTo-MenuBusqueda ("$Texto" -creplace '([a-z])([A-Z])', '$1 $2')) -split '[^a-z0-9+]+' | Where-Object { $_ })
+}
+
+function Find-OpcionesMenu {
+    <#
+        Las opciones en las que CADA palabra de -Texto empieza alguna de las
+        suyas: las de su texto, su grupo, su comando (Start-AndroidLog) o sus
+        palabras de busqueda (Busca: log, logcat...). Por el principio y no en
+        medio, para que "depur" encuentre depurar y "red" no encuentre
+        redistribuible. Por numero.
+    #>
+    param([AllowEmptyString()][string]$Texto, [object[]]$Opciones, [object[]]$Grupos)
+    $buscadas = @(Get-MenuPalabras $Texto)
+    if (-not $buscadas.Count) { return @() }
+    $res = foreach ($o in $Opciones) {
+        $g = @($Grupos | Where-Object { $_.Id -eq $o.Grupo })[0]
+        $suyas = @(Get-MenuPalabras "$($o.Texto) $($g.Nombre) $("$($o.Bat)" -replace '\.bat$', '') $($o.Busca)")
+        $faltan = @($buscadas | Where-Object { $b = $_; -not @($suyas | Where-Object { $_.StartsWith($b) }).Count })
+        if (-not $faltan.Count) { $o }
+    }
+    return @($res | Sort-Object Num)
+}
+
+function Get-PantallaBusqueda {
+    <#
+        Lo que se encontro (Find-OpcionesMenu), cada una con su grupo al lado.
+        Si es una sola, Intro la abre.
+    #>
+    param([string]$Texto, $Opciones, $Grupos)
+    $res = @(Find-OpcionesMenu -Texto $Texto -Opciones $Opciones -Grupos $Grupos)
+    $l = @(Get-MenuCabecera -Titulo ">   buscar '$Texto'")
+    $l += New-MenuLinea ''
+    foreach ($o in $res) {
+        $g = @($Grupos | Where-Object { $_.Id -eq $o.Grupo })[0]
+        $l += New-MenuLinea ("    {0,2}  {1}" -f $o.Num, $o.Texto).PadRight(54) '' $(if ($g) { $g.Nombre } else { '' }) 'DarkGray'
+    }
+    $l += New-MenuLinea ''
+    if ($res.Count -eq 1) { $l += New-MenuLinea "     Intro  abrir la $($res[0].Num)          q  salir" 'DarkGray' }
+    else { $l += New-MenuLinea '     Intro  volver          q  salir' 'DarkGray' }
+    $l += New-MenuLinea ''
+    return $l
+}
+
 function Resolve-EleccionMenu {
     <#
         Que hacer con lo que se escribe en el menu (-Texto), segun la pantalla en
-        la que se este (-Vista: '' la principal, TODAS, o el Id de un grupo).
-        Devuelve Accion y, segun ella, Grupo, Opcion o Mensaje:
+        la que se este (-Vista: '' la principal, TODAS, BUSCAR:<texto> o el Id de
+        un grupo). Devuelve Accion y, segun ella, Grupo, Opcion, Busqueda o
+        Mensaje:
 
           salir   q
-          volver  Intro dentro de un grupo (o de "todas")
+          volver  Intro dentro de un grupo, de "todas" o de una busqueda
           nada    Intro en la principal: se vuelve a pintar
-          grupo   su letra, desde cualquier pantalla
+          grupo   su letra o su nombre (android), desde cualquier pantalla
           todas   t
           opcion  su numero, desde cualquier pantalla: quien se lo sabe no
-                  tiene que pasar por el grupo
-          error   lo demas, con el porque
+                  tiene que pasar por el grupo. E Intro en una busqueda que
+                  encontro una sola
+          buscar  lo demas, si encuentra algo (Find-OpcionesMenu): log, apk...
+          error   lo que no se encuentra, con el porque
     #>
     param([AllowEmptyString()][string]$Texto, [string]$Vista, [object[]]$Opciones, [object[]]$Grupos)
     # Sin pasar a minusculas: -eq e -in ya no distinguen.
     $t = "$Texto".Trim()
-    $r = @{ Accion = 'error'; Grupo = $null; Opcion = $null; Mensaje = $null }
-    if (-not $t) { $r.Accion = $(if ($Vista) { 'volver' } else { 'nada' }) }
+    $r = @{ Accion = 'error'; Grupo = $null; Opcion = $null; Busqueda = $null; Mensaje = $null }
+    if (-not $t) {
+        $r.Accion = $(if ($Vista) { 'volver' } else { 'nada' })
+        if ($Vista -like 'BUSCAR:*') {
+            $res = @(Find-OpcionesMenu -Texto $Vista.Substring(7) -Opciones $Opciones -Grupos $Grupos)
+            if ($res.Count -eq 1) { $r.Accion = 'opcion'; $r.Opcion = $res[0] }
+        }
+    }
     elseif ($t -in @('q', 'salir', 'exit')) { $r.Accion = 'salir' }
-    elseif ($t -eq 't') { $r.Accion = 'todas' }
-    elseif ($g = @($Grupos | Where-Object { $_.Letra -eq $t })[0]) { $r.Accion = 'grupo'; $r.Grupo = $g }
+    elseif ($t -in @('t', 'todas')) { $r.Accion = 'todas' }
+    elseif ($g = @($Grupos | Where-Object { $_.Letra -eq $t -or (ConvertTo-MenuBusqueda $_.Nombre) -eq (ConvertTo-MenuBusqueda $t) })[0]) { $r.Accion = 'grupo'; $r.Grupo = $g }
     elseif ($t -match '^\d+$') {
         # Como texto y sin ceros delante: "07" es la 7, y un numero larguisimo
         # no revienta al convertirlo.
@@ -347,7 +415,10 @@ function Resolve-EleccionMenu {
         if ($o) { $r.Accion = 'opcion'; $r.Opcion = $o }
         else { $r.Mensaje = "No hay opcion $num." }
     }
-    else { $r.Mensaje = "'$("$Texto".Trim())' no es una opcion: una letra abre su grupo, y un numero va directo a la opcion." }
+    # Una letra suelta que no es de un grupo: buscarla encontraria casi todo.
+    elseif ($t.Length -lt 2) { $r.Mensaje = "'$t' no es una opcion: una letra abre su grupo, un numero va a su opcion, y una palabra la busca." }
+    elseif (@(Find-OpcionesMenu -Texto $t -Opciones $Opciones -Grupos $Grupos).Count) { $r.Accion = 'buscar'; $r.Busqueda = $t }
+    else { $r.Mensaje = "Nada con '$t'. Prueba con otra palabra (log, apk, proxy...), o con la t para verlas todas." }
     return [PSCustomObject]$r
 }
 
@@ -709,21 +780,22 @@ function Invoke-Opcion {
 $opciones = Get-Opciones
 $grupos = Get-Grupos
 
-# Donde se esta: '' la pantalla principal, TODAS, o el Id de un grupo. Despues
-# de una opcion se vuelve a la misma pantalla: el trabajo suele ser ir y venir
-# entre opciones del mismo grupo.
+# Donde se esta: '' la pantalla principal, TODAS, BUSCAR:<texto> o el Id de un
+# grupo. Despues de una opcion se vuelve a la misma pantalla: el trabajo suele
+# ser ir y venir entre opciones del mismo grupo.
 $vista = ''
 
 while ($true) {
     $estado = Get-EstadoRuntimes
     $lineas = if ($vista -eq 'TODAS') { Get-PantallaTodas -Opciones $opciones -Grupos $grupos -Estado $estado }
+              elseif ($vista -like 'BUSCAR:*') { Get-PantallaBusqueda -Texto $vista.Substring(7) -Opciones $opciones -Grupos $grupos }
               elseif ($vista) { Get-PantallaGrupo -Grupo @($grupos | Where-Object { $_.Id -eq $vista })[0] -Opciones $opciones -Estado $estado }
               else { Get-PantallaMenu -Opciones $opciones -Grupos $grupos -Estado $estado }
     Clear-Host
     Write-Host ""
     Write-MenuLineas -Lineas $lineas
 
-    $sel = Read-Host $(if ($vista) { "   Opcion" } else { "   Letra del grupo, o numero de la opcion" })
+    $sel = Read-Host $(if ($vista) { "   Opcion" } else { "   Letra, numero, o lo que buscas (log, apk, proxy...)" })
     $e = Resolve-EleccionMenu -Texto $sel -Vista $vista -Opciones $opciones -Grupos $grupos
 
     # Con if y no con switch: dentro de un switch, continue y break son del
@@ -732,6 +804,7 @@ while ($true) {
     if ($e.Accion -eq 'volver') { $vista = ''; continue }
     if ($e.Accion -eq 'todas') { $vista = 'TODAS'; continue }
     if ($e.Accion -eq 'grupo') { $vista = $e.Grupo.Id; continue }
+    if ($e.Accion -eq 'buscar') { $vista = "BUSCAR:$($e.Busqueda)"; continue }
     if ($e.Accion -eq 'nada') { continue }
     if ($e.Accion -eq 'error') {
         Write-Host ""
