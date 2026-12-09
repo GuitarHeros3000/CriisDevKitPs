@@ -333,6 +333,17 @@ revisa y arregla con phpcbf. Falta:
 - Un proyecto con su propio `.php-cs-fixer.dist.php` y `vendor\`.
 - En el equipo del trabajo: que la descarga pasa por el proxy.
 
+### 18. La consola del framework (opcion 85)
+
+Probado en casa con PHP 8.4 y un `artisan` de prueba: los argumentos llegan tal cual
+(`-v`, `--env=prod`, con espacios), desde la carpeta del proyecto y con su codigo de
+salida. Falta con proyectos de verdad:
+
+- Un Laravel: `migrate`, `make:controller`, y `tinker` y `serve` (interactivos, Ctrl+C).
+- Un Symfony: `bin/console cache:clear` y `debug:router`.
+- En el trabajo, un comando que salga a internet con `-ConProxy`, y que la app sigue
+  llegando a lo de `localhost`.
+
 
 ## Decisiones tomadas
 

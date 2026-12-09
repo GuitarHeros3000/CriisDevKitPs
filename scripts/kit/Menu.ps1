@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 58 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 59 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -138,6 +138,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 79; Grupo = 'PHP';       Texto = 'Depurar con Xdebug en VS Code'; Bat = 'Start-PhpDebug.bat'; Clave = $null; Pide = 'php-xdebug' }
     $ops += [PSCustomObject]@{ Num = 83; Grupo = 'PHP';       Texto = 'Analisis estatico (PHPStan)'; Bat = 'Start-PhpAnalyze.bat'; Clave = $null; Pide = 'php-analisis' }
     $ops += [PSCustomObject]@{ Num = 84; Grupo = 'PHP';       Texto = 'Estilo de codigo (revisar o arreglar)'; Bat = 'Start-PhpStyle.bat'; Clave = $null; Pide = 'php-estilo' }
+    $ops += [PSCustomObject]@{ Num = 85; Grupo = 'PHP';       Texto = 'Consola del framework (artisan, bin/console)'; Bat = 'Start-PhpConsole.bat'; Clave = $null; Pide = 'php-consola' }
 
     return $ops
 }
@@ -359,6 +360,18 @@ function Invoke-Opcion {
             if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
             $a = Read-Texto -Prompt "   Arreglarlo ademas de revisarlo? Antes guarda una copia de lo que cambie [s/N]"
             if ($a -and $a.Trim().ToLower().StartsWith('s')) { $argumentos += @('-Arreglar') }
+        }
+        'php-consola' {
+            Write-Host ""
+            Write-Host "   php artisan (Laravel), php bin/console (Symfony)... con el PHP que pide el proyecto." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
+            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+            $c = Read-Texto -Prompt "   Comando (p. ej. migrate, make:controller Factura; vacio = la lista)"
+            if ($c) {
+                # Como se parte lo escrito vive en lib\Php.ps1, con sus pruebas.
+                . (Join-Path $raiz 'lib\Php.ps1')
+                $argumentos += @('--') + @(ConvertFrom-PhpConsolaTexto -Texto $c)
+            }
         }
         'php-xdebug' {
             Write-Host ""
