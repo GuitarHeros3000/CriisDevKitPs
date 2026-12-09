@@ -332,6 +332,105 @@ Describe "Lo demas" {
         $v.Abis.Count | Should Be 0
     }
 
+    Context "lo que dice aapt, guardado por el hash de la APK" {
+        $sdk = Join-Path $RaizTmp 'badging-sdk'
+        New-Item -ItemType Directory -Path (Join-Path $sdk 'build-tools\34.0.0') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $sdk 'build-tools\34.0.0\aapt2.exe'), 'no se ejecuta: Invoke-NativeCommand va mockeado')
+        $cache = Join-Path $RaizTmp 'badging-cache'
+        $apk = Join-Path $RaizTmp 'badging-app.apk'
+        [IO.File]::WriteAllText($apk, 'apk uno')
+        $badging = "package: name='com.empresa.app' versionCode='1' versionName='1.0'`r`nsdkVersion:'26'`r`n"
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ ExitCode = 0; Output = $badging } }
+
+        It "la primera vez lanza aapt y lo guarda; la segunda, la misma APK, ya no" {
+            (Get-AndroidApkInfo -Apk $apk -Sdk $sdk -Cache $cache).Paquete | Should Be 'com.empresa.app'
+            Assert-MockCalled Invoke-NativeCommand -Times 1 -Exactly -Scope It
+            @(Get-ChildItem -LiteralPath $cache -Filter '*.txt').Count | Should Be 1
+            $i = Get-AndroidApkInfo -Apk $apk -Sdk $sdk -Cache $cache
+            $i.Paquete | Should Be 'com.empresa.app'
+            $i.MinSdk | Should Be 26
+            Assert-MockCalled Invoke-NativeCommand -Times 1 -Exactly -Scope It
+        }
+
+        It "otra APK (otro contenido) vuelve a lanzar aapt" {
+            [IO.File]::WriteAllText($apk, 'apk dos')
+            (Get-AndroidApkInfo -Apk $apk -Sdk $sdk -Cache $cache).Paquete | Should Be 'com.empresa.app'
+            Assert-MockCalled Invoke-NativeCommand -Times 1 -Exactly -Scope It
+        }
+
+        It "lo guardado que no se lee (roto) no vale: se lanza aapt y se sustituye" {
+            $h = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+            [IO.File]::WriteAllText((Join-Path $cache "$h.txt"), 'basura')
+            (Get-AndroidApkInfo -Apk $apk -Sdk $sdk -Cache $cache).Paquete | Should Be 'com.empresa.app'
+            Assert-MockCalled Invoke-NativeCommand -Times 1 -Exactly -Scope It
+            # Ya arreglado: la siguiente se lee de ahi.
+            [IO.File]::ReadAllText((Join-Path $cache "$h.txt")) | Should Match "package: name='com.empresa.app'"
+            @(Get-ChildItem -LiteralPath $cache -Filter '*.tmp').Count | Should Be 0
+        }
+
+        It "si aapt falla no se guarda nada" {
+            $c2 = Join-Path $RaizTmp 'badging-cache-fallo'
+            Mock Invoke-NativeCommand { [PSCustomObject]@{ ExitCode = 1; Output = 'ERROR: dump failed' } }
+            Get-AndroidApkInfo -Apk $apk -Sdk $sdk -Cache $c2 | Should BeNullOrEmpty
+            @(Get-ChildItem -LiteralPath $c2 -Filter '*.txt' -ErrorAction SilentlyContinue).Count | Should Be 0
+        }
+    }
+
+    Context "lo que dice aapt: con el hash que ya trae quien llama" {
+        $sdk = Join-Path $RaizTmp 'badging-sdk-h'
+        New-Item -ItemType Directory -Path (Join-Path $sdk 'build-tools\34.0.0') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $sdk 'build-tools\34.0.0\aapt2.exe'), 'no se ejecuta')
+        $cache = Join-Path $RaizTmp 'badging-cache-h'
+        $apk = Join-Path $RaizTmp 'badging-app-h.apk'
+        [IO.File]::WriteAllText($apk, 'apk con hash')
+        $h = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ ExitCode = 0; Output = "package: name='com.h'`r`n" } }
+        Mock Get-FileHash { throw 'no deberia calcularse' }
+
+        It "con -Hash no lo recalcula, y lo usa para guardar y para leer" {
+            (Get-AndroidApkInfo -Apk $apk -Sdk $sdk -Cache $cache -Hash $h).Paquete | Should Be 'com.h'
+            (Get-AndroidApkInfo -Apk $apk -Sdk $sdk -Cache $cache -Hash $h).Paquete | Should Be 'com.h'
+            Assert-MockCalled Invoke-NativeCommand -Times 1 -Exactly -Scope It
+            Test-Path -LiteralPath (Join-Path $cache "$($h.ToLowerInvariant()).txt") | Should Be $true
+        }
+
+        It "uno que no es un SHA-256 no se usa de nombre de archivo" {
+            # '..\x' saldria de la carpeta: se ignora y se calcula el bueno (aqui
+            # falla a proposito, asi que se lee con aapt y no se guarda nada).
+            (Get-AndroidApkInfo -Apk $apk -Sdk $sdk -Cache $cache -Hash '..\x').Paquete | Should Be 'com.h'
+            Test-Path -LiteralPath (Join-Path $RaizTmp 'x.txt') | Should Be $false
+            Assert-MockCalled Invoke-NativeCommand -Times 1 -Exactly -Scope It
+        }
+    }
+
+    Context "recortar lo guardado de aapt" {
+        $dir = Join-Path $RaizTmp 'badging-recorte'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $hace = [datetime]::UtcNow.AddDays(-10)
+        foreach ($n in 1..4) {
+            $f = Join-Path $dir ("{0}.txt" -f ("$n" * 64))
+            [IO.File]::WriteAllText($f, "package: name='p$n'")
+            (Get-Item -LiteralPath $f).LastWriteTimeUtc = $hace.AddHours($n)
+        }
+
+        It "deja solo las -Max usadas mas recientemente, y una leida ahora cuenta como reciente" {
+            # La 1 es la mas vieja, pero se usa ahora: debe quedarse.
+            $vieja = Join-Path $dir ("{0}.txt" -f ('1' * 64))
+            Mock Invoke-NativeCommand { throw 'no deberia lanzarse' }
+            (Get-AndroidApkInfo -Apk 'C:\no-existe.apk' -Sdk 'C:\no' -Cache $dir -Hash ('1' * 64)).Paquete | Should Be 'p1'
+            Save-AndroidApkBadging -Archivo (Join-Path $dir ("{0}.txt" -f ('5' * 64))) -Texto "package: name='p5'" -Max 3
+            $quedan = @(Get-ChildItem -LiteralPath $dir -Filter '*.txt' | ForEach-Object { $_.Name.Substring(0, 1) } | Sort-Object)
+            ($quedan -join ',') | Should Be '1,4,5'
+            Test-Path -LiteralPath $vieja | Should Be $true
+            @(Get-ChildItem -LiteralPath $dir -Filter '*.tmp').Count | Should Be 0
+        }
+    }
+
+    It "Start-AndroidEmulator le pasa el hash que ya calcula (no hashea la APK dos veces)" {
+        $txt = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Raw
+        $txt | Should Match 'Get-AndroidApkInfo -Apk \$Apk -Sdk \$AndroidSdk -Hash \$hashApk'
+    }
+
     It "de apksigner --print-certs saca el DN y las huellas SHA-256/SHA-1 por firmante" {
         $salida = @(
             'Verifies'

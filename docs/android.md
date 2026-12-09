@@ -61,6 +61,12 @@ compara el hash de la APK con el de la ultima vez y, si coincide y la app sigue 
 no reinstala. Se guarda por telefono y paquete en
 `%LOCALAPPDATA%\CriisDevKit\android-apk-instaladas.txt`.
 
+Con el mismo hash se ahorra tambien leer la APK con `aapt` (su paquete, su minSdk...):
+lo que dijo de una APK se guarda en `%LOCALAPPDATA%\CriisDevKit\android-apk-badging`
+y, si la APK es identica, se lee de ahi en vez de lanzar `aapt` otra vez. Vale para
+abrirla, para ver lo que escribe (62) y para inspeccionarla (68). Se guardan las 100
+usadas mas recientemente; borrar esa carpeta no rompe nada.
+
 La opcion **61** abre solo el telefono, sin compilar nada. La **62** y la **63**, mas
 abajo: ver lo que escribe la app, y depurarla en VS Code. La **64** limpia la cache de
 Gradle (`Clear-AndroidGradle.bat`) cuando una compilacion se queda rara: para los
