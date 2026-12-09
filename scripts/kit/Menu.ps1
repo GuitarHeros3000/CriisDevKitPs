@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 54 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 55 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -123,6 +123,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 73; Grupo = 'ANDROID';   Texto = 'Firmar una APK'; Bat = 'Start-AndroidSign.bat'; Clave = $null; Pide = 'android-firmar' }
     $ops += [PSCustomObject]@{ Num = 74; Grupo = 'ANDROID';   Texto = 'Traer un archivo del telefono (o shell)'; Bat = 'Start-AndroidPull.bat'; Clave = $null; Pide = 'android-pull' }
     $ops += [PSCustomObject]@{ Num = 80; Grupo = 'ANDROID';   Texto = 'Abrir un enlace en la app (deep link)'; Bat = 'Start-AndroidLink.bat'; Clave = $null; Pide = 'android-enlace' }
+    $ops += [PSCustomObject]@{ Num = 81; Grupo = 'ANDROID';   Texto = 'Ajustes del telefono para probar'; Bat = 'Start-AndroidSettings.bat'; Clave = $null; Pide = 'android-ajustes' }
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini).
@@ -445,6 +446,26 @@ function Invoke-Opcion {
             $r = Read-Texto -Prompt "   Enlace (p. ej. miapp://producto/42)"
             if (-not $r) { return }
             $argumentos = @('-Url', $r.Trim().Trim('"'))
+        }
+        'android-ajustes' {
+            Write-Host ""
+            Write-Host "   El telefono tiene que estar abierto. Todo se puede deshacer con la 'r'." -ForegroundColor DarkGray
+            Write-Host "     1 tema oscuro      2 tema claro" -ForegroundColor DarkGray
+            Write-Host "     3 letra grande     4 letra la mas grande    5 letra normal" -ForegroundColor DarkGray
+            Write-Host "     6 sin red          7 con red" -ForegroundColor DarkGray
+            Write-Host "     8 sin animaciones  9 con animaciones" -ForegroundColor DarkGray
+            Write-Host "     i idioma de la app      r dejarlo todo como estaba      Intro: solo ver como esta" -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Que cambiar (uno o varios, p. ej. 1 6)"
+            # Lo que significa cada numero vive en lib\Android.ps1, con sus pruebas.
+            . (Join-Path $raiz 'lib\Android.ps1')
+            $el = ConvertFrom-AndroidAjustesEleccion -Texto $r
+            if ($el.Error) { Write-Host "   $($el.Error)" -ForegroundColor Yellow; return }
+            $argumentos = @($el.Argumentos)
+            if ($el.PideIdioma) {
+                $i = Read-Texto -Prompt "   Idioma (p. ej. ar, en-US, fr; 'sistema' = el del telefono)"
+                if (-not $i) { return }
+                $argumentos += @('-Idioma', $i)
+            }
         }
         'android-captura' {
             Write-Host ""

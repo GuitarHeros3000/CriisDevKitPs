@@ -277,6 +277,22 @@ lector equivalente (con mutacion); falta con un telefono y una app con deep link
 - Con la app ya delante y la actividad en `singleTop`: "la app ya estaba delante".
 - `-SinPaquete` con un `https://` no verificado: sale el navegador o el selector.
 
+### 14. Ajustes del telefono para probar (opcion 81)
+
+Probado con un telefono de mentira que responde como el de verdad (las salidas,
+sacadas del codigo de Android) y el paso por Windows con un .exe de verdad (con
+mutacion); falta con telefonos de verdad, uno Android 14 (`-Api 34`) y uno Android 8:
+
+- En el 14: `-Tema oscuro -Letra 1,3 -Red no -Animaciones no -Idioma ar` cambia los
+  cinco, la app abierta se rehace al momento, y en arabe se ve de derecha a izquierda.
+- `-Restaurar` lo deja todo como estaba, y el archivo de
+  `/data/local/tmp/criisdevkit-ajustes.txt` desaparece.
+- Cerrar el emulador entre medias (o cambiar de PC con un movil USB) y que `-Restaurar`
+  siga sabiendo como estaba.
+- En el 8: tema, letra y animaciones si; idioma y red dicen que hace falta uno mas
+  nuevo, sin tocar nada.
+- Un movil de verdad que no deje escribir en `/data/local/tmp`: no cambia nada y lo dice.
+
 
 ## Decisiones tomadas
 

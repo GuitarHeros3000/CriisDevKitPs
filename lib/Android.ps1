@@ -2354,8 +2354,8 @@ function Resolve-AndroidDeviceSerie {
         el primero que haya si ninguno es del kit.
 
         Devuelve Serie (la elegida, o $null) y Motivo (el mensaje para el usuario
-        cuando Serie es $null). Lo comparten quitar/limpiar la app (opcion 65) y
-        traer archivos / shell (opcion 74).
+        cuando Serie es $null). Lo comparten quitar/limpiar la app (opcion 65),
+        traer archivos / shell (74), abrir un enlace (80) y los ajustes (81).
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Adb,
@@ -2386,7 +2386,8 @@ function Get-AndroidPaqueteDelProyecto {
         El paquete (com.empresa.app) de la app de un proyecto, leido de la APK que
         se compilo (es lo mismo que se instala), o $null si aun no hay APK. Sin
         -Path, el ultimo proyecto de Start-AndroidApp. Lo usan ver el registro
-        (62) y abrir un enlace (80). Necesita lib\Project.ps1 cargado.
+        (62), abrir un enlace (80) y el idioma de los ajustes (81). Necesita
+        lib\Project.ps1 cargado.
     #>
     param([string]$Path, [string]$Sdk = $AndroidSdk)
     if (-not $Path) { $Path = Get-AndroidLastProject }
@@ -2470,6 +2471,446 @@ function ConvertFrom-AmStartOutput {
         Ms        = if ($ms.Success) { [int]$ms.Groups[1].Value } else { $null }
         Mensaje   = if ($err.Success) { $err.Groups[1].Value.Trim() } else { $null }
     }
+}
+
+# --------------------------------------------------------------------------
+# Ajustes del telefono para probar (opcion 81): tema, letra, red, animaciones
+# e idioma de la app, y dejarlos como estaban
+# --------------------------------------------------------------------------
+
+# Donde apunta el TELEFONO como estaba cada ajuste antes de que el kit lo
+# cambiara. En el propio telefono y no en el PC: un emulador que se borra se
+# lleva las dos cosas a la vez, un movil USB se puede dejar como estaba desde
+# otro PC, y dos emuladores que usan el mismo puerto (emulator-5554) en dias
+# distintos no se confunden.
+$AndroidAjustesArchivo = '/data/local/tmp/criisdevkit-ajustes.txt'
+
+# Las tres escalas de animacion de las Opciones de desarrollador. Van juntas:
+# para el usuario son "las animaciones".
+$AndroidAjustesAnimaciones = @('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale')
+
+function Invoke-AndroidShell {
+    <#
+        "adb -s <serie> shell ..." y su salida como texto. Es lo unico que toca
+        el telefono en los ajustes: las pruebas lo cambian por un telefono de
+        mentira. Los argumentos le llegan al sh del telefono: lo que venga de
+        fuera, por ConvertTo-AdbShellArg.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Adb,
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [string[]]$Argumentos = @()
+    )
+    $r = Invoke-NativeCommand -FilePath $Adb -Arguments (@('-s', $Serie, 'shell') + $Argumentos) -Quiet
+    return ([string]$r.Output).Trim()
+}
+
+function ConvertTo-AndroidAjusteNumero {
+    <#
+        Una escala de Android (letra, animaciones) como numero. Sin valor ('null':
+        nunca se toco) es la de fabrica, 1. $null si no es un numero.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    if ([string]::IsNullOrEmpty($Texto) -or $Texto -eq 'null') { return 1.0 }
+    $n = 0.0
+    if ([double]::TryParse($Texto, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { return $n }
+    return $null
+}
+
+function Test-AndroidAjusteIgual {
+    <#
+        Si dos valores de un ajuste son el mismo para Android: las escalas como
+        numero ('null' = 1, '1' = '1.0'), lo demas como texto sin distinguir
+        mayusculas.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Clave, [AllowEmptyString()][string]$A, [AllowEmptyString()][string]$B)
+    if ($Clave -eq 'letra' -or $Clave -like 'anim.*') {
+        $x = ConvertTo-AndroidAjusteNumero $A
+        $y = ConvertTo-AndroidAjusteNumero $B
+        return ($null -ne $x -and $null -ne $y -and [math]::Abs($x - $y) -lt 0.001)
+    }
+    return [string]::Equals("$A", "$B", [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Get-AndroidAjusteNombre {
+    <# El nombre de una clave para el usuario: anim.* son "Animaciones". #>
+    param([Parameter(Mandatory=$true)][string]$Clave)
+    if ($Clave -eq 'tema') { return 'Tema' }
+    if ($Clave -eq 'letra') { return 'Letra' }
+    if ($Clave -eq 'red') { return 'Red' }
+    if ($Clave -like 'anim.*') { return 'Animaciones' }
+    if ($Clave -like 'idioma:*') { return "Idioma de $($Clave.Substring(7))" }
+    return $Clave
+}
+
+function Read-AndroidAjuste {
+    <#
+        Lo que vale ahora un ajuste en el telefono, tal cual lo dice Android.
+        Devuelve Valor ($null si no se pudo leer), Error (por que, corto, para
+        el usuario), SinApp ($true si es el idioma de una app que no esta) y
+        Viejo ($true si es que ese Android no lo tiene: la salida es abrir la
+        app en uno mas nuevo, y eso se dice una vez y no en cada ajuste).
+
+          tema          cmd uimode night                yes | no | auto | custom_...
+          letra         settings get system font_scale  1.3, o null (nunca se toco: 1)
+          red           cmd connectivity airplane-mode  enabled (modo avion) | disabled
+          anim.<clave>  settings get global <clave>     0, 0.5, 1... o null (1)
+          idioma:<app>  cmd locale get-app-locales      es-ES,en, o '' (el del telefono)
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Adb,
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [Parameter(Mandatory=$true)][string]$Clave
+    )
+    $valor = $null; $err = $null; $sinApp = $false; $viejo = $false
+    if ($Clave -eq 'tema') {
+        $o = Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos @('cmd', 'uimode', 'night')
+        $m = [regex]::Match($o, '(?m)^Night mode:\s*(\S+)')
+        if ($m.Success) { $valor = $m.Groups[1].Value } else { $err = 'este telefono no deja cambiar el tema desde fuera' }
+    }
+    elseif ($Clave -eq 'letra' -or $Clave -like 'anim.*') {
+        $ns = 'global'; $k = $Clave.Substring(5)
+        if ($Clave -eq 'letra') { $ns = 'system'; $k = 'font_scale' }
+        $o = Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos @('settings', 'get', $ns, (ConvertTo-AdbShellArg $k))
+        $m = [regex]::Match($o, '(?m)^(null|\d+(\.\d+)?)\s*$')
+        if ($m.Success) { $valor = $m.Groups[1].Value } else { $err = "no se pudo leer ($o)" }
+    }
+    elseif ($Clave -eq 'red') {
+        $o = Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos @('cmd', 'connectivity', 'airplane-mode')
+        $m = [regex]::Match($o, '(?m)^\s*(enabled|disabled)\s*$')
+        if ($m.Success) { $valor = $m.Groups[1].Value } else { $err = 'en este Android no se puede desde fuera (hace falta el 9 o mas nuevo; a mano, el modo avion)'; $viejo = $true }
+    }
+    elseif ($Clave -like 'idioma:*') {
+        $app = $Clave.Substring(7)
+        $o = Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos @('cmd', 'locale', 'get-app-locales', (ConvertTo-AdbShellArg $app))
+        $m = [regex]::Match($o, 'are \[([^\]]*)\]')
+        if ($m.Success) { $valor = $m.Groups[1].Value }
+        elseif ($o -match 'Unknown package') { $err = "$app no esta instalada en este telefono"; $sinApp = $true }
+        else { $err = 'en este Android no hay idioma por app (llego en el 13)'; $viejo = $true }
+    }
+    else { throw "Ajuste desconocido: $Clave" }
+    return [PSCustomObject]@{ Valor = $valor; Error = $err; SinApp = $sinApp; Viejo = $viejo }
+}
+
+function Write-AndroidAjuste {
+    <#
+        Pone un ajuste a un valor tal cual lo entiende Android (el que devuelve
+        Read-AndroidAjuste). En letra y animaciones, 'null' borra el ajuste: el
+        de fabrica. En el idioma, '' quita el de la app (vuelve al del telefono).
+        No comprueba nada: quien llama lo vuelve a leer.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Adb,
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [Parameter(Mandatory=$true)][string]$Clave,
+        [AllowEmptyString()][string]$Valor
+    )
+    if ($Clave -eq 'tema') { $a = @('cmd', 'uimode', 'night', (ConvertTo-AdbShellArg $Valor)) }
+    elseif ($Clave -eq 'red') { $a = @('cmd', 'connectivity', 'airplane-mode', $(if ($Valor -eq 'enabled') { 'enable' } else { 'disable' })) }
+    elseif ($Clave -eq 'letra' -or $Clave -like 'anim.*') {
+        $ns = 'global'; $k = $Clave.Substring(5)
+        if ($Clave -eq 'letra') { $ns = 'system'; $k = 'font_scale' }
+        if ([string]::IsNullOrEmpty($Valor) -or $Valor -eq 'null') { $a = @('settings', 'delete', $ns, (ConvertTo-AdbShellArg $k)) }
+        else { $a = @('settings', 'put', $ns, (ConvertTo-AdbShellArg $k), (ConvertTo-AdbShellArg $Valor)) }
+    }
+    elseif ($Clave -like 'idioma:*') {
+        # Sin --locales, Android le quita el idioma propio a la app.
+        $a = @('cmd', 'locale', 'set-app-locales', (ConvertTo-AdbShellArg $Clave.Substring(7)))
+        if ($Valor) { $a += @('--locales', (ConvertTo-AdbShellArg $Valor)) }
+    }
+    else { throw "Ajuste desconocido: $Clave" }
+    [void](Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos $a)
+}
+
+function ConvertFrom-AndroidAjustesGuardados {
+    <#
+        Lo apuntado en el telefono (una linea clave=valor por ajuste que cambio
+        el kit, con el valor de ANTES) como diccionario ordenado. Solo cuentan
+        las claves conocidas: un "cat: ...: No such file" no es un ajuste.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $g = [ordered]@{}
+    foreach ($m in [regex]::Matches("$Texto", '(?m)^(tema|letra|red|anim\.[a-z_]+|idioma:[A-Za-z0-9_.]+)=([^\r\n]*)')) {
+        if (-not $g.Contains($m.Groups[1].Value)) { $g[$m.Groups[1].Value] = $m.Groups[2].Value }
+    }
+    return $g
+}
+
+function Read-AndroidAjustesGuardados {
+    <# Lo apuntado en el telefono (ConvertFrom-AndroidAjustesGuardados); vacio si no hay nada. #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Adb,
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [string]$Archivo = $AndroidAjustesArchivo
+    )
+    return (ConvertFrom-AndroidAjustesGuardados -Texto (Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos @('cat', $Archivo)))
+}
+
+function Save-AndroidAjustesGuardados {
+    <#
+        Apunta en el telefono como estaba cada ajuste (o borra el archivo si ya
+        no queda nada que deshacer), y lo vuelve a leer para comprobarlo:
+        $true si quedo bien. Sin esa comprobacion, un telefono donde no se
+        pudiera escribir cambiaria los ajustes sin forma de volver atras.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Adb,
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [Parameter(Mandatory=$true)][AllowEmptyCollection()][System.Collections.IDictionary]$Guardados,
+        [string]$Archivo = $AndroidAjustesArchivo
+    )
+    if ($Guardados.Count) {
+        $lineas = @($Guardados.Keys | ForEach-Object { ConvertTo-AdbShellArg "$_=$($Guardados[$_])" })
+        [void](Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos (@('printf', (ConvertTo-AdbShellArg '%s\n')) + $lineas + @('>', $Archivo)))
+    }
+    else { [void](Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos @('rm', '-f', $Archivo)) }
+
+    $leido = Read-AndroidAjustesGuardados -Adb $Adb -Serie $Serie -Archivo $Archivo
+    if ($leido.Count -ne $Guardados.Count) { return $false }
+    foreach ($k in $Guardados.Keys) {
+        if (-not $leido.Contains($k) -or "$($leido[$k])" -cne "$($Guardados[$k])") { return $false }
+    }
+    return $true
+}
+
+function Set-AndroidAjustesPrueba {
+    <#
+        Cambia ajustes del telefono para probar la app. ANTES apunta en el
+        telefono como estaba cada uno, y solo la primera vez: cambiar el tema dos
+        veces no pierde el de antes del kit. Si no se puede apuntar, no cambia
+        nada. Lo que acaba otra vez como estaba deja de estar apuntado.
+
+        -Cambios: clave -> valor de Android (los de Read-AndroidAjuste), como
+        los da Get-AndroidAjustesPedidos. Devuelve una fila por clave, en el
+        mismo orden: Clave, Antes (el de antes del kit), Ahora (lo que se lee
+        despues), Ok, Error y Viejo (ese Android no lo tiene).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Adb,
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [Parameter(Mandatory=$true)][System.Collections.IDictionary]$Cambios,
+        [string]$Archivo = $AndroidAjustesArchivo
+    )
+    $g = Read-AndroidAjustesGuardados -Adb $Adb -Serie $Serie -Archivo $Archivo
+    $filas = [ordered]@{}
+    foreach ($k in @($Cambios.Keys)) {
+        $l = Read-AndroidAjuste -Adb $Adb -Serie $Serie -Clave $k
+        if ($l.Error) { $filas[$k] = [PSCustomObject]@{ Clave = $k; Antes = $null; Ahora = $null; Ok = $false; Error = $l.Error; Viejo = $l.Viejo }; continue }
+        if (-not $g.Contains($k)) { $g[$k] = $l.Valor }
+        $filas[$k] = $null
+    }
+    $aCambiar = @($filas.Keys | Where-Object { $null -eq $filas[$_] })
+
+    # Primero se apunta y despues se cambia: si algo se corta a medias, se puede deshacer.
+    if ($aCambiar.Count -and -not (Save-AndroidAjustesGuardados -Adb $Adb -Serie $Serie -Guardados $g -Archivo $Archivo)) {
+        foreach ($k in $aCambiar) {
+            $filas[$k] = [PSCustomObject]@{ Clave = $k; Antes = $null; Ahora = $null; Ok = $false; Error = "no se pudo apuntar en el telefono como estaba ($Archivo): no se cambia nada"; Viejo = $false }
+        }
+        return @($filas.Values)
+    }
+
+    $quitados = 0
+    foreach ($k in $aCambiar) {
+        Write-AndroidAjuste -Adb $Adb -Serie $Serie -Clave $k -Valor $Cambios[$k]
+        $d = Read-AndroidAjuste -Adb $Adb -Serie $Serie -Clave $k
+        $ok = (-not $d.Error) -and (Test-AndroidAjusteIgual -Clave $k -A $d.Valor -B $Cambios[$k])
+        $filas[$k] = [PSCustomObject]@{
+            Clave = $k; Antes = $g[$k]; Ahora = $d.Valor; Ok = $ok
+            Error = $(if ($ok) { $null } elseif ($d.Error) { $d.Error } else { 'el telefono no lo cambio' }); Viejo = $d.Viejo
+        }
+        if (-not $d.Error -and (Test-AndroidAjusteIgual -Clave $k -A $d.Valor -B $g[$k])) { $g.Remove($k); $quitados++ }
+    }
+    if ($quitados) { [void](Save-AndroidAjustesGuardados -Adb $Adb -Serie $Serie -Guardados $g -Archivo $Archivo) }
+    return @($filas.Values)
+}
+
+function Restore-AndroidAjustesPrueba {
+    <#
+        Deja como estaba todo lo que cambio el kit en este telefono (lo apuntado
+        por Set-AndroidAjustesPrueba). Lo que vuelve bien deja de estar
+        apuntado; lo que no, sigue apuntado para reintentar. El idioma de una
+        app que ya no esta cuenta como hecho: no hay a quien devolverselo.
+        Devuelve una fila por clave: Clave, Antes, Ahora, Ok, Error y Viejo.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Adb,
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [string]$Archivo = $AndroidAjustesArchivo
+    )
+    $g = Read-AndroidAjustesGuardados -Adb $Adb -Serie $Serie -Archivo $Archivo
+    if (-not $g.Count) { return @() }
+    $filas = @()
+    foreach ($k in @($g.Keys)) {
+        Write-AndroidAjuste -Adb $Adb -Serie $Serie -Clave $k -Valor $g[$k]
+        $d = Read-AndroidAjuste -Adb $Adb -Serie $Serie -Clave $k
+        $ok = $d.SinApp -or ((-not $d.Error) -and (Test-AndroidAjusteIgual -Clave $k -A $d.Valor -B $g[$k]))
+        $filas += [PSCustomObject]@{
+            Clave = $k; Antes = $g[$k]; Ahora = $d.Valor; Ok = $ok
+            Error = $(if ($ok) { $null } elseif ($d.Error) { $d.Error } else { 'el telefono no lo cambio' }); Viejo = $d.Viejo
+        }
+    }
+    foreach ($f in $filas) { if ($f.Ok) { $g.Remove($f.Clave) } }
+    [void](Save-AndroidAjustesGuardados -Adb $Adb -Serie $Serie -Guardados $g -Archivo $Archivo)
+    return $filas
+}
+
+function Format-AndroidAjuste {
+    <#
+        Un ajuste para ensenarlo: -Tipo tema | letra | red | animaciones | idioma
+        y -Valores, clave -> valor de Android (las animaciones son tres claves
+        y se ensenan juntas).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Tipo, [Parameter(Mandatory=$true)][hashtable]$Valores)
+    $v = "$(@($Valores.Values)[0])"
+    if ($Tipo -eq 'tema') {
+        if ($v -eq 'yes') { return 'oscuro' }
+        if ($v -eq 'no') { return 'claro' }
+        if ($v -eq 'auto') { return 'automatico (segun la hora)' }
+        if ($v -like 'custom*') { return 'programado' }
+        return $v
+    }
+    if ($Tipo -eq 'letra') {
+        $n = ConvertTo-AndroidAjusteNumero $v
+        if ($null -eq $n) { return $v }
+        if ([math]::Abs($n - 1) -lt 0.001) { return 'normal' }
+        return 'x' + $n.ToString('0.0##', [Globalization.CultureInfo]::InvariantCulture)
+    }
+    if ($Tipo -eq 'red') { if ($v -eq 'enabled') { return 'no (modo avion)' }; return 'si' }
+    if ($Tipo -eq 'animaciones') {
+        $ns = @($Valores.Values | ForEach-Object { ConvertTo-AndroidAjusteNumero "$_" })
+        if (-not @($ns | Where-Object { $null -eq $_ -or $_ -ne 0 }).Count) { return 'no' }
+        if (-not @($ns | Where-Object { $null -eq $_ -or [math]::Abs($_ - 1) -ge 0.001 }).Count) { return 'si' }
+        return 'a otra velocidad'
+    }
+    if ($Tipo -eq 'idioma') { if ($v) { return $v }; return 'el del telefono' }
+    throw "Tipo de ajuste desconocido: $Tipo"
+}
+
+function Get-AndroidAjustesEstado {
+    <#
+        Como esta cada ajuste de prueba, para ensenarlo: una fila por ajuste
+        (Tema, Letra, Red, Animaciones y el idioma de la app de -Paquete) con
+        Nombre, Valor, Antes (como estaba antes del kit, solo si lo cambio el
+        kit) y Error (si no se pudo leer). Salen tambien los idiomas de otras
+        apps que el kit cambio, para que se vean y se puedan deshacer.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Adb,
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [string]$Paquete,
+        [string]$Archivo = $AndroidAjustesArchivo
+    )
+    $g = Read-AndroidAjustesGuardados -Adb $Adb -Serie $Serie -Archivo $Archivo
+    $grupos = @(
+        [PSCustomObject]@{ Nombre = 'Tema'; Tipo = 'tema'; Claves = @('tema') }
+        [PSCustomObject]@{ Nombre = 'Letra'; Tipo = 'letra'; Claves = @('letra') }
+        [PSCustomObject]@{ Nombre = 'Red'; Tipo = 'red'; Claves = @('red') }
+        [PSCustomObject]@{ Nombre = 'Animaciones'; Tipo = 'animaciones'; Claves = @($AndroidAjustesAnimaciones | ForEach-Object { "anim.$_" }) }
+    )
+    $apps = @()
+    if ($Paquete) { $apps += $Paquete }
+    foreach ($k in $g.Keys) { if ($k -like 'idioma:*' -and $apps -notcontains $k.Substring(7)) { $apps += $k.Substring(7) } }
+    foreach ($a in $apps) {
+        $grupos += [PSCustomObject]@{ Nombre = $(if ($a -eq $Paquete) { 'Idioma de la app' } else { "Idioma de $a" }); Tipo = 'idioma'; Claves = @("idioma:$a") }
+    }
+
+    foreach ($gr in $grupos) {
+        $vals = @{}; $err = $null; $viejo = $false
+        foreach ($k in $gr.Claves) {
+            $l = Read-AndroidAjuste -Adb $Adb -Serie $Serie -Clave $k
+            if ($l.Error) { $err = $l.Error; $viejo = $l.Viejo; break }
+            $vals[$k] = $l.Valor
+        }
+        if ($err) { [PSCustomObject]@{ Nombre = $gr.Nombre; Valor = $null; Antes = $null; Error = $err; Viejo = $viejo }; continue }
+        $antes = $null
+        if (@($gr.Claves | Where-Object { $g.Contains($_) }).Count) {
+            $previos = @{}
+            foreach ($k in $gr.Claves) { $previos[$k] = $(if ($g.Contains($k)) { $g[$k] } else { $vals[$k] }) }
+            $antes = Format-AndroidAjuste -Tipo $gr.Tipo -Valores $previos
+        }
+        [PSCustomObject]@{ Nombre = $gr.Nombre; Valor = (Format-AndroidAjuste -Tipo $gr.Tipo -Valores $vals); Antes = $antes; Error = $null; Viejo = $false }
+    }
+}
+
+function Get-AndroidAjustesPedidos {
+    <#
+        Lo que pide el usuario (-Tema oscuro, -Letra 1,3, -Red no...) como
+        claves y valores de Android para Set-AndroidAjustesPrueba. Devuelve
+        Cambios (ordenado) y Errores: lo que no se entiende se dice ANTES de
+        tocar el telefono. El idioma es el de una app: necesita -Paquete.
+    #>
+    param([string]$Tema, [string]$Idioma, [string]$Letra, [string]$Red, [string]$Animaciones, [string]$Paquete)
+    $c = [ordered]@{}; $e = @()
+    if ($Tema) {
+        $t = $Tema.Trim().ToLowerInvariant()
+        if ($t -eq 'oscuro') { $c['tema'] = 'yes' }
+        elseif ($t -eq 'claro') { $c['tema'] = 'no' }
+        elseif ($t -eq 'auto' -or $t -eq 'automatico') { $c['tema'] = 'auto' }
+        else { $e += "Tema: oscuro, claro o auto; no '$Tema'." }
+    }
+    if ($Letra) {
+        $t = $Letra.Trim() -replace ',', '.'
+        if ($t -eq 'normal') { $t = '1' }
+        $n = 0.0
+        if ([double]::TryParse($t, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$n) -and $n -ge 0.5 -and $n -le 2) {
+            $c['letra'] = $n.ToString('0.0##', [Globalization.CultureInfo]::InvariantCulture)
+        }
+        else { $e += "Letra: un numero de 0,5 a 2 (1 = normal, 1,3 = grande, 2 = la mas grande); no '$Letra'." }
+    }
+    if ($Red) {
+        $t = $Red.Trim().ToLowerInvariant()
+        if ($t -eq 'no') { $c['red'] = 'enabled' }
+        elseif ($t -eq 'si') { $c['red'] = 'disabled' }
+        else { $e += "Red: no (modo avion) o si; no '$Red'." }
+    }
+    if ($Animaciones) {
+        $t = $Animaciones.Trim().ToLowerInvariant()
+        if ($t -eq 'no' -or $t -eq 'si') { foreach ($k in $AndroidAjustesAnimaciones) { $c["anim.$k"] = $(if ($t -eq 'no') { '0' } else { '1' }) } }
+        else { $e += "Animaciones: no o si; no '$Animaciones'." }
+    }
+    if ($Idioma) {
+        $tags = @($Idioma.Split(',') | ForEach-Object { $_.Trim() -replace '_', '-' } | Where-Object { $_ })
+        $malas = @($tags | Where-Object { $_ -notmatch '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$' })
+        if (-not $Paquete) { $e += "Idioma: no se sabe de que app (compilala primero con Start-AndroidApp, o di cual con -Paquete com.empresa.app)." }
+        elseif ($Idioma.Trim() -eq 'sistema') { $c["idioma:$Paquete"] = '' }
+        elseif ($tags.Count -and -not $malas.Count) { $c["idioma:$Paquete"] = $tags -join ',' }
+        else { $e += "Idioma: una etiqueta como es, en-US, ar o pt-BR (varias, separadas por comas), o 'sistema' para el del telefono; no '$Idioma'." }
+    }
+    return [PSCustomObject]@{ Cambios = $c; Errores = $e }
+}
+
+function ConvertFrom-AndroidAjustesEleccion {
+    <#
+        Lo que se elige en el menu (opcion 81: "1 6", "3,8", "r", "i"...) como
+        argumentos de Start-AndroidSettings. Devuelve Argumentos, PideIdioma
+        (hay que preguntar cual) y Error (lo que no se entiende, o dos que se
+        contradicen).
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $mapa = @{
+        '1' = @('-Tema', 'oscuro');     '2' = @('-Tema', 'claro')
+        '3' = @('-Letra', '1.3');       '4' = @('-Letra', '2');      '5' = @('-Letra', '1')
+        '6' = @('-Red', 'no');          '7' = @('-Red', 'si')
+        '8' = @('-Animaciones', 'no');  '9' = @('-Animaciones', 'si')
+    }
+    $toks = @("$Texto".ToLowerInvariant() -split '[\s,;]+' | Where-Object { $_ })
+    $res = @(); $pide = $false; $de = @{}
+    foreach ($t in $toks) {
+        if ($t -eq 'r') {
+            if ($toks.Count -gt 1) { return [PSCustomObject]@{ Argumentos = @(); PideIdioma = $false; Error = "La 'r' (dejarlo como estaba) va sola." } }
+            $res = @('-Restaurar'); continue
+        }
+        if ($t -eq 'i') { $pide = $true; continue }
+        if (-not $mapa.ContainsKey($t)) { return [PSCustomObject]@{ Argumentos = @(); PideIdioma = $false; Error = "No hay opcion '$t': elige numeros del 1 al 9, 'i' o 'r'." } }
+        $par = $mapa[$t]
+        if ($de.ContainsKey($par[0])) {
+            if ($mapa[$de[$par[0]]][1] -ne $par[1]) { return [PSCustomObject]@{ Argumentos = @(); PideIdioma = $false; Error = "La $($de[$par[0]]) y la $t se contradicen: elige una." } }
+            continue
+        }
+        $de[$par[0]] = $t
+        $res += $par
+    }
+    return [PSCustomObject]@{ Argumentos = $res; PideIdioma = $pide; Error = $null }
 }
 
 function Get-AndroidUninstallResult {

@@ -1807,6 +1807,327 @@ public static class AdbFalso { public static void Main(string[] a) { foreach (va
     }
 }
 
+Describe "Ajustes del telefono para probar (opcion 81)" {
+
+    # Lo que haria el sh del telefono con lo que le llega de adb: partir por
+    # espacios, '...' literal y \x como x fuera de las comillas. Un > & ; | <
+    # sin comillas es un operador, no texto: sale como <>> <&>...
+    function Split-ShTelefono {
+        param([string]$Linea)
+        $toks = New-Object System.Collections.Generic.List[string]
+        $sb = New-Object System.Text.StringBuilder; $en = $false; $hay = $false
+        for ($i = 0; $i -lt $Linea.Length; $i++) {
+            $c = $Linea[$i]
+            if ($en) { if ($c -eq "'") { $en = $false } else { [void]$sb.Append($c) }; continue }
+            if ($c -eq "'") { $en = $true; $hay = $true; continue }
+            if ($c -eq '\' -and $i + 1 -lt $Linea.Length) { $i++; [void]$sb.Append($Linea[$i]); $hay = $true; continue }
+            if ('>&;|<'.IndexOf($c) -ge 0 -or $c -eq ' ') {
+                if ($hay) { $toks.Add($sb.ToString()); [void]$sb.Clear(); $hay = $false }
+                if ($c -ne ' ') { $toks.Add("<$c>") }
+                continue
+            }
+            [void]$sb.Append($c); $hay = $true
+        }
+        if ($hay) { $toks.Add($sb.ToString()) }
+        return $toks.ToArray()
+    }
+
+    # Un telefono de mentira: los ajustes en $script:Tel, y lo que entiende cada
+    # orden como la de verdad (sus mismas salidas, sacadas del codigo de Android).
+    # Con SinLocale es un Android 12 (sin idioma por app), con SinAvion uno de
+    # antes del 9, con TemaBloqueado no deja cambiar el tema, y con SinEscribir
+    # no se puede escribir en /data/local/tmp.
+    function Nuevo-Telefono {
+        param([switch]$SinLocale, [switch]$SinAvion, [switch]$TemaBloqueado, [switch]$SinEscribir)
+        $script:Tel = @{
+            Ajustes = @{ 'global/window_animation_scale' = '1.0' }
+            Noche = 'no'; Avion = 'disabled'
+            Apps = @{ 'com.empresa.app' = ''; 'com.otra.app' = '' }
+            Archivos = @{}
+            Llamadas = New-Object System.Collections.Generic.List[string]
+            SinLocale = [bool]$SinLocale; SinAvion = [bool]$SinAvion; TemaBloqueado = [bool]$TemaBloqueado; SinEscribir = [bool]$SinEscribir
+        }
+    }
+    function Invoke-TelefonoFalso {
+        param([string[]]$Argumentos)
+        # La capa de Windows (\" -> ") y adb juntando con espacios, como en el de verdad.
+        $linea = (@($Argumentos) | ForEach-Object { $_ -replace '\\"', '"' }) -join ' '
+        $script:Tel.Llamadas.Add($linea)
+        $t = @(Split-ShTelefono $linea)
+        $tel = $script:Tel
+        switch ($t[0]) {
+            'settings' {
+                $k = "$($t[2])/$($t[3])"
+                if ($t[1] -eq 'get') { if ($tel.Ajustes.ContainsKey($k)) { return $tel.Ajustes[$k] }; return 'null' }
+                if ($t[1] -eq 'put') { $tel.Ajustes[$k] = $t[4]; return '' }
+                if ($t[1] -eq 'delete') { $tel.Ajustes.Remove($k); return 'Deleted 1 rows' }
+            }
+            'cmd' {
+                if ($t[1] -eq 'uimode' -and $t[2] -eq 'night') {
+                    if ($t.Count -gt 3 -and -not $tel.TemaBloqueado -and @('yes', 'no', 'auto') -contains $t[3]) { $tel.Noche = $t[3] }
+                    return "Night mode: $($tel.Noche)"
+                }
+                if ($t[1] -eq 'connectivity' -and $t[2] -eq 'airplane-mode') {
+                    if ($tel.SinAvion) { return "Unknown command: airplane-mode" }
+                    if ($t.Count -gt 3) { $tel.Avion = $(if ($t[3] -eq 'enable') { 'enabled' } else { 'disabled' }); return '' }
+                    return $tel.Avion
+                }
+                if ($t[1] -eq 'locale') {
+                    if ($tel.SinLocale) { return "cmd: Can't find service: locale" }
+                    $app = $t[3]
+                    if (-not $tel.Apps.ContainsKey($app)) { return "Unknown package $app for userId 0" }
+                    if ($t[2] -eq 'get-app-locales') { return "Locales for $app for user 0 are [$($tel.Apps[$app])]" }
+                    if ($t[2] -eq 'set-app-locales') { $tel.Apps[$app] = $(if ($t.Count -gt 5 -and $t[4] -eq '--locales') { $t[5] } else { '' }); return '' }
+                }
+            }
+            'cat' { if ($tel.Archivos.ContainsKey($t[1])) { return $tel.Archivos[$t[1]] }; return "cat: $($t[1]): No such file or directory" }
+            'rm' { $tel.Archivos.Remove($t[2]); return '' }
+            'printf' {
+                $i = [array]::IndexOf($t, '<>>')
+                if ($tel.SinEscribir) { return "/system/bin/sh: can't create $($t[$i + 1]): Permission denied" }
+                $tel.Archivos[$t[$i + 1]] = (($t[2..($i - 1)] | ForEach-Object { "$_`n" }) -join '')
+                return ''
+            }
+        }
+        return "/system/bin/sh: $($t[0]): inaccessible or not found"
+    }
+    $arch = '/data/local/tmp/criisdevkit-ajustes.txt'
+    function Pedido { param([hashtable]$P) (Get-AndroidAjustesPedidos @P).Cambios }
+
+    Context "lo que se pide, antes de tocar el telefono" {
+        It "cada ajuste, en lo que entiende Android" {
+            $c = Pedido @{ Tema = 'oscuro'; Letra = '1,3'; Red = 'no'; Animaciones = 'no'; Idioma = 'es_ES, en'; Paquete = 'com.empresa.app' }
+            (@($c.Keys | ForEach-Object { "$_=$($c[$_])" }) -join ' ') |
+                Should Be 'tema=yes letra=1.3 red=enabled anim.window_animation_scale=0 anim.transition_animation_scale=0 anim.animator_duration_scale=0 idioma:com.empresa.app=es-ES,en'
+        }
+        It "y los de volver: claro, auto, letra normal, con red, con animaciones, el idioma del telefono" {
+            (Pedido @{ Tema = 'Claro' })['tema'] | Should Be 'no'
+            (Pedido @{ Tema = 'auto' })['tema'] | Should Be 'auto'
+            (Pedido @{ Letra = 'normal' })['letra'] | Should Be '1.0'
+            (Pedido @{ Letra = '0.85' })['letra'] | Should Be '0.85'
+            (Pedido @{ Red = 'si' })['red'] | Should Be 'disabled'
+            (Pedido @{ Animaciones = 'si' })['anim.animator_duration_scale'] | Should Be '1'
+            $c = Pedido @{ Idioma = 'sistema'; Paquete = 'com.empresa.app' }
+            $c.Contains('idioma:com.empresa.app') | Should Be $true
+            $c['idioma:com.empresa.app'] | Should Be ''
+        }
+        It "lo que no se entiende es un error y no se cambia nada" {
+            $p = Get-AndroidAjustesPedidos -Tema 'negro' -Letra '3' -Red 'quizas' -Animaciones 'pocas' -Idioma 'espanol!' -Paquete 'com.empresa.app'
+            $p.Cambios.Count | Should Be 0
+            ($p.Errores -join '|') | Should Match "^Tema: .*'negro'.*\|Letra: .*'3'.*\|Red: .*'quizas'.*\|Animaciones: .*'pocas'.*\|Idioma: .*'espanol!'"
+            (Get-AndroidAjustesPedidos -Letra '0,4').Errores.Count | Should Be 1
+            (Get-AndroidAjustesPedidos -Letra 'grande').Errores.Count | Should Be 1
+        }
+        It "el idioma sin saber de que app es un error" {
+            (Get-AndroidAjustesPedidos -Idioma 'es').Errores[0] | Should Match 'no se sabe de que app'
+        }
+    }
+
+    Context "lo que se elige en el menu (81)" {
+        It "numeros, comas, 'i' y 'r'" {
+            ((ConvertFrom-AndroidAjustesEleccion -Texto '1 6').Argumentos -join ' ') | Should Be '-Tema oscuro -Red no'
+            ((ConvertFrom-AndroidAjustesEleccion -Texto '3,8').Argumentos -join ' ') | Should Be '-Letra 1.3 -Animaciones no'
+            ((ConvertFrom-AndroidAjustesEleccion -Texto 'R').Argumentos -join ' ') | Should Be '-Restaurar'
+            $e = ConvertFrom-AndroidAjustesEleccion -Texto '2 i'
+            ($e.Argumentos -join ' ') | Should Be '-Tema claro'
+            $e.PideIdioma | Should Be $true
+            $v = ConvertFrom-AndroidAjustesEleccion -Texto ''
+            "$($v.Argumentos.Count)|$($v.PideIdioma)|$($v.Error)" | Should Be '0|False|'
+            ((ConvertFrom-AndroidAjustesEleccion -Texto '1 1').Argumentos -join ' ') | Should Be '-Tema oscuro'
+        }
+        It "dos que se contradicen, la 'r' con otras o algo que no existe: error" {
+            (ConvertFrom-AndroidAjustesEleccion -Texto '1 2').Error | Should Match 'se contradicen'
+            (ConvertFrom-AndroidAjustesEleccion -Texto '3 5').Error | Should Match 'se contradicen'
+            (ConvertFrom-AndroidAjustesEleccion -Texto 'r 1').Error | Should Match 'va sola'
+            (ConvertFrom-AndroidAjustesEleccion -Texto '1 x').Error | Should Match "No hay opcion 'x'"
+        }
+        It "cada numero del menu es un ajuste que el comando entiende" {
+            foreach ($n in 1..9) {
+                $a = @((ConvertFrom-AndroidAjustesEleccion -Texto "$n").Argumentos)
+                $p = @{}; for ($i = 0; $i -lt $a.Count; $i += 2) { $p[$a[$i].TrimStart('-')] = $a[$i + 1] }
+                $r = Get-AndroidAjustesPedidos @p
+                "$n|$($r.Errores.Count)|$($r.Cambios.Count -gt 0)" | Should Be "$n|0|True"
+            }
+        }
+    }
+
+    Context "con un telefono (de mentira)" {
+        Mock Invoke-AndroidShell { Invoke-TelefonoFalso -Argumentos $Argumentos }
+
+        It "cambia, apunta como estaba, y -Restaurar lo deja exactamente igual que al principio" {
+            Nuevo-Telefono
+            $inicio = ($script:Tel.Ajustes.Keys | Sort-Object | ForEach-Object { "$_=$($script:Tel.Ajustes[$_])" }) -join ';'
+            $c = Pedido @{ Tema = 'oscuro'; Letra = '1.3'; Red = 'no'; Animaciones = 'no'; Idioma = 'ar'; Paquete = 'com.empresa.app' }
+            $f = @(Set-AndroidAjustesPrueba -Adb 'adb' -Serie 'emulator-5554' -Cambios $c)
+            $f.Count | Should Be 7
+            @($f | Where-Object { -not $_.Ok }).Count | Should Be 0
+            "$($script:Tel.Noche)|$($script:Tel.Ajustes['system/font_scale'])|$($script:Tel.Avion)|$($script:Tel.Ajustes['global/transition_animation_scale'])|$($script:Tel.Apps['com.empresa.app'])" |
+                Should Be 'yes|1.3|enabled|0|ar'
+            # Lo de antes, tal cual: 'null' es "nunca se toco" (y asi se devuelve).
+            $script:Tel.Archivos[$arch] | Should Be "tema=no`nletra=null`nred=disabled`nanim.window_animation_scale=1.0`nanim.transition_animation_scale=null`nanim.animator_duration_scale=null`nidioma:com.empresa.app=`n"
+
+            $r = @(Restore-AndroidAjustesPrueba -Adb 'adb' -Serie 'emulator-5554')
+            $r.Count | Should Be 7
+            @($r | Where-Object { -not $_.Ok }).Count | Should Be 0
+            "$($script:Tel.Noche)|$($script:Tel.Avion)|$($script:Tel.Apps['com.empresa.app'])" | Should Be 'no|disabled|'
+            # Lo que nunca se toco vuelve a no estar (borrado, no puesto a 1).
+            (($script:Tel.Ajustes.Keys | Sort-Object | ForEach-Object { "$_=$($script:Tel.Ajustes[$_])" }) -join ';') | Should Be $inicio
+            $script:Tel.Archivos.ContainsKey($arch) | Should Be $false
+        }
+
+        It "apunta ANTES de cambiar nada" {
+            Nuevo-Telefono
+            [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'oscuro' }))
+            $l = @($script:Tel.Llamadas)
+            $apunta = [array]::IndexOf($l, @($l | Where-Object { $_ -like 'printf *' })[0])
+            $cambia = [array]::IndexOf($l, "cmd uimode night 'yes'")
+            $apunta | Should BeGreaterThan -1
+            $cambia | Should BeGreaterThan $apunta
+        }
+
+        It "cambiar dos veces no pierde el de antes del kit" {
+            Nuevo-Telefono
+            [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'oscuro' }))
+            [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'auto' }))
+            $script:Tel.Archivos[$arch] | Should Be "tema=no`n"
+            [void](Restore-AndroidAjustesPrueba -Adb 'adb' -Serie 's')
+            $script:Tel.Noche | Should Be 'no'
+        }
+
+        It "lo que vuelve a quedar como estaba deja de estar apuntado" {
+            Nuevo-Telefono
+            [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'oscuro'; Letra = '2' }))
+            [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'claro' }))
+            $script:Tel.Archivos[$arch] | Should Be "letra=null`n"
+            # La letra: 1 es lo mismo que "nunca se toco".
+            [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Letra = 'normal' }))
+            $script:Tel.Archivos.ContainsKey($arch) | Should Be $false
+        }
+
+        It "si no se puede apuntar como estaba, no cambia nada" {
+            Nuevo-Telefono -SinEscribir
+            $f = @(Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'oscuro'; Red = 'no' }))
+            @($f | Where-Object { $_.Ok }).Count | Should Be 0
+            $f[0].Error | Should Match 'no se pudo apuntar'
+            "$($script:Tel.Noche)|$($script:Tel.Avion)" | Should Be 'no|disabled'
+            @($script:Tel.Llamadas | Where-Object { $_ -match "night 'yes'|airplane-mode enable" }).Count | Should Be 0
+        }
+
+        It "si el telefono no deja cambiarlo, se dice, y no queda apuntado como un cambio" {
+            Nuevo-Telefono -TemaBloqueado
+            $f = @(Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'oscuro' }))
+            "$($f[0].Ok)|$($f[0].Error)" | Should Be 'False|el telefono no lo cambio'
+            $script:Tel.Archivos.ContainsKey($arch) | Should Be $false
+        }
+
+        It "un Android viejo: el idioma y la red se explican, y lo demas se cambia igual" {
+            Nuevo-Telefono -SinLocale -SinAvion
+            $f = @(Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'oscuro'; Red = 'no'; Idioma = 'ar'; Paquete = 'com.empresa.app' }))
+            ($f | ForEach-Object { "$($_.Clave)=$($_.Ok)" }) -join ' ' | Should Be 'tema=True red=False idioma:com.empresa.app=False'
+            $f[1].Error | Should Match 'el 9 o mas nuevo'
+            $f[2].Error | Should Match 'llego en el 13'
+            # Es "este Android no lo tiene": el comando lo dice una vez, con la salida.
+            ($f | ForEach-Object { [bool]$_.Viejo }) -join ' ' | Should Be 'False True True'
+            $script:Tel.Archivos[$arch] | Should Be "tema=no`n"
+        }
+
+        It "-Restaurar: lo que no vuelve sigue apuntado; el idioma de una app que ya no esta cuenta como hecho" {
+            Nuevo-Telefono
+            [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'oscuro'; Idioma = 'ar'; Paquete = 'com.otra.app' }))
+            $script:Tel.TemaBloqueado = $true
+            $script:Tel.Apps.Remove('com.otra.app')
+            $r = @(Restore-AndroidAjustesPrueba -Adb 'adb' -Serie 's')
+            ($r | ForEach-Object { "$($_.Clave)=$($_.Ok)" }) -join ' ' | Should Be 'tema=False idioma:com.otra.app=True'
+            $script:Tel.Archivos[$arch] | Should Be "tema=no`n"
+        }
+
+        It "sin nada apuntado, -Restaurar no toca ningun ajuste" {
+            Nuevo-Telefono
+            @(Restore-AndroidAjustesPrueba -Adb 'adb' -Serie 's').Count | Should Be 0
+            @($script:Tel.Llamadas | Where-Object { $_ -notmatch '^cat ' }).Count | Should Be 0
+        }
+
+        It "como esta: lo que cambio el kit sale con el de antes, las animaciones juntas, y el idioma de otras apps tambien" {
+            Nuevo-Telefono
+            [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'oscuro'; Animaciones = 'no'; Idioma = 'fr'; Paquete = 'com.otra.app' }))
+            $e = @(Get-AndroidAjustesEstado -Adb 'adb' -Serie 's' -Paquete 'com.empresa.app')
+            ($e | ForEach-Object { "$($_.Nombre)=$($_.Valor)<$($_.Antes)>" }) -join ' | ' |
+                Should Be 'Tema=oscuro<claro> | Letra=normal<> | Red=si<> | Animaciones=no<si> | Idioma de la app=el del telefono<> | Idioma de com.otra.app=fr<el del telefono>'
+        }
+
+        It "como esta, en un Android viejo: lo que no se puede leer sale con su porque" {
+            Nuevo-Telefono -SinLocale
+            $e = @(Get-AndroidAjustesEstado -Adb 'adb' -Serie 's' -Paquete 'com.empresa.app')
+            $i = @($e | Where-Object { $_.Nombre -eq 'Idioma de la app' })[0]
+            "$($i.Valor)|$($i.Error)|$($i.Viejo)" | Should Match '^\|.*llego en el 13.*\|True$'
+            @($e | Where-Object { $_.Viejo }).Count | Should Be 1
+        }
+    }
+
+    It "de lo apuntado solo cuentan los ajustes conocidos (un error de cat, o basura, no)" {
+        # Una clave desconocida llegaria a Write-AndroidAjuste, que se niega:
+        # -Restaurar se cortaria a medias.
+        $g = ConvertFrom-AndroidAjustesGuardados -Texto "cat: /data/local/tmp/x: No such file or directory`nPATH=/system/bin`ntema=no`nidioma:com.empresa.app=`n"
+        (@($g.Keys | ForEach-Object { "$_=$($g[$_])" }) -join ' ') | Should Be 'tema=no idioma:com.empresa.app='
+    }
+
+    It "el menu (81) usa la misma eleccion que se prueba aqui" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Menu.ps1') -Raw) |
+            Should Match "'android-ajustes' \{[\s\S]*?lib\\Android\.ps1'\)\s+\`$el = ConvertFrom-AndroidAjustesEleccion -Texto \`$r"
+    }
+
+    Context "como se ensena cada valor" {
+        It "letra, tema y animaciones a medias" {
+            Format-AndroidAjuste -Tipo letra -Valores @{ letra = 'null' } | Should Be 'normal'
+            Format-AndroidAjuste -Tipo letra -Valores @{ letra = '1.30' } | Should Be 'x1.3'
+            Format-AndroidAjuste -Tipo letra -Valores @{ letra = '0.85' } | Should Be 'x0.85'
+            Format-AndroidAjuste -Tipo tema -Valores @{ tema = 'custom_bedtime' } | Should Be 'programado'
+            Format-AndroidAjuste -Tipo red -Valores @{ red = 'enabled' } | Should Be 'no (modo avion)'
+            Format-AndroidAjuste -Tipo animaciones -Valores @{ a = '0.5'; b = '0'; c = '0' } | Should Be 'a otra velocidad'
+            Format-AndroidAjuste -Tipo animaciones -Valores @{ a = 'null'; b = '1'; c = '1.0' } | Should Be 'si'
+        }
+    }
+
+    Context "lo que llega al telefono, pasando de verdad por Windows" {
+        $exe = Join-Path $RaizTmp 'adb-falso\adb.exe'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $exe) -Force | Out-Null
+        if (-not (Test-Path -LiteralPath $exe)) {
+            Add-Type -OutputAssembly $exe -OutputType ConsoleApplication -TypeDefinition @'
+public static class AdbFalso { public static void Main(string[] a) { foreach (var x in a) System.Console.WriteLine("ARG<" + x + ">"); } }
+'@
+        }
+        $script:Enviado = $null
+        Mock Invoke-AndroidShell { if ($Argumentos[0] -eq 'printf') { $script:Enviado = $Argumentos }; return '' }
+        function Recibido { param([string[]]$Args_)
+            $o = (Invoke-NativeCommand -FilePath $exe -Arguments (@('-s', 'emulator-5554', 'shell') + $Args_) -Quiet).Output
+            $a = @([regex]::Matches($o, 'ARG<(.*?)>\r?\n') | ForEach-Object { $_.Groups[1].Value })
+            Split-ShTelefono (($a | Select-Object -Skip 3) -join ' ')
+        }
+
+        It "lo apuntado llega como un printf con su > (y no como texto)" {
+            $g = [ordered]@{ 'tema' = 'no'; 'idioma:com.empresa.app' = '' }
+            [void](Save-AndroidAjustesGuardados -Adb 'adb' -Serie 's' -Guardados $g)
+            ((Recibido $script:Enviado) -join '|') | Should Be 'printf|%s\n|tema=no|idioma:com.empresa.app=|<>>|/data/local/tmp/criisdevkit-ajustes.txt'
+        }
+    }
+
+    It "lo que no se entiende se dice y sale con 1, sin llegar a adb; y -Letra 1,3 llega entera" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-AndroidSettings.ps1') -Tema negro -Letra '1,3' 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'Tema: oscuro, claro o auto'
+        $o | Should Not Match 'Letra:'
+        $o | Should Not Match 'No esta adb'
+    }
+
+    It "-Restaurar va solo" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-AndroidSettings.ps1') -Restaurar -Tema oscuro 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match '-Restaurar va solo'
+    }
+}
+
 Describe "Una APK ya hecha desde la opcion 60 (en -Path)" {
 
     $d = Join-Path $RaizTmp 'apk-suelta'
