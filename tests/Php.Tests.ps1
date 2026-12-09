@@ -193,9 +193,9 @@ Describe "PHP: las extensiones que pide un composer.json" {
 
 Describe "PHP: el proxy de Composer en el shell" {
 
-    It "pone HTTP_PROXY y HTTPS_PROXY con usuario y clave en la URL" {
+    It "pone HTTP_PROXY y HTTPS_PROXY con usuario y clave en la URL (y NO_PROXY)" {
         $l = Get-ComposerProxyLines -Proxy "http://kituser:cl4ve@proxy.empresa:8080"
-        @($l).Count | Should Be 2
+        @($l).Count | Should Be 4
         ($l -join "`n") | Should Match 'HTTP_PROXY=http://kituser:cl4ve@proxy\.empresa:8080'
         ($l -join "`n") | Should Match 'HTTPS_PROXY=http://kituser:cl4ve@proxy\.empresa:8080'
     }
@@ -220,6 +220,31 @@ Describe "PHP: el proxy de Composer en el shell" {
         $out = @(& cmd /c "`"$bat`"")
         $out[0] | Should Be '[http://dominio%5Cusuario:P%40ss@proxy.empresa:8080]'
         $out[1] | Should Be '[http://dominio%5Cusuario:P%40ss@proxy.empresa:8080]'
+    }
+
+    # El NO_PROXY del shell, tambien por cmd: lo de esta maquina, y lo que el
+    # usuario ya tenga al abrirlo (sin pisarlo).
+    It "cmd pone NO_PROXY con lo de esta maquina, y le suma el que ya hubiera" {
+        $dir = Join-Path $RaizTmp 'proxy-cmd-no'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        # El NO_PROXY de cuando se genera el shell NO se queda escrito en el: vale
+        # el de cuando se abre.
+        $antes = $env:NO_PROXY
+        try { $env:NO_PROXY = 'de.cuando.se.genera'; $l = Get-ComposerProxyLines -Proxy 'http://proxy.empresa:8080' }
+        finally { $env:NO_PROXY = $antes }
+        foreach ($caso in @(@('set "NO_PROXY="', '[localhost,127.0.0.1,::1]'), @('set "NO_PROXY=intranet.empresa,*.local"', '[localhost,127.0.0.1,::1,intranet.empresa,*.local]'))) {
+            $bat = Join-Path $dir 'n.bat'
+            [IO.File]::WriteAllText($bat, ((@('@echo off', $caso[0]) + $l + @('echo [%NO_PROXY%]')) -join "`r`n"), (New-Object System.Text.ASCIIEncoding))
+            @(& cmd /c "`"$bat`"")[0] | Should Be $caso[1]
+        }
+    }
+
+    It "las variables del proxy, en un solo sitio: lo del usuario se suma, no se pisa" {
+        $v = Get-PhpProxyVariables -Proxy 'http://proxy.empresa:8080' -NoProxyActual ' intranet.empresa, localhost ,*.local,'
+        (@($v.Keys) -join ' ') | Should Be 'HTTP_PROXY HTTPS_PROXY NO_PROXY'
+        "$($v['HTTP_PROXY'])|$($v['HTTPS_PROXY'])|$($v['NO_PROXY'])" | Should Be 'http://proxy.empresa:8080|http://proxy.empresa:8080|localhost,127.0.0.1,::1,intranet.empresa,*.local'
+        (Get-PhpProxyVariables -Proxy 'http://proxy.empresa:8080' -NoProxyActual '')['NO_PROXY'] | Should Be 'localhost,127.0.0.1,::1'
+        (Get-PhpProxyVariables -Proxy '' -NoProxyActual 'intranet.empresa').Count | Should Be 0
     }
 
     It "sin credenciales, la direccion va limpia y sin arroba" {
@@ -1425,11 +1450,16 @@ Describe "PHP: la consola del framework (artisan, bin/console; opcion 85)" {
         @(ConvertFrom-PhpConsolaTexto -Texto '').Count | Should Be 0
     }
 
-    It "el proxy a la app solo con -ConProxy, y con NO_PROXY para localhost" {
-        (Get-PhpConsolaEntorno -Proxy 'http://proxy.empresa:8080').Count | Should Be 0
-        $e = Get-PhpConsolaEntorno -ConProxy -Proxy 'http://proxy.empresa:8080'
-        "$($e['HTTP_PROXY'])|$($e['HTTPS_PROXY'])|$($e['NO_PROXY'])" | Should Be 'http://proxy.empresa:8080|http://proxy.empresa:8080|localhost,127.0.0.1,::1'
-        (Get-PhpConsolaEntorno -ConProxy -Proxy '').Count | Should Be 0
+    It "el proxy a la app solo con -ConProxy, con NO_PROXY para localhost y sin pisar el del usuario" {
+        $antes = $env:NO_PROXY
+        try {
+            $env:NO_PROXY = 'intranet.empresa'
+            (Get-PhpConsolaEntorno -Proxy 'http://proxy.empresa:8080').Count | Should Be 0
+            $e = Get-PhpConsolaEntorno -ConProxy -Proxy 'http://proxy.empresa:8080'
+            "$($e['HTTP_PROXY'])|$($e['HTTPS_PROXY'])|$($e['NO_PROXY'])" | Should Be 'http://proxy.empresa:8080|http://proxy.empresa:8080|localhost,127.0.0.1,::1,intranet.empresa'
+            (Get-PhpConsolaEntorno -ConProxy -Proxy '').Count | Should Be 0
+        }
+        finally { $env:NO_PROXY = $antes }
     }
 
     It "el comando: sin framework, o sin vendor, se dice antes de buscar PHP; y el -v no se lo come PowerShell" {
@@ -1476,12 +1506,28 @@ Describe "PHP: los scripts de Composer (opcion 86)" {
         (Get-ComposerScripts -Json '{"scripts":{"post-deploy":"x"}}').Evento | Should Be $false
     }
 
-    It "el entorno de Composer: el del kit, y con proxy, tambien NO_PROXY para localhost" {
-        $e = Get-ComposerEntorno -PhpPath 'C:\k\Php\php-8.4' -Proxy 'http://proxy.empresa:8080'
-        (@($e.Keys) -join ' ') | Should Be 'COMPOSER_HOME COMPOSER_CACHE_DIR COMPOSER_CAFILE HTTP_PROXY HTTPS_PROXY NO_PROXY'
-        "$($e['COMPOSER_HOME'] -eq $ComposerHome)|$($e['COMPOSER_CAFILE'])|$($e['HTTPS_PROXY'])|$($e['NO_PROXY'])" |
-            Should Be 'True|C:\k\Php\php-8.4\extras\ssl\cacert.pem|http://proxy.empresa:8080|localhost,127.0.0.1,::1'
-        (@((Get-ComposerEntorno -PhpPath 'C:\k\Php\php-8.4' -Proxy '').Keys) -join ' ') | Should Be 'COMPOSER_HOME COMPOSER_CACHE_DIR COMPOSER_CAFILE'
+    # Con un NO_PROXY del usuario: la Feature 8 lo pisaba con solo localhost, y en
+    # el trabajo lo de la intranet (un repositorio interno) se iba al proxy.
+    It "el entorno de Composer: el del kit, y con proxy, NO_PROXY para localhost sin pisar el del usuario" {
+        $antes = $env:NO_PROXY
+        try {
+            $env:NO_PROXY = 'satis.empresa.local'
+            $e = Get-ComposerEntorno -PhpPath 'C:\k\Php\php-8.4' -Proxy 'http://proxy.empresa:8080'
+            (@($e.Keys) -join ' ') | Should Be 'COMPOSER_HOME COMPOSER_CACHE_DIR COMPOSER_CAFILE HTTP_PROXY HTTPS_PROXY NO_PROXY'
+            "$($e['COMPOSER_HOME'] -eq $ComposerHome)|$($e['COMPOSER_CAFILE'])|$($e['HTTPS_PROXY'])|$($e['NO_PROXY'])" |
+                Should Be 'True|C:\k\Php\php-8.4\extras\ssl\cacert.pem|http://proxy.empresa:8080|localhost,127.0.0.1,::1,satis.empresa.local'
+            (@((Get-ComposerEntorno -PhpPath 'C:\k\Php\php-8.4' -Proxy '').Keys) -join ' ') | Should Be 'COMPOSER_HOME COMPOSER_CACHE_DIR COMPOSER_CAFILE'
+        }
+        finally { $env:NO_PROXY = $antes }
+    }
+    It "el proxy se monta en un solo sitio (Get-PhpProxyVariables)" {
+        $t = [IO.File]::ReadAllText((Join-Path $KitRoot 'lib\Php.ps1'))
+        ([regex]::Matches($t, "\['NO_PROXY'\]\s*=")).Count | Should Be 1
+        ([regex]::Matches($t, "\['HTTPS_PROXY'\]\s*=")).Count | Should Be 1
+        foreach ($f in 'Get-ComposerProxyLines', 'Get-PhpConsolaEntorno', 'Get-ComposerEntorno') {
+            $cuerpo = [regex]::Match($t, "(?s)function $f \{.*?\r\n\}").Value
+            $cuerpo | Should Match 'Get-PhpProxyVariables -Proxy \$Proxy'
+        }
     }
     It "preparar (76) y revisar (72) llaman a Composer con el mismo entorno" {
         foreach ($n in 'Start-PhpProject.ps1', 'Start-PhpCheck.ps1', 'Start-PhpScript.ps1') {
