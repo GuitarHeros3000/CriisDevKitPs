@@ -1807,90 +1807,109 @@ public static class AdbFalso { public static void Main(string[] a) { foreach (va
     }
 }
 
+# El telefono de mentira de los ajustes (81) y del informe (82).
+# Lo que haria el sh del telefono con lo que le llega de adb: partir por
+# espacios, '...' literal y \x como x fuera de las comillas. Un > & ; | <
+# sin comillas es un operador, no texto: sale como <>> <&>...
+function Split-ShTelefono {
+    param([string]$Linea)
+    $toks = New-Object System.Collections.Generic.List[string]
+    $sb = New-Object System.Text.StringBuilder; $en = $false; $hay = $false
+    for ($i = 0; $i -lt $Linea.Length; $i++) {
+        $c = $Linea[$i]
+        if ($en) { if ($c -eq "'") { $en = $false } else { [void]$sb.Append($c) }; continue }
+        if ($c -eq "'") { $en = $true; $hay = $true; continue }
+        if ($c -eq '\' -and $i + 1 -lt $Linea.Length) { $i++; [void]$sb.Append($Linea[$i]); $hay = $true; continue }
+        if ('>&;|<'.IndexOf($c) -ge 0 -or $c -eq ' ') {
+            if ($hay) { $toks.Add($sb.ToString()); [void]$sb.Clear(); $hay = $false }
+            if ($c -ne ' ') { $toks.Add("<$c>") }
+            continue
+        }
+        [void]$sb.Append($c); $hay = $true
+    }
+    if ($hay) { $toks.Add($sb.ToString()) }
+    return $toks.ToArray()
+}
+
+# Un telefono de mentira: los ajustes en $script:Tel, y lo que entiende cada
+# orden como la de verdad (sus mismas salidas, sacadas del codigo de Android).
+# Con SinLocale es un Android 12 (sin idioma por app), con SinAvion uno de
+# antes del 9, con TemaBloqueado no deja cambiar el tema, y con SinEscribir
+# no se puede escribir en /data/local/tmp. Para el informe sabe tambien de
+# getprop, wm, dumpsys package y pidof (com.empresa.app abierta, proceso 4321).
+function Nuevo-Telefono {
+    param([switch]$SinLocale, [switch]$SinAvion, [switch]$TemaBloqueado, [switch]$SinEscribir)
+    $script:Tel = @{
+        Ajustes = @{ 'global/window_animation_scale' = '1.0' }
+        Noche = 'no'; Avion = 'disabled'
+        Apps = @{ 'com.empresa.app' = ''; 'com.otra.app' = '' }
+        Archivos = @{}
+        Llamadas = New-Object System.Collections.Generic.List[string]
+        SinLocale = [bool]$SinLocale; SinAvion = [bool]$SinAvion; TemaBloqueado = [bool]$TemaBloqueado; SinEscribir = [bool]$SinEscribir
+        Props = [ordered]@{
+            'ro.product.manufacturer' = 'Google'; 'ro.product.model' = 'sdk_gphone64_x86_64'
+            'ro.build.version.release' = '14'; 'ro.build.version.sdk' = '34'; 'ro.product.cpu.abi' = 'x86_64'
+            'ro.build.fingerprint' = 'google/sdk_gphone64_x86_64/emu64xa:14/UE1A.230829.036/10940237:userdebug/dev-keys'
+            'ro.product.locale' = 'es-ES'; 'ro.kernel.qemu' = '1'; 'ro.serialno' = 'SERIE-PRIVADA-123'
+        }
+        Pids = @{ 'com.empresa.app' = '4321' }
+    }
+}
+function Invoke-TelefonoFalso {
+    param([string[]]$Argumentos)
+    # La capa de Windows (\" -> ") y adb juntando con espacios, como en el de verdad.
+    $linea = (@($Argumentos) | ForEach-Object { $_ -replace '\\"', '"' }) -join ' '
+    $script:Tel.Llamadas.Add($linea)
+    $t = @(Split-ShTelefono $linea)
+    $tel = $script:Tel
+    switch ($t[0]) {
+        'settings' {
+            $k = "$($t[2])/$($t[3])"
+            if ($t[1] -eq 'get') { if ($tel.Ajustes.ContainsKey($k)) { return $tel.Ajustes[$k] }; return 'null' }
+            if ($t[1] -eq 'put') { $tel.Ajustes[$k] = $t[4]; return '' }
+            if ($t[1] -eq 'delete') { $tel.Ajustes.Remove($k); return 'Deleted 1 rows' }
+        }
+        'cmd' {
+            if ($t[1] -eq 'uimode' -and $t[2] -eq 'night') {
+                if ($t.Count -gt 3 -and -not $tel.TemaBloqueado -and @('yes', 'no', 'auto') -contains $t[3]) { $tel.Noche = $t[3] }
+                return "Night mode: $($tel.Noche)"
+            }
+            if ($t[1] -eq 'connectivity' -and $t[2] -eq 'airplane-mode') {
+                if ($tel.SinAvion) { return "Unknown command: airplane-mode" }
+                if ($t.Count -gt 3) { $tel.Avion = $(if ($t[3] -eq 'enable') { 'enabled' } else { 'disabled' }); return '' }
+                return $tel.Avion
+            }
+            if ($t[1] -eq 'locale') {
+                if ($tel.SinLocale) { return "cmd: Can't find service: locale" }
+                $app = $t[3]
+                if (-not $tel.Apps.ContainsKey($app)) { return "Unknown package $app for userId 0" }
+                if ($t[2] -eq 'get-app-locales') { return "Locales for $app for user 0 are [$($tel.Apps[$app])]" }
+                if ($t[2] -eq 'set-app-locales') { $tel.Apps[$app] = $(if ($t.Count -gt 5 -and $t[4] -eq '--locales') { $t[5] } else { '' }); return '' }
+            }
+        }
+        'cat' { if ($tel.Archivos.ContainsKey($t[1])) { return $tel.Archivos[$t[1]] }; return "cat: $($t[1]): No such file or directory" }
+        'rm' { $tel.Archivos.Remove($t[2]); return '' }
+        'printf' {
+            $i = [array]::IndexOf($t, '<>>')
+            if ($tel.SinEscribir) { return "/system/bin/sh: can't create $($t[$i + 1]): Permission denied" }
+            $tel.Archivos[$t[$i + 1]] = (($t[2..($i - 1)] | ForEach-Object { "$_`n" }) -join '')
+            return ''
+        }
+        'getprop' { return (($tel.Props.Keys | ForEach-Object { "[$_]: [$($tel.Props[$_])]" }) -join "`n") }
+        'wm' { if ($t[1] -eq 'size') { return 'Physical size: 1080x2400' }; return "Physical density: 420`nOverride density: 480" }
+        'pidof' { if ($tel.Pids.ContainsKey($t[1])) { return $tel.Pids[$t[1]] }; return '' }
+        'dumpsys' {
+            $app = $t[2]
+            if (-not $tel.Apps.ContainsKey($app)) { return "Activity Resolver Table:`n  Non-Data Actions:`n" }
+            return "Packages:`n  Package [$app] (5c1a2b):`n    userId=10123`n    versionCode=42 minSdk=26 targetSdk=34`n    versionName=1.4.2`n" +
+                   "    firstInstallTime=2026-12-09 09:58:11`n    lastUpdateTime=2026-12-09 10:01:00`n    install permissions:`n      android.permission.INTERNET: granted=true`n" +
+                   "Hidden system packages:`n  Package [$app] (77aa):`n    versionCode=1 minSdk=21 targetSdk=21`n    versionName=0.1`n"
+        }
+    }
+    return "/system/bin/sh: $($t[0]): inaccessible or not found"
+}
 Describe "Ajustes del telefono para probar (opcion 81)" {
 
-    # Lo que haria el sh del telefono con lo que le llega de adb: partir por
-    # espacios, '...' literal y \x como x fuera de las comillas. Un > & ; | <
-    # sin comillas es un operador, no texto: sale como <>> <&>...
-    function Split-ShTelefono {
-        param([string]$Linea)
-        $toks = New-Object System.Collections.Generic.List[string]
-        $sb = New-Object System.Text.StringBuilder; $en = $false; $hay = $false
-        for ($i = 0; $i -lt $Linea.Length; $i++) {
-            $c = $Linea[$i]
-            if ($en) { if ($c -eq "'") { $en = $false } else { [void]$sb.Append($c) }; continue }
-            if ($c -eq "'") { $en = $true; $hay = $true; continue }
-            if ($c -eq '\' -and $i + 1 -lt $Linea.Length) { $i++; [void]$sb.Append($Linea[$i]); $hay = $true; continue }
-            if ('>&;|<'.IndexOf($c) -ge 0 -or $c -eq ' ') {
-                if ($hay) { $toks.Add($sb.ToString()); [void]$sb.Clear(); $hay = $false }
-                if ($c -ne ' ') { $toks.Add("<$c>") }
-                continue
-            }
-            [void]$sb.Append($c); $hay = $true
-        }
-        if ($hay) { $toks.Add($sb.ToString()) }
-        return $toks.ToArray()
-    }
-
-    # Un telefono de mentira: los ajustes en $script:Tel, y lo que entiende cada
-    # orden como la de verdad (sus mismas salidas, sacadas del codigo de Android).
-    # Con SinLocale es un Android 12 (sin idioma por app), con SinAvion uno de
-    # antes del 9, con TemaBloqueado no deja cambiar el tema, y con SinEscribir
-    # no se puede escribir en /data/local/tmp.
-    function Nuevo-Telefono {
-        param([switch]$SinLocale, [switch]$SinAvion, [switch]$TemaBloqueado, [switch]$SinEscribir)
-        $script:Tel = @{
-            Ajustes = @{ 'global/window_animation_scale' = '1.0' }
-            Noche = 'no'; Avion = 'disabled'
-            Apps = @{ 'com.empresa.app' = ''; 'com.otra.app' = '' }
-            Archivos = @{}
-            Llamadas = New-Object System.Collections.Generic.List[string]
-            SinLocale = [bool]$SinLocale; SinAvion = [bool]$SinAvion; TemaBloqueado = [bool]$TemaBloqueado; SinEscribir = [bool]$SinEscribir
-        }
-    }
-    function Invoke-TelefonoFalso {
-        param([string[]]$Argumentos)
-        # La capa de Windows (\" -> ") y adb juntando con espacios, como en el de verdad.
-        $linea = (@($Argumentos) | ForEach-Object { $_ -replace '\\"', '"' }) -join ' '
-        $script:Tel.Llamadas.Add($linea)
-        $t = @(Split-ShTelefono $linea)
-        $tel = $script:Tel
-        switch ($t[0]) {
-            'settings' {
-                $k = "$($t[2])/$($t[3])"
-                if ($t[1] -eq 'get') { if ($tel.Ajustes.ContainsKey($k)) { return $tel.Ajustes[$k] }; return 'null' }
-                if ($t[1] -eq 'put') { $tel.Ajustes[$k] = $t[4]; return '' }
-                if ($t[1] -eq 'delete') { $tel.Ajustes.Remove($k); return 'Deleted 1 rows' }
-            }
-            'cmd' {
-                if ($t[1] -eq 'uimode' -and $t[2] -eq 'night') {
-                    if ($t.Count -gt 3 -and -not $tel.TemaBloqueado -and @('yes', 'no', 'auto') -contains $t[3]) { $tel.Noche = $t[3] }
-                    return "Night mode: $($tel.Noche)"
-                }
-                if ($t[1] -eq 'connectivity' -and $t[2] -eq 'airplane-mode') {
-                    if ($tel.SinAvion) { return "Unknown command: airplane-mode" }
-                    if ($t.Count -gt 3) { $tel.Avion = $(if ($t[3] -eq 'enable') { 'enabled' } else { 'disabled' }); return '' }
-                    return $tel.Avion
-                }
-                if ($t[1] -eq 'locale') {
-                    if ($tel.SinLocale) { return "cmd: Can't find service: locale" }
-                    $app = $t[3]
-                    if (-not $tel.Apps.ContainsKey($app)) { return "Unknown package $app for userId 0" }
-                    if ($t[2] -eq 'get-app-locales') { return "Locales for $app for user 0 are [$($tel.Apps[$app])]" }
-                    if ($t[2] -eq 'set-app-locales') { $tel.Apps[$app] = $(if ($t.Count -gt 5 -and $t[4] -eq '--locales') { $t[5] } else { '' }); return '' }
-                }
-            }
-            'cat' { if ($tel.Archivos.ContainsKey($t[1])) { return $tel.Archivos[$t[1]] }; return "cat: $($t[1]): No such file or directory" }
-            'rm' { $tel.Archivos.Remove($t[2]); return '' }
-            'printf' {
-                $i = [array]::IndexOf($t, '<>>')
-                if ($tel.SinEscribir) { return "/system/bin/sh: can't create $($t[$i + 1]): Permission denied" }
-                $tel.Archivos[$t[$i + 1]] = (($t[2..($i - 1)] | ForEach-Object { "$_`n" }) -join '')
-                return ''
-            }
-        }
-        return "/system/bin/sh: $($t[0]): inaccessible or not found"
-    }
     $arch = '/data/local/tmp/criisdevkit-ajustes.txt'
     function Pedido { param([hashtable]$P) (Get-AndroidAjustesPedidos @P).Cambios }
 
@@ -2125,6 +2144,250 @@ public static class AdbFalso { public static void Main(string[] a) { foreach (va
         $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-AndroidSettings.ps1') -Restaurar -Tema oscuro 2>&1 | Out-String
         $LASTEXITCODE | Should Be 1
         $o | Should Match '-Restaurar va solo'
+    }
+}
+
+Describe "Informe de la app para un ticket (opcion 82)" {
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+
+    # Un registro como el de "logcat -d -v threadtime -b main,system,crash": la
+    # app en un proceso viejo (3999, que el sistema dice que arranco y murio),
+    # un crash en otro (4100) con una linea del sistema EN MEDIO de su traza
+    # (pasa al mezclar buffers), la app abierta ahora (4321), otra app que se
+    # llama casi igual, y secretos que no deben salir.
+    $logTodo = @(
+        '--------- beginning of main'
+        '12-09 10:00:00.000   500   520 I ActivityManager: Start proc 3999:com.empresa.app/u0a80 for activity {com.empresa.app/com.empresa.app.MainActivity}'
+        '12-09 10:00:01.000  3999  3999 D MainActivity: arranque viejo'
+        '12-09 10:00:02.000   777   777 I OtraApp: soy com.empresa.app2, no la tuya'
+        '12-09 10:00:03.000  3999  4010 D OkHttp: Authorization: Bearer eyJhbGciOi.secreto'
+        '12-09 10:00:04.000   500   520 I ActivityManager: Process com.empresa.app (pid 3999) has died: fg TOP'
+        '12-09 10:01:00.000  4100  4100 E AndroidRuntime: FATAL EXCEPTION: main'
+        '12-09 10:01:00.000   500   530 W ActivityTaskManager:   Force finishing activity com.empresa.app/.MainActivity'
+        '12-09 10:01:00.000  4100  4100 E AndroidRuntime: Process: com.empresa.app, PID: 4100'
+        "12-09 10:01:00.000  4100  4100 E AndroidRuntime: java.lang.IllegalStateException: Configuraci$([char]0xF3)n rota"
+        '12-09 10:01:00.000  4100  4100 E AndroidRuntime: 	at com.empresa.app.MainActivity.onCreate(MainActivity.kt:42)'
+        '12-09 10:01:00.000  4100  4100 E AndroidRuntime: Caused by: java.io.IOException: http://usuario:clave@api.empresa/datos'
+        '12-09 10:02:00.000  4321  4321 I MainActivity: ahora si'
+        '12-09 10:02:01.000   888   888 I Otra: http://usuario:clave@proxy.empresa:8080 y Cookie: sesion=abc123'
+        '12-09 10:02:02.000   500   520 I ActivityTaskManager: Displayed com.empresa.app/.MainActivity: +350ms'
+    ) -join "`n"
+    # El buffer de crash solo: ahi la traza va seguida.
+    $logCrash = (@('--------- beginning of crash') + @($logTodo -split "`n" | Where-Object { $_ -match ' 4100 E AndroidRuntime: ' })) -join "`n"
+    $png = [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF)
+
+    function Leer-Zip {
+        param([string]$Zip)
+        $z = [IO.Compression.ZipFile]::OpenRead($Zip)
+        try {
+            $d = [ordered]@{}
+            # Por orden de bytes: Sort-Object ordena segun el idioma y se salta el guion.
+            $nombres = [string[]]@($z.Entries | ForEach-Object { $_.FullName }); [Array]::Sort($nombres, [StringComparer]::Ordinal)
+            foreach ($e in @($nombres | ForEach-Object { $z.GetEntry($_) })) {
+                $r = New-Object IO.StreamReader($e.Open(), [Text.Encoding]::UTF8)
+                try { $d[$e.FullName] = $r.ReadToEnd() } finally { $r.Dispose() }
+            }
+            return $d
+        }
+        finally { $z.Dispose() }
+    }
+
+    Context "lo que se lee del telefono" {
+        It "getprop, con valores con espacios o vacios" {
+            $p = ConvertFrom-Getprop -Texto "[ro.product.model]: [Pixel 7 Pro]`r`n[persist.sys.locale]: []`n[ro.build.version.sdk]: [34]`nbasura"
+            "$($p['ro.product.model'])|$($p['persist.sys.locale'])|$($p['ro.build.version.sdk'])|$($p.Count)" | Should Be 'Pixel 7 Pro||34|3'
+        }
+        It "dumpsys package: el primer bloque de la app, no el de la version de sistema que hay debajo" {
+            Nuevo-Telefono
+            $a = ConvertFrom-DumpsysPackage -Texto (Invoke-TelefonoFalso -Argumentos @('dumpsys', 'package', 'com.empresa.app')) -Paquete 'com.empresa.app'
+            "$($a.Version)|$($a.Codigo)|$($a.MinSdk)|$($a.TargetSdk)|$($a.Instalada)|$($a.Actualizada)" | Should Be '1.4.2|42|26|34|2026-12-09 09:58:11|2026-12-09 10:01:00'
+            ConvertFrom-DumpsysPackage -Texto "Activity Resolver Table:`n" -Paquete 'com.empresa.app' | Should BeNullOrEmpty
+        }
+        It "dumpsys package: un dato que falta en el bloque de la app no se coge del de debajo" {
+            $t = "Packages:`n  Package [com.x] (1):`n    versionCode=5`n  Package [com.x] (2):`n    versionCode=1`n    versionName=0.1`n"
+            $a = ConvertFrom-DumpsysPackage -Texto $t -Paquete 'com.x'
+            "$($a.Codigo)|$($a.Version)" | Should Be '5|'
+        }
+        It "un emulador se reconoce por su serie o por sus propiedades (conectado como localhost:5555)" {
+            Mock Invoke-AndroidShell { Invoke-TelefonoFalso -Argumentos $Argumentos }
+            Nuevo-Telefono; $script:Tel.Props.Remove('ro.kernel.qemu')
+            (Get-AndroidInformeDatos -Adb 'adb' -Serie 'emulator-5554').Emulador | Should Be $true
+            (Get-AndroidInformeDatos -Adb 'adb' -Serie 'R58M123ABC').Emulador | Should Be $false
+            $script:Tel.Props['ro.boot.qemu'] = '1'
+            (Get-AndroidInformeDatos -Adb 'adb' -Serie 'localhost:5555').Emulador | Should Be $true
+            $script:Tel.Props.Remove('ro.boot.qemu'); $script:Tel.Props['ro.kernel.qemu'] = '1'
+            (Get-AndroidInformeDatos -Adb 'adb' -Serie 'localhost:5555').Emulador | Should Be $true
+        }
+        It "wm size / density: la de fabrica, y la cambiada si la hay" {
+            ConvertFrom-WmSalida -Texto 'Physical size: 1080x2400' | Should Be '1080x2400'
+            ConvertFrom-WmSalida -Texto "Physical density: 420`r`nOverride density: 480" -Unidad ' dpi' | Should Be '480 dpi (de fabrica 420 dpi)'
+            ConvertFrom-WmSalida -Texto "Physical density: 420`nOverride density: 420" -Unidad ' dpi' | Should Be '420 dpi'
+            ConvertFrom-WmSalida -Texto 'error' | Should BeNullOrEmpty
+        }
+    }
+
+    Context "lo de la app dentro del registro entero" {
+        It "sus procesos (los de ahora, los que arrancaron y el del crash) y lo que la nombra; ni otras apps ni la que se llama casi igual" {
+            $l = @(Select-LogcatApp -Texto $logTodo -Paquete 'com.empresa.app' -Pids @(4321))
+            # El proceso de cada linea y el principio de su mensaje.
+            ($l | ForEach-Object { $msg = ($_ -split ': ', 2)[1].Trim(); ($_ -split '\s+')[2] + ':' + $msg.Substring(0, [Math]::Min(10, $msg.Length)) }) -join ' | ' |
+                Should Be '500:Start proc | 3999:arranque v | 3999:Authorizat | 500:Process co | 4100:FATAL EXCE | 500:Force fini | 4100:Process: c | 4100:java.lang. | 4100:at com.emp | 4100:Caused by: | 4321:ahora si | 500:Displayed '
+        }
+        It "sin -Pids, la abierta ahora no se reconoce (no hay otra forma de saberlo)" {
+            @(Select-LogcatApp -Texto $logTodo -Paquete 'com.empresa.app' | Where-Object { $_ -match 'ahora si' }).Count | Should Be 0
+        }
+    }
+
+    It "se enmascaran las claves de URL y las cabeceras Authorization y Cookie; lo demas no" {
+        $t = Protect-AndroidInformeTexto -Texto "a`nD OkHttp: Authorization: Bearer eyJ.abc`nD OkHttp: authorization: basic dXNlcjpwYXNz`nI x: http://usuario:clave@proxy:8080/ruta`nD OkHttp: Set-Cookie: sesion=abc; Path=/`nI normal: nada que ver"
+        $t | Should Be "a`nD OkHttp: Authorization: Bearer ***`nD OkHttp: authorization: basic ***`nI x: http://usuario:***@proxy:8080/ruta`nD OkHttp: Set-Cookie: ***`nI normal: nada que ver"
+    }
+
+    It "donde se guarda: junto a los informes, por la app y la fecha; o donde se diga" {
+        $h = [datetime]'2026-12-09 10:15:02'
+        Get-AndroidInformeFile -Paquete 'com.empresa.app' -BaseDir 'C:\inf' -Ahora $h | Should Be 'C:\inf\android-com.empresa.app-20261209-101502.zip'
+        Get-AndroidInformeFile -BaseDir 'C:\inf' -Ahora $h | Should Be 'C:\inf\android-20261209-101502.zip'
+        Get-AndroidInformeFile -Salida '"D:\tickets"' -Paquete 'com.x' -Ahora $h | Should Be 'D:\tickets\android-com.x-20261209-101502.zip'
+        Get-AndroidInformeFile -Salida 'D:\tickets\4821.zip' -Paquete 'com.x' | Should Be 'D:\tickets\4821.zip'
+    }
+
+    Context "la salida de adb, byte a byte (con un .exe de verdad)" {
+        # Escribe bytes que se romperian al pasar por texto (\r\n, 0xFF, una tilde
+        # en UTF-8), y mucho por la salida de errores: si no se leyera a la vez,
+        # se quedaria colgado. Con 'falla', solo un error y codigo 3. Con 'args',
+        # dice que argumentos recibio.
+        $exe = Join-Path $RaizTmp 'adb-bytes\adb.exe'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $exe) -Force | Out-Null
+        if (-not (Test-Path -LiteralPath $exe)) {
+            Add-Type -OutputAssembly $exe -OutputType ConsoleApplication -TypeDefinition @'
+public static class AdbBytes {
+    public static int Main(string[] a) {
+        if (a.Length > 0 && a[0] == "falla") { System.Console.Error.Write("error: device offline"); return 3; }
+        var o = System.Console.OpenStandardOutput();
+        if (a.Length > 0 && a[0] == "args") { foreach (var x in a) { var b = System.Text.Encoding.UTF8.GetBytes("<" + x + ">"); o.Write(b, 0, b.Length); } o.Flush(); return 0; }
+        System.Console.Error.Write(new string('e', 200000));
+        var d = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF, 0xC3, 0xB3, 0x0A };
+        for (int i = 0; i < 20000; i++) o.Write(d, 0, d.Length);
+        o.Flush(); return 0;
+    }
+}
+'@
+        }
+        It "los bytes llegan tal cual, aunque adb llene la salida de errores" {
+            $f = Join-Path $RaizTmp 'adb-bytes\salida.bin'
+            $r = Save-AdbSalida -Adb $exe -Argumentos @('-s', 'x', 'exec-out', 'screencap', '-p') -Destino $f
+            "$($r.Ok)|$($r.Codigo)|$($r.Error.Length)" | Should Be 'True|0|200000'
+            $b = [IO.File]::ReadAllBytes($f)
+            $b.Length | Should Be (13 * 20000)
+            (($b[0..12] | ForEach-Object { $_.ToString('X2') }) -join ' ') | Should Be '89 50 4E 47 0D 0A 1A 0A 00 FF C3 B3 0A'
+        }
+        It "si falla, dice el error y no deja un archivo a medias" {
+            $f = Join-Path $RaizTmp 'adb-bytes\falla.bin'
+            $r = Save-AdbSalida -Adb $exe -Argumentos @('falla') -Destino $f
+            "$($r.Ok)|$($r.Codigo)|$($r.Error)" | Should Be 'False|3|error: device offline'
+            Test-Path -LiteralPath $f | Should Be $false
+        }
+        It "un argumento con espacios llega entero" {
+            $f = Join-Path $RaizTmp 'adb-bytes\args.bin'
+            [void](Save-AdbSalida -Adb $exe -Argumentos @('args', 'C:\Mis informes\x.zip', 'b') -Destino $f)
+            [IO.File]::ReadAllText($f) | Should Be '<args><C:\Mis informes\x.zip><b>'
+        }
+    }
+
+    Context "el .zip, con un telefono (de mentira)" {
+        Mock Invoke-AndroidShell { Invoke-TelefonoFalso -Argumentos $Argumentos }
+        # Lo que adb sacaria byte a byte: el registro, el de crash o la foto.
+        Mock Save-AdbSalida {
+            $script:Pedidos += , ($Argumentos -join ' ')
+            if ($Argumentos -contains 'screencap') { [IO.File]::WriteAllBytes($Destino, $png) }
+            elseif ($Argumentos -contains 'crash' -and $Argumentos -notcontains 'main,system,crash') { [IO.File]::WriteAllText($Destino, $logCrash, $utf8) }
+            else { [IO.File]::WriteAllText($Destino, $logTodo, $utf8) }
+            [PSCustomObject]@{ Ok = $true; Codigo = 0; Error = '' }
+        }
+        Mock Save-AndroidBugreport { [IO.File]::WriteAllText($Destino, 'PK falso'); $true }
+        $dir = Join-Path $RaizTmp 'informes'
+
+        It "con el emulador: todo, y lo que importa en el RESUMEN; sin secretos ni el numero de serie" {
+            Nuevo-Telefono; $script:Pedidos = @()
+            $antes = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Filter 'criisdevkit-informe-*' -Directory).Count
+            $r = New-AndroidInforme -Adb 'adb' -Serie 'emulator-5554' -Paquete 'com.empresa.app' -Destino (Join-Path $dir 'emu.zip') -Ahora ([datetime]'2026-12-09 10:15:02')
+            $z = Leer-Zip $r.Archivo
+            ($z.Keys -join ' ') | Should Be 'RESUMEN.txt app.txt crash.txt pantalla.png registro-app.txt registro.txt'
+            $res = $z['RESUMEN.txt']
+            $res | Should Match 'Modelo     Google sdk_gphone64_x86_64 \(emulador\)'
+            $res | Should Match 'Android    14 \(API 34\), x86_64'
+            $res | Should Match 'Pantalla   1080x2400, 480 dpi \(de fabrica 420 dpi\)'
+            $res | Should Match 'Version    1\.4\.2 \(codigo 42\), minSdk 26, targetSdk 34'
+            $res | Should Match 'Abierta    si \(proceso 4321\)'
+            $res | Should Match "IllegalStateException: Configuraci$([char]0xF3)n rota"
+            $res | Should Match 'Tema\s+claro'
+            $res | Should Not Match 'SERIE-PRIVADA'
+            $z['registro.txt'] | Should Match 'Bearer \*\*\*'
+            $z['registro.txt'] | Should Not Match 'eyJhbGciOi|clave@|abc123'
+            $z['registro-app.txt'] | Should Not Match 'com\.empresa\.app2|888'
+            $z['app.txt'] | Should Match 'android\.permission\.INTERNET'
+            # De su propio buffer: la traza entera, aunque en el registro mezclado
+            # haya una linea del sistema en medio.
+            $z['crash.txt'] | Should Match '(?s)FATAL EXCEPTION.*Process: com\.empresa\.app.*MainActivity\.kt:42'
+            # Tambien en la traza del crash (y en el RESUMEN, que la copia).
+            $z['crash.txt'] | Should Match 'usuario:\*\*\*@api'
+            $res | Should Not Match 'clave@'
+            $r.Crash | Should Match 'MainActivity\.kt:42'
+            @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Filter 'criisdevkit-informe-*' -Directory).Count | Should Be $antes
+        }
+
+        It "con un movil de verdad no va el registro entero (salvo -TodoElRegistro)" {
+            Nuevo-Telefono; $script:Tel.Props.Remove('ro.kernel.qemu')
+            $r = New-AndroidInforme -Adb 'adb' -Serie 'R58M123ABC' -Paquete 'com.empresa.app' -Destino (Join-Path $dir 'usb.zip')
+            $z = Leer-Zip $r.Archivo
+            $z.Contains('registro.txt') | Should Be $false
+            $z.Contains('registro-app.txt') | Should Be $true
+            $z['RESUMEN.txt'] | Should Match '\(de verdad, por USB\)'
+            $z['RESUMEN.txt'] | Should Match 'El registro entero no va'
+            $r2 = New-AndroidInforme -Adb 'adb' -Serie 'R58M123ABC' -Paquete 'com.empresa.app' -Destino (Join-Path $dir 'usb.zip') -TodoElRegistro
+            (Leer-Zip $r2.Archivo).Contains('registro.txt') | Should Be $true
+        }
+
+        It "-Completo anade el bugreport; -SinPantalla no hace la foto" {
+            Nuevo-Telefono; $script:Pedidos = @()
+            $r = New-AndroidInforme -Adb 'adb' -Serie 'emulator-5554' -Paquete 'com.empresa.app' -Destino (Join-Path $dir 'completo.zip') -Completo -SinPantalla
+            $z = Leer-Zip $r.Archivo
+            $z.Contains('bugreport.zip') | Should Be $true
+            $z.Contains('pantalla.png') | Should Be $false
+            @($script:Pedidos | Where-Object { $_ -match 'screencap' }).Count | Should Be 0
+        }
+
+        It "sin saber la app: el telefono, el registro y cualquier crash, y lo dice" {
+            Nuevo-Telefono
+            $r = New-AndroidInforme -Adb 'adb' -Serie 'emulator-5554' -Destino (Join-Path $dir 'sinapp.zip')
+            $z = Leer-Zip $r.Archivo
+            ($z.Keys -join ' ') | Should Be 'RESUMEN.txt crash.txt pantalla.png registro.txt'
+            $z['RESUMEN.txt'] | Should Match 'No se sabe cual'
+            $z['RESUMEN.txt'] | Should Match 'ULTIMO CRASH\r\n'
+        }
+
+        It "una app que no esta instalada: sin app.txt, y lo dice" {
+            Nuevo-Telefono
+            $r = New-AndroidInforme -Adb 'adb' -Serie 'emulator-5554' -Paquete 'com.no.esta' -Destino (Join-Path $dir 'noesta.zip')
+            $z = Leer-Zip $r.Archivo
+            $z.Contains('app.txt') | Should Be $false
+            $z['RESUMEN.txt'] | Should Match 'com\.no\.esta no esta instalada'
+            @($r.Pasos | Where-Object { $_.Que -eq 'App' })[0].Ok | Should Be $false
+        }
+    }
+
+    It "el resumen corta un crash largo y dice donde esta entero" {
+        $d = [PSCustomObject]@{ Modelo = 'X'; Emulador = $true; Android = '14'; Api = '34'; Abi = $null; Build = $null; Idioma = $null; Pantalla = $null; App = $null; Pids = @() }
+        $crash = (1..20 | ForEach-Object { "linea $_" }) -join "`n"
+        $t = Format-AndroidInformeResumen -Datos $d -Crash $crash -Version 'x'
+        $t | Should Match 'linea 12\r\n  \.\.\. \(8 lineas mas: entero en crash\.txt\)'
+        $t | Should Not Match 'linea 13'
+    }
+
+    It "la foto de la opcion 66 sale por el mismo camino (byte a byte)" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidCapture.ps1') -Raw) | Should Match "Save-AdbSalida -Adb \`$adb -Argumentos @\('-s', \`$serie, 'exec-out', 'screencap', '-p'\)"
     }
 }
 

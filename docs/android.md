@@ -152,6 +152,9 @@ Se puede acotar y guardar:
 "grep" dentro del registro (sin distinguir mayusculas). Se combinan entre si. El filtro
 lo decide `Test-LogcatLinea`, cubierto con pruebas y mutacion.
 
+Para un ticket, mejor la opcion 82: junta el registro, el ultimo crash, los datos del
+telefono y de la app y una foto en un solo `.zip`.
+
 ## Captura o video de la pantalla (66)
 
 Guarda lo que se ve en el telefono en un archivo, para un ticket o para ensenar un
@@ -170,6 +173,46 @@ video no pasa de 180 s (el tope del propio telefono). La foto usa `adb exec-out
 screencap` (los bytes tal cual, sin que Windows corrompa el PNG); el video, `adb
 screenrecord` dentro del telefono y luego lo trae. La ruta y el recorte los deciden
 `Get-AndroidCaptureFile` y `Get-AndroidScreenrecordArgs`, cubiertos con pruebas y mutacion.
+
+## Informe de la app para un ticket (82)
+
+Opcion **82**, o `Start-AndroidReport.bat`. Lo que se pregunta siempre en un ticket de
+una app ("que version?", "en que movil?", "que Android?", "tienes el registro?") ya
+contestado, en un `.zip` para adjuntar:
+
+```powershell
+.\bin\start\Start-AndroidReport.bat                               la app del ultimo proyecto
+.\bin\start\Start-AndroidReport.bat -Salida C:\temp\ticket-4821.zip
+.\bin\start\Start-AndroidReport.bat -Completo                     con el bugreport de Android
+.\bin\start\Start-AndroidReport.bat -Usb                          en un movil de verdad
+```
+
+| Archivo | Que lleva |
+|---|---|
+| `RESUMEN.txt` | el telefono (modelo, Android, pantalla, idioma), la app (version, si estaba abierta), los ajustes de prueba de la opcion 81 y el principio del ultimo crash |
+| `registro-app.txt` | solo lo de la app: sus procesos (tambien los de antes de cerrarse) y lo que dice de ella el sistema |
+| `registro.txt` | todo el registro del telefono (solo con el emulador, mira abajo) |
+| `crash.txt` | el ultimo crash de la app, con toda su traza |
+| `app.txt` | lo que Android sabe de la app (`dumpsys package`): version, permisos... |
+| `pantalla.png` | lo que se veia al hacer el informe (`-SinPantalla` para no) |
+| `bugreport.zip` | con `-Completo`: el informe completo de Android. Tarda de uno a tres minutos y pesa decenas de MB |
+
+Por defecto lo deja junto a los informes del Doctor, en `%LOCALAPPDATA%\CriisDevKit\informes`,
+con un nombre por la app y la fecha. Al terminar dice que se junto y, si hay un crash,
+su excepcion.
+
+**Lo que no va, o va enmascarado.** En el registro se enmascaran las claves de las
+URL (`http://usuario:***@...`) y las cabeceras `Authorization` y `Cookie`, que el
+registro de OkHttp escribe tal cual. Lo demas que escriba tu app en el registro va como
+esta: revisalo antes de mandarlo. Con un **movil de verdad** no va el registro entero,
+que lleva lo de todas sus apps (las personales tambien): solo lo de la tuya, salvo
+`-TodoElRegistro`. El numero de serie del telefono no aparece. El bugreport (`-Completo`)
+lleva TODO lo del telefono: mandalo solo si el ticket lo pide.
+
+El ultimo crash sale de su propio registro (`logcat -b crash`) y no del mezclado: ahi se
+cuelan lineas del sistema en medio de la traza y la cortaban. El registro y la foto se
+guardan byte a byte (`Save-AdbSalida`, el mismo camino que la foto de la opcion 66):
+leidos por PowerShell, una tilde del registro llegaba rota.
 
 ## Ejecutar las pruebas de la app (67)
 
