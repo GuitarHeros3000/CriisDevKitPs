@@ -321,6 +321,18 @@ trabajo:
   saltar el aviso del firewall.
 - Un proyecto con Psalm en `vendor\bin`.
 
+### 17. Estilo de codigo PHP (opcion 84)
+
+Probado de verdad en casa con PHP 8.4: el PHP-CS-Fixer del kit (3.95.33, bajado contra
+su SHA-256) revisa, ensena el diff y arregla un proyecto con CRLF sin cambiarle los
+saltos de linea ni dejarle archivos, y guarda la copia; y un PHPCS 4.0 en `vendor\bin`
+revisa y arregla con phpcbf. Falta:
+
+- Un proyecto Laravel de verdad con Pint en `vendor\bin` (su `--format=json` viene del
+  codigo de Pint, no de haberlo ejecutado).
+- Un proyecto con su propio `.php-cs-fixer.dist.php` y `vendor\`.
+- En el equipo del trabajo: que la descarga pasa por el proxy.
+
 
 ## Decisiones tomadas
 

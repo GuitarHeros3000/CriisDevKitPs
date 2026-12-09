@@ -13,8 +13,9 @@
       - El bundle de CA raiz (cacert.pem) de curl.se, contra su .sha256. Se le
         anade la CA de la empresa (si la hay) para que el HTTPS funcione tanto
         dentro de la red del trabajo (que re-firma todo) como fuera.
-      - PHPStan (analisis estatico, opcion 83), el phpstan.phar de sus releases
-        de GitHub, contra el SHA-256 que GitHub publica de cada archivo (digest).
+      - PHPStan (analisis estatico, opcion 83) y PHP-CS-Fixer (estilo, opcion
+        84), cuando el proyecto no trae los suyos: el .phar de sus releases de
+        GitHub, contra el SHA-256 que GitHub publica de cada archivo (digest).
 #>
 
 $PhpRoot              = Join-Path $WorkspaceRoot 'Php'
@@ -1080,21 +1081,27 @@ function Write-PhpShell {
 # Analisis estatico (opcion 83): PHPStan, o el PHPStan / Psalm del proyecto
 # --------------------------------------------------------------------------
 
-# El phar oficial de las releases de PHPStan en GitHub, verificado contra el
-# SHA-256 que GitHub publica de cada archivo (el campo "digest" de su API). Se
-# guarda uno por version en Php\herramientas, como Composer va junto a PHP.
-$PhpStanReleasesApi    = 'https://api.github.com/repos/phpstan/phpstan/releases'
-$PhpHerramientas       = Join-Path $PhpRoot 'herramientas'
+# Las herramientas que el kit baja cuando el proyecto no trae la suya: el phar
+# oficial de sus releases de GitHub, verificado contra el SHA-256 que GitHub
+# publica de cada archivo (el campo "digest" de su API). Se guarda uno por
+# version en Php\herramientas (<herramienta>-<version>.phar), como Composer va
+# junto a PHP. Paquete es el de Composer, para respetar la version que pida el
+# composer.json del proyecto.
+$PhpHerramientas = Join-Path $PhpRoot 'herramientas'
+$PhpKitPhars = @{
+    'phpstan'      = [PSCustomObject]@{ Nombre = 'PHPStan';      Api = 'https://api.github.com/repos/phpstan/phpstan/releases';           Asset = 'phpstan.phar';      Paquete = 'phpstan/phpstan' }
+    'php-cs-fixer' = [PSCustomObject]@{ Nombre = 'PHP-CS-Fixer'; Api = 'https://api.github.com/repos/PHP-CS-Fixer/PHP-CS-Fixer/releases'; Asset = 'php-cs-fixer.phar'; Paquete = 'friendsofphp/php-cs-fixer' }
+}
 # Sin restriccion del proyecto, la ultima version se pregunta como mucho una vez
 # por semana: entre medias se usa la que haya (y se puede trabajar sin red).
-$PhpStanComprobadoMax  = 7
-# Los nombres que PHPStan busca, en este orden, en la carpeta desde la que se le
-# llama (CommandHelper de phpstan-src).
+$PhpPharComprobadoMax = 7
 # El nivel cuando el proyecto no trae su phpstan.neon. El 0 de PHPStan se deja
 # fuera hasta un metodo que no existe (comprobado con la 2.4); el 2 avisa de lo
 # que casi siempre es un fallo de verdad (metodos y propiedades que no existen,
 # argumentos de mas o de menos) sin ahogar en avisos un codigo antiguo.
 $PhpStanNivelPorDefecto = '2'
+# Los nombres que PHPStan busca, en este orden, en la carpeta desde la que se le
+# llama (CommandHelper de phpstan-src).
 $PhpStanConfigs = @('.phpstan.neon', 'phpstan.neon', '.phpstan.neon.dist', 'phpstan.neon.dist', '.phpstan.dist.neon', 'phpstan.dist.neon')
 
 function Get-ComposerPaqueteRestriccion {
@@ -1112,21 +1119,22 @@ function Get-ComposerPaqueteRestriccion {
     return $null
 }
 
-function Select-PhpStanRelease {
+function Select-PhpPharRelease {
     <#
-        De la lista de releases de PHPStan (la API de GitHub, ya convertida de
-        JSON) la que se usa: la mas nueva estable que cumpla -Restriccion (la del
-        composer.json, si la hay) y cuyo phpstan.phar traiga su SHA-256 (digest
-        "sha256:..."); sin el no se puede comprobar y no se baja. Devuelve
-        Version, Url y Sha256, o $null.
+        De la lista de releases de una herramienta (la API de GitHub, ya
+        convertida de JSON) la que se usa: la mas nueva estable que cumpla
+        -Restriccion (la del composer.json, si la hay) y cuyo -Asset (el .phar)
+        traiga su SHA-256 (digest "sha256:..."); sin el no se puede comprobar y
+        no se baja. Las etiquetas pueden llevar v (v3.95.33). Devuelve Version,
+        Url y Sha256, o $null.
     #>
-    param([AllowEmptyCollection()][object[]]$Releases = @(), [string]$Restriccion)
+    param([AllowEmptyCollection()][object[]]$Releases = @(), [string]$Restriccion, [string]$Asset = 'phpstan.phar')
     $cands = foreach ($r in @($Releases)) {
         if (-not $r -or $r.draft -or $r.prerelease) { continue }
         $v = "$($r.tag_name)".TrimStart('v')
         if ($v -notmatch '^\d+\.\d+\.\d+$') { continue }
         if ($Restriccion -and -not (Test-PhpVersionSatisface -Version $v -Restriccion $Restriccion -Estricto)) { continue }
-        $a = @($r.assets | Where-Object { $_.name -eq 'phpstan.phar' })[0]
+        $a = @($r.assets | Where-Object { $_.name -eq $Asset })[0]
         if (-not $a) { continue }
         $sha = [regex]::Match("$($a.digest)", '^sha256:([0-9a-fA-F]{64})$')
         if (-not $sha.Success) { continue }
@@ -1135,18 +1143,20 @@ function Select-PhpStanRelease {
     return @($cands | Sort-Object { [version]$_.Version } -Descending)[0]
 }
 
-function Get-PhpStanLocales {
-    <# Los phpstan-<version>.phar ya bajados: Version, Ruta; el mas nuevo primero. #>
-    param([string]$Dir = $PhpHerramientas)
+function Get-PhpPharLocales {
+    <# Los <herramienta>-<version>.phar ya bajados: Version, Ruta; el mas nuevo primero. #>
+    param([string]$Herramienta = 'phpstan', [string]$Dir = $PhpHerramientas)
     if (-not (Test-Path -LiteralPath $Dir)) { return @() }
-    return @(Get-ChildItem -LiteralPath $Dir -Filter 'phpstan-*.phar' -File | ForEach-Object {
-        if ($_.Name -match '^phpstan-(\d+\.\d+\.\d+)\.phar$') { [PSCustomObject]@{ Version = $Matches[1]; Ruta = $_.FullName } }
+    $re = '^' + [regex]::Escape($Herramienta) + '-(\d+\.\d+\.\d+)\.phar$'
+    return @(Get-ChildItem -LiteralPath $Dir -Filter "$Herramienta-*.phar" -File | ForEach-Object {
+        $m = [regex]::Match($_.Name, $re)
+        if ($m.Success) { [PSCustomObject]@{ Version = $m.Groups[1].Value; Ruta = $_.FullName } }
     } | Sort-Object { [version]$_.Version } -Descending)
 }
 
-function Select-PhpStanLocal {
+function Select-PhpPharLocal {
     <#
-        Si se puede usar un PHPStan ya bajado sin ir a la red: con -Restriccion,
+        Si se puede usar un phar ya bajado sin ir a la red: con -Restriccion,
         el mas nuevo que la cumpla (una version vieja que el proyecto pide no
         caduca); sin ella, el mas nuevo, si la ultima vez que se pregunto a
         GitHub (-Comprobado) fue hace menos de -MaxDias. $null si hay que
@@ -1157,7 +1167,7 @@ function Select-PhpStanLocal {
         [string]$Restriccion,
         [Nullable[datetime]]$Comprobado,
         [datetime]$Ahora = (Get-Date),
-        [int]$MaxDias = $PhpStanComprobadoMax
+        [int]$MaxDias = $PhpPharComprobadoMax
     )
     if ($Restriccion) { return @($Locales | Where-Object { Test-PhpVersionSatisface -Version $_.Version -Restriccion $Restriccion -Estricto })[0] }
     if (-not @($Locales).Count -or $null -eq $Comprobado) { return $null }
@@ -1167,61 +1177,65 @@ function Select-PhpStanLocal {
     return $null
 }
 
-function Resolve-PhpStanPhar {
+function Resolve-PhpPhar {
     <#
-        El phpstan.phar que se usa: uno ya bajado si vale (Select-PhpStanLocal),
-        y si no, el que toque de GitHub (Select-PhpStanRelease), bajado y
-        comprobado contra su SHA-256. Si GitHub no responde, el mas nuevo que
-        haya (si cumple lo que pide el proyecto). Devuelve Ruta, Version, Origen
-        ('local' | 'bajado' | 'sin-red') y Error (para el usuario).
+        El .phar de una -Herramienta del kit ($PhpKitPhars) que se usa: uno ya
+        bajado si vale (Select-PhpPharLocal), y si no, el que toque de GitHub
+        (Select-PhpPharRelease), bajado y comprobado contra su SHA-256. Si
+        GitHub no responde, el mas nuevo que haya (si cumple lo que pide el
+        proyecto). Devuelve Ruta, Version, Origen ('local' | 'bajado' |
+        'sin-red') y Error (para el usuario).
     #>
     param(
+        [string]$Herramienta = 'phpstan',
         [string]$Restriccion,
         [switch]$Actualizar,
         [string]$Dir = $PhpHerramientas,
         [datetime]$Ahora = (Get-Date)
     )
-    $marca = Join-Path $Dir 'phpstan-comprobado.txt'
-    $locales = @(Get-PhpStanLocales -Dir $Dir)
+    $info = $PhpKitPhars[$Herramienta]
+    if (-not $info) { throw "Herramienta del kit desconocida: $Herramienta" }
+    $marca = Join-Path $Dir "$Herramienta-comprobado.txt"
+    $locales = @(Get-PhpPharLocales -Herramienta $Herramienta -Dir $Dir)
     $comprobado = $null
     if (Test-Path -LiteralPath $marca) {
         $d = [datetime]::MinValue
         if ([datetime]::TryParse(([IO.File]::ReadAllText($marca)).Trim(), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$d)) { $comprobado = $d }
     }
     if (-not $Actualizar) {
-        $l = Select-PhpStanLocal -Locales $locales -Restriccion $Restriccion -Comprobado $comprobado -Ahora $Ahora
+        $l = Select-PhpPharLocal -Locales $locales -Restriccion $Restriccion -Comprobado $comprobado -Ahora $Ahora
         if ($l) { return [PSCustomObject]@{ Ruta = $l.Ruta; Version = $l.Version; Origen = 'local'; Error = $null } }
     }
 
     $cab = @{ 'User-Agent' = "CriisDevKit/$KitVersion"; 'Accept' = 'application/vnd.github+json' }
     # ForEach-Object y no @(): en PS 5.1 la lista JSON llega como UN objeto.
-    $releases = @(Invoke-JsonApi -Uri "$PhpStanReleasesApi`?per_page=100" -Headers $cab -Quiet | ForEach-Object { $_ })
+    $releases = @(Invoke-JsonApi -Uri "$($info.Api)?per_page=100" -Headers $cab -Quiet | ForEach-Object { $_ })
     if (-not @($releases | Where-Object { $_ }).Count) {
         $l = @($locales | Where-Object { -not $Restriccion -or (Test-PhpVersionSatisface -Version $_.Version -Restriccion $Restriccion -Estricto) })[0]
         if ($l) { return [PSCustomObject]@{ Ruta = $l.Ruta; Version = $l.Version; Origen = 'sin-red'; Error = $null } }
-        return [PSCustomObject]@{ Ruta = $null; Version = $null; Origen = $null; Error = 'No se pudo preguntar a GitHub por PHPStan (sin red, o el proxy no deja pasar api.github.com).' }
+        return [PSCustomObject]@{ Ruta = $null; Version = $null; Origen = $null; Error = "No se pudo preguntar a GitHub por $($info.Nombre) (sin red, o el proxy no deja pasar api.github.com)." }
     }
     New-Item -ItemType Directory -Path $Dir -Force | Out-Null
     [IO.File]::WriteAllText($marca, $Ahora.ToString('o'))
-    $rel = Select-PhpStanRelease -Releases $releases -Restriccion $Restriccion
+    $rel = Select-PhpPharRelease -Releases $releases -Restriccion $Restriccion -Asset $info.Asset
     # Una version de una rama vieja (^1.12) puede quedar detras de las 100 mas
     # nuevas de la actual: se mira un poco mas atras.
     for ($pag = 2; -not $rel -and $Restriccion -and $releases.Count -ge 100 * ($pag - 1) -and $pag -le 4; $pag++) {
-        $mas = @(Invoke-JsonApi -Uri "$PhpStanReleasesApi`?per_page=100&page=$pag" -Headers $cab -Quiet | ForEach-Object { $_ })
+        $mas = @(Invoke-JsonApi -Uri "$($info.Api)?per_page=100&page=$pag" -Headers $cab -Quiet | ForEach-Object { $_ })
         if (-not @($mas | Where-Object { $_ }).Count) { break }
         $releases += $mas
-        $rel = Select-PhpStanRelease -Releases $releases -Restriccion $Restriccion
+        $rel = Select-PhpPharRelease -Releases $releases -Restriccion $Restriccion -Asset $info.Asset
     }
     if (-not $rel) {
         $msg = if ($Restriccion) {
-            "El proyecto pide PHPStan '$Restriccion' y de esa version GitHub no publica el SHA-256: no se baja sin poder comprobarlo. Instala las dependencias del proyecto (opcion 76) y se usara el suyo, de vendor\bin."
-        } else { 'GitHub no publica el SHA-256 del ultimo PHPStan: no se baja sin poder comprobarlo.' }
+            "El proyecto pide $($info.Nombre) '$Restriccion' y de esa version GitHub no publica el SHA-256: no se baja sin poder comprobarlo. Instala las dependencias del proyecto (opcion 76) y se usara el suyo, de vendor\bin."
+        } else { "GitHub no publica el SHA-256 del ultimo $($info.Nombre): no se baja sin poder comprobarlo." }
         return [PSCustomObject]@{ Ruta = $null; Version = $null; Origen = $null; Error = $msg }
     }
-    $destino = Join-Path $Dir "phpstan-$($rel.Version).phar"
+    $destino = Join-Path $Dir "$Herramienta-$($rel.Version).phar"
     if (-not (Test-Path -LiteralPath $destino)) {
-        if (-not (Invoke-Download -Uri $rel.Url -OutFile $destino -Sha256 $rel.Sha256 -Description "PHPStan $($rel.Version)")) {
-            return [PSCustomObject]@{ Ruta = $null; Version = $null; Origen = $null; Error = "No se pudo bajar PHPStan $($rel.Version) (arriba esta por que)." }
+        if (-not (Invoke-Download -Uri $rel.Url -OutFile $destino -Sha256 $rel.Sha256 -Description "$($info.Nombre) $($rel.Version)")) {
+            return [PSCustomObject]@{ Ruta = $null; Version = $null; Origen = $null; Error = "No se pudo bajar $($info.Nombre) $($rel.Version) (arriba esta por que)." }
         }
         return [PSCustomObject]@{ Ruta = $destino; Version = $rel.Version; Origen = 'bajado'; Error = $null }
     }
@@ -1234,19 +1248,24 @@ function Get-ComposerAutoloadRutas {
         autoload (psr-4, psr-0 y classmap), sin las de autoload-dev (las pruebas
         necesitan PHPUnit en vendor). Relativas, sin repetir, y solo las que
         existen en -Proyecto. Es lo que se le dice a PHPStan que revise cuando el
-        proyecto no tiene su propio phpstan.neon.
+        proyecto no tiene su propio phpstan.neon. Con -ConDev, tambien las de
+        autoload-dev (el estilo de las pruebas si importa).
     #>
-    param([AllowEmptyString()][string]$Json, [Parameter(Mandatory=$true)][string]$Proyecto)
+    param([AllowEmptyString()][string]$Json, [Parameter(Mandatory=$true)][string]$Proyecto, [switch]$ConDev)
     if ([string]::IsNullOrWhiteSpace($Json)) { return @() }
     try { $o = $Json | ConvertFrom-Json } catch { return @() }
-    if (-not $o -or -not $o.autoload) { return @() }
+    if (-not $o) { return @() }
     $rutas = New-Object System.Collections.Generic.List[string]
-    foreach ($tipo in @('psr-4', 'psr-0')) {
-        $m = $o.autoload.$tipo
-        if (-not $m) { continue }
-        foreach ($p in $m.PSObject.Properties) { foreach ($r in @($p.Value)) { $rutas.Add([string]$r) } }
+    $secciones = @($o.autoload)
+    if ($ConDev) { $secciones += $o.'autoload-dev' }
+    foreach ($s in @($secciones | Where-Object { $_ })) {
+        foreach ($tipo in @('psr-4', 'psr-0')) {
+            $m = $s.$tipo
+            if (-not $m) { continue }
+            foreach ($p in $m.PSObject.Properties) { foreach ($r in @($p.Value)) { $rutas.Add([string]$r) } }
+        }
+        foreach ($r in @($s.classmap)) { if ($r) { $rutas.Add([string]$r) } }
     }
-    foreach ($r in @($o.autoload.classmap)) { if ($r) { $rutas.Add([string]$r) } }
     $res = @()
     foreach ($r in $rutas) {
         $rel = ($r -replace '/', '\').Trim().TrimEnd('\')
@@ -1353,12 +1372,14 @@ function Invoke-PhpHerramienta {
         alli su configuracion y el autoload de Composer). Devuelve Codigo, Salida
         y Errores POR SEPARADO: el JSON va por la salida normal, y por la de
         errores salen avisos ("Note: Using configuration file...") que lo
-        romperian. Las dos en UTF-8, que es lo que escribe PHP.
+        romperian. Las dos en UTF-8, que es lo que escribe PHP. -Entorno anade
+        variables de entorno solo para ese proceso.
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Php,
         [Parameter(Mandatory=$true)][string[]]$Argumentos,
-        [Parameter(Mandatory=$true)][string]$Carpeta
+        [Parameter(Mandatory=$true)][string]$Carpeta,
+        [hashtable]$Entorno = @{}
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Php
@@ -1370,6 +1391,7 @@ function Invoke-PhpHerramienta {
     $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
     $psi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
     $psi.CreateNoWindow = $true
+    foreach ($k in $Entorno.Keys) { $psi.EnvironmentVariables[$k] = [string]$Entorno[$k] }
     try { $p = [System.Diagnostics.Process]::Start($psi) }
     catch { return [PSCustomObject]@{ Codigo = -1; Salida = ''; Errores = $_.Exception.Message } }
     # Las dos a la vez: si una se llena mientras se lee la otra, php se queda esperando.
@@ -1461,4 +1483,237 @@ function Get-PhpAnalisisTop {
     return @(@($Errores | Where-Object { $_.Id }) | Group-Object Id | Where-Object { $_.Count -gt 1 } |
         Sort-Object @{ Expression = 'Count'; Descending = $true }, Name |
         Select-Object -First $N | ForEach-Object { "$($_.Name) ($($_.Count))" })
+}
+
+# --------------------------------------------------------------------------
+# Estilo de codigo (opcion 84): PHP-CS-Fixer, o el Pint / PHP-CS-Fixer / PHPCS
+# del proyecto
+# --------------------------------------------------------------------------
+
+# Lo que buscan, en este orden, PHP-CS-Fixer (los dos ultimos, de su version 2)
+# y PHPCS en la carpeta del proyecto.
+$PhpCsFixerConfigs = @('.php-cs-fixer.php', '.php-cs-fixer.dist.php', '.php_cs', '.php_cs.dist')
+$PhpcsConfigs      = @('.phpcs.xml', 'phpcs.xml', '.phpcs.xml.dist', 'phpcs.xml.dist')
+# Antes de arreglar se copia lo que se va a tocar: se puede volver atras aunque
+# el proyecto no este en git. Se guardan las ultimas.
+$PhpEstiloCopias    = Join-Path $env:LOCALAPPDATA 'CriisDevKit\estilo-copias'
+$PhpEstiloCopiasMax = 10
+
+function Get-PhpEstiloPlan {
+    <#
+        Con que se revisa el estilo de un proyecto. El del proyecto si lo trae
+        en vendor\bin, que es el que manda (sus reglas): Laravel Pint, PHP-CS-Fixer
+        o PHPCS (con phpcbf para arreglar), en ese orden. Si no trae ninguno: el
+        PHP-CS-Fixer del kit, con la configuracion del proyecto si la tiene o, si
+        no, PSR-12. Si el proyecto tiene la configuracion de Pint o de PHPCS pero
+        no la herramienta, se dice (sus reglas no son las de PSR-12).
+
+        Devuelve Herramienta ('pint' | 'php-cs-fixer' | 'phpcs'), Script
+        (vendor\bin\..., o $null para el phar del kit), Corrector (phpcbf, con
+        PHPCS), Config (la del proyecto, o $null), Rutas (sin Config: las del
+        autoload y autoload-dev del composer.json, o src, app, lib y tests) y
+        Error.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Herramienta)
+    $en = { param($rel) Test-Path -LiteralPath (Join-Path $Proyecto $rel) }
+    $cfgFixer = @($PhpCsFixerConfigs | Where-Object { & $en $_ })[0]
+    $cfgPhpcs = @($PhpcsConfigs | Where-Object { & $en $_ })[0]
+    $cfgPint  = $(if (& $en 'pint.json') { 'pint.json' } else { $null })
+    $plan = [PSCustomObject]@{ Herramienta = $null; Script = $null; Corrector = $null; Config = $null; Rutas = @(); Error = $null }
+
+    $h = "$Herramienta".Trim().ToLowerInvariant()
+    if ($h -and @('pint', 'php-cs-fixer', 'phpcs') -notcontains $h) { $plan.Error = "Herramienta: pint, php-cs-fixer o phpcs; no '$Herramienta'."; return $plan }
+    if (-not $h) {
+        $h = if (& $en 'vendor\bin\pint') { 'pint' } elseif (& $en 'vendor\bin\php-cs-fixer') { 'php-cs-fixer' } elseif (& $en 'vendor\bin\phpcs') { 'phpcs' }
+             elseif ($cfgPint) { 'pint' } elseif ($cfgPhpcs) { 'phpcs' } else { 'php-cs-fixer' }
+    }
+    $plan.Herramienta = $h
+    if ($h -eq 'pint') {
+        if (-not (& $en 'vendor\bin\pint')) { $plan.Error = "El proyecto usa Laravel Pint$(if ($cfgPint) { ' (pint.json)' }) pero no esta en vendor\bin: prepara sus dependencias (opcion 76)." }
+        $plan.Script = 'vendor\bin\pint'; $plan.Config = $cfgPint
+        return $plan
+    }
+    if ($h -eq 'phpcs') {
+        if (-not (& $en 'vendor\bin\phpcs')) { $plan.Error = "El proyecto usa PHPCS$(if ($cfgPhpcs) { " ($cfgPhpcs)" }) pero no esta en vendor\bin: prepara sus dependencias (opcion 76)." }
+        $plan.Script = 'vendor\bin\phpcs'; $plan.Corrector = 'vendor\bin\phpcbf'; $plan.Config = $cfgPhpcs
+    }
+    else {
+        $plan.Script = $(if (& $en 'vendor\bin\php-cs-fixer') { 'vendor\bin\php-cs-fixer' } else { $null })
+        $plan.Config = $cfgFixer
+    }
+    if (-not $plan.Config) {
+        $json = $(if (& $en 'composer.json') { [IO.File]::ReadAllText((Join-Path $Proyecto 'composer.json')) } else { $null })
+        $plan.Rutas = @(Get-ComposerAutoloadRutas -Json $json -Proyecto $Proyecto -ConDev)
+        if (-not $plan.Rutas.Count) { $plan.Rutas = @('src', 'app', 'lib', 'tests' | Where-Object { Test-Path -LiteralPath (Join-Path $Proyecto $_) -PathType Container }) }
+    }
+    return $plan
+}
+
+function Get-PhpFinDeLinea {
+    <#
+        El salto de linea que usa el proyecto: "`r`n" si la mayoria de sus .php
+        (de -Rutas, hasta -Max) lo llevan; si no, "`n". PSR-12 pide LF, y en un
+        proyecto de Windows con CRLF daria por mal formateados TODOS los archivos,
+        y al arreglar mezclaria los dos en el mismo archivo.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [AllowEmptyCollection()][string[]]$Rutas = @(), [int]$Max = 50)
+    $crlf = 0; $lf = 0
+    foreach ($r in $Rutas) {
+        $d = Join-Path $Proyecto $r
+        $archivos = if (Test-Path -LiteralPath $d -PathType Leaf) { @(Get-Item -LiteralPath $d) } else { @(Get-ChildItem -LiteralPath $d -Filter '*.php' -File -Recurse -ErrorAction SilentlyContinue) }
+        foreach ($f in $archivos) {
+            if ($crlf + $lf -ge $Max) { break }
+            $t = [IO.File]::ReadAllText($f.FullName)
+            if ($t.Contains("`r`n")) { $crlf++ } elseif ($t.Contains("`n")) { $lf++ }
+        }
+    }
+    if ($crlf -gt $lf) { return "`r`n" }
+    return "`n"
+}
+
+function Get-PhpCsFixerConfigTexto {
+    <#
+        La configuracion de PHP-CS-Fixer que pone el kit cuando el proyecto no
+        trae la suya: PSR-12, sin cache, con el salto de linea del proyecto, y
+        solo -Carpetas y -Archivos (rutas absolutas). Se escribe FUERA del
+        proyecto: sin configuracion, PHP-CS-Fixer 3.9x ofrece crear una y, sin
+        nadie que conteste, la crea EN el proyecto junto con un .gitignore.
+    #>
+    param(
+        [AllowEmptyCollection()][string[]]$Carpetas = @(),
+        [AllowEmptyCollection()][string[]]$Archivos = @(),
+        [string]$FinDeLinea = "`n"
+    )
+    $lit = { param($s) "'" + (("$s" -replace '\\', '/') -replace "'", "\'") + "'" }
+    $finder = 'PhpCsFixer\Finder::create()'
+    if (@($Carpetas).Count) { $finder += '->in([' + ((@($Carpetas) | ForEach-Object { & $lit $_ }) -join ', ') + '])' }
+    if (@($Archivos).Count) { $finder += '->append([' + ((@($Archivos) | ForEach-Object { & $lit $_ }) -join ', ') + '])' }
+    $fin = if ($FinDeLinea -eq "`r`n") { '"\r\n"' } else { '"\n"' }
+    return (@(
+        '<?php'
+        '// Generado por CriisDevKit (Start-PhpStyle) para un proyecto sin configuracion propia.'
+        'return (new PhpCsFixer\Config())'
+        "    ->setRules(['@PSR12' => true])"
+        '    ->setUsingCache(false)'
+        "    ->setLineEnding($fin)"
+        "    ->setFinder($finder);"
+    ) -join "`r`n") + "`r`n"
+}
+
+function Get-PhpEstiloArgs {
+    <#
+        Lo que se le pasa a php para revisar (o, con -Arreglar, arreglar) el
+        estilo. Siempre en JSON para poder resumirlo, y sin preguntar nada.
+
+          php-cs-fixer  fix --dry-run --diff (revisar) o fix (arreglar), con
+                        -Config; -Solo limita a esas rutas dentro de lo que diga
+                        la configuracion.
+          pint          --test (revisar) o nada (arreglar); -Solo, sus rutas.
+          phpcs         --report=json (revisar); con -Arreglar, el Script es
+                        phpcbf, que no tiene informe. Sin la configuracion del
+                        proyecto, PSR-12 sobre -Rutas, y -SinFinDeLinea quita la
+                        regla de LF (proyecto con CRLF).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Herramienta,
+        [Parameter(Mandatory=$true)][string]$Script,
+        [string]$Config,
+        [AllowEmptyCollection()][string[]]$Rutas = @(),
+        [AllowEmptyCollection()][string[]]$Solo = @(),
+        [switch]$Arreglar,
+        [switch]$SinFinDeLinea
+    )
+    if ($Herramienta -eq 'php-cs-fixer') {
+        $a = @($Script, 'fix', '--format=json', '--no-interaction', '--show-progress=none')
+        if ($Config) { $a += "--config=$Config" }
+        if (-not $Arreglar) { $a += @('--dry-run', '--diff') }
+        if (@($Solo).Count) { $a += @('--path-mode=intersection') + @($Solo) }
+        return $a
+    }
+    if ($Herramienta -eq 'pint') {
+        $a = @($Script, '--format=json')
+        if (-not $Arreglar) { $a += '--test' }
+        return $a + @($Solo)
+    }
+    $a = @($Script, '-q', '--no-colors')
+    if (-not $Arreglar) { $a += '--report=json' }
+    if (-not $Config) {
+        $a += '--standard=PSR12'
+        if ($SinFinDeLinea) { $a += '--exclude=Generic.Files.LineEndings' }
+    }
+    $paths = if (@($Solo).Count) { @($Solo) } elseif (-not $Config) { @($Rutas) } else { @() }
+    return $a + $paths
+}
+
+function ConvertFrom-PhpCsFixerJson {
+    <#
+        La salida JSON de "php-cs-fixer fix" (y de "pint --format=json", que usa
+        el mismo informe): Leido ($false si no era ese JSON) y Archivos: los que
+        hay (o habia) que arreglar, con Archivo (relativo al proyecto) y Diff
+        (con --diff).
+    #>
+    param([AllowEmptyString()][string]$Salida, [Parameter(Mandatory=$true)][string]$Proyecto)
+    $no = [PSCustomObject]@{ Leido = $false; Archivos = @() }
+    $i = "$Salida".IndexOf('{"')
+    if ($i -lt 0) { return $no }
+    try { $o = "$Salida".Substring($i) | ConvertFrom-Json } catch { return $no }
+    if (-not $o -or -not $o.PSObject.Properties['files']) { return $no }
+    $archivos = @(@($o.files) | Where-Object { $_ -and $_.name } | ForEach-Object {
+        [PSCustomObject]@{ Archivo = (ConvertTo-PhpRutaRelativa -Ruta ([string]$_.name) -Proyecto $Proyecto); Diff = $(if ($_.PSObject.Properties['diff']) { [string]$_.diff } else { $null }) }
+    })
+    return [PSCustomObject]@{ Leido = $true; Archivos = $archivos }
+}
+
+function ConvertFrom-PhpcsJson {
+    <#
+        La salida de "phpcs --report=json": Leido, Archivos (solo los que tienen
+        algo: Archivo relativo y Mensajes con Linea, Mensaje, Regla, Arreglable y
+        Tipo ERROR o WARNING), Total y Arreglables (los que phpcbf puede
+        arreglar solo).
+    #>
+    param([AllowEmptyString()][string]$Salida, [Parameter(Mandatory=$true)][string]$Proyecto)
+    $no = [PSCustomObject]@{ Leido = $false; Archivos = @(); Total = 0; Arreglables = 0 }
+    $i = "$Salida".IndexOf('{"totals"')
+    if ($i -lt 0) { return $no }
+    try { $o = "$Salida".Substring($i) | ConvertFrom-Json } catch { return $no }
+    $archivos = @(); $total = 0; $arr = 0
+    foreach ($f in @($o.files.PSObject.Properties)) {
+        $ms = @(@($f.Value.messages) | Where-Object { $_ } | ForEach-Object {
+            [PSCustomObject]@{ Linea = [int]$_.line; Mensaje = [string]$_.message; Regla = [string]$_.source; Arreglable = [bool]$_.fixable; Tipo = [string]$_.type }
+        })
+        if (-not $ms.Count) { continue }
+        $total += $ms.Count; $arr += @($ms | Where-Object { $_.Arreglable }).Count
+        $archivos += [PSCustomObject]@{ Archivo = (ConvertTo-PhpRutaRelativa -Ruta $f.Name -Proyecto $Proyecto); Mensajes = $ms }
+    }
+    return [PSCustomObject]@{ Leido = $true; Archivos = $archivos; Total = $total; Arreglables = $arr }
+}
+
+function Backup-PhpEstilo {
+    <#
+        Copia -Archivos (relativos al proyecto) a una carpeta propia en -Base
+        (<proyecto>-<fecha>) ANTES de arreglarlos: para volver atras aunque el
+        proyecto no este en git. Deja las -Max copias mas nuevas. Devuelve la
+        carpeta, o $null si no habia nada que copiar.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [AllowEmptyCollection()][string[]]$Archivos = @(),
+        [string]$Base = $PhpEstiloCopias,
+        [int]$Max = $PhpEstiloCopiasMax,
+        [datetime]$Ahora = (Get-Date)
+    )
+    $dest = Join-Path $Base ((Split-Path -Leaf $Proyecto.TrimEnd('\')) + '-' + $Ahora.ToString('yyyyMMdd-HHmmss'))
+    $n = 0
+    foreach ($a in @($Archivos | Where-Object { $_ })) {
+        $o = Join-Path $Proyecto $a
+        if (-not (Test-Path -LiteralPath $o -PathType Leaf)) { continue }
+        $d = Join-Path $dest $a
+        New-Item -ItemType Directory -Path (Split-Path -Parent $d) -Force | Out-Null
+        Copy-Item -LiteralPath $o -Destination $d -Force
+        $n++
+    }
+    if (-not $n) { return $null }
+    $viejas = @(Get-ChildItem -LiteralPath $Base -Directory | Sort-Object LastWriteTimeUtc -Descending | Select-Object -Skip $Max)
+    foreach ($v in $viejas) { Remove-Item -LiteralPath $v.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    return $dest
 }
