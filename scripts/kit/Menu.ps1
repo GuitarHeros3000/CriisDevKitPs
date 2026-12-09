@@ -496,15 +496,12 @@ function Invoke-Opcion {
         }
         'android-ajustes' {
             Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto. Todo se puede deshacer con la 'r'." -ForegroundColor DarkGray
-            Write-Host "     1 tema oscuro      2 tema claro" -ForegroundColor DarkGray
-            Write-Host "     3 letra grande     4 letra la mas grande    5 letra normal" -ForegroundColor DarkGray
-            Write-Host "     6 sin red          7 con red" -ForegroundColor DarkGray
-            Write-Host "     8 sin animaciones  9 con animaciones" -ForegroundColor DarkGray
-            Write-Host "     i idioma de la app      r dejarlo todo como estaba      Intro: solo ver como esta" -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Que cambiar (uno o varios, p. ej. 1 6)"
-            # Lo que significa cada numero vive en lib\Android.ps1, con sus pruebas.
+            # Los numeros y lo que significan salen de la tabla de ajustes
+            # (lib\Android.ps1, $AndroidAjustes), con sus pruebas.
             . (Join-Path $raiz 'lib\Android.ps1')
+            Write-Host "   El telefono tiene que estar abierto. Todo se puede deshacer con la 'r'." -ForegroundColor DarkGray
+            foreach ($l in @(Get-AndroidAjustesMenu)) { Write-Host $l -ForegroundColor DarkGray }
+            $r = Read-Texto -Prompt "   Que cambiar (uno o varios, p. ej. 1 6)"
             $el = ConvertFrom-AndroidAjustesEleccion -Texto $r
             if ($el.Error) { Write-Host "   $($el.Error)" -ForegroundColor Yellow; return }
             $argumentos = @($el.Argumentos)
