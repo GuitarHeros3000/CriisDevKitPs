@@ -112,6 +112,13 @@ $AndroidUltimoProyecto = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-proyec
 # Test-AndroidApkSinCambios).
 $AndroidInstallHashes = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-apk-instaladas.txt'
 
+# La huella de lo que decide las dependencias de cada proyecto (por tarea) tras la
+# ultima compilacion CON red que salio bien: mientras no cambie, y durante 24 h
+# -lo mismo que Gradle guarda las versiones dinamicas y los -SNAPSHOT-, se compila
+# con --offline (ver Invoke-AndroidBuildOfflineSiPuede).
+$AndroidOfflineNotas = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-gradle-offline.txt'
+$AndroidOfflineMaxHoras = 24
+
 # El keystore de PRUEBAS del kit, para firmar una APK y poder instalarla o pasarla
 # sin Play Store. NO sirve para publicar en Play Store (ahi la firma la gestiona
 # Google y hay que subir una clave propia). Clave fija y conocida a proposito: es
@@ -1332,8 +1339,13 @@ function Clear-AndroidGradleCache {
 
         Devuelve Borradas, NoSePudo (lo que algo tenia abierto), LiberadoMb y
         DaemonsParados.
+
+        Borra tambien las notas de --offline (-NotasOffline): sin la cache, lo
+        que decian que ya estaba bajado ya no lo esta.
     #>
-    param([string]$Proyecto, [switch]$ConGradle, [string]$GradleHome = (Join-Path $env:USERPROFILE '.gradle'))
+    param([string]$Proyecto, [switch]$ConGradle, [string]$GradleHome = (Join-Path $env:USERPROFILE '.gradle'),
+          [string]$NotasOffline = $AndroidOfflineNotas)
+    Remove-Item -LiteralPath $NotasOffline -Force -ErrorAction SilentlyContinue
 
     $parados = Stop-GradleDaemons
     $targets = @(Get-AndroidGradleCacheTargets -Proyecto $Proyecto -ConGradle:$ConGradle -GradleHome $GradleHome)
@@ -1621,12 +1633,15 @@ function Invoke-AndroidBuild {
         [Parameter(Mandatory=$true)][string]$Jdk,
         [string]$Sdk = $AndroidSdk,
         [string]$Tarea = 'assembleDebug',
-        [switch]$ConDaemon
+        [switch]$ConDaemon,
+        [switch]$Offline
     )
 
     $estado = @{ EnTraza = $false; Avisado = $false; Certificado = $false }
     $lineas = New-Object System.Collections.Generic.List[string]
-    $codigo = Invoke-AndroidGradle -Proyecto $Proyecto -Jdk $Jdk -Sdk $Sdk -ConDaemon:$ConDaemon -Argumentos @($Tarea, '--console=plain') -Linea {
+    $argumentos = @($Tarea, '--console=plain')
+    if ($Offline) { $argumentos += '--offline' }
+    $codigo = Invoke-AndroidGradle -Proyecto $Proyecto -Jdk $Jdk -Sdk $Sdk -ConDaemon:$ConDaemon -Argumentos $argumentos -Linea {
         param($l)
         $v = Select-GradleLine -Linea $l -Estado $estado
         if ($null -ne $v) { Write-Host $v; [void]$lineas.Add($v) }
@@ -1634,6 +1649,197 @@ function Invoke-AndroidBuild {
     if ($null -eq $codigo) { return $null }
     $salida = (@($lineas | Select-Object -Last 400) -join "`n")
     return [PSCustomObject]@{ Ok = ($codigo -eq 0); Codigo = $codigo; Certificado = $estado.Certificado; Salida = $salida }
+}
+
+# --------------------------------------------------------------------------
+# Compilar sin red (--offline) cuando no cambio nada de las dependencias
+# --------------------------------------------------------------------------
+
+function Get-AndroidDependencyFiles {
+    <#
+        Los archivos de un proyecto de Gradle que deciden sus dependencias y sus
+        plugins: los *.gradle / *.gradle.kts (settings y el build de cada modulo),
+        gradle.properties, los *.versions.toml (catalogo de versiones) y
+        gradle-wrapper.properties. En buildSrc\ y build-logic\ TAMBIEN su codigo
+        (.kt/.java/.groovy): ahi se suelen declarar las dependencias en proyectos
+        con plugins propios.
+
+        No entra en build\, .gradle\, .git\, .idea\, .vscode\, node_modules\ ni
+        .cxx\ (salida y herramientas), ni en src\ de los modulos (el codigo de la
+        app no cambia las dependencias, y es lo que mas archivos tiene). Hasta
+        -Profundidad niveles de modulos.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [int]$Profundidad = 4)
+    $fuera = @('build', '.gradle', '.git', '.idea', '.vscode', 'node_modules', '.cxx')
+    $res = New-Object System.Collections.Generic.List[string]
+    $pend = New-Object System.Collections.Generic.Queue[object]
+    $pend.Enqueue(@($Proyecto.TrimEnd('\'), 0, $false))
+    while ($pend.Count -gt 0) {
+        $dir, $nivel, $logica = $pend.Dequeue()
+        foreach ($f in [IO.Directory]::GetFiles($dir)) {
+            $n = [IO.Path]::GetFileName($f)
+            if ($n -match '\.gradle(\.kts)?$' -or $n -eq 'gradle.properties' -or $n -eq 'gradle-wrapper.properties' -or
+                $n -match '\.versions\.toml$' -or ($logica -and $n -match '\.(kt|java|groovy)$')) { $res.Add($f) }
+        }
+        if ($nivel -ge $Profundidad -and -not $logica) { continue }
+        foreach ($d in [IO.Directory]::GetDirectories($dir)) {
+            $dn = [IO.Path]::GetFileName($d)
+            if ($fuera -contains $dn) { continue }
+            $esLogica = $logica -or ($nivel -eq 0 -and @('buildSrc', 'build-logic') -contains $dn)
+            if ($dn -eq 'src' -and -not $esLogica) { continue }
+            $pend.Enqueue(@($d, ($nivel + 1), $esLogica))
+        }
+    }
+    $arr = $res.ToArray()
+    [Array]::Sort($arr, [StringComparer]::OrdinalIgnoreCase)
+    return $arr
+}
+
+function Get-AndroidDependencyFingerprint {
+    <#
+        Una huella (SHA-256) del contenido de Get-AndroidDependencyFiles y de la
+        tarea: assembleDebug, assembleRelease y las pruebas resuelven
+        dependencias distintas, asi que cada una lleva la suya. Por CONTENIDO, no
+        por fecha: un git checkout cambia las fechas sin cambiar nada.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [Parameter(Mandatory=$true)][string]$Tarea)
+    $raiz = $Proyecto.TrimEnd('\')
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append("tarea=$Tarea`n")
+    foreach ($f in @(Get-AndroidDependencyFiles -Proyecto $raiz)) {
+        $rel = $f.Substring($raiz.Length).TrimStart('\').ToLowerInvariant()
+        [void]$sb.Append("$rel=$((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash)`n")
+    }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($sb.ToString()))) -replace '-', '').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+}
+
+function Get-AndroidOfflineNota {
+    <#
+        La nota de -Proyecto y -Tarea: Huella y Fecha (UTC) de su ultima
+        compilacion con red que salio bien, o $null. Cada linea del archivo es
+        "proyecto<TAB>tarea<TAB>huella<TAB>fecha".
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [Parameter(Mandatory=$true)][string]$Tarea,
+        [string]$Archivo = $AndroidOfflineNotas
+    )
+    if (-not (Test-Path -LiteralPath $Archivo)) { return $null }
+    $clave = "$($Proyecto.TrimEnd('\').ToLowerInvariant())`t$Tarea`t"
+    foreach ($l in [IO.File]::ReadAllLines($Archivo)) {
+        if (-not $l.StartsWith($clave, [StringComparison]::Ordinal)) { continue }
+        $p = $l.Substring($clave.Length).Split("`t")
+        if ($p.Count -lt 2) { return $null }
+        $fecha = [datetime]::MinValue
+        if (-not [datetime]::TryParse($p[1], [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AdjustToUniversal,AssumeUniversal', [ref]$fecha)) { return $null }
+        return [PSCustomObject]@{ Huella = $p[0]; Fecha = $fecha }
+    }
+    return $null
+}
+
+function Set-AndroidOfflineNota {
+    <# Apunta (o con -Quitar, borra) la nota de -Proyecto y -Tarea, sin tocar las demas. #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [Parameter(Mandatory=$true)][string]$Tarea,
+        [string]$Huella,
+        [datetime]$Fecha = [datetime]::UtcNow,
+        [switch]$Quitar,
+        [string]$Archivo = $AndroidOfflineNotas
+    )
+    $clave = "$($Proyecto.TrimEnd('\').ToLowerInvariant())`t$Tarea`t"
+    $otras = @()
+    if (Test-Path -LiteralPath $Archivo) {
+        $otras = @([IO.File]::ReadAllLines($Archivo) | Where-Object { $_ -and -not $_.StartsWith($clave, [StringComparison]::Ordinal) })
+    }
+    elseif ($Quitar) { return }
+    $todas = @($otras)
+    if (-not $Quitar) { $todas += "$clave$Huella`t$($Fecha.ToUniversalTime().ToString('o'))" }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::WriteAllLines($Archivo, [string[]]$todas)
+}
+
+function Test-AndroidGradleOffline {
+    <#
+        Si se puede compilar con --offline: la huella de ahora es la de la nota
+        (no cambio nada de las dependencias) y la nota tiene menos de -MaxHoras.
+        Pasado ese tiempo se vuelve a ir con red una vez, como haria Gradle con las
+        versiones dinamicas (1.+) y los -SNAPSHOT, que guarda 24 h. Una nota "del
+        futuro" (reloj cambiado) no vale.
+    #>
+    param(
+        [AllowEmptyString()][string]$Huella,
+        $Nota,
+        [datetime]$Ahora = [datetime]::UtcNow,
+        [int]$MaxHoras = $AndroidOfflineMaxHoras
+    )
+    if ([string]::IsNullOrEmpty($Huella) -or -not $Nota) { return $false }
+    if ($Nota.Huella -ne $Huella) { return $false }
+    $horas = ($Ahora.ToUniversalTime() - $Nota.Fecha.ToUniversalTime()).TotalHours
+    return ($horas -ge 0 -and $horas -lt $MaxHoras)
+}
+
+function Test-GradleOfflineMiss {
+    <#
+        Si una compilacion con --offline fallo porque a la cache de Gradle le
+        faltaba algo (y no por el codigo): entonces se repite con red. Gradle lo
+        dice con "No cached version of ... available for offline mode" o, para un
+        plugin, "was not found in any of the following sources".
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    return ("$Texto" -match '(?i)available for offline mode|No cached version|Could not resolve all|Could not resolve [\w.\-]+:[\w.\-]+|was not found in any of the following sources|Could not download')
+}
+
+function Invoke-AndroidBuildOfflineSiPuede {
+    <#
+        Invoke-AndroidBuild, pero con --offline si no cambio nada de lo que decide
+        las dependencias desde la ultima compilacion CON red que salio bien (ver
+        Get-AndroidDependencyFingerprint y Test-AndroidGradleOffline). Asi no se
+        consulta ningun repositorio: mas rapido por el proxy de la empresa, y
+        compila igual sin red o sin VPN.
+
+        Si con --offline faltaba algo en la cache (Test-GradleOfflineMiss), se
+        repite con red, sin que haya que hacer nada. Un error del codigo NO se
+        repite: saldria igual. -ConRed fuerza la red (p. ej. para refrescar un
+        -SNAPSHOT). Devuelve lo de Invoke-AndroidBuild mas Offline (si la que vale
+        fue sin red), o $null si el proyecto no trae gradlew.bat.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [Parameter(Mandatory=$true)][string]$Jdk,
+        [string]$Sdk = $AndroidSdk,
+        [string]$Tarea = 'assembleDebug',
+        [switch]$ConDaemon,
+        [switch]$ConRed,
+        [string]$Notas = $AndroidOfflineNotas
+    )
+    # Si la huella no se puede sacar (una carpeta sin permiso...), se compila con
+    # red como siempre y sin nota: esto es para ir mas rapido, nunca para fallar.
+    $huella = ''
+    try { $huella = Get-AndroidDependencyFingerprint -Proyecto $Proyecto -Tarea $Tarea } catch { }
+    $offline = (-not $ConRed) -and (Test-AndroidGradleOffline -Huella $huella -Nota (Get-AndroidOfflineNota -Proyecto $Proyecto -Tarea $Tarea -Archivo $Notas))
+    if ($offline) { Write-Log "  Sin cambios en las dependencias: sin consultar la red (--offline)." "INFO" }
+
+    $r = Invoke-AndroidBuild -Proyecto $Proyecto -Jdk $Jdk -Sdk $Sdk -Tarea $Tarea -ConDaemon:$ConDaemon -Offline:$offline
+    if (-not $r) { return $null }
+
+    if ($offline -and -not $r.Ok -and (Test-GradleOfflineMiss -Texto $r.Salida)) {
+        Write-Log "  A la cache de Gradle le faltaba algo: otra vez, con red..." "WARN"
+        Set-AndroidOfflineNota -Proyecto $Proyecto -Tarea $Tarea -Quitar -Archivo $Notas
+        $offline = $false
+        $r = Invoke-AndroidBuild -Proyecto $Proyecto -Jdk $Jdk -Sdk $Sdk -Tarea $Tarea -ConDaemon:$ConDaemon
+        if (-not $r) { return $null }
+    }
+
+    # Solo una compilacion CON red que salio bien deja nota (y la fecha es la de
+    # esa): una sin red no demuestra que lo de la red siga igual.
+    if ($r.Ok -and -not $offline -and $huella) {
+        try { Set-AndroidOfflineNota -Proyecto $Proyecto -Tarea $Tarea -Huella $huella -Archivo $Notas } catch { }
+    }
+    $r | Add-Member -NotePropertyName Offline -NotePropertyValue $offline -Force
+    return $r
 }
 
 # La tarea que Get-AndroidClasspath le anade a Gradle solo para esa ejecucion

@@ -69,6 +69,22 @@ proyecto; conserva las distribuciones de Gradle (no las vuelve a bajar) salvo
 `-ConGradle`. La siguiente compilacion tarda algo mas porque vuelve a resolver las
 dependencias.
 
+**Sin red si no cambiaste las dependencias.** Si desde la ultima compilacion con red
+que salio bien no cambio ningun `build.gradle`/`.kts` (de ningun modulo), ni el
+catalogo de versiones (`libs.versions.toml`), ni `gradle.properties`, ni el wrapper, ni
+el codigo de `buildSrc\`, Gradle va con `--offline`: no consulta ningun repositorio,
+asi que va mas rapido por el proxy y compila igual sin red o sin VPN. Lo dice al
+compilar ("Sin cambios en las dependencias..."). Cambiar tu codigo no cuenta: solo lo
+que decide que se baja.
+
+- Si con `--offline` a Gradle le falta algo en su cache, **lo repite con red solo**;
+  no tienes que hacer nada. Un error de tu codigo no se repite (saldria igual).
+- Cada 24 h vuelve a ir con red una vez, como haria Gradle con las versiones
+  dinamicas (`1.+`) y los `-SNAPSHOT`. Para refrescarlos ya:  `-ConRed`.
+- Va por proyecto y por tarea (compilar, release y pruebas resuelven cosas
+  distintas). La nota se guarda en `%LOCALAPPDATA%\CriisDevKit\android-gradle-offline.txt`
+  y la opcion 64 la borra con la cache.
+
 Desde una consola es lo mismo:
 
 ```powershell
@@ -78,6 +94,7 @@ Desde una consola es lo mismo:
 .\bin\start\Start-AndroidApp.bat -SoloCompilar        Sin el telefono
 .\bin\start\Start-AndroidApp.bat -Apk C:\ruta\app.apk Una APK ya hecha, sin compilar
 .\bin\start\Start-AndroidApp.bat -Release             En modo release (assembleRelease)
+.\bin\start\Start-AndroidApp.bat -ConRed              Consultando la red aunque no cambiara nada
 ```
 
 El telefono es Android 8 (API 26) salvo que la app pida uno mas alto (su `minSdk`):

@@ -60,6 +60,12 @@
     Ejecuta las pruebas unitarias del proyecto (gradlew testDebugUnitTest) y
     ensena un resumen: cuantas pasan, cuantas fallan y cuales, y donde esta el
     informe. No compila la app ni la abre; no hace falta el telefono.
+.PARAMETER ConRed
+    Compila consultando la red aunque no haya cambiado nada. Por defecto, si
+    desde la ultima compilacion con red no cambio ningun build.gradle, catalogo
+    de versiones ni el wrapper (y hace menos de 24 h), Gradle va con --offline:
+    mas rapido y sin depender de la red. Sirve para refrescar ya una dependencia
+    -SNAPSHOT o una version dinamica (1.+).
 .EXAMPLE
     .\Start-AndroidApp.ps1 -Path C:\proyectos\mi-app
 .EXAMPLE
@@ -89,7 +95,9 @@ param(
 
     [switch]$Release,
 
-    [switch]$Pruebas
+    [switch]$Pruebas,
+
+    [switch]$ConRed
 )
 
 $ErrorActionPreference = "Stop"
@@ -216,7 +224,9 @@ if ($Rapido) {
     Write-Log "Modo rapido: con el daemon de Gradle. La primera vez puede saltar el aviso del firewall para java.exe (dale a Cancelar); un java.exe se queda en memoria entre compilaciones." "WARN"
 }
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$r = Invoke-AndroidBuild -Proyecto $Path -Jdk $plan.Jdk -Tarea $tarea -ConDaemon:$Rapido
+# Sin red (--offline) si no cambio nada de las dependencias desde la ultima vez
+# que compilo con red; si a la cache le falta algo, se repite con red solo.
+$r = Invoke-AndroidBuildOfflineSiPuede -Proyecto $Path -Jdk $plan.Jdk -Tarea $tarea -ConDaemon:$Rapido -ConRed:$ConRed
 if (-not $r) { Write-Log "El proyecto no trae gradlew.bat, y es lo que fija su version de Gradle." "ERROR"; exit 1 }
 
 # La red de la empresa abre el HTTPS con su propio certificado: Windows lo
@@ -229,7 +239,7 @@ if (-not $r.Ok -and $r.Certificado) {
     if ($ca.Estado -eq 'puesta') {
         Write-Log "Puesto: $($ca.Detalle)" "SUCCESS"
         Write-Log "Compilando otra vez..."
-        $r = Invoke-AndroidBuild -Proyecto $Path -Jdk $plan.Jdk -Tarea $tarea -ConDaemon:$Rapido
+        $r = Invoke-AndroidBuildOfflineSiPuede -Proyecto $Path -Jdk $plan.Jdk -Tarea $tarea -ConDaemon:$Rapido -ConRed
         if (-not $r.Ok -and $r.Certificado) {
             Write-Log "Sigue sin fiarse del HTTPS: el certificado que se encontro no es el que hace falta." "ERROR"
             Write-Log "  Pide a IT el certificado RAIZ de la empresa (.cer) y:  Start-AndroidApp.bat -Certificado C:\ruta\empresa.cer" "WARN"

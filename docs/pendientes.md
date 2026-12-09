@@ -240,6 +240,20 @@ aqui no hay VS Code, asi que falta verlo en el equipo:
   las opciones 63 y 79, y que la extension que falta pasa a "instalada" despues de
   depurar una vez.
 
+### 11. Compilar sin red (--offline) si no cambiaron las dependencias
+
+Probado con un gradlew.bat de mentira (con mutacion); falta con Gradle de verdad:
+
+- Con el proyecto de 2019 (Gradle 5) y con uno actual: la segunda compilacion dice
+  "Sin cambios en las dependencias" y tarda menos que la primera, en la red del
+  trabajo.
+- Que tras anadir una dependencia nueva va con red sola, y que tras la opcion 64
+  (limpiar la cache) tambien.
+- Que si la cache no tiene algo, el mensaje de Gradle de esa version lo reconoce
+  `Test-GradleOfflineMiss` y repite con red (en Gradle 5 y en el actual).
+- Con `-Pruebas` la primera vez: las pruebas resuelven librerias que compilar no
+  baja, y por eso llevan su propia nota.
+
 
 ## Decisiones tomadas
 
