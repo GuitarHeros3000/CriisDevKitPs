@@ -11,15 +11,23 @@
     La carpeta del proyecto. Por defecto, la actual.
 .PARAMETER Version
     Usa esa linea de PHP (ej: -Version 8.3) en vez de la mas reciente instalada.
+.PARAMETER Paralelo
+    Revisa varios archivos a la vez (un php por nucleo, como mucho 8). En un
+    proyecto grande tarda bastante menos; el resultado es el mismo. Por defecto,
+    uno tras otro: en un portatil justo, varios php a la vez lo pueden dejar
+    lento mientras dura.
 .EXAMPLE
     .\Start-PhpLint.ps1
 .EXAMPLE
     .\Start-PhpLint.ps1 -Path C:\proyectos\mi-api
+.EXAMPLE
+    .\Start-PhpLint.ps1 -Paralelo
 #>
 
 param(
     [string]$Path,
-    [string]$Version
+    [string]$Version,
+    [switch]$Paralelo
 )
 
 $ErrorActionPreference = "Stop"
@@ -65,17 +73,20 @@ $raizLen = $carpeta.TrimEnd('\').Length + 1
 $ficheros = @(Get-ChildItem -LiteralPath $carpeta -Recurse -Filter '*.php' -File -ErrorAction SilentlyContinue |
     Where-Object { -not (Test-PhpLintExcluida -Relativa $_.FullName.Substring($raizLen)) })
 
-Write-Host "Revisando la sintaxis de $($ficheros.Count) archivo(s) .php..." -ForegroundColor Yellow
-$malos = @()
-foreach ($f in $ficheros) {
-    $r = Invoke-NativeCommand -FilePath $phpExe -Arguments @('-l', $f.FullName) -Quiet
-    if ($r.ExitCode -ne 0) {
-        $err = Get-PhpLintError -Salida ([string]$r.Output)
-        $malos += [PSCustomObject]@{ Ruta = $f.FullName.Substring($raizLen); Error = $(if ($err) { $err } else { 'error de sintaxis' }) }
-    }
-}
+# Por defecto uno tras otro; -Paralelo reparte los archivos entre varios php.
+$hilos = if ($Paralelo) { Get-PhpLintHilos } else { 1 }
+Write-Host "Revisando la sintaxis de $($ficheros.Count) archivo(s) .php$(if ($hilos -gt 1) { " ($hilos a la vez)" })..." -ForegroundColor Yellow
+$sw = [Diagnostics.Stopwatch]::StartNew()
+$resultados = @(Invoke-PhpLint -Php $phpExe -Archivos @($ficheros | ForEach-Object { $_.FullName }) -Hilos $hilos)
+$sw.Stop()
+$malos = @($resultados | Where-Object { -not $_.Ok } | ForEach-Object {
+    [PSCustomObject]@{ Ruta = $_.Archivo.Substring($raizLen); Error = $_.Error }
+})
 if ($malos.Count -eq 0) {
-    Write-Log "Sintaxis correcta en los $($ficheros.Count) archivo(s)." "SUCCESS"
+    Write-Log ("Sintaxis correcta en los {0} archivo(s) ({1:N1} s)." -f $ficheros.Count, $sw.Elapsed.TotalSeconds) "SUCCESS"
+    if (-not $Paralelo -and $ficheros.Count -ge 200) {
+        Write-Log "  Con tantos archivos, revisarlos a la vez tarda menos:  .\bin\start\Start-PhpLint.bat -Path `"$carpeta`" -Paralelo" "INFO"
+    }
 }
 else {
     $problemas += $malos.Count

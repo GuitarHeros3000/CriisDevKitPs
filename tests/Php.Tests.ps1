@@ -357,6 +357,106 @@ Describe "PHP: leer el error de php -l" {
         $err | Should Match "unexpected '}'"
         Get-PhpLintError -Salida 'No syntax errors detected in C:\x\foo.php' | Should BeNullOrEmpty
     }
+
+    It "tambien los Fatal error de compilacion, que php -l caza igual" {
+        Get-PhpLintError -Salida "PHP Fatal error:  Cannot redeclare f() (previously declared in C:\x\a.php:2) in C:\x\a.php on line 3`r`nErrors parsing C:\x\a.php" |
+            Should Match '^Fatal error:  Cannot redeclare f\(\)'
+    }
+}
+
+Describe "PHP: el lint, en serie o en paralelo" {
+
+    # Un php de mentira (un .bat) que hace de "php -l": si el archivo dice ROTO,
+    # un Parse error con codigo 255, como php; si no, "No syntax errors". El lento
+    # ademas espera ~1 s sin gastar CPU (ping), para ver si van a la vez sin que
+    # cuenten los nucleos de la maquina: la leccion de las pruebas en paralelo del
+    # CI de 2 nucleos.
+    $dir = Join-Path $RaizTmp 'lint'
+    New-Item -ItemType Directory -Path (Join-Path $dir 'con espacio') -Force | Out-Null
+    # RARO: falla sin decir que (solo "Errors parsing"), para el texto generico.
+    $cuerpo = "findstr /c:`"ROTO`" `"%~2`" >nul`r`nif %errorlevel%==0 (`r`n  echo PHP Parse error:  syntax error, unexpected end of file in %~2 on line 3`r`n  exit /b 255`r`n)`r`n" +
+              "findstr /c:`"RARO`" `"%~2`" >nul`r`nif %errorlevel%==0 (`r`n  echo Errors parsing %~2`r`n  exit /b 255`r`n)`r`n" +
+              "echo No syntax errors detected in %~2`r`nexit /b 0`r`n"
+    $php = Join-Path $dir 'php.bat'
+    [IO.File]::WriteAllText($php, "@echo off`r`n$cuerpo")
+    $phpLento = Join-Path $dir 'php-lento.bat'
+    [IO.File]::WriteAllText($phpLento, "@echo off`r`nping -n 2 127.0.0.1 >nul`r`n$cuerpo")
+
+    $archivos = @()
+    foreach ($n in 'a', 'b', 'c', 'd', 'e', 'f', 'g') {
+        $f = if ($n -eq 'e') { Join-Path $dir 'con espacio\e e.php' } else { Join-Path $dir "$n.php" }
+        [IO.File]::WriteAllText($f, $(if ($n -in 'b', 'f') { '<?php ROTO' } else { '<?php echo 1;' }))
+        $archivos += $f
+    }
+    function Resumen { param($R) (@($R) | ForEach-Object { '{0}={1}' -f (Split-Path -Leaf $_.Archivo), $(if ($_.Ok) { 'ok' } else { 'MAL' }) }) -join ',' }
+
+    It "en serie: cada archivo en su orden, los rotos con el Parse error de php" {
+        $r = @(Invoke-PhpLint -Php $php -Archivos $archivos)
+        Resumen $r | Should Be 'a.php=ok,b.php=MAL,c.php=ok,d.php=ok,e e.php=ok,f.php=MAL,g.php=ok'
+        $r[1].Error | Should Match '^Parse error: .*unexpected end of file'
+        $r[0].Error | Should BeNullOrEmpty
+    }
+
+    It "en paralelo: exactamente lo mismo, en el mismo orden" {
+        $serie = @(Invoke-PhpLint -Php $php -Archivos $archivos -Hilos 1)
+        $par = @(Invoke-PhpLint -Php $php -Archivos $archivos -Hilos 3)
+        Resumen $par | Should Be (Resumen $serie)
+        (@($par | ForEach-Object { "$($_.Archivo)|$($_.Error)" }) -join "`n") | Should Be (@($serie | ForEach-Object { "$($_.Archivo)|$($_.Error)" }) -join "`n")
+    }
+
+    It "en paralelo van a la vez de verdad (4 de ~1 s: en serie serian 4 s)" {
+        $cuatro = @($archivos[0], $archivos[1], $archivos[2], $archivos[3])
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $r = @(Invoke-PhpLint -Php $phpLento -Archivos $cuatro -Hilos 4)
+        $sw.Stop()
+        Resumen $r | Should Be 'a.php=ok,b.php=MAL,c.php=ok,d.php=ok'
+        $sw.Elapsed.TotalSeconds | Should BeLessThan 3
+    }
+
+    It "si php no arranca, ningun archivo sale como correcto (en serie ni en paralelo)" {
+        $nada = Join-Path $dir 'no-existe\php.exe'
+        foreach ($h in 1, 3) {
+            $r = @(Invoke-PhpLint -Php $nada -Archivos $archivos -Hilos $h)
+            $r.Count | Should Be $archivos.Count
+            @($r | Where-Object { $_.Ok }).Count | Should Be 0
+            $r[0].Error | Should Match '^no se pudo revisar'
+        }
+    }
+
+    It "un fallo que php no explica sale como error de sintaxis, no como correcto" {
+        $raro = Join-Path $dir 'raro.php'
+        [IO.File]::WriteAllText($raro, '<?php RARO')
+        $r = @(Invoke-PhpLint -Php $php -Archivos @($raro))
+        $r[0].Ok | Should Be $false
+        $r[0].Error | Should Be 'error de sintaxis'
+    }
+
+    It "sin archivos no hace nada" {
+        @(Invoke-PhpLint -Php $php -Archivos @() -Hilos 4).Count | Should Be 0
+    }
+
+    It "un archivo sin resultado (un hilo que se cayo) sale como fallo, y el orden es el de la lista" {
+        $crudos = @(
+            [PSCustomObject]@{ I = 2; Codigo = 0; Salida = ''; Arranco = $true }
+            [PSCustomObject]@{ I = 0; Codigo = 0; Salida = ''; Arranco = $true }
+        )
+        $r = @(ConvertTo-PhpLintResultado -Archivos @('x.php', 'y.php', 'z.php') -Crudos $crudos)
+        (@($r | ForEach-Object { "$($_.Archivo)=$($_.Ok)" }) -join ',') | Should Be 'x.php=True,y.php=False,z.php=True'
+        $r[1].Error | Should Match '^no se pudo revisar'
+    }
+
+    It "los hilos: uno por nucleo, como mucho 8 y al menos 1" {
+        Get-PhpLintHilos -Nucleos 4 | Should Be 4
+        Get-PhpLintHilos -Nucleos 32 | Should Be 8
+        Get-PhpLintHilos -Nucleos 0 | Should Be 1
+    }
+
+    It "Start-PhpLint va en serie salvo con -Paralelo, y usa esto" {
+        $txt = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpLint.ps1') -Raw
+        $txt | Should Match '\[switch\]\$Paralelo'
+        $txt | Should Match '\$hilos = if \(\$Paralelo\) \{ Get-PhpLintHilos \} else \{ 1 \}'
+        $txt | Should Match 'Invoke-PhpLint -Php \$phpExe -Archivos [^\r\n]*-Hilos \$hilos'
+    }
 }
 
 Describe "PHP: detectar el runner de pruebas del proyecto" {

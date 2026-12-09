@@ -160,12 +160,20 @@ ejecutar nada** (rapido y seguro):
 ```powershell
 .\bin\start\Start-PhpLint.bat                     la carpeta actual
 .\bin\start\Start-PhpLint.bat -Path C:\proyectos\mi-api
+.\bin\start\Start-PhpLint.bat -Paralelo            varios archivos a la vez
 ```
 
 Pasa `php -l` a cada `.php` del proyecto -menos lo de `vendor` y `node_modules`, que es
-de terceros- para cazar errores de sintaxis, y valida el `composer.json` con
-`composer validate`. Al final resume lo que haya que mirar; devuelve codigo de salida 1
-si encontro algo.
+de terceros- para cazar errores de sintaxis (y los de compilacion que `php -l` tambien
+ve, como una funcion declarada dos veces), y valida el `composer.json` con
+`composer validate`. Al final resume lo que haya que mirar y cuanto tardo; devuelve
+codigo de salida 1 si encontro algo.
+
+Cada `php -l` es un proceso, y en un proyecto grande se nota. **`-Paralelo`** revisa
+varios a la vez (uno por nucleo, como mucho 8): el resultado es exactamente el mismo,
+en el mismo orden, solo tarda menos. No es lo de por defecto porque en un portatil
+justo, varios php a la vez lo dejan lento mientras dura; si el proyecto tiene 200
+archivos o mas, al terminar te dice el comando para probarlo.
 
 ## Depurar con Xdebug en VS Code
 
