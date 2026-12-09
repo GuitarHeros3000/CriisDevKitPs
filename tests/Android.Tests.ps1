@@ -1554,7 +1554,11 @@ Describe "Limpiar la cache de Gradle" {
             $g = Join-Path $RaizTmp 'gh-clear'
             foreach ($d in (Join-Path $g 'caches'), (Join-Path $g 'daemon'), (Join-Path $g 'wrapper\dists')) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
             [IO.File]::WriteAllText((Join-Path $g 'caches\a.bin'), ('x' * (2 * 1MB)))
-            $r = Clear-AndroidGradleCache -GradleHome $g
+            $notas = Join-Path $RaizTmp 'gh-clear-notas.txt'
+            [IO.File]::WriteAllText($notas, "c:\p`tassembleDebug`tabc`t2026-01-01T00:00:00Z")
+            $r = Clear-AndroidGradleCache -GradleHome $g -NotasOffline $notas
+            # Sin la cache, las notas de --offline mentirian: se van con ella.
+            Test-Path -LiteralPath $notas | Should Be $false
             Test-Path -LiteralPath (Join-Path $g 'caches') | Should Be $false
             Test-Path -LiteralPath (Join-Path $g 'daemon') | Should Be $false
             Test-Path -LiteralPath (Join-Path $g 'wrapper\dists') | Should Be $true
@@ -1567,12 +1571,225 @@ Describe "Limpiar la cache de Gradle" {
             New-Item -ItemType Directory -Path (Join-Path $g 'caches'), (Join-Path $g 'daemon') -Force | Out-Null
             $lock = [IO.File]::Open((Join-Path $g 'caches\abierto.bin'), 'Create', 'ReadWrite', 'None')
             try {
-                $r = Clear-AndroidGradleCache -GradleHome $g
+                $r = Clear-AndroidGradleCache -GradleHome $g -NotasOffline (Join-Path $RaizTmp 'gh-lock-notas.txt')
                 @($r.NoSePudo | Where-Object { $_ -match 'caches' }).Count | Should Be 1
                 Test-Path -LiteralPath (Join-Path $g 'daemon') | Should Be $false
             }
             finally { $lock.Dispose() }
         }
+    }
+}
+
+Describe "Compilar sin red (--offline) si no cambio nada de las dependencias" {
+
+    Mock Write-Host { }
+    Mock Write-Log { }
+
+    function Proyecto {
+        param([string]$Nombre)
+        $p = Join-Path $RaizTmp "offline-$Nombre"
+        foreach ($d in 'app\src\main\java', 'app\build\intermediates', 'gradle\wrapper', 'buildSrc\src\main\kotlin', 'feature\login\src') {
+            New-Item -ItemType Directory -Path (Join-Path $p $d) -Force | Out-Null
+        }
+        [IO.File]::WriteAllText((Join-Path $p 'settings.gradle'), "include ':app', ':feature:login'")
+        [IO.File]::WriteAllText((Join-Path $p 'build.gradle'), "buildscript { }")
+        [IO.File]::WriteAllText((Join-Path $p 'app\build.gradle'), "dependencies { implementation 'a:b:1.0' }")
+        [IO.File]::WriteAllText((Join-Path $p 'feature\login\build.gradle.kts'), 'dependencies { }')
+        [IO.File]::WriteAllText((Join-Path $p 'gradle\libs.versions.toml'), '[versions]')
+        [IO.File]::WriteAllText((Join-Path $p 'gradle\wrapper\gradle-wrapper.properties'), 'distributionUrl=x')
+        [IO.File]::WriteAllText((Join-Path $p 'buildSrc\src\main\kotlin\Deps.kt'), 'object Deps { }')
+        [IO.File]::WriteAllText((Join-Path $p 'app\src\main\java\Main.java'), 'class Main { }')
+        [IO.File]::WriteAllText((Join-Path $p 'app\build\intermediates\x.gradle'), 'generado')
+        # Un .gradle que la app lleva como recurso: no es un script de su build.
+        New-Item -ItemType Directory -Path (Join-Path $p 'app\src\main\assets') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'app\src\main\assets\plantilla.gradle'), 'recurso')
+        return $p
+    }
+    # Un gradlew.bat de mentira: apunta con que argumentos lo llamaron y hace lo
+    # que diga -Modo: 'ok', 'cache' (con --offline le falta algo) o 'codigo'
+    # (un error del codigo, con o sin red).
+    function Gradlew {
+        param([string]$Proyecto, [string]$Modo)
+        $b = "@echo off`r`necho %*>>`"%~dp0llamadas.txt`"`r`n"
+        if ($Modo -eq 'cache') {
+            $b += "echo %* | findstr /c:`"--offline`" >nul && goto offline`r`necho BUILD SUCCESSFUL`r`nexit /b 0`r`n:offline`r`n" +
+                  "echo Could not resolve all files for configuration ':app:debugCompileClasspath'.`r`n" +
+                  "echo    No cached version of com.example:lib:1.0 available for offline mode.`r`nexit /b 1`r`n"
+        }
+        elseif ($Modo -eq 'sinred') {
+            $b += "echo %* | findstr /c:`"--offline`" >nul && goto offline`r`necho Could not GET 'https://repo/x.pom'. Connection refused`r`nexit /b 1`r`n:offline`r`n" +
+                  "echo    No cached version of com.example:lib:1.0 available for offline mode.`r`nexit /b 1`r`n"
+        }
+        elseif ($Modo -eq 'codigo') { $b += "echo e: file:///C:/p/Foo.kt:3:5 Unresolved reference: x`r`nexit /b 1`r`n" }
+        else { $b += "echo BUILD SUCCESSFUL`r`nexit /b 0`r`n" }
+        [IO.File]::WriteAllText((Join-Path $Proyecto 'gradlew.bat'), $b)
+        Remove-Item -LiteralPath (Join-Path $Proyecto 'llamadas.txt') -Force -ErrorAction SilentlyContinue
+    }
+    function Llamadas { param([string]$Proyecto) @(Get-Content -LiteralPath (Join-Path $Proyecto 'llamadas.txt') -ErrorAction SilentlyContinue) }
+    function Compilar { param([string]$Proyecto, [string]$Notas, [switch]$ConRed)
+        Invoke-AndroidBuildOfflineSiPuede -Proyecto $Proyecto -Jdk 'C:\no-hace-falta' -Sdk 'C:\no-hace-falta' -Notas $Notas -ConRed:$ConRed }
+
+    Context "que archivos cuentan" {
+        $p = Proyecto 'archivos'
+        $f = @(Get-AndroidDependencyFiles -Proyecto $p | ForEach-Object { $_.Substring($p.Length + 1) })
+
+        It "los build de todos los modulos, el catalogo, el wrapper y el codigo de buildSrc" {
+            foreach ($e in 'settings.gradle', 'build.gradle', 'app\build.gradle', 'feature\login\build.gradle.kts',
+                           'gradle\libs.versions.toml', 'gradle\wrapper\gradle-wrapper.properties', 'buildSrc\src\main\kotlin\Deps.kt') {
+                "$e=$($f -contains $e)" | Should Be "$e=True"
+            }
+        }
+        It "ni el codigo de la app ni lo generado en build\" {
+            $f -contains 'app\src\main\java\Main.java' | Should Be $false
+            $f -contains 'app\src\main\assets\plantilla.gradle' | Should Be $false
+            $f -contains 'app\build\intermediates\x.gradle' | Should Be $false
+        }
+    }
+
+    Context "la huella" {
+        $p = Proyecto 'huella'
+        $antes = Get-AndroidDependencyFingerprint -Proyecto $p -Tarea 'assembleDebug'
+
+        It "es la misma si no cambia nada, y distinta para otra tarea" {
+            Get-AndroidDependencyFingerprint -Proyecto $p -Tarea 'assembleDebug' | Should Be $antes
+            Get-AndroidDependencyFingerprint -Proyecto $p -Tarea 'testDebugUnitTest' | Should Not Be $antes
+        }
+        It "tocar el codigo de la app no la cambia" {
+            [IO.File]::WriteAllText((Join-Path $p 'app\src\main\java\Main.java'), 'class Main { int x; }')
+            Get-AndroidDependencyFingerprint -Proyecto $p -Tarea 'assembleDebug' | Should Be $antes
+        }
+        It "una dependencia nueva en un modulo si" {
+            [IO.File]::WriteAllText((Join-Path $p 'feature\login\build.gradle.kts'), 'dependencies { implementation("c:d:2.0") }')
+            Get-AndroidDependencyFingerprint -Proyecto $p -Tarea 'assembleDebug' | Should Not Be $antes
+        }
+        It "y una version en buildSrc tambien" {
+            $q = Proyecto 'huella-bs'
+            $h = Get-AndroidDependencyFingerprint -Proyecto $q -Tarea 'assembleDebug'
+            [IO.File]::WriteAllText((Join-Path $q 'buildSrc\src\main\kotlin\Deps.kt'), 'object Deps { val x = "2.0" }')
+            Get-AndroidDependencyFingerprint -Proyecto $q -Tarea 'assembleDebug' | Should Not Be $h
+        }
+    }
+
+    Context "cuando vale ir sin red" {
+        $ahora = [datetime]'2026-12-08T12:00:00Z'
+        $ahora = $ahora.ToUniversalTime()
+        It "misma huella y reciente: si" {
+            Test-AndroidGradleOffline -Huella 'abc' -Nota ([PSCustomObject]@{ Huella = 'abc'; Fecha = $ahora.AddHours(-23) }) -Ahora $ahora | Should Be $true
+        }
+        It "sin nota, otra huella, de hace 24 h o del futuro: no" {
+            Test-AndroidGradleOffline -Huella 'abc' -Nota $null -Ahora $ahora | Should Be $false
+            Test-AndroidGradleOffline -Huella 'abc' -Nota ([PSCustomObject]@{ Huella = 'xyz'; Fecha = $ahora }) -Ahora $ahora | Should Be $false
+            Test-AndroidGradleOffline -Huella 'abc' -Nota ([PSCustomObject]@{ Huella = 'abc'; Fecha = $ahora.AddHours(-24) }) -Ahora $ahora | Should Be $false
+            Test-AndroidGradleOffline -Huella 'abc' -Nota ([PSCustomObject]@{ Huella = 'abc'; Fecha = $ahora.AddHours(1) }) -Ahora $ahora | Should Be $false
+            Test-AndroidGradleOffline -Huella '' -Nota ([PSCustomObject]@{ Huella = ''; Fecha = $ahora }) -Ahora $ahora | Should Be $false
+        }
+        It "repetir con red solo si fallo por la cache, no por el codigo" {
+            Test-GradleOfflineMiss -Texto 'No cached version of com.example:lib:1.0 available for offline mode.' | Should Be $true
+            Test-GradleOfflineMiss -Texto "Plugin [id: 'com.android.application', version: '8.1.0'] was not found in any of the following sources:" | Should Be $true
+            Test-GradleOfflineMiss -Texto 'e: file:///C:/p/Foo.kt:3:5 Unresolved reference: x' | Should Be $false
+            Test-GradleOfflineMiss -Texto 'C:\p\Foo.java:3: error: cannot find symbol' | Should Be $false
+        }
+    }
+
+    Context "las notas, una por proyecto y tarea" {
+        $n = Join-Path $RaizTmp 'offline-notas-unidad.txt'
+        It "se leen como se escribieron, sin pisar las de otros" {
+            $f = ([datetime]'2026-12-08T10:00:00Z').ToUniversalTime()
+            Set-AndroidOfflineNota -Proyecto 'C:\a' -Tarea 'assembleDebug' -Huella 'h1' -Fecha $f -Archivo $n
+            Set-AndroidOfflineNota -Proyecto 'C:\b' -Tarea 'assembleDebug' -Huella 'h2' -Fecha $f -Archivo $n
+            Set-AndroidOfflineNota -Proyecto 'C:\A\' -Tarea 'assembleDebug' -Huella 'h3' -Fecha $f -Archivo $n
+            (Get-AndroidOfflineNota -Proyecto 'C:\a' -Tarea 'assembleDebug' -Archivo $n).Huella | Should Be 'h3'
+            (Get-AndroidOfflineNota -Proyecto 'C:\b' -Tarea 'assembleDebug' -Archivo $n).Huella | Should Be 'h2'
+            (Get-AndroidOfflineNota -Proyecto 'C:\a' -Tarea 'assembleDebug' -Archivo $n).Fecha | Should Be $f
+            Get-AndroidOfflineNota -Proyecto 'C:\a' -Tarea 'testDebugUnitTest' -Archivo $n | Should BeNullOrEmpty
+            Set-AndroidOfflineNota -Proyecto 'C:\a' -Tarea 'assembleDebug' -Quitar -Archivo $n
+            Get-AndroidOfflineNota -Proyecto 'C:\a' -Tarea 'assembleDebug' -Archivo $n | Should BeNullOrEmpty
+            (Get-AndroidOfflineNota -Proyecto 'C:\b' -Tarea 'assembleDebug' -Archivo $n).Huella | Should Be 'h2'
+        }
+    }
+
+    Context "de verdad, con un gradlew.bat" {
+        $p = Proyecto 'real'
+        $notas = Join-Path $RaizTmp 'offline-notas-real.txt'
+
+        It "la primera vez va con red y deja nota; la segunda, sin red" {
+            Gradlew $p 'ok'
+            $r = Compilar $p $notas
+            $r.Ok | Should Be $true
+            $r.Offline | Should Be $false
+            @(Llamadas $p)[0] | Should Not Match '--offline'
+            $nota = Get-AndroidOfflineNota -Proyecto $p -Tarea 'assembleDebug' -Archivo $notas
+
+            Gradlew $p 'ok'
+            $r = Compilar $p $notas
+            $r.Offline | Should Be $true
+            @(Llamadas $p)[0] | Should Match '--offline'
+            # Una sin red no renueva la fecha: si no, las 24 h no se acabarian nunca.
+            (Get-AndroidOfflineNota -Proyecto $p -Tarea 'assembleDebug' -Archivo $notas).Fecha | Should Be $nota.Fecha
+        }
+
+        It "si cambia una dependencia, otra vez con red" {
+            [IO.File]::WriteAllText((Join-Path $p 'app\build.gradle'), "dependencies { implementation 'a:b:2.0' }")
+            Gradlew $p 'ok'
+            (Compilar $p $notas).Offline | Should Be $false
+            @(Llamadas $p)[0] | Should Not Match '--offline'
+        }
+
+        It "-ConRed va con red aunque no haya cambiado nada" {
+            Gradlew $p 'ok'
+            (Compilar $p $notas -ConRed).Offline | Should Be $false
+            @(Llamadas $p)[0] | Should Not Match '--offline'
+        }
+
+        It "si a la cache le faltaba algo, lo repite con red solo, y sale bien" {
+            Gradlew $p 'cache'
+            $r = Compilar $p $notas
+            $r.Ok | Should Be $true
+            $r.Offline | Should Be $false
+            $l = @(Llamadas $p)
+            $l.Count | Should Be 2
+            $l[0] | Should Match '--offline'
+            $l[1] | Should Not Match '--offline'
+            Assert-MockCalled Write-Log -Scope It -ParameterFilter { $Message -match 'faltaba algo' }
+            # Y como compilo con red, la siguiente vuelve a ir sin red.
+            (Get-AndroidOfflineNota -Proyecto $p -Tarea 'assembleDebug' -Archivo $notas) | Should Not BeNullOrEmpty
+        }
+
+        It "un error del codigo sin red NO se repite (saldria igual) ni deja nota nueva" {
+            $antes = Get-AndroidOfflineNota -Proyecto $p -Tarea 'assembleDebug' -Archivo $notas
+            Gradlew $p 'codigo'
+            $r = Compilar $p $notas
+            $r.Ok | Should Be $false
+            @(Llamadas $p).Count | Should Be 1
+            (Get-AndroidOfflineNota -Proyecto $p -Tarea 'assembleDebug' -Archivo $notas).Fecha | Should Be $antes.Fecha
+        }
+
+        It "si falta algo y tampoco hay red, se olvida la nota: la proxima va directa con red" {
+            $q = Proyecto 'real-sinred'
+            Gradlew $q 'ok'
+            Compilar $q $notas | Out-Null
+            Get-AndroidOfflineNota -Proyecto $q -Tarea 'assembleDebug' -Archivo $notas | Should Not BeNullOrEmpty
+            Gradlew $q 'sinred'
+            $r = Compilar $q $notas
+            $r.Ok | Should Be $false
+            @(Llamadas $q).Count | Should Be 2
+            Get-AndroidOfflineNota -Proyecto $q -Tarea 'assembleDebug' -Archivo $notas | Should BeNullOrEmpty
+        }
+
+        It "un error con red tampoco deja nota" {
+            $q = Proyecto 'real-falla'
+            Gradlew $q 'codigo'
+            (Compilar $q $notas).Ok | Should Be $false
+            Get-AndroidOfflineNota -Proyecto $q -Tarea 'assembleDebug' -Archivo $notas | Should BeNullOrEmpty
+        }
+    }
+
+    It "Start-AndroidApp compila asi, y el reintento del certificado va con red" {
+        $txt = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidApp.ps1') -Raw
+        @([regex]::Matches($txt, 'Invoke-AndroidBuildOfflineSiPuede ')).Count | Should Be 2
+        $txt | Should Match 'Invoke-AndroidBuildOfflineSiPuede [^\r\n]*-ConRed:\$ConRed'
+        $txt | Should Match 'Invoke-AndroidBuildOfflineSiPuede [^\r\n]*-ConRed\r?\n'
+        $txt | Should Not Match 'Invoke-AndroidBuild -Proyecto'
     }
 }
 
