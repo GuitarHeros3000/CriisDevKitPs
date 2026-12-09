@@ -48,6 +48,7 @@ evalua bien.
 | PHP (Windows, NTS x64) | `windows.php.net` (su `releases.json`) | el **SHA-256** que publica ese mismo indice |
 | Composer | `getcomposer.org` (canal estable de `/versions`) | el **SHA-256** del `.sha256sum` de junto al `.phar` |
 | Bundle de CA raiz (`cacert.pem`) | `curl.se` | su **SHA-256** |
+| PHPStan (opcion 83, si el proyecto no trae el suyo) | sus releases de GitHub (`phpstan.phar`) | el **SHA-256** que GitHub publica de cada archivo (`digest`) |
 
 Se elige la version **NTS** (sin hilos), que es la de linea de comandos, de 64 bits. En
 una maquina ARM se usa la x64 emulada (PHP no publica build nativa para Windows ARM,
@@ -191,6 +192,48 @@ varios a la vez (uno por nucleo, como mucho 8): el resultado es exactamente el m
 en el mismo orden, solo tarda menos. No es lo de por defecto porque en un portatil
 justo, varios php a la vez lo dejan lento mientras dura; si el proyecto tiene 200
 archivos o mas, al terminar te dice el comando para probarlo.
+
+## Analisis estatico (PHPStan / Psalm)
+
+Menu, opcion **83**, o `Start-PhpAnalyze.bat`. Busca errores **sin ejecutar nada**, mas
+alla de la sintaxis: metodos que no existen, argumentos de mas o de menos, tipos que no
+encajan, codigo que nunca se ejecuta...
+
+```powershell
+.\bin\start\Start-PhpAnalyze.bat                       la carpeta actual
+.\bin\start\Start-PhpAnalyze.bat -Path C:\proyectos\mi-api -Nivel 5
+.\bin\start\Start-PhpAnalyze.bat -Rutas src\Controller  solo esa carpeta (o archivo)
+```
+
+Al terminar ensena los errores por archivo y linea, con su identificador
+(`[method.notFound]`), cuantos hay, y los que mas se repiten. Devuelve 1 si encontro
+algo, como el lint.
+
+**Que analizador.** El del proyecto si lo trae en `vendor\bin` (su version y su
+configuracion son las que valen): PHPStan, o Psalm si es lo que usa (con su
+`psalm.xml`; `-Herramienta psalm` para elegirlo si tiene los dos). Si no trae ninguno,
+el **PHPStan del kit**: el `phpstan.phar` oficial de sus releases de GitHub, comprobado
+contra el SHA-256 que GitHub publica de cada archivo. Se guarda en `Php\herramientas`,
+uno por version, y se pregunta por una nueva como mucho una vez por semana (`-Actualizar`
+para ya); sin red, se usa el que haya.
+
+Si el `composer.json` pide una version de PHPStan (`"phpstan/phpstan": "^1.12"`), se baja
+la mas nueva que la cumpla: una configuracion de la 1.x no siempre vale en la 2.x. De
+algunas versiones viejas GitHub no publica el SHA-256 (las de antes de mediados de 2025);
+si el proyecto pide justo una de esas, el kit no la baja sin poder comprobarla y te dice
+que instales sus dependencias (opcion 76): entonces se usa la suya, de `vendor\bin`.
+
+**Que revisa y a que nivel.** Con el `phpstan.neon` del proyecto (o `phpstan.neon.dist`,
+`phpstan.dist.neon`...), lo que diga el. Sin el, las carpetas del autoload del
+`composer.json` (las de `autoload`, no las de pruebas), al **nivel 2**: metodos y
+propiedades que no existen y argumentos de mas o de menos, lo que casi siempre es un
+fallo de verdad. El 0 de PHPStan, comprobado con la 2.4, no ve ni un metodo que no
+existe. Para mas, `-Nivel 5` (comprueba tambien los tipos de los argumentos) y asi
+hasta el 10. Psalm no tiene nivel por linea de comandos: va en su `psalm.xml`.
+
+Sin `vendor\` (sin `composer install`), PHPStan no conoce las clases de las dependencias
+y saldrian como que no existen: si el proyecto usa paquetes, el kit avisa antes de
+empezar.
 
 ## Depurar con Xdebug en VS Code
 

@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 56 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 57 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -136,6 +136,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 77; Grupo = 'PHP';       Texto = 'Ejecutar las pruebas (PHPUnit/Pest)'; Bat = 'Start-PhpTest.bat'; Clave = $null; Pide = 'php-pruebas' }
     $ops += [PSCustomObject]@{ Num = 78; Grupo = 'PHP';       Texto = 'Revisar sin ejecutar (lint + validate)'; Bat = 'Start-PhpLint.bat'; Clave = $null; Pide = 'php-lint' }
     $ops += [PSCustomObject]@{ Num = 79; Grupo = 'PHP';       Texto = 'Depurar con Xdebug en VS Code'; Bat = 'Start-PhpDebug.bat'; Clave = $null; Pide = 'php-xdebug' }
+    $ops += [PSCustomObject]@{ Num = 83; Grupo = 'PHP';       Texto = 'Analisis estatico (PHPStan)'; Bat = 'Start-PhpAnalyze.bat'; Clave = $null; Pide = 'php-analisis' }
 
     return $ops
 }
@@ -339,6 +340,15 @@ function Invoke-Opcion {
             Write-Host "   La carpeta del proyecto PHP. Revisa la sintaxis (.php) y el composer.json, sin ejecutar nada." -ForegroundColor DarkGray
             $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
             if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+        }
+        'php-analisis' {
+            Write-Host ""
+            Write-Host "   Busca errores sin ejecutar nada (metodos que no existen, tipos que no encajan...)." -ForegroundColor DarkGray
+            Write-Host "   Usa el PHPStan del proyecto si lo trae; si no, uno comprobado del kit." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
+            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+            $n = Read-Texto -Prompt "   Nivel, de 0 (lo basico) a 10 (vacio = el del proyecto, o 2)"
+            if ($n) { $argumentos += @('-Nivel', $n.Trim()) }
         }
         'php-xdebug' {
             Write-Host ""

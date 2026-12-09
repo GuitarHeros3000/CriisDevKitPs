@@ -848,3 +848,307 @@ Describe "PHP: la cache del cacert.pem del kit" {
         Get-CacertFromCache -Destino $destino -MaxDias 7 -Cache $cache | Should Be $false
     }
 }
+
+Describe "PHP: analisis estatico (PHPStan / Psalm, opcion 83)" {
+
+    # Una release de la API de GitHub, con lo que se mira de ella.
+    function Rel {
+        param([string]$Tag, [string]$Digest, [switch]$Previa, [switch]$Borrador, [string]$Asset = 'phpstan.phar')
+        [PSCustomObject]@{
+            tag_name = $Tag; draft = [bool]$Borrador; prerelease = [bool]$Previa
+            assets = @([PSCustomObject]@{ name = $Asset; browser_download_url = "https://github.com/phpstan/phpstan/releases/download/$Tag/$Asset"; digest = $Digest })
+        }
+    }
+    $sha1 = 'A' * 64; $sha2 = 'b' * 64
+    $releases = @(
+        (Rel '2.5.0' "sha256:$sha2" -Borrador)
+        (Rel '2.4.1-RC1' "sha256:$sha2" -Previa)
+        (Rel '2.4.0' "sha256:$sha1")
+        (Rel '2.3.9' $null)
+        (Rel '2.3.8' 'sha256:corto')
+        (Rel '1.12.34' "sha256:$sha2")
+        (Rel '1.12.27' $null)
+        (Rel '1.12.20' "sha256:$sha2" -Asset 'phpstan.phar.asc')
+    )
+
+    Context "que version de PHPStan" {
+        It "la mas nueva estable con su SHA-256 publicado (ni borradores, ni previas, ni sin digest)" {
+            $r = Select-PhpStanRelease -Releases $releases
+            "$($r.Version)|$($r.Sha256)|$($r.Url)" | Should Be "2.4.0|$('a' * 64)|https://github.com/phpstan/phpstan/releases/download/2.4.0/phpstan.phar"
+        }
+        It "la que pide el composer.json, si la hay" {
+            (Select-PhpStanRelease -Releases $releases -Restriccion '^1.12').Version | Should Be '1.12.34'
+            (Select-PhpStanRelease -Releases $releases -Restriccion '~2.3.0') | Should BeNullOrEmpty
+            (Select-PhpStanRelease -Releases $releases -Restriccion '1.12.27') | Should BeNullOrEmpty
+            (Select-PhpStanRelease -Releases $releases -Restriccion '^3.0') | Should BeNullOrEmpty
+        }
+        It "una version suelta es esa exacta; lo que no se entiende no vale (no se baja otra rama)" {
+            (Select-PhpStanRelease -Releases $releases -Restriccion '1.12.34').Version | Should Be '1.12.34'
+            (Select-PhpStanRelease -Releases $releases -Restriccion '1.12.x-dev') | Should BeNullOrEmpty
+            (Select-PhpStanRelease -Releases $releases -Restriccion 'dev-main') | Should BeNullOrEmpty
+            (Select-PhpStanRelease -Releases $releases -Restriccion '^1.12 || ^2.0').Version | Should Be '2.4.0'
+        }
+        It "el modo estricto es solo para elegir: el de avisar sigue sin avisar en falso" {
+            $casos = @(@('2.4.0', '1.12.27'), @('2.4.0', 'dev-main'), @('1.12.27', '1.12.27'), @('2.4.0', '^2.0 || dev-main'), @('8.2.27', 'v8.2.27'))
+            ($casos | ForEach-Object { "$(Test-PhpVersionSatisface -Version $_[0] -Restriccion $_[1] -Estricto)/$(Test-PhpVersionSatisface -Version $_[0] -Restriccion $_[1])" }) -join ' ' |
+                Should Be 'False/True False/True True/True True/True True/True'
+        }
+        It "por version, no por texto (2.10 va despues de 2.9)" {
+            (Select-PhpStanRelease -Releases @((Rel '2.9.0' "sha256:$sha1"), (Rel '2.10.0' "sha256:$sha1"))).Version | Should Be '2.10.0'
+        }
+        It "la restriccion sale de require-dev o de require" {
+            Get-ComposerPaqueteRestriccion -Json '{"require-dev":{"phpstan/phpstan":"^1.10"}}' -Paquete 'phpstan/phpstan' | Should Be '^1.10'
+            Get-ComposerPaqueteRestriccion -Json '{"require":{"phpstan/phpstan":"2.*"}}' -Paquete 'phpstan/phpstan' | Should Be '2.*'
+            Get-ComposerPaqueteRestriccion -Json '{"require":{"php":">=8.1"}}' -Paquete 'phpstan/phpstan' | Should BeNullOrEmpty
+            Get-ComposerPaqueteRestriccion -Json '{ roto' -Paquete 'phpstan/phpstan' | Should BeNullOrEmpty
+        }
+    }
+
+    Context "uno ya bajado, sin ir a la red" {
+        $dir = Join-Path $RaizTmp 'herramientas-locales'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        foreach ($n in 'phpstan-2.4.0.phar', 'phpstan-1.12.34.phar', 'phpstan-2.10.0.phar', 'phpstan-x.phar', 'otro.txt') { [IO.File]::WriteAllText((Join-Path $dir $n), 'x') }
+        $loc = @(Get-PhpStanLocales -Dir $dir)
+        $ahora = [datetime]'2026-12-09 12:00'
+
+        It "los que hay, el mas nuevo primero (por version)" {
+            ($loc | ForEach-Object { $_.Version }) -join ' ' | Should Be '2.10.0 2.4.0 1.12.34'
+        }
+        It "con lo que pide el proyecto: el que lo cumpla, aunque haga mucho que no se pregunta" {
+            (Select-PhpStanLocal -Locales $loc -Restriccion '^1.12' -Ahora $ahora).Version | Should Be '1.12.34'
+            Select-PhpStanLocal -Locales $loc -Restriccion '^3.0' -Ahora $ahora | Should BeNullOrEmpty
+        }
+        It "sin restriccion: el mas nuevo si se pregunto hace menos de una semana" {
+            (Select-PhpStanLocal -Locales $loc -Comprobado $ahora.AddDays(-3) -Ahora $ahora).Version | Should Be '2.10.0'
+            Select-PhpStanLocal -Locales $loc -Comprobado $ahora.AddDays(-8) -Ahora $ahora | Should BeNullOrEmpty
+            Select-PhpStanLocal -Locales $loc -Ahora $ahora | Should BeNullOrEmpty
+            # Un reloj que fue para atras tampoco vale.
+            Select-PhpStanLocal -Locales $loc -Comprobado $ahora.AddDays(1) -Ahora $ahora | Should BeNullOrEmpty
+            Select-PhpStanLocal -Locales @() -Comprobado $ahora -Ahora $ahora | Should BeNullOrEmpty
+        }
+    }
+
+    Context "bajarlo de GitHub" {
+        # Como el Invoke-RestMethod de PS 5.1: la lista JSON llega como UN objeto.
+        Mock Invoke-JsonApi { if ($Uri -match 'page=2') { return , @((Rel '1.12.34' "sha256:$sha2")) }; return , @($script:Pagina1) }
+        Mock Invoke-Download { [IO.File]::WriteAllText($OutFile, 'phar'); $true }
+        $ahora = [datetime]'2026-12-09 12:00'
+
+        It "sin nada: pregunta, baja la ultima comprobando su SHA-256 y apunta cuando pregunto" {
+            $d = Join-Path $RaizTmp 'stan-1'; $script:Pagina1 = $releases
+            $r = Resolve-PhpStanPhar -Dir $d -Ahora $ahora
+            "$($r.Origen)|$($r.Version)|$(Split-Path -Leaf $r.Ruta)" | Should Be 'bajado|2.4.0|phpstan-2.4.0.phar'
+            Assert-MockCalled Invoke-Download -Scope It -Times 1 -Exactly -ParameterFilter { $Sha256 -eq ('a' * 64) -and $OutFile -like '*phpstan-2.4.0.phar' }
+            [datetime]::Parse(([IO.File]::ReadAllText((Join-Path $d 'phpstan-comprobado.txt'))), $null, 'RoundtripKind') | Should Be $ahora
+        }
+        It "la segunda vez, el mismo dia: el que hay, sin preguntar" {
+            $d = Join-Path $RaizTmp 'stan-1'
+            $r = Resolve-PhpStanPhar -Dir $d -Ahora $ahora.AddHours(2)
+            "$($r.Origen)|$($r.Version)" | Should Be 'local|2.4.0'
+            Assert-MockCalled Invoke-JsonApi -Scope It -Times 0 -Exactly
+        }
+        It "una version de la rama vieja que no esta entre las 100 primeras: mira la pagina siguiente" {
+            $d = Join-Path $RaizTmp 'stan-2'
+            $script:Pagina1 = @(1..100 | ForEach-Object { Rel "2.0.$_" "sha256:$sha1" })
+            $r = Resolve-PhpStanPhar -Dir $d -Restriccion '^1.12' -Ahora $ahora
+            "$($r.Origen)|$($r.Version)" | Should Be 'bajado|1.12.34'
+            Assert-MockCalled Invoke-JsonApi -Scope It -Times 1 -Exactly -ParameterFilter { $Uri -match 'page=2' }
+        }
+        It "si lo que pide el proyecto no tiene SHA-256: no lo baja, y dice que use el suyo (76)" {
+            $d = Join-Path $RaizTmp 'stan-3'; $script:Pagina1 = $releases
+            $r = Resolve-PhpStanPhar -Dir $d -Restriccion '1.12.27' -Ahora $ahora
+            $r.Ruta | Should BeNullOrEmpty
+            $r.Error | Should Match "'1\.12\.27'.*opcion 76"
+            Assert-MockCalled Invoke-Download -Scope It -Times 0 -Exactly
+        }
+    }
+
+    Context "sin red" {
+        Mock Invoke-JsonApi { $null }
+        Mock Invoke-Download { throw 'no deberia bajarse' }
+        $ahora = [datetime]'2026-12-09 12:00'
+
+        It "con uno ya bajado (aunque toque preguntar): ese, y lo dice" {
+            $d = Join-Path $RaizTmp 'stan-4'; New-Item -ItemType Directory -Path $d -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $d 'phpstan-2.3.0.phar'), 'x')
+            [IO.File]::WriteAllText((Join-Path $d 'phpstan-comprobado.txt'), $ahora.AddDays(-30).ToString('o'))
+            $r = Resolve-PhpStanPhar -Dir $d -Ahora $ahora
+            "$($r.Origen)|$($r.Version)" | Should Be 'sin-red|2.3.0'
+        }
+        It "sin ninguno: el error, para el usuario" {
+            (Resolve-PhpStanPhar -Dir (Join-Path $RaizTmp 'stan-5') -Ahora $ahora).Error | Should Match 'api\.github\.com'
+        }
+    }
+
+    Context "que analizador y que revisar" {
+        function Proyecto {
+            param([string]$Nombre, [string]$Composer, [string[]]$Archivos = @(), [string[]]$Carpetas = @())
+            $p = Join-Path $RaizTmp "proy-$Nombre"
+            New-Item -ItemType Directory -Path $p -Force | Out-Null
+            if ($Composer) { [IO.File]::WriteAllText((Join-Path $p 'composer.json'), $Composer) }
+            foreach ($c in $Carpetas) { New-Item -ItemType Directory -Path (Join-Path $p $c) -Force | Out-Null }
+            foreach ($a in $Archivos) { New-Item -ItemType Directory -Path (Split-Path -Parent (Join-Path $p $a)) -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $p $a), 'x') }
+            return $p
+        }
+
+        It "el PHPStan del proyecto si lo trae; si no, el del kit" {
+            (Get-PhpAnalisisPlan -Proyecto (Proyecto 'stan' -Archivos 'vendor\bin\phpstan', 'phpstan.neon')).Script | Should Be 'vendor\bin\phpstan'
+            $p = Get-PhpAnalisisPlan -Proyecto (Proyecto 'kit' -Archivos 'phpstan.neon')
+            "$($p.Herramienta)|$($p.Script)|$($p.Config)" | Should Be 'phpstan||phpstan.neon'
+        }
+        It "Psalm si es lo que trae el proyecto (con su psalm.xml); con los dos, PHPStan salvo que se pida" {
+            $solo = Proyecto 'psalm' -Archivos 'vendor\bin\psalm', 'psalm.xml.dist'
+            $p = Get-PhpAnalisisPlan -Proyecto $solo
+            "$($p.Herramienta)|$($p.Script)|$($p.Config)|$($p.Error)" | Should Be 'psalm|vendor\bin\psalm|psalm.xml.dist|'
+            $dos = Proyecto 'dos' -Archivos 'vendor\bin\psalm', 'vendor\bin\phpstan', 'psalm.xml', 'phpstan.neon'
+            (Get-PhpAnalisisPlan -Proyecto $dos).Herramienta | Should Be 'phpstan'
+            (Get-PhpAnalisisPlan -Proyecto $dos -Herramienta 'Psalm').Herramienta | Should Be 'psalm'
+        }
+        It "lo que no puede ser se dice: Psalm sin instalar, sin psalm.xml, o una herramienta que no existe" {
+            (Get-PhpAnalisisPlan -Proyecto (Proyecto 'nada' -Carpetas 'src') -Herramienta psalm).Error | Should Match 'solo trae PHPStan'
+            (Get-PhpAnalisisPlan -Proyecto (Proyecto 'psalm-sin-xml' -Archivos 'vendor\bin\psalm')).Error | Should Match 'psalm\.xml'
+            (Get-PhpAnalisisPlan -Proyecto (Proyecto 'nada' -Carpetas 'src') -Herramienta phpcs).Error | Should Match "phpstan o psalm; no 'phpcs'"
+        }
+        It "la configuracion, en el orden en que la busca PHPStan" {
+            (Get-PhpAnalisisPlan -Proyecto (Proyecto 'orden' -Archivos 'phpstan.neon.dist', 'phpstan.neon', 'phpstan.dist.neon')).Config | Should Be 'phpstan.neon'
+            (Get-PhpAnalisisPlan -Proyecto (Proyecto 'dist' -Archivos 'phpstan.dist.neon')).Config | Should Be 'phpstan.dist.neon'
+        }
+        It "sin configuracion: las carpetas del autoload (no las de autoload-dev), solo las que existen" {
+            $c = '{"autoload":{"psr-4":{"App\\":"src/","Lib\\":["lib/","no-existe/"]},"psr-0":{"Viejo_":"legacy"},"classmap":["database/","src/"]},"autoload-dev":{"psr-4":{"Tests\\":"tests/"}}}'
+            $p = Get-PhpAnalisisPlan -Proyecto (Proyecto 'autoload' -Composer $c -Carpetas 'src', 'lib', 'legacy', 'database', 'tests')
+            ($p.Rutas -join ' ') | Should Be 'src lib legacy database'
+            $p.Config | Should BeNullOrEmpty
+        }
+        It "sin configuracion ni autoload: src, app o lib si estan" {
+            (Get-PhpAnalisisPlan -Proyecto (Proyecto 'sueltas' -Composer '{"require":{}}' -Carpetas 'app', 'lib', 'public')).Rutas -join ' ' | Should Be 'app lib'
+            @((Get-PhpAnalisisPlan -Proyecto (Proyecto 'vacio')).Rutas).Count | Should Be 0
+        }
+        It "avisa de que falta vendor solo si el proyecto usa paquetes (los de require)" {
+            (Get-PhpAnalisisPlan -Proyecto (Proyecto 'con-paquetes' -Composer '{"require":{"php":">=8.1","monolog/monolog":"^3"}}' -Carpetas 'src')).SinVendor | Should Be $true
+            (Get-PhpAnalisisPlan -Proyecto (Proyecto 'solo-php' -Composer '{"require":{"php":">=8.1","ext-json":"*"},"require-dev":{"phpunit/phpunit":"^11"}}' -Carpetas 'src')).SinVendor | Should Be $false
+            (Get-PhpAnalisisPlan -Proyecto (Proyecto 'instalado' -Composer '{"require":{"monolog/monolog":"^3"}}' -Archivos 'vendor\autoload.php')).SinVendor | Should Be $false
+        }
+    }
+
+    Context "como se le llama" {
+        It "PHPStan: JSON, sin progreso, con memoria, y el nivel y las rutas si se dan" {
+            (Get-PhpAnalisisArgs -Herramienta phpstan -Script 'C:\h\phpstan-2.4.0.phar' -Nivel '2' -Rutas @('src', 'lib')) -join ' ' |
+                Should Be 'C:\h\phpstan-2.4.0.phar analyse --error-format=json --no-progress --no-interaction --memory-limit=1G --level 2 src lib'
+            (Get-PhpAnalisisArgs -Herramienta phpstan -Script 'vendor\bin\phpstan' -Memoria '2G') -join ' ' |
+                Should Be 'vendor\bin\phpstan analyse --error-format=json --no-progress --no-interaction --memory-limit=2G'
+        }
+        It "Psalm: JSON, sin progreso y sin colores (el nivel va en su psalm.xml)" {
+            (Get-PhpAnalisisArgs -Herramienta psalm -Script 'vendor\bin\psalm' -Nivel '5') -join ' ' | Should Be 'vendor\bin\psalm --output-format=json --no-progress --monochrome'
+        }
+        It "el nivel: el pedido; si no, el del phpstan.neon (no se pasa); y si tampoco, el 2 del kit" {
+            (Get-PhpStanNivel) | Should Be '2'
+            (Get-PhpStanNivel -Nivel ' 5 ') | Should Be '5'
+            (Get-PhpStanNivel -Config 'phpstan.neon') | Should BeNullOrEmpty
+            (Get-PhpStanNivel -Nivel '0' -Config 'phpstan.neon') | Should Be '0'
+        }
+        It "los niveles que valen" {
+            (@('0', '2', '10', 'max', 'MAX') | ForEach-Object { Test-PhpStanNivel $_ }) -join ' ' | Should Be 'True True True True True'
+            (@('11', '-1', 'alto', '', '2.5') | ForEach-Object { Test-PhpStanNivel $_ }) -join ' ' | Should Be 'False False False False False'
+        }
+    }
+
+    Context "leer lo que dicen" {
+        $pr = 'C:\proyectos\app'
+        # Lo que escribio PHPStan 2.4 de verdad (Windows: rutas absolutas con \).
+        $stan = '{"totals":{"errors":1,"file_errors":3},"files":{"C:\\proyectos\\app\\src\\Servicio\\Saludo.php":{"errors":2,"messages":[{"message":"Call to an undefined method App\\Usuario::apellido().","line":11,"ignorable":true,"identifier":"method.notFound"},{"message":"Function strlen invoked with 2 parameters, 1 required.","line":11,"ignorable":true,"identifier":"arguments.count"}]},"D:\\otro\\Fuera.php":{"errors":1,"messages":[{"message":"Sin id.","line":3,"ignorable":true}]}},"errors":["Ignored error pattern #x# was not matched in reported errors."]}'
+
+        It "PHPStan: cada error con su archivo (relativo al proyecto), linea, mensaje e id; y los generales" {
+            $r = ConvertFrom-PhpStanJson -Salida $stan -Proyecto $pr
+            $r.Leido | Should Be $true
+            ($r.Errores | ForEach-Object { "$($_.Archivo):$($_.Linea):$($_.Id)" }) -join ' | ' | Should Be 'src\Servicio\Saludo.php:11:method.notFound | src\Servicio\Saludo.php:11:arguments.count | D:\otro\Fuera.php:3:'
+            $r.Generales[0] | Should Match '^Ignored error pattern'
+        }
+        It "PHPStan: un aviso de PHP delante del JSON no lo estropea; algo que no es su JSON, no se da por leido" {
+            (ConvertFrom-PhpStanJson -Salida ("PHP Deprecated:  algo en phar://x on line 3`n" + $stan) -Proyecto $pr).Errores.Count | Should Be 3
+            (ConvertFrom-PhpStanJson -Salida 'Fatal error: Allowed memory size exhausted' -Proyecto $pr).Leido | Should Be $false
+            (ConvertFrom-PhpStanJson -Salida '{"totals": roto' -Proyecto $pr).Leido | Should Be $false
+        }
+        It "Psalm: solo cuentan los de severidad error" {
+            $psalm = '[{"link":"https://psalm.dev/022","severity":"error","line_from":7,"line_to":7,"type":"UndefinedMethod","message":"Method App\\Usuario::apellido does not exist","file_name":"src/Servicio/Saludo.php","file_path":"C:\\proyectos\\app\\src\\Servicio\\Saludo.php"},{"severity":"info","line_from":2,"type":"MissingReturnType","message":"falta","file_path":"C:\\proyectos\\app\\src\\X.php"}]'
+            $r = ConvertFrom-PsalmJson -Salida $psalm -Proyecto $pr
+            ($r.Errores | ForEach-Object { "$($_.Archivo):$($_.Linea):$($_.Id)" }) -join ' | ' | Should Be 'src\Servicio\Saludo.php:7:UndefinedMethod'
+            $v = ConvertFrom-PsalmJson -Salida "[]`n" -Proyecto $pr
+            "$($v.Leido)|$(@($v.Errores).Count)" | Should Be 'True|0'
+            (ConvertFrom-PsalmJson -Salida 'Could not locate a config XML file' -Proyecto $pr).Leido | Should Be $false
+        }
+    }
+
+    Context "el resumen" {
+        $e = @(
+            [PSCustomObject]@{ Archivo = 'src\B.php'; Linea = 9; Mensaje = 'tercero'; Id = 'method.notFound' }
+            [PSCustomObject]@{ Archivo = 'src\A.php'; Linea = 30; Mensaje = 'segundo'; Id = 'method.notFound' }
+            [PSCustomObject]@{ Archivo = 'src\A.php'; Linea = 4; Mensaje = 'primero'; Id = $null }
+            [PSCustomObject]@{ Archivo = 'src\B.php'; Linea = 1; Mensaje = 'cuarto'; Id = 'argument.type' }
+        )
+        It "por archivo y por linea, con el id si lo hay" {
+            (Format-PhpAnalisis -Errores $e) -join '|' | Should Be 'src\A.php|      4  primero|     30  segundo  [method.notFound]|src\B.php|      1  cuarto  [argument.type]|      9  tercero  [method.notFound]'
+        }
+        It "con muchos, corta y dice cuantos quedan" {
+            (Format-PhpAnalisis -Errores $e -Max 3) -join '|' | Should Be 'src\A.php|      4  primero|     30  segundo  [method.notFound]|src\B.php|      1  cuarto  [argument.type]|... y 1 mas.'
+        }
+        It "el tope vale tambien entre archivos: no deja la cabecera de uno sin errores" {
+            $tres = @('A', 'B', 'C') | ForEach-Object { [PSCustomObject]@{ Archivo = "$_.php"; Linea = 1; Mensaje = "en $_"; Id = $null } }
+            (Format-PhpAnalisis -Errores $tres -Max 2) -join '|' | Should Be 'A.php|      1  en A|B.php|      1  en B|... y 1 mas.'
+        }
+        It "los que mas se repiten, solo si alguno se repite" {
+            (Get-PhpAnalisisTop -Errores $e) -join ', ' | Should Be 'method.notFound (2)'
+            @(Get-PhpAnalisisTop -Errores @($e[2], $e[3])).Count | Should Be 0
+        }
+    }
+
+    Context "php de verdad: la salida y los errores por separado, en UTF-8 y desde el proyecto" {
+        $exe = Join-Path $RaizTmp 'php-falso\php.exe'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $exe) -Force | Out-Null
+        if (-not (Test-Path -LiteralPath $exe)) {
+            Add-Type -OutputAssembly $exe -OutputType ConsoleApplication -TypeDefinition @'
+public static class PhpFalso {
+    public static int Main(string[] a) {
+        var err = System.Console.OpenStandardError();
+        var e = System.Text.Encoding.UTF8.GetBytes(" ! [NOTE] PHPStan runs without PHPStan Turbo." + new string(' ', 100000) + "\n");
+        err.Write(e, 0, e.Length); err.Flush();
+        var o = System.Console.OpenStandardOutput();
+        var s = System.Text.Encoding.UTF8.GetBytes("{\"totals\":{},\"cwd\":\"" + System.IO.Directory.GetCurrentDirectory().Replace("\\", "/") + "\",\"m\":\"Configuraci\u00f3n\",\"args\":\"" + string.Join("|", a).Replace("\\", "/") + "\"}");
+        o.Write(s, 0, s.Length); o.Flush();
+        return 1;
+    }
+}
+'@
+        }
+        It "el JSON sin el aviso de la salida de errores, con su tilde, y desde la carpeta del proyecto" {
+            $pr = Join-Path $RaizTmp 'proy con espacios'
+            New-Item -ItemType Directory -Path $pr -Force | Out-Null
+            # La consola como en un Windows en castellano (850), y no en UTF-8 como
+            # puede venir del terminal: sin decirle UTF-8, .NET leeria con ella y la
+            # tilde llegaria rota.
+            $antes = [Console]::OutputEncoding
+            try { [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(850) } catch { }
+            try { $r = Invoke-PhpHerramienta -Php $exe -Argumentos @('C:\Mis cosas\phpstan.phar', 'analyse', 'src') -Carpeta $pr }
+            finally { try { [Console]::OutputEncoding = $antes } catch { } }
+            $r.Codigo | Should Be 1
+            $j = $r.Salida | ConvertFrom-Json
+            "$($j.m)|$($j.args)" | Should Be "Configuraci$([char]0xF3)n|C:/Mis cosas/phpstan.phar|analyse|src"
+            # Solo el final: en el CI, Temp puede llegar con su nombre corto (RUNNER~1).
+            Split-Path -Leaf (($j.cwd -replace '/', '\').TrimEnd('\')) | Should Be 'proy con espacios'
+            $r.Errores | Should Match 'PHPStan Turbo'
+        }
+    }
+
+    It "el comando: un nivel que no existe, o nada que revisar, se dice antes de buscar PHP" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpAnalyze.ps1'
+        $vacio = Join-Path $RaizTmp 'proy-sin-nada'
+        New-Item -ItemType Directory -Path $vacio -Force | Out-Null
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $vacio -Nivel 11 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match "Nivel no valido: '11'"
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $vacio 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'No se sabe que revisar'
+        $o | Should Match '-Rutas'
+    }
+}
