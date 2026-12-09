@@ -51,7 +51,7 @@ Las siguientes veces la carpeta ya sale por defecto: **Intro**, y en menos de un
 minuto la version nueva esta abierta en el telefono, que se queda abierto entre una
 y otra. El ciclo de trabajo es ese: cambiar el codigo, opcion 60, Intro.
 
-Si la app **se cae nada mas abrir**, no hace falta ir a buscar por que: se enseña ahi
+Si la app **se cae nada mas abrir**, no hace falta ir a buscar por que: se ensena ahi
 mismo su ultimo crash (el `FATAL EXCEPTION` con su traza). El kit vacia el buffer de
 crash antes de abrir, asi que lo que sale es de ese arranque, no uno viejo.
 
@@ -523,7 +523,8 @@ la app y la abre. Si el emulador ya estaba abierto lo reutiliza.
 - **`-EnFrio`**: arranca Android de cero, pero conserva las apps y sus datos.
 - **`-Borrar`**: deja el telefono como recien comprado.
 - **`-Desinstalar -Paquete com.empresa.app`** (opcion 65): quita solo esa app del
-  telefono que ya este abierto o conectado, sin tocar el SDK. Con `-Usb`, de un movil.
+  telefono que ya este abierto o conectado, sin tocar el SDK. Sin emulador abierto, del
+  movil por USB (no hace falta ni tener el emulador instalado).
 - **`-Limpiar -Paquete com.empresa.app`** (tambien opcion 65): borra los datos de la app
   (`adb shell pm clear`) **sin desinstalarla** -preferencias, bases de datos, cache-, de
   modo que la deja como recien instalada. Util para repetir el primer arranque o el
@@ -552,8 +553,8 @@ Deja la APK firmada al lado de la original, cambiando `-unsigned` por `-signed` 
 
 ### Traer un archivo del telefono (o shell)
 
-Opcion **74**, o `Start-AndroidPull.bat`. Usa el telefono que ya este abierto (o uno
-por USB con `-Usb`); no arranca ni instala nada:
+Opcion **74**, o `Start-AndroidPull.bat`. Usa el telefono que ya este abierto (o el
+movil por USB, ver mas abajo); no arranca ni instala nada:
 
 ```powershell
 .\bin\start\Start-AndroidPull.bat -Remoto /sdcard/Download/informe.pdf
@@ -662,6 +663,19 @@ depurar funcionan igual; no hace falta el emulador.
 .\bin\start\Start-AndroidApp.bat -Usb -Depurar        y lo deja listo para F5 en VS Code
 .\bin\start\Start-AndroidLog.bat -Usb                 su registro
 ```
+
+**Sin `-Usb`, si no hay ningun emulador abierto.** Los comandos que actuan sobre un
+telefono ya abierto -el registro (62), quitar o limpiar la app (65), la captura (66),
+traer un archivo (74), abrir un enlace (80), los ajustes (81) y el informe (82)- usan
+el movil conectado sin que se lo digas, y lo avisan en una linea:
+
+```
+No hay ningun emulador abierto: uso el movil por USB R58M123ABC (Pixel 7).
+```
+
+Con un emulador abierto siguen usando el emulador; `-Usb` es para el movil aunque haya
+uno. Los que **abren** el telefono (60, 61, 63, 67) siguen arrancando el emulador si no
+se pide `-Usb`: un movil enchufado para cargar no es motivo para no abrirlo.
 
 La primera vez, el telefono pregunta **"Permitir depuracion por USB"**: acepta (marca
 la casilla de siempre si quieres). Con varios telefonos conectados, `-Serie` dice cual

@@ -2348,37 +2348,56 @@ function Select-AndroidUsbDevice {
 
 function Resolve-AndroidDeviceSerie {
     <#
-        Elige el telefono sobre el que actuar SIN arrancar ni instalar nada: con
-        -Usb, el conectado por cable (o -Serie si hay varios); sin -Usb, el
-        emulador del kit que ya este abierto -el que vive en ANDROID_AVD_HOME-, o
-        el primero que haya si ninguno es del kit.
+        Elige el telefono sobre el que actuar SIN arrancar ni instalar nada:
 
-        Devuelve Serie (la elegida, o $null) y Motivo (el mensaje para el usuario
-        cuando Serie es $null). Lo comparten quitar/limpiar la app (opcion 65),
-        traer archivos / shell (74), abrir un enlace (80) y los ajustes (81).
+          - con -Usb, el movil conectado por cable (o -Serie si hay varios);
+          - sin -Usb, el emulador del kit que ya este abierto -el que vive en
+            ANDROID_AVD_HOME-, o el primero que haya si ninguno es del kit. Con
+            -Paquete y varios donde elegir, el que tenga esa app en marcha;
+          - sin -Usb y sin ningun emulador abierto, el movil que haya por cable,
+            igual que con -Usb. Lo dice en una linea: ese telefono es de verdad.
+
+        Devuelve Serie (la elegida, o $null), Motivo (el mensaje para el usuario
+        cuando Serie es $null) y Usb ($true si es un movil por cable). Lo comparten
+        los comandos que actuan sobre un telefono ya abierto: el registro (62),
+        quitar/limpiar la app (65), la captura (66), traer archivos / shell (74),
+        abrir un enlace (80), los ajustes (81) y el informe (82).
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Adb,
         [switch]$Usb,
         [string]$Serie,
+        [string]$Paquete,
         [string]$AvdHome = $AndroidAvdHome
     )
-    if ($Usb) {
-        $sel = Select-AndroidUsbDevice -Dispositivos @(Get-AndroidUsbDevices -Adb $Adb) -Serie $Serie
-        return [PSCustomObject]@{ Serie = $sel.Serie; Motivo = $sel.Motivo }
+    if (-not $Usb) {
+        $emus = @(Get-AndroidEmulators -Adb $Adb)
+        if ($emus.Count) {
+            $casa = $AvdHome.TrimEnd('\') + '\'
+            $nuestros = @($emus | Where-Object { $_.Avd -and $_.Avd.StartsWith($casa, [StringComparison]::OrdinalIgnoreCase) })
+            $pick = $emus
+            if ($nuestros.Count) { $pick = $nuestros }
+            $elegida = $pick[0].Serie
+            if ($Paquete -and $pick.Count -gt 1) {
+                foreach ($c in $pick) {
+                    if (Test-AndroidPidVivo -Salida ([string](Invoke-NativeCommand -FilePath $Adb -Arguments @('-s', $c.Serie, 'shell', 'pidof', $Paquete) -Quiet).Output)) { $elegida = $c.Serie; break }
+                }
+            }
+            return [PSCustomObject]@{ Serie = $elegida; Motivo = $null; Usb = $false }
+        }
     }
-    $emus = @(Get-AndroidEmulators -Adb $Adb)
-    $casa = $AvdHome.TrimEnd('\') + '\'
-    $nuestros = @($emus | Where-Object { $_.Avd -and $_.Avd.StartsWith($casa, [StringComparison]::OrdinalIgnoreCase) })
-    # Asignacion directa (no "if (...) { $emus }"): un if como expresion colapsa
-    # una lista vacia a $null, e indexar [0] en $null reventaria en vez de dar el
-    # aviso de "no hay telefono". Asi $pick sigue siendo un array aunque este vacio.
-    $pick = $emus
-    if ($nuestros.Count) { $pick = $nuestros }
-    if ($pick.Count -eq 0) {
-        return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono abierto. Abrelo primero (opcion 61), o si es un movil por USB usa -Usb." }
+
+    # Con -Usb, o sin ningun emulador abierto: el movil por cable.
+    $disp = @(Get-AndroidUsbDevices -Adb $Adb)
+    if (-not $Usb -and -not $disp.Count) {
+        return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono: abre el emulador (opcion 61), o conecta un movil por USB con la 'Depuracion por USB' activada."; Usb = $false }
     }
-    return [PSCustomObject]@{ Serie = $pick[0].Serie; Motivo = $null }
+    $sel = Select-AndroidUsbDevice -Dispositivos $disp -Serie $Serie
+    if ($sel.Serie -and -not $Usb) {
+        $modelo = @($disp | Where-Object { $_.Serie -eq $sel.Serie })[0].Modelo
+        Write-Log "No hay ningun emulador abierto: uso el movil por USB $($sel.Serie)$(if ($modelo) { " ($modelo)" })." "INFO"
+    }
+    return [PSCustomObject]@{ Serie = $sel.Serie; Motivo = $sel.Motivo; Usb = [bool]$sel.Serie }
 }
 
 function Get-AndroidPaqueteDelProyecto {

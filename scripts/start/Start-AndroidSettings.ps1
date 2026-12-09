@@ -40,7 +40,8 @@
 .PARAMETER Path
     El proyecto del que sacar la app, si no es el ultimo.
 .PARAMETER Usb
-    Un telefono de verdad por USB en vez del emulador.
+    Un telefono de verdad por USB aunque haya un emulador abierto. Sin
+    ninguno abierto, el movil conectado se usa solo, sin -Usb.
 .PARAMETER Serie
     Con -Usb y varios conectados, cual (su serie de "adb devices").
 .EXAMPLE

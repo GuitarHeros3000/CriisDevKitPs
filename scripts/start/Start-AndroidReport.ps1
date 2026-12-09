@@ -42,7 +42,8 @@
 .PARAMETER SinPantalla
     Sin la foto de la pantalla (si se ve algo que no deba ir en el ticket).
 .PARAMETER Usb
-    Un telefono de verdad por USB en vez del emulador.
+    Un telefono de verdad por USB aunque haya un emulador abierto. Sin
+    ninguno abierto, el movil conectado se usa solo, sin -Usb.
 .PARAMETER Serie
     Con -Usb y varios conectados, cual (su serie de "adb devices").
 .EXAMPLE
@@ -96,7 +97,8 @@ $serie = $sel.Serie
 
 if ($Completo) {
     Write-Log "Con el bugreport de Android: tarda de uno a tres minutos." "INFO"
-    if ($Usb) { Write-Log "  Lleva TODO lo del movil (cuentas, redes wifi, otras apps): mandalo solo si el ticket lo pide." "WARN" }
+    # $sel.Usb y no -Usb: sin emulador abierto, el movil por cable se elige solo.
+    if ($sel.Usb) { Write-Log "  Lleva TODO lo del movil (cuentas, redes wifi, otras apps): mandalo solo si el ticket lo pide." "WARN" }
 }
 
 $destino = Get-AndroidInformeFile -Salida $Salida -Paquete $Paquete
