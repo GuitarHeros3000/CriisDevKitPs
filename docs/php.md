@@ -272,6 +272,38 @@ Windows con CRLF daria por mal formateados todos los archivos y al arreglar mezc
 los dos. El kit mira cual usa la mayoria de los `.php` y se lo dice a PHP-CS-Fixer (a
 PHPCS, le quita la regla de LF).
 
+## La consola del framework (artisan, bin/console)
+
+Menu, opcion **85**, o `Start-PhpConsole.bat`. El `php artisan ...` de Laravel o el
+`php bin/console ...` de Symfony (tambien `spark` de CodeIgniter 4, `bin\cake.php` de
+CakePHP y `yii`), ejecutado desde la carpeta del proyecto con **el PHP que pide su
+`composer.json`**:
+
+```powershell
+.\bin\start\Start-PhpConsole.bat                        la lista de comandos del framework
+.\bin\start\Start-PhpConsole.bat migrate --seed
+.\bin\start\Start-PhpConsole.bat -Path C:\proyectos\tienda make:controller FacturaController
+.\bin\start\Start-PhpConsole.bat tinker                 interactivo, como siempre
+```
+
+Es lo mismo que escribir `php artisan ...` en el shell de PHP (opcion 71), sin tener que
+ir a la carpeta ni elegir la version de PHP. Lo que le pases va **tal cual** al
+framework, y sale con su mismo codigo de salida. Las opciones del kit solo cuentan **al
+principio** y con su nombre entero: `-Path` (el proyecto), `-Version` (la linea de PHP)
+y `-ConProxy`. No son parametros de PowerShell a proposito: PowerShell acepta
+abreviaturas, y el `-v` (mas detalle) de artisan o de Symfony se lo habria quedado como
+`-Version`. Para pasarle al framework algo que se llame igual, va detras de `--`.
+
+Antes de empezar comprueba lo que haria fallar al framework con un error poco claro: sin
+`vendor\` no arranca (te dice que prepares las dependencias, opcion 76), y a un Laravel
+sin `.env` le recuerda copiar el `.env.example` y generar la clave (`key:generate`).
+
+**El proxy.** Por defecto la app no recibe el proxy de la empresa: casi ningun comando de
+consola sale a internet, y con `HTTP_PROXY` puesto hasta sus llamadas a `localhost`
+irian al proxy. Para los que si salen, **`-ConProxy`**: le pasa `HTTP_PROXY` y
+`HTTPS_PROXY`, con `NO_PROXY` para lo de esta maquina. Los certificados de la empresa
+ya los tiene: van en el `php.ini` del kit.
+
 ## Depurar con Xdebug en VS Code
 
 Menu, opcion **79**, o `Start-PhpDebug.bat`. Deja listo el depurar paso a paso:

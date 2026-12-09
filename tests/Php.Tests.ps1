@@ -1366,3 +1366,83 @@ public static class PhpEntorno { public static void Main() { System.Console.Writ
         $o | Should Match 'No se sabe que revisar'
     }
 }
+
+Describe "PHP: la consola del framework (artisan, bin/console; opcion 85)" {
+
+    function Proyecto {
+        param([string]$Nombre, [string[]]$Archivos = @(), [string[]]$Carpetas = @())
+        $p = Join-Path $RaizTmp "consola-$Nombre"
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        foreach ($c in $Carpetas) { New-Item -ItemType Directory -Path (Join-Path $p $c) -Force | Out-Null }
+        foreach ($a in $Archivos) { New-Item -ItemType Directory -Path (Split-Path -Parent (Join-Path $p $a)) -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $p $a), '<?php') }
+        return $p
+    }
+    # Ojo con el nombre: "Fw" es un alias de PowerShell (Format-Wide), y un alias
+    # gana a una funcion.
+    function Consola { param($P) $f = Get-PhpConsolaFramework -Proyecto $P; if ($f) { "$($f.Framework)|$($f.Script)" } else { 'ninguno' } }
+
+    It "encuentra la consola de cada framework" {
+        Consola (Proyecto 'laravel' -Archivos 'artisan') | Should Be 'Laravel|artisan'
+        Consola (Proyecto 'symfony' -Archivos 'bin\console') | Should Be 'Symfony|bin\console'
+        Consola (Proyecto 'ci4' -Archivos 'spark') | Should Be 'CodeIgniter 4|spark'
+        Consola (Proyecto 'cake' -Archivos 'bin\cake', 'bin\cake.php') | Should Be 'CakePHP|bin\cake.php'
+        Consola (Proyecto 'yii' -Archivos 'yii') | Should Be 'Yii 2|yii'
+    }
+    It "con varias, la primera (artisan); y nada que se le parezca sin serlo" {
+        Consola (Proyecto 'dos' -Archivos 'artisan', 'bin\console') | Should Be 'Laravel|artisan'
+        Consola (Proyecto 'carpeta' -Carpetas 'artisan', 'bin\console') | Should Be 'ninguno'
+        Consola (Proyecto 'cake-bash' -Archivos 'bin\cake') | Should Be 'ninguno'
+        Consola (Proyecto 'vacio') | Should Be 'ninguno'
+    }
+
+    Context "que es del kit y que es del framework" {
+        function Op { param([string[]]$A) $r = Split-PhpConsolaArgs -Argumentos $A; "$($r.Path)|$($r.Version)|$($r.ConProxy)|$(@($r.Resto) -join ' ')|$($r.Error)" }
+
+        It "las del kit al principio, en cualquier orden; lo demas, tal cual" {
+            Op @('-Path', 'C:\p', '-Version', '8.3', '-ConProxy', 'migrate', '--seed', '-v') | Should Be 'C:\p|8.3|True|migrate --seed -v|'
+            Op @('-ConProxy', '-path', 'C:\p', 'list') | Should Be 'C:\p||True|list|'
+            Op @() | Should Be '||False||'
+        }
+        It "sin abreviaturas: el -v del framework no es -Version, ni -p es -Path" {
+            Op @('-v', 'list') | Should Be '||False|-v list|'
+            Op @('-p', 'x', 'migrate') | Should Be '||False|-p x migrate|'
+        }
+        It "solo al principio: despues del primer argumento del framework, todo es suyo" {
+            Op @('migrate', '-Path', 'x', '-ConProxy') | Should Be '||False|migrate -Path x -ConProxy|'
+        }
+        It "-- corta (y no se pasa): para darle al framework algo que se llame igual" {
+            Op @('-Path', 'C:\p', '--', '-Path', 'x') | Should Be 'C:\p||False|-Path x|'
+        }
+        It "una opcion del kit sin su valor es un error" {
+            Op @('-Path') | Should Be '||False||Falta el valor de -Path.'
+            Op @('-Version') | Should Match 'Falta el valor de -Version'
+        }
+    }
+
+    It "lo que se escribe en el menu, partido como en la consola (con comillas para los espacios)" {
+        (ConvertFrom-PhpConsolaTexto -Texto '  make:model "Factura Linea"  -m ') -join '|' | Should Be 'make:model|Factura Linea|-m'
+        (ConvertFrom-PhpConsolaTexto -Texto 'migrate --seed --env=prod') -join '|' | Should Be 'migrate|--seed|--env=prod'
+        @(ConvertFrom-PhpConsolaTexto -Texto '').Count | Should Be 0
+    }
+
+    It "el proxy a la app solo con -ConProxy, y con NO_PROXY para localhost" {
+        (Get-PhpConsolaEntorno -Proxy 'http://proxy.empresa:8080').Count | Should Be 0
+        $e = Get-PhpConsolaEntorno -ConProxy -Proxy 'http://proxy.empresa:8080'
+        "$($e['HTTP_PROXY'])|$($e['HTTPS_PROXY'])|$($e['NO_PROXY'])" | Should Be 'http://proxy.empresa:8080|http://proxy.empresa:8080|localhost,127.0.0.1,::1'
+        (Get-PhpConsolaEntorno -ConProxy -Proxy '').Count | Should Be 0
+    }
+
+    It "el comando: sin framework, o sin vendor, se dice antes de buscar PHP; y el -v no se lo come PowerShell" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpConsole.ps1'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path (Proyecto 'cmd-nada') -v 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'no hay consola de un framework'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path (Proyecto 'cmd-sin-vendor' -Archivos 'artisan') migrate 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'Laravel no arranca sin sus dependencias'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'Falta el valor de -Path'
+    }
+}
