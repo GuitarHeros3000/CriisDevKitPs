@@ -344,6 +344,17 @@ salida. Falta con proyectos de verdad:
 - En el trabajo, un comando que salga a internet con `-ConProxy`, y que la app sigue
   llegando a lo de `localhost`.
 
+### 19. Los scripts de Composer (opcion 86)
+
+Probado en casa con PHP 8.4 y Composer 2.11 de verdad: la lista, los argumentos (con
+`-v` y espacios), un `php` a secas, varios comandos seguidos y el codigo de un script
+que falla. Falta:
+
+- `composer run dev` de un Laravel 11 de verdad (servidor, cola y Vite a la vez) durante
+  mas de 5 minutos, y que Ctrl+C lo para todo.
+- En el trabajo: un script que descarga algo, por el proxy, y que `composer install`
+  (76) sigue funcionando igual con el `NO_PROXY` nuevo.
+
 
 ## Decisiones tomadas
 

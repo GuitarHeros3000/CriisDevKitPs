@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 59 comandos y nadie se los sabe de memoria. Esto los reune en
+    El kit tiene 60 comandos y nadie se los sabe de memoria. Esto los reune en
     una pantalla que ademas dice QUE HAY INSTALADO, que es la pregunta con la
     que uno llega.
 
@@ -139,6 +139,7 @@ function Get-Opciones {
     $ops += [PSCustomObject]@{ Num = 83; Grupo = 'PHP';       Texto = 'Analisis estatico (PHPStan)'; Bat = 'Start-PhpAnalyze.bat'; Clave = $null; Pide = 'php-analisis' }
     $ops += [PSCustomObject]@{ Num = 84; Grupo = 'PHP';       Texto = 'Estilo de codigo (revisar o arreglar)'; Bat = 'Start-PhpStyle.bat'; Clave = $null; Pide = 'php-estilo' }
     $ops += [PSCustomObject]@{ Num = 85; Grupo = 'PHP';       Texto = 'Consola del framework (artisan, bin/console)'; Bat = 'Start-PhpConsole.bat'; Clave = $null; Pide = 'php-consola' }
+    $ops += [PSCustomObject]@{ Num = 86; Grupo = 'PHP';       Texto = 'Scripts de Composer (composer run)'; Bat = 'Start-PhpScript.bat'; Clave = $null; Pide = 'php-scripts' }
 
     return $ops
 }
@@ -367,6 +368,18 @@ function Invoke-Opcion {
             $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
             if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
             $c = Read-Texto -Prompt "   Comando (p. ej. migrate, make:controller Factura; vacio = la lista)"
+            if ($c) {
+                # Como se parte lo escrito vive en lib\Php.ps1, con sus pruebas.
+                . (Join-Path $raiz 'lib\Php.ps1')
+                $argumentos += @('--') + @(ConvertFrom-PhpConsolaTexto -Texto $c)
+            }
+        }
+        'php-scripts' {
+            Write-Host ""
+            Write-Host "   Los scripts del composer.json (test, lint, dev...). Vacio = ver cuales hay." -ForegroundColor DarkGray
+            $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"
+            if ($r) { $argumentos = @('-Path', $r.Trim().Trim('"')) }
+            $c = Read-Texto -Prompt "   Script, y lo que quieras pasarle (vacio = la lista)"
             if ($c) {
                 # Como se parte lo escrito vive en lib\Php.ps1, con sus pruebas.
                 . (Join-Path $raiz 'lib\Php.ps1')
