@@ -77,8 +77,7 @@ $carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
 if ($Nivel -and -not (Test-PhpStanNivel -Nivel $Nivel)) {
     Write-Host "Nivel no valido: '$Nivel'. De 0 (lo basico) a 10 (lo mas estricto), o max." -ForegroundColor Red; Write-Host ""; exit 1
 }
-# "-Rutas a,b" desde un .bat llega como un solo texto.
-$Rutas = @($Rutas | ForEach-Object { "$_".Split(',') } | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ })
+$Rutas = ConvertTo-PhpRutas -Rutas $Rutas
 
 $plan = Get-PhpAnalisisPlan -Proyecto $carpeta -Herramienta $Herramienta
 if ($plan.Error) { Write-Host $plan.Error -ForegroundColor Red; Write-Host ""; exit 1 }
@@ -101,14 +100,11 @@ if ($plan.Script) {
     $quien = "el del proyecto ($($plan.Script))"
 }
 else {
-    $restr = $null
-    $cj = Join-Path $carpeta 'composer.json'
-    if (Test-Path -LiteralPath $cj) { $restr = Get-ComposerPaqueteRestriccion -Json ([IO.File]::ReadAllText($cj)) -Paquete 'phpstan/phpstan' }
-    $phar = Resolve-PhpPhar -Herramienta phpstan -Restriccion $restr -Actualizar:$Actualizar
+    $phar = Resolve-PhpPharDelProyecto -Herramienta 'phpstan' -Proyecto $carpeta -Actualizar:$Actualizar
     if ($phar.Error) { Write-Log $phar.Error "ERROR"; Write-Host ""; exit 1 }
-    if ($phar.Origen -eq 'sin-red') { Write-Log "Sin respuesta de GitHub: se usa el PHPStan $($phar.Version) que ya habia." "WARN" }
+    if ($phar.Aviso) { Write-Log $phar.Aviso "WARN" }
     $script = $phar.Ruta
-    $quien = "$($phar.Version), el del kit$(if ($restr) { " (el proyecto pide '$restr')" })"
+    $quien = $phar.Quien
 }
 
 # Sin phpstan.neon ni -Nivel, el del kit: el 0 de PHPStan no ve ni un metodo que
@@ -140,9 +136,7 @@ $sw.Stop()
 
 $res = if ($plan.Herramienta -eq 'psalm') { ConvertFrom-PsalmJson -Salida $r.Salida -Proyecto $carpeta } else { ConvertFrom-PhpStanJson -Salida $r.Salida -Proyecto $carpeta }
 if (-not $res.Leido) {
-    Write-Log "El analizador no llego a dar resultados (codigo $($r.Codigo)). Lo que dijo:" "ERROR"
-    $dijo = @((@("$($r.Errores)", "$($r.Salida)") -join "`n") -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 25)
-    foreach ($l in $dijo) { Write-Host "  $l" -ForegroundColor DarkGray }
+    Write-PhpHerramientaSinResultado -Nombre $(if ($plan.Herramienta -eq 'psalm') { 'Psalm' } else { 'PHPStan' }) -Crudo $r
     Write-Host ""; exit 1
 }
 
