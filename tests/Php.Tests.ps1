@@ -1575,6 +1575,61 @@ Describe "PHP: los scripts de Composer (opcion 86)" {
     }
 }
 
+Describe "PHP: lo que comparten el analisis (83) y el estilo (84)" {
+
+    Context "el .phar del kit con la version que pide el proyecto" {
+        Mock Resolve-PhpPhar { [PSCustomObject]@{ Ruta = "C:\h\$Herramienta-1.0.0.phar"; Version = '1.0.0'; Origen = $script:Origen; Error = $null; Pidio = $Restriccion } }
+        $p = Join-Path $RaizTmp 'comparten'
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+
+        It "lee del composer.json el paquete de esa herramienta, y lo dice" {
+            [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"require-dev":{"friendsofphp/php-cs-fixer":"^3.60","phpstan/phpstan":"^1.12"}}')
+            $script:Origen = 'local'
+            $r = Resolve-PhpPharDelProyecto -Herramienta 'php-cs-fixer' -Proyecto $p
+            "$($r.Restriccion)|$($r.Quien)|$($r.Aviso)" | Should Be "^3.60|1.0.0, el del kit (el proyecto pide '^3.60')|"
+            Assert-MockCalled Resolve-PhpPhar -Scope It -Times 1 -Exactly -ParameterFilter { $Herramienta -eq 'php-cs-fixer' -and $Restriccion -eq '^3.60' }
+            (Resolve-PhpPharDelProyecto -Herramienta 'phpstan' -Proyecto $p).Restriccion | Should Be '^1.12'
+        }
+        It "sin red, avisa de que usa el que ya habia; sin composer.json, sin restriccion" {
+            Remove-Item -LiteralPath (Join-Path $p 'composer.json') -Force
+            $script:Origen = 'sin-red'
+            $r = Resolve-PhpPharDelProyecto -Herramienta 'phpstan' -Proyecto $p
+            "$($r.Restriccion)|$($r.Quien)|$($r.Aviso)" | Should Be '|1.0.0, el del kit|Sin respuesta de GitHub: se usa el PHPStan 1.0.0 que ya habia.'
+        }
+        It "una herramienta que el kit no trae es un error de programacion" {
+            { Resolve-PhpPharDelProyecto -Herramienta 'prettier' -Proyecto $p } | Should Throw
+        }
+    }
+
+    Context "si la descarga falla" {
+        Mock Resolve-PhpPhar { [PSCustomObject]@{ Ruta = $null; Version = $null; Origen = $null; Error = 'sin red'; } }
+        It "pasa el error y no dice de quien es" {
+            $r = Resolve-PhpPharDelProyecto -Herramienta 'phpstan' -Proyecto $RaizTmp
+            "$($r.Error)|$($r.Quien)|$($r.Aviso)" | Should Be 'sin red||'
+        }
+    }
+
+    It "-Rutas: lo que llega de un .bat como un solo texto, en lista" {
+        (ConvertTo-PhpRutas -Rutas @('src,tests', ' "lib" ', '', ' ,app\Http')) -join '|' | Should Be 'src|tests|lib|app\Http'
+        @(ConvertTo-PhpRutas -Rutas @()).Count | Should Be 0
+    }
+
+    It "lo que dijo una herramienta que no dio resultados: lo ultimo, errores primero" {
+        $c = [PSCustomObject]@{ Codigo = 255; Errores = "aviso 1`r`n`r`nFatal error: memoria"; Salida = "  `nsalida 1`nsalida 2" }
+        (Get-PhpHerramientaDijo -Crudo $c) -join '|' | Should Be 'aviso 1|Fatal error: memoria|salida 1|salida 2'
+        (Get-PhpHerramientaDijo -Crudo $c -Max 2) -join '|' | Should Be 'salida 1|salida 2'
+    }
+
+    It "los dos scripts usan lo comun, y no les queda su copia" {
+        foreach ($n in 'Start-PhpAnalyze.ps1', 'Start-PhpStyle.ps1') {
+            $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre $n) -Raw
+            $t | Should Match 'Resolve-PhpPharDelProyecto -Herramienta'
+            $t | Should Match 'Write-PhpHerramientaSinResultado -Nombre'
+            $t | Should Match 'ConvertTo-PhpRutas -Rutas \$Rutas'
+            $t | Should Not Match 'Get-ComposerPaqueteRestriccion|Select-Object -Last 25|"\$_"\.Split\('
+        }
+    }
+}
 # Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se
 # quedaba en %TEMP% una por ejecucion (250 en ocho meses, con las mutaciones).
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

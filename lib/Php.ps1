@@ -1277,6 +1277,66 @@ function Resolve-PhpPhar {
     return [PSCustomObject]@{ Ruta = $destino; Version = $rel.Version; Origen = 'local'; Error = $null }
 }
 
+function Resolve-PhpPharDelProyecto {
+    <#
+        El .phar del kit (Resolve-PhpPhar) para un proyecto, con la version que
+        pida su composer.json del paquete de esa herramienta (el Paquete de
+        $PhpKitPhars). Lo comparten el analisis (83) y el estilo (84).
+
+        Devuelve lo de Resolve-PhpPhar (Ruta, Version, Origen, Error) mas
+        Restriccion, Quien (para ensenarlo: "2.4.0, el del kit (el proyecto pide
+        '^1.12')") y Aviso (sin red: que se usa el que ya habia).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Herramienta,
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [switch]$Actualizar,
+        [string]$Dir = $PhpHerramientas
+    )
+    $info = $PhpKitPhars[$Herramienta]
+    if (-not $info) { throw "Herramienta del kit desconocida: $Herramienta" }
+    $restr = $null
+    $cj = Join-Path $Proyecto 'composer.json'
+    if (Test-Path -LiteralPath $cj) { $restr = Get-ComposerPaqueteRestriccion -Json ([IO.File]::ReadAllText($cj)) -Paquete $info.Paquete }
+    $r = Resolve-PhpPhar -Herramienta $Herramienta -Restriccion $restr -Actualizar:$Actualizar -Dir $Dir
+    return [PSCustomObject]@{
+        Ruta = $r.Ruta; Version = $r.Version; Origen = $r.Origen; Error = $r.Error; Restriccion = $restr
+        Quien = $(if ($r.Ruta) { "$($r.Version), el del kit$(if ($restr) { " (el proyecto pide '$restr')" })" } else { $null })
+        Aviso = $(if ($r.Origen -eq 'sin-red') { "Sin respuesta de GitHub: se usa el $($info.Nombre) $($r.Version) que ya habia." } else { $null })
+    }
+}
+
+function ConvertTo-PhpRutas {
+    <#
+        Lo que llega en -Rutas, como lista: "-Rutas src,tests" desde un .bat
+        llega como UN texto. Sin comillas ni huecos.
+    #>
+    param([AllowEmptyCollection()][string[]]$Rutas = @())
+    return @($Rutas | ForEach-Object { "$_".Split(',') } | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ })
+}
+
+function Get-PhpHerramientaDijo {
+    <#
+        Lo ultimo que dijo una herramienta que no llego a dar resultados (lo que
+        devuelve Invoke-PhpHerramienta): las -Max ultimas lineas con algo, de la
+        salida de errores y despues de la normal.
+    #>
+    param([Parameter(Mandatory=$true)]$Crudo, [int]$Max = 25)
+    return @((@("$($Crudo.Errores)", "$($Crudo.Salida)") -join "`n") -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last $Max)
+}
+
+function Write-PhpHerramientaSinResultado {
+    <#
+        El aviso de cuando la herramienta (-Nombre) no llego a dar resultados (lo
+        que escribio no era su JSON): con que codigo salio y lo ultimo que dijo,
+        que es donde suele estar el porque. Lo comparten el analisis (83) y el
+        estilo (84).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Nombre, [Parameter(Mandatory=$true)]$Crudo)
+    Write-Log "$Nombre no llego a dar resultados (codigo $($Crudo.Codigo)). Lo que dijo:" "ERROR"
+    foreach ($l in @(Get-PhpHerramientaDijo -Crudo $Crudo)) { Write-Host "  $l" -ForegroundColor DarkGray }
+}
+
 function Get-ComposerAutoloadRutas {
     <#
         Las carpetas del codigo de un proyecto segun su composer.json: las de

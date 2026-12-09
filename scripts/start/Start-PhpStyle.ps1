@@ -70,8 +70,7 @@ Write-Host ""
 $carpeta = if ([string]::IsNullOrWhiteSpace($Path)) { (Get-Location).Path } else { $Path.Trim().Trim('"') }
 if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { Write-Host "No existe la carpeta: $carpeta" -ForegroundColor Red; Write-Host ""; exit 1 }
 $carpeta = (Resolve-Path -LiteralPath $carpeta).ProviderPath
-# "-Rutas a,b" desde un .bat llega como un solo texto.
-$Rutas = @($Rutas | ForEach-Object { "$_".Split(',') } | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ })
+$Rutas = ConvertTo-PhpRutas -Rutas $Rutas
 foreach ($r in $Rutas) {
     if (-not (Test-Path -LiteralPath (Join-Path $carpeta $r))) { Write-Host "No existe en el proyecto: $r" -ForegroundColor Red; Write-Host ""; exit 1 }
 }
@@ -96,14 +95,11 @@ $quien = ''
 $script = $plan.Script
 if ($script) { $quien = "el del proyecto ($script)" }
 else {
-    $restr = $null
-    $cj = Join-Path $carpeta 'composer.json'
-    if (Test-Path -LiteralPath $cj) { $restr = Get-ComposerPaqueteRestriccion -Json ([IO.File]::ReadAllText($cj)) -Paquete 'friendsofphp/php-cs-fixer' }
-    $phar = Resolve-PhpPhar -Herramienta 'php-cs-fixer' -Restriccion $restr -Actualizar:$Actualizar
+    $phar = Resolve-PhpPharDelProyecto -Herramienta 'php-cs-fixer' -Proyecto $carpeta -Actualizar:$Actualizar
     if ($phar.Error) { Write-Log $phar.Error "ERROR"; Write-Host ""; exit 1 }
-    if ($phar.Origen -eq 'sin-red') { Write-Log "Sin respuesta de GitHub: se usa el PHP-CS-Fixer $($phar.Version) que ya habia." "WARN" }
+    if ($phar.Aviso) { Write-Log $phar.Aviso "WARN" }
     $script = $phar.Ruta
-    $quien = "$($phar.Version), el del kit$(if ($restr) { " (el proyecto pide '$restr')" })"
+    $quien = $phar.Quien
 }
 
 # Sin configuracion del proyecto: PSR-12 con el salto de linea que el ya usa.
@@ -137,13 +133,6 @@ function Invoke-Revisar {
     return [PSCustomObject]@{ Res = $res; Crudo = $r }
 }
 
-function Write-NoLeido {
-    param($Crudo)
-    Write-Log "$nombre no llego a dar resultados (codigo $($Crudo.Codigo)). Lo que dijo:" "ERROR"
-    $dijo = @((@("$($Crudo.Errores)", "$($Crudo.Salida)") -join "`n") -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 25)
-    foreach ($l in $dijo) { Write-Host "  $l" -ForegroundColor DarkGray }
-}
-
 function Write-Pendiente {
     param($Res, [switch]$ConDiff)
     foreach ($f in @($Res.Archivos)) {
@@ -168,7 +157,7 @@ try {
     Write-Log "Revisando..."
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $rev = Invoke-Revisar
-    if (-not $rev.Res.Leido) { Write-NoLeido -Crudo $rev.Crudo; Write-Host ""; exit 1 }
+    if (-not $rev.Res.Leido) { Write-PhpHerramientaSinResultado -Nombre $nombre -Crudo $rev.Crudo; Write-Host ""; exit 1 }
     $pend = @($rev.Res.Archivos)
     Write-Host ""
     if (-not $pend.Count) {
@@ -202,7 +191,7 @@ try {
     $quedan = @($despues.Res.Archivos)
     $arreglados = @($pend | Where-Object { $p = $_.Archivo; -not @($quedan | Where-Object { $_.Archivo -eq $p }).Count }).Count
     Write-Host ""
-    if (-not $despues.Res.Leido) { Write-NoLeido -Crudo $despues.Crudo; Write-Host ""; exit 1 }
+    if (-not $despues.Res.Leido) { Write-PhpHerramientaSinResultado -Nombre $nombre -Crudo $despues.Crudo; Write-Host ""; exit 1 }
     if (-not $quedan.Count) {
         Write-Log ("Arreglados {0} archivo(s), en {1:N0} s. Si algo no te gusta, la copia esta en:" -f $pend.Count, $sw.Elapsed.TotalSeconds) "SUCCESS"
         Write-Host "  $copia" -ForegroundColor Gray
