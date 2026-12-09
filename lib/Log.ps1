@@ -29,14 +29,38 @@ $KitLogDir = Join-Path $env:LOCALAPPDATA "CriisDevKit\logs"
 # sin tope aunque el kit se use en bucle desde un script.
 $script:KitLogsToKeep = 200
 
-function Remove-OldKitLogs {
-    try {
-        $viejos = @(Get-ChildItem -LiteralPath $KitLogDir -Filter '*.log' -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending | Select-Object -Skip $script:KitLogsToKeep)
-        foreach ($f in $viejos) {
-            Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
-        }
+# Los informes para un ticket: el del Doctor (-Report, -Json) y el de una app de
+# Android (opcion 64). Se guardan los 20 ultimos de cada tipo: no se hacen cada
+# dia, y uno de Android con el bugreport son decenas de MB.
+$KitInformesDir     = Join-Path $env:LOCALAPPDATA "CriisDevKit\informes"
+$KitInformesGuardar = 20
+
+function Remove-KitArchivosViejos {
+    <#
+        Deja en -Carpeta los -Dejar archivos mas recientes (por fecha de
+        modificacion) de los que se llaman como -Patron, una expresion regular
+        sobre el nombre, y borra los demas. Solo los que el kit nombra asi: lo que
+        el usuario deje en la carpeta no se toca. Lo que no se puede borrar
+        (abierto) se queda para la proxima. Devuelve cuantos borro.
+
+        Lo usan el registro (los 200 ultimos .log) y los informes.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Carpeta,
+        [Parameter(Mandatory=$true)][string]$Patron,
+        [Parameter(Mandatory=$true)][int]$Dejar
+    )
+    $n = 0
+    $viejos = @(Get-ChildItem -LiteralPath $Carpeta -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match $Patron } | Sort-Object LastWriteTime -Descending | Select-Object -Skip $Dejar)
+    foreach ($f in $viejos) {
+        try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop; $n++ } catch { }
     }
+    return $n
+}
+
+function Remove-OldKitLogs {
+    try { [void](Remove-KitArchivosViejos -Carpeta $KitLogDir -Patron '\.log$' -Dejar $script:KitLogsToKeep) }
     catch {
         # La rotacion nunca debe impedir que el registro se haya abierto.
     }

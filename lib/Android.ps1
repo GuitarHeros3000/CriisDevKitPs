@@ -3197,7 +3197,7 @@ function Get-AndroidInformeFile {
     param(
         [AllowEmptyString()][string]$Salida,
         [string]$Paquete,
-        [string]$BaseDir = (Join-Path $env:LOCALAPPDATA 'CriisDevKit\informes'),
+        [string]$BaseDir = $KitInformesDir,
         [datetime]$Ahora = (Get-Date)
     )
     $nombre = 'android-' + $(if ($Paquete) { "$Paquete-" }) + $Ahora.ToString('yyyyMMdd-HHmmss') + '.zip'
@@ -3205,6 +3205,16 @@ function Get-AndroidInformeFile {
     $s = $Salida.Trim().Trim('"')
     if ([IO.Path]::GetExtension($s)) { return $s }
     return ([IO.Path]::Combine($s, $nombre))
+}
+
+function Remove-AndroidInformesViejos {
+    <#
+        Deja en -Dir (la de los informes) los $KitInformesGuardar informes de
+        Android mas recientes, de cualquier app, y borra los demas. Solo los que
+        se llaman como los nombra Get-AndroidInformeFile. Devuelve cuantos borro.
+    #>
+    param([string]$Dir = $KitInformesDir)
+    return (Remove-KitArchivosViejos -Carpeta $Dir -Patron '^android-(.+-)?\d{8}-\d{6}\.zip$' -Dejar $KitInformesGuardar)
 }
 
 function Get-AndroidInformeDatos {

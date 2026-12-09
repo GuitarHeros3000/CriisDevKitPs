@@ -20,6 +20,13 @@ $KitRoot = Split-Path -Parent $PSScriptRoot
 # las pruebas sean el mismo.
 . (Join-Path $KitRoot "lib\Doctor.ps1")
 
+# La carpeta de los informes, en una temporal: en ella se borran los viejos, y
+# ninguna prueba (ni una mutacion) puede tocar los informes de quien las pasa.
+# Se borra al final por su propia variable: nunca la de verdad.
+$KitInformesDirReal = $KitInformesDir
+$InformesTmp = Join-Path ([IO.Path]::GetTempPath()) ("informes-" + [Guid]::NewGuid().ToString('N'))
+$KitInformesDir = $InformesTmp
+
 function Reset-Doctor {
     $script:JsonSections = @()
     $script:ReportLines  = @()
@@ -140,15 +147,70 @@ Describe "Doctor -Json" {
     }
 
     It "sin -JsonPath lo deja junto a los informes" {
+        # La de verdad es la de %LOCALAPPDATA%; aqui se usa una temporal (arriba).
+        $KitInformesDirReal | Should Match ([regex]::Escape("CriisDevKit\informes") + '$')
         New-DiagnosticoDeMuestra
         $ruta = Save-DoctorJson -Destino ''
+        "$(Split-Path -Parent $ruta)|$(Split-Path -Leaf $ruta)" | Should Match ('^' + [regex]::Escape($KitInformesDir) + '\|doctor-\d{8}-\d{6}\.json$')
+    }
 
-        $ruta | Should Match ([regex]::Escape("CriisDevKit\informes"))
-        $ruta | Should Match '\.json$'
-        Remove-Item -LiteralPath $ruta -Force -ErrorAction SilentlyContinue
+    It "en la carpeta de los informes se quedan los 20 ultimos de cada tipo; lo demas no se toca" {
+        $inf = Join-Path $env:TEMP ("informes-" + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $inf -Force | Out-Null
+        try {
+            $hace = (Get-Date).AddDays(-60)
+            foreach ($i in 1..25) {
+                foreach ($ext in 'md', 'json') {
+                    $f = Join-Path $inf ("doctor-202610{0:00}-120000.$ext" -f $i)
+                    [IO.File]::WriteAllText($f, 'x'); [IO.File]::SetLastWriteTime($f, $hace.AddDays($i))
+                }
+            }
+            foreach ($n in 'mio.md', 'doctor-notas.md', 'android-com.x-20261001-120000.zip') { [IO.File]::WriteAllText((Join-Path $inf $n), 'x') }
+            New-DiagnosticoDeMuestra
+            [void](Save-DoctorJson -Destino '' -Carpeta $inf)
+            [void](Save-DoctorReport -Destino '' -Carpeta $inf)
+            $md = @(Get-ChildItem -LiteralPath $inf -Filter 'doctor-2*.md' | Sort-Object Name)
+            $js = @(Get-ChildItem -LiteralPath $inf -Filter 'doctor-2*.json' | Sort-Object Name)
+            # Los 19 mas recientes de antes y el nuevo: se van los 6 mas viejos.
+            "$($md.Count)|$($md[0].Name)|$($js.Count)|$($js[0].Name)" | Should Be '20|doctor-20261007-120000.md|20|doctor-20261007-120000.json'
+            @('mio.md', 'doctor-notas.md', 'android-com.x-20261001-120000.zip' | Where-Object { Test-Path -LiteralPath (Join-Path $inf $_) }).Count | Should Be 3
+        }
+        finally { Remove-Item -LiteralPath $inf -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It "con -Destino (lo que pide el usuario) no se borra nada: ni ahi ni en la carpeta de los informes" {
+        $inf = Join-Path $env:TEMP ("informes-" + [Guid]::NewGuid().ToString('N'))
+        $otra = Join-Path $env:TEMP ("informes-" + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $inf, $otra -Force | Out-Null
+        try {
+            foreach ($d in $inf, $otra) { foreach ($i in 1..25) { [IO.File]::WriteAllText((Join-Path $d ("doctor-202610{0:00}-120000.json" -f $i)), 'x') } }
+            New-DiagnosticoDeMuestra
+            [void](Save-DoctorJson -Destino (Join-Path $inf 'doctor-20261209-120000.json') -Carpeta $otra)
+            [void](Save-DoctorReport -Destino (Join-Path $inf 'doctor-20261209-120000.md') -Carpeta $otra)
+            "$(@(Get-ChildItem -LiteralPath $inf -Filter 'doctor-*.json').Count)|$(@(Get-ChildItem -LiteralPath $otra -Filter 'doctor-*.json').Count)" | Should Be '26|25'
+        }
+        finally { Remove-Item -LiteralPath $inf, $otra -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+}
+
+Describe "El registro: se quedan los 200 ultimos" {
+
+    It "borra los .log mas viejos de la carpeta del registro, y nada mas" {
+        # La del registro, aqui: Remove-OldKitLogs la lee de quien la llama.
+        $KitLogDir = Join-Path $env:TEMP ("logs-" + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $KitLogDir -Force | Out-Null
+        try {
+            $hace = (Get-Date).AddDays(-300)
+            foreach ($i in 1..203) { $f = Join-Path $KitLogDir ("kit-{0:000}.log" -f $i); [IO.File]::WriteAllText($f, 'x'); [IO.File]::SetLastWriteTime($f, $hace.AddHours($i)) }
+            [IO.File]::WriteAllText((Join-Path $KitLogDir 'notas.txt'), 'x')
+            Remove-OldKitLogs
+            $q = @(Get-ChildItem -LiteralPath $KitLogDir | Sort-Object Name | ForEach-Object { $_.Name })
+            "$(@($q | Where-Object { $_ -like '*.log' }).Count)|$($q[0])|$($q -contains 'notas.txt')" | Should Be '200|kit-004.log|True'
+        }
+        finally { Remove-Item -LiteralPath $KitLogDir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 Describe "Informe anonimizado para tickets" {
@@ -450,3 +512,6 @@ Describe "Doctor: la seccion de depuracion (VS Code)" {
 
     Remove-Item -LiteralPath $raiz -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+# La carpeta temporal de los informes (arriba), al terminar.
+Remove-Item -LiteralPath $InformesTmp -Recurse -Force -ErrorAction SilentlyContinue

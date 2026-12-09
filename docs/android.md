@@ -198,8 +198,9 @@ contestado, en un `.zip` para adjuntar:
 | `bugreport.zip` | con `-Completo`: el informe completo de Android. Tarda de uno a tres minutos y pesa decenas de MB |
 
 Por defecto lo deja junto a los informes del Doctor, en `%LOCALAPPDATA%\CriisDevKit\informes`,
-con un nombre por la app y la fecha. Al terminar dice que se junto y, si hay un crash,
-su excepcion.
+con un nombre por la app y la fecha, y ahi se quedan los 20 ultimos (de cualquier app;
+con `-Salida` en otra carpeta no se borra nada). Al terminar dice que se junto y, si hay
+un crash, su excepcion.
 
 **Lo que no va, o va enmascarado.** En el registro se enmascaran las claves de las
 URL (`http://usuario:***@...`) y las cabeceras `Authorization` y `Cookie`, que el
