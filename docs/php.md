@@ -233,6 +233,11 @@ contra el SHA-256 que GitHub publica de cada archivo. Se guarda en `Php\herramie
 uno por version, y se pregunta por una nueva como mucho una vez por semana (`-Actualizar`
 para ya); sin red, se usa el que haya.
 
+De cada herramienta (PHPStan, y PHP-CS-Fixer en la 91) se guardan **las 3 versiones
+usadas por ultima vez**: al bajar una nueva se borran las demas. Por uso y no por
+numero de version, para que un proyecto que pide una antigua (`^1.12`) no la vea
+borrada al momento y la tenga que bajar cada vez.
+
 Si el `composer.json` pide una version de PHPStan (`"phpstan/phpstan": "^1.12"`), se baja
 la mas nueva que la cumpla: una configuracion de la 1.x no siempre vale en la 2.x. De
 algunas versiones viejas GitHub no publica el SHA-256 (las de antes de mediados de 2025);
