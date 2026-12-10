@@ -33,6 +33,18 @@ Describe "El paquete de Android" {
         }
     }
 
+    # Los comandos de Android del kit crecieron (ajustes, informe, enlace, traer
+    # un archivo, firmar) y el paquete se quedo con los de antes sin que nada lo
+    # dijera. Uno nuevo en el kit tiene que entrar aqui, con su opcion en el menu.
+    It "lleva todos los comandos de Android del kit, cada uno con su opcion en el menu" {
+        $kit = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts\start') -Filter '*.ps1' | Where-Object { $_.Name -match '^(Start-Android|Clear-Android)' } | ForEach-Object Name)
+        $kit.Count | Should BeGreaterThan 10
+        $menu = [IO.File]::ReadAllText((Join-Path $KitRoot 'tools\paquete-android\Menu-Android.ps1'))
+        foreach ($n in $kit) {
+            "$n=$(Test-Path -LiteralPath (Join-Path $p "scripts\start\$n"))|$($menu -match "Invoke-PaqueteScript -Nombre '$([regex]::Escape($n))'")" | Should Be "$n=True|True"
+        }
+    }
+
     # Lo prometido: solo lo de Android. Si un dia Android empieza a usar algo
     # de una de estas, que se note aqui y se decida, no que se cuele.
     It "no lleva nada mas del kit" {
@@ -70,6 +82,9 @@ Describe "El paquete de Android" {
         $todo = (Get-ChildItem -LiteralPath $p -Recurse -File -Include '*.ps1', '*.md' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
         $todo | Should Not Match 'Menu\.bat, opcion 60'
         $todo | Should Match 'Android\.bat, opcion 1'
+        # Los numeros del menu del kit que nombran sus mensajes, ya traducidos.
+        $todo | Should Match ([regex]::Escape('(Android.bat, opcion 12, r)'))
+        $todo | Should Not Match 'opcion (6[0-9]|7[0-4])\b'
     }
 
     It "el .bat del menu va en CRLF y el zip lleva la carpeta dentro" {
