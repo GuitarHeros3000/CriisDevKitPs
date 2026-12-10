@@ -95,8 +95,10 @@ function Get-Opciones {
         Android, 75-79 PHP, 80-82 Android...), porque cada opcion nueva cogia el
         siguiente numero libre.
     #>
-    function Nueva { param($Num, $Grupo, $Seccion, $Texto, $Bat, $Busca, $Argumentos)
-        [PSCustomObject]@{ Num = $Num; Grupo = $Grupo; Seccion = $Seccion; Texto = $Texto; Bat = $Bat; Clave = $null; Busca = $Busca; Argumentos = $Argumentos }
+    # -Telefono: trabaja con un telefono ya abierto. Sin ninguno, el menu ofrece
+    # abrir el emulador antes (Invoke-Opcion) en vez de dejar que el comando falle.
+    function Nueva { param($Num, $Grupo, $Seccion, $Texto, $Bat, $Busca, $Argumentos, [switch]$Telefono)
+        [PSCustomObject]@{ Num = $Num; Grupo = $Grupo; Seccion = $Seccion; Texto = $Texto; Bat = $Bat; Clave = $null; Busca = $Busca; Argumentos = $Argumentos; Telefono = [bool]$Telefono }
     }
 
     # Empezar va aparte y con el 0: es lo primero que hace falta en un equipo
@@ -184,14 +186,14 @@ function Get-Opciones {
         Read-ProyectoAndroid 'Ejecuta las pruebas unitarias y ensena cuantas pasan y cuantas fallan.'
         '-Pruebas'
     }
-    $ops += Nueva 63 'ANDROID' 'La app'       'Ver el registro de la app'               'Start-AndroidLog.bat'      'log logcat crash'
-    $ops += Nueva 64 'ANDROID' 'La app'       'Informe de la app para un ticket'        'Start-AndroidReport.bat'   'bugreport ticket zip crash' {
-        Write-AyudaTelefono 'Junta en un .zip el registro, el ultimo crash,' 'los datos del telefono y de la app, y una foto de la pantalla.'
+    $ops += Nueva 63 'ANDROID' 'La app'       'Ver el registro de la app'               'Start-AndroidLog.bat'      'log logcat crash' -Telefono
+    $ops += Nueva 64 'ANDROID' 'La app'       'Informe de la app para un ticket'        'Start-AndroidReport.bat'   'bugreport ticket zip crash' -Telefono {
+        Write-Ayuda 'Junta en un .zip el registro, el ultimo crash,' 'los datos del telefono y de la app, y una foto de la pantalla.'
         if (Read-SiNo -Prompt 'Anadir el informe completo de Android (bugreport: 1-3 min, decenas de MB)?') { '-Completo' }
     }
     $ops += Nueva 65 'ANDROID' 'El telefono'  'Abrir el telefono'                       'Start-AndroidEmulator.bat' 'emulador avd'
-    $ops += Nueva 66 'ANDROID' 'El telefono'  'Captura o video de la pantalla'          'Start-AndroidCapture.bat'  'screenshot foto video screenrecord' {
-        Write-AyudaTelefono "Intro = una foto; 'v' = grabar un video."
+    $ops += Nueva 66 'ANDROID' 'El telefono'  'Captura o video de la pantalla'          'Start-AndroidCapture.bat'  'screenshot foto video screenrecord' -Telefono {
+        Write-Ayuda "Intro = una foto; 'v' = grabar un video."
         $r = Read-Texto -Prompt 'Foto [Intro] o video (v)'
         if ($r -and $r.ToLower().StartsWith('v')) {
             '-Video'
@@ -199,15 +201,15 @@ function Get-Opciones {
             if ($s) { '-Segundos', $s }
         }
     }
-    $ops += Nueva 67 'ANDROID' 'El telefono'  'Abrir un enlace en la app (deep link)'   'Start-AndroidLink.bat'     'deep link intent url' {
-        Write-AyudaTelefono 'Se abre con la app del ultimo proyecto compilado.' 'Te dice que pantalla lo abrio y cuanto tardo, o si nadie lo abre (el intent-filter no encaja).'
+    $ops += Nueva 67 'ANDROID' 'El telefono'  'Abrir un enlace en la app (deep link)'   'Start-AndroidLink.bat'     'deep link intent url' -Telefono {
+        Write-Ayuda 'Se abre con la app del ultimo proyecto compilado.' 'Te dice que pantalla lo abrio y cuanto tardo, o si nadie lo abre (el intent-filter no encaja).'
         '-Url', (Read-Ruta -Prompt 'Enlace (p. ej. miapp://producto/42)' -Obligatoria)
     }
-    $ops += Nueva 68 'ANDROID' 'El telefono'  'Ajustes del telefono para probar'        'Start-AndroidSettings.bat' 'tema oscuro dark idioma letra avion animaciones red' { Read-OpcionAjustesAndroid }
-    $ops += Nueva 69 'ANDROID' 'El telefono'  'Quitar la app o borrar sus datos'        'Start-AndroidEmulator.bat' 'desinstalar uninstall borrar datos clear' {
+    $ops += Nueva 68 'ANDROID' 'El telefono'  'Ajustes del telefono para probar'        'Start-AndroidSettings.bat' 'tema oscuro dark idioma letra avion animaciones red' -Telefono { Read-OpcionAjustesAndroid }
+    $ops += Nueva 69 'ANDROID' 'El telefono'  'Quitar la app o borrar sus datos'        'Start-AndroidEmulator.bat' 'desinstalar uninstall borrar datos clear' -Telefono {
         # La del ultimo proyecto por defecto, como en la 60: Intro y listo.
         $paquete = Get-AndroidPaqueteDelProyecto
-        Write-AyudaTelefono 'El nombre de la app es su paquete (com.empresa.app).' "Pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla)." $(if ($paquete) { "Intro = quitar $paquete; 'd' sola = solo borrar sus datos." })
+        Write-Ayuda 'El nombre de la app es su paquete (com.empresa.app).' "Pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla)." $(if ($paquete) { "Intro = quitar $paquete; 'd' sola = solo borrar sus datos." })
         $r = Read-Texto -Prompt "App que quitar (o 'd' y la app para solo borrar datos)" -PorDefecto $paquete -Obligatoria
         $t = @($r -split '\s+', 2)
         if ($t[0] -in @('d', 'datos', 'limpiar')) {
@@ -217,8 +219,8 @@ function Get-Opciones {
         }
         '-Desinstalar', '-Paquete', $r
     }
-    $ops += Nueva 70 'ANDROID' 'El telefono'  'Traer un archivo del telefono (o shell)' 'Start-AndroidPull.bat'     'pull adb shell' {
-        Write-AyudaTelefono 'Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt).' "Escribe 's' para abrir en su lugar un shell de adb en el telefono."
+    $ops += Nueva 70 'ANDROID' 'El telefono'  'Traer un archivo del telefono (o shell)' 'Start-AndroidPull.bat'     'pull adb shell' -Telefono {
+        Write-Ayuda 'Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt).' "Escribe 's' para abrir en su lugar un shell de adb en el telefono."
         $r = Read-Texto -Prompt "Ruta en el telefono (o 's' para shell)" -Obligatoria
         if ($r -in @('s', 'shell')) { return '-Shell' }
         '-Remoto', $r
@@ -611,8 +613,15 @@ function Read-Ruta {
 }
 
 function Read-SiNo {
-    <# Si o no, con NO por defecto: solo lo que empieza por s es un si. #>
-    param([string]$Prompt)
+    <#
+        Si o no, con NO por defecto: solo lo que empieza por s es un si. Con
+        -SiPorDefecto, al reves: Intro es si, y solo lo que empieza por n es un no.
+    #>
+    param([string]$Prompt, [switch]$SiPorDefecto)
+    if ($SiPorDefecto) {
+        $r = Read-Texto -Prompt "$Prompt [S/n]"
+        return (-not ($r -and $r.ToLower().StartsWith('n')))
+    }
     $r = Read-Texto -Prompt "$Prompt [s/N]"
     return [bool]($r -and $r.ToLower().StartsWith('s'))
 }
@@ -634,13 +643,6 @@ function Write-Ayuda {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Lineas)
     Write-Host ""
     foreach ($l in @($Lineas | Where-Object { $_ })) { Write-Host "   $l" -ForegroundColor DarkGray }
-}
-
-function Write-AyudaTelefono {
-    <# Igual, para las opciones que trabajan con un telefono ya abierto: lo dice delante. #>
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Lineas)
-    $primera = ('El telefono tiene que estar abierto (o un movil por USB). ' + @($Lineas)[0]).TrimEnd()
-    Write-Ayuda -Lineas (@($primera) + @($Lineas | Select-Object -Skip 1))
 }
 
 function Stop-Pregunta {
@@ -746,7 +748,7 @@ function Read-OpcionAjustesAndroid {
         La 68. Los numeros y lo que significan salen de la tabla de ajustes
         (lib\android\Ajustes.ps1, $AndroidAjustes), con sus pruebas.
     #>
-    Write-AyudaTelefono "Todo se puede deshacer con la 'r'."
+    Write-Ayuda "Todo se puede deshacer con la 'r'."
     foreach ($l in @(Get-AndroidAjustesMenu)) { Write-Host $l -ForegroundColor DarkGray }
     $el = ConvertFrom-AndroidAjustesEleccion -Texto (Read-Texto -Prompt 'Que cambiar (uno o varios, p. ej. 1 6)')
     if ($el.Error) { Stop-Pregunta $el.Error }
@@ -827,6 +829,78 @@ function Test-LanzadoPorMenuBat {
     return ("$Linea" -match '(?i)\s/c\s.*\\Menu\.bat\b')
 }
 
+function Test-FaltaTelefono {
+    <#
+        Si no hay ningun telefono abierto: ni un emulador ni un movil por USB
+        (Resolve-AndroidDeviceSerie, Ninguno). Un movil sin autorizar, o varios,
+        no es "ninguno": eso lo explica el comando. Sin adb (Android sin
+        instalar) no se sabe, y no se pregunta: el comando lo dira.
+
+        Con ADB_MDNS=0, como los comandos: si este "adb devices" arranca el
+        servidor de adb, sin eso abriria un puerto y saltaria el aviso del
+        cortafuegos de Windows. Solo esa variable, y se deja como estaba: las
+        demas del entorno de Android (JAVA_HOME...) no son cosa del menu.
+    #>
+    $adb = Get-AndroidAdbPath
+    if (-not (Test-Path -LiteralPath $adb)) { return $false }
+    $antes = $env:ADB_MDNS
+    $env:ADB_MDNS = '0'
+    try { return [bool](Resolve-AndroidDeviceSerie -Adb $adb -Callado).Ninguno }
+    finally {
+        if ($null -eq $antes) { Remove-Item -LiteralPath Env:\ADB_MDNS -ErrorAction SilentlyContinue }
+        else { $env:ADB_MDNS = $antes }
+    }
+}
+
+function Invoke-KitBat {
+    <#
+        Ejecuta un comando del kit (su .bat, por el nombre) como lo hace el menu
+        y deja como acabo en el ambito del script: $script:MenuEjecutado (si el
+        .bat estaba), $script:MenuCodigo y $script:MenuCortado (si se paro con
+        Ctrl+C). NO devuelve nada: la salida del comando sale por aqui (ver
+        Invoke-Opcion).
+
+        Se llama al .bat y no al .ps1 para que el comando sea EXACTAMENTE el que
+        se usaria a mano: misma salida y mismo codigo de salida. Su pausa no: con
+        CRIISDEVKIT_NOPAUSE la hace el menu, una sola, despues de decir como acabo
+        (antes eran dos seguidas). Mientras, Ctrl+C es para el comando y no para
+        el menu (Initialize-MenuCtrlC).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Nombre, [string[]]$Argumentos = @())
+    $script:MenuEjecutado = $false; $script:MenuCodigo = 0; $script:MenuCortado = $false
+
+    # Por el resolutor: la tabla de opciones nombra los .bat a secas, y estan
+    # repartidos entre la raiz (Empezar, Menu) y bin\ (todos los demas).
+    $bat = Resolve-KitCommand -Nombre $Nombre
+    if (-not $bat) { $bat = Join-Path $DevKitRoot $Nombre }
+    if (-not (Test-Path -LiteralPath $bat)) {
+        Write-Host ""
+        Write-Host "   Falta $Nombre en el kit." -ForegroundColor Red
+        return
+    }
+
+    Write-Host ""
+    Write-Host "   > $Nombre $($Argumentos -join ' ')" -ForegroundColor DarkGray
+    Write-Host ""
+
+    Initialize-MenuCtrlC
+    $nopauseAntes = $env:CRIISDEVKIT_NOPAUSE
+    $cortesAntes = [CriisDevKitMenuCtrlC]::Veces
+    $env:CRIISDEVKIT_NOPAUSE = '1'
+    $script:MenuEjecutado = $true
+    [CriisDevKitMenuCtrlC]::Activo = $true
+    try {
+        & $bat @Argumentos
+        $script:MenuCodigo = $LASTEXITCODE
+    }
+    finally {
+        [CriisDevKitMenuCtrlC]::Activo = $false
+        $script:MenuCortado = ([CriisDevKitMenuCtrlC]::Veces -ne $cortesAntes)
+        if ($null -eq $nopauseAntes) { Remove-Item -LiteralPath Env:\CRIISDEVKIT_NOPAUSE -ErrorAction SilentlyContinue }
+        else { $env:CRIISDEVKIT_NOPAUSE = $nopauseAntes }
+    }
+}
+
 function Invoke-Opcion {
     <#
         Ejecuta la opcion elegida: pregunta lo que diga la opcion (Get-Opciones)
@@ -859,6 +933,22 @@ function Invoke-Opcion {
     # Una copia: lo que pregunta una opcion puede cambiar su .bat (la 20 abre el
     # shell del runtime elegido), y la lista de opciones no debe cambiar.
     $Op = $Op.PSObject.Copy()
+
+    # Las que trabajan con un telefono ya abierto (-Telefono en su fila): sin
+    # ninguno, en vez de dejar que el comando falle con "abre el emulador
+    # (opcion 65)", se ofrece abrirlo ahora y se sigue. Antes de preguntar nada.
+    if ($Op.Telefono -and (Test-FaltaTelefono)) {
+        Write-Host ""
+        Write-Host "   No hay ningun telefono abierto (ni un movil por USB)." -ForegroundColor Yellow
+        if (-not (Read-SiNo -Prompt 'Lo abro ahora?' -SiPorDefecto)) { $script:MenuPausa = $false; return }
+        Invoke-KitBat -Nombre 'Start-AndroidEmulator.bat'
+        if (-not $script:MenuEjecutado) { return }
+        if ($script:MenuCodigo -ne 0 -or $script:MenuCortado) {
+            Write-ResultadoOpcion -Codigo $script:MenuCodigo -Cortado:$script:MenuCortado
+            return
+        }
+    }
+
     $argumentos = @()
     if ($Op.Argumentos -is [scriptblock]) {
         # Siempre con @(): un argumento solo ('-Everything', '-Completo') llegaba
@@ -873,20 +963,6 @@ function Invoke-Opcion {
     }
     elseif ($Op.Argumentos) { $argumentos = @($Op.Argumentos) }
 
-    # Por el resolutor: la tabla de opciones nombra los .bat a secas, y estan
-    # repartidos entre la raiz (Empezar, Menu) y bin\ (todos los demas).
-    $bat = Resolve-KitCommand -Nombre $Op.Bat
-    if (-not $bat) { $bat = Join-Path $raiz $Op.Bat }
-    if (-not (Test-Path -LiteralPath $bat)) {
-        Write-Host ""
-        Write-Host "   Falta $($Op.Bat) en el kit." -ForegroundColor Red
-        return
-    }
-
-    Write-Host ""
-    Write-Host "   > $($Op.Bat) $($argumentos -join ' ')" -ForegroundColor DarkGray
-    Write-Host ""
-
     # La carpeta que se le dio a una opcion de PHP se ofrece la proxima vez
     # (Read-CarpetaPhp). Se apunta antes, porque el servidor (84) se para con
     # Ctrl+C; y otra vez despues, porque un proyecto nuevo (82) aun no existia.
@@ -894,28 +970,10 @@ function Invoke-Opcion {
     $carpetaPhp = if ($Op.Grupo -eq 'PHP' -and $i -ge 0) { $argumentos[$i + 1] } else { $null }
     if ($carpetaPhp) { Set-PhpLastProject -Ruta $carpetaPhp }
 
-    # Se llama al .bat y no al .ps1 para que el comando sea EXACTAMENTE el que
-    # se usaria a mano: misma salida y mismo codigo de salida. Su pausa no:
-    # con CRIISDEVKIT_NOPAUSE la hace el menu, una sola, despues de decir como
-    # acabo (antes eran dos seguidas). Mientras, Ctrl+C es para el comando y no
-    # para el menu (Initialize-MenuCtrlC).
-    Initialize-MenuCtrlC
-    $nopauseAntes = $env:CRIISDEVKIT_NOPAUSE
-    $cortesAntes = [CriisDevKitMenuCtrlC]::Veces
-    $env:CRIISDEVKIT_NOPAUSE = '1'
-    [CriisDevKitMenuCtrlC]::Activo = $true
-    try {
-        & $bat @argumentos
-        $script:MenuCodigo = $LASTEXITCODE
-    }
-    finally {
-        [CriisDevKitMenuCtrlC]::Activo = $false
-        if ($null -eq $nopauseAntes) { Remove-Item -LiteralPath Env:\CRIISDEVKIT_NOPAUSE -ErrorAction SilentlyContinue }
-        else { $env:CRIISDEVKIT_NOPAUSE = $nopauseAntes }
-    }
+    Invoke-KitBat -Nombre $Op.Bat -Argumentos $argumentos
 
     if ($carpetaPhp) { Set-PhpLastProject -Ruta $carpetaPhp }
-    Write-ResultadoOpcion -Codigo $script:MenuCodigo -Cortado:([CriisDevKitMenuCtrlC]::Veces -ne $cortesAntes)
+    if ($script:MenuEjecutado) { Write-ResultadoOpcion -Codigo $script:MenuCodigo -Cortado:$script:MenuCortado }
 }
 
 # --------------------------------------------------------------------------

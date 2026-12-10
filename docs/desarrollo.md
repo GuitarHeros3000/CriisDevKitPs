@@ -176,11 +176,15 @@ $ops += Nueva 84 'PHP' 'El proyecto' 'Servidor web de desarrollo (php -S)' 'Star
 Para preguntar, los de la seccion "Preguntar y ejecutar" del mismo archivo:
 `Read-Ruta` (quita las comillas de una ruta copiada del Explorador), `Read-SiNo`
 (NO por defecto), `Read-Numero`, `Read-CarpetaPhp` y `Read-ProyectoAndroid` (la
-carpeta de la ultima vez por defecto), `Select-RuntimeInstalado`, y `Write-Ayuda` o
-`Write-AyudaTelefono` para explicar antes. Con `-Obligatoria`, dejar vacia una
-pregunta no ejecuta nada; `Stop-Pregunta 'por que'` hace lo mismo desde cualquier
-punto. `Invoke-Opcion` no sabe de ninguna opcion: solo pregunta lo que dice la fila
-y llama al `.bat`.
+carpeta de la ultima vez por defecto), `Select-RuntimeInstalado`, y `Write-Ayuda`
+para explicar antes. Con `-Obligatoria`, dejar vacia una pregunta no ejecuta nada;
+`Stop-Pregunta 'por que'` hace lo mismo desde cualquier punto. `Invoke-Opcion` no
+sabe de ninguna opcion: solo pregunta lo que dice la fila y llama al `.bat`.
+
+Si el comando trabaja con un telefono **ya abierto** (el registro, una captura...), la
+fila lleva `-Telefono`: sin ninguno, el menu ofrece abrir el emulador antes de
+preguntar nada, en vez de dejar que el comando falle. Una prueba exige que lo lleve
+toda opcion cuyo comando busca el telefono (`Resolve-AndroidDeviceSerie`).
 
 `Menu.Tests.ps1` ejecuta cada opcion con respuestas de ejemplo y un `.bat` de
 mentira, y comprueba con que argumentos se llama, cuantas preguntas hace y cuando no

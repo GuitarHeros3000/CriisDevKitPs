@@ -225,8 +225,9 @@ Describe "Menu: buscar una opcion escribiendo" {
 
 Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
 
-    # TODAS las funciones del menu (las de preguntar incluidas), sin el bucle.
-    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres (Get-FuncionesDeScript -Script 'Menu.ps1'))))
+    # Las funciones del menu ya estan cargadas arriba (todas). No volver a
+    # cargarlas aqui: al acabar un Mock de una de ellas, Pester se llevaba
+    # tambien la de fuera, y los Describe de despues ya no la encontraban.
     . (Join-Path $KitRoot 'lib\Android.ps1')
     . (Join-Path $KitRoot 'lib\Php.ps1')
 
@@ -269,9 +270,16 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
         $mal -join ',' | Should Be ''
     }
 
-    It "el aviso de que el telefono tiene que estar abierto se escribe en un solo sitio" {
-        $t = [IO.File]::ReadAllText((Resolve-KitScript -Nombre 'Menu.ps1'))
-        [regex]::Matches($t, 'tiene que estar abierto').Count | Should Be 1
+    # Las que necesitan un telefono ya abierto lo dicen en su fila, y el menu
+    # ofrece abrirlo si no hay ninguno. Una que hable con el telefono sin
+    # decirlo fallaria con "abre el emulador", como antes.
+    It "las opciones que trabajan con un telefono ya abierto lo dicen en su fila (-Telefono)" {
+        @($Ops | Where-Object { $_.Telefono } | ForEach-Object { $_.Num }) -join ',' | Should Be '63,64,66,67,68,69,70'
+        # Las que lo abren ellas no: 60-62 compilan y lo abren, y la 65 es abrirlo.
+        $mal = @(foreach ($o in @($Ops | Where-Object { $_.Bat -like 'Start-Android*.bat' -and -not $_.Telefono -and $_.Num -notin @(60, 61, 62, 65) })) {
+            if ((Get-Content -LiteralPath (Resolve-KitScript -Nombre ($o.Bat -replace '\.bat$', '.ps1')) -Raw) -match 'Resolve-AndroidDeviceSerie') { $o.Num }
+        })
+        $mal -join ',' | Should Be ''
     }
 
     Context "con las respuestas de cada caso" {
@@ -282,6 +290,9 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
         # quedarian dentro de un argumento (%~1 las quita), esta linea si.
         Mock Write-Host { if ("$ForegroundColor" -eq 'Yellow') { $script:Avisos += "$Object" }; if ("$Object" -like '   > *') { $script:Linea = "$Object" } }
         Mock Resolve-KitCommand { $script:BatPedido = $Nombre; $eco }
+        # Como si hubiera telefono: que no dependa de lo que este conectado al
+        # equipo de quien pasa las pruebas (lo de sin telefono, mas abajo).
+        Mock Test-FaltaTelefono { $false }
 
         function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid)
             $script:Respuestas = @($Contesta); $script:Avisos = @(); $script:BatPedido = $null; $script:Linea = $null
@@ -461,6 +472,88 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
         It "todas las opciones salen en algun caso" {
             $probadas = @($casos | ForEach-Object { $_.N } | Sort-Object -Unique)
             @($Ops | Where-Object { $probadas -notcontains $_.Num } | ForEach-Object { $_.Num }) -join ',' | Should Be ''
+        }
+    }
+}
+
+Describe "Menu: sin telefono abierto, ofrece abrir el emulador" {
+
+    . (Join-Path $KitRoot 'lib\Android.ps1')
+
+    It "Read-SiNo -SiPorDefecto: Intro es si; solo lo que empieza por n es no" {
+        Mock Read-Host { $script:R }
+        $r = foreach ($x in '', 's', 'si', 'x', 'n', 'No') { $script:R = $x; "$x=$(Read-SiNo -Prompt 'p' -SiPorDefecto)" }
+        $r -join ' ' | Should Be '=True s=True si=True x=True n=False No=False'
+    }
+
+    Context "mirar si hay telefono" {
+        $adbFalso = Join-Path $RaizTmp 'adb-falso\adb.exe'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $adbFalso) -Force | Out-Null
+        [IO.File]::WriteAllText($adbFalso, 'no se ejecuta: Resolve-AndroidDeviceSerie va fingido')
+        $script:Adb = $adbFalso; $script:Visto = $null
+        Mock Get-AndroidAdbPath { $script:Adb }
+        Mock Resolve-AndroidDeviceSerie { $script:Visto = "$env:ADB_MDNS|$Callado"; [PSCustomObject]@{ Serie = $null; Ninguno = $true } }
+
+        It "ninguno: falta; con ADB_MDNS=0 mientras (sin aviso del cortafuegos), y callado" {
+            $antes = $env:ADB_MDNS
+            try {
+                Remove-Item -LiteralPath Env:\ADB_MDNS -ErrorAction SilentlyContinue
+                $script:Adb = $adbFalso
+                Test-FaltaTelefono | Should Be $true
+                $script:Visto | Should Be '0|True'
+                Test-Path -LiteralPath Env:\ADB_MDNS | Should Be $false
+            }
+            finally { if ($null -ne $antes) { $env:ADB_MDNS = $antes } }
+        }
+
+        It "sin adb (Android sin instalar) no se sabe: no se pregunta, ya lo dira el comando" {
+            $script:Adb = Join-Path $RaizTmp 'no-hay\adb.exe'; $script:Visto = $null
+            Test-FaltaTelefono | Should Be $false
+            $script:Visto | Should BeNullOrEmpty
+        }
+    }
+
+    Context "una opcion que necesita el telefono" {
+        $dirT = Join-Path $RaizTmp 'sin-telefono'
+        New-Item -ItemType Directory -Path $dirT -Force | Out-Null
+        $bien = Join-Path $dirT 'bien.bat'; [IO.File]::WriteAllText($bien, "@echo off`r`nexit /b 0")
+        $mal = Join-Path $dirT 'mal.bat'; [IO.File]::WriteAllText($mal, "@echo off`r`nexit /b 1")
+        $script:Falta = $true; $script:Emulador = $bien; $script:Bats = @(); $script:Respuestas = @(); $script:Lineas = @()
+        Mock Test-FaltaTelefono { $script:Falta }
+        Mock Resolve-KitCommand { $script:Bats += $Nombre; if ($Nombre -eq 'Start-AndroidEmulator.bat') { $script:Emulador } else { $bien } }
+        Mock Read-Host { $r = @($script:Respuestas)[0]; $script:Respuestas = @($script:Respuestas | Select-Object -Skip 1); "$r" }
+        Mock Write-Host { $script:Lineas += "$Object" }
+        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [bool]$Falta = $true, [string]$Emulador = $bien)
+            $script:Falta = $Falta; $script:Emulador = $Emulador; $script:Bats = @(); $script:Respuestas = @($Contesta); $script:Lineas = @()
+            $antes = $env:LOCALAPPDATA
+            try { $env:LOCALAPPDATA = $dirT; Invoke-Opcion -Op @($Ops | Where-Object { $_.Num -eq $Num })[0] -Estado @{} | Out-Null }
+            finally { $env:LOCALAPPDATA = $antes }
+            "$($script:Bats -join ',')|$(@($script:Respuestas).Count)"
+        }
+
+        It "Intro (si): abre el telefono y sigue con la opcion" {
+            Opcion -Num 63 -Contesta @('') | Should Be 'Start-AndroidEmulator.bat,Start-AndroidLog.bat|0'
+            ($script:Lineas -join ' ') | Should Match 'No hay ningun telefono abierto.*Termino bien'
+        }
+
+        It "primero el telefono y despues lo que pregunta la opcion" {
+            Opcion -Num 66 -Contesta @('', 'v', '10') | Should Be 'Start-AndroidEmulator.bat,Start-AndroidCapture.bat|0'
+        }
+
+        It "n: no abre nada, no ejecuta la opcion, y vuelve sin pausa" {
+            Opcion -Num 63 -Contesta @('n') | Should Be '|0'
+            $script:MenuPausa | Should Be $false
+        }
+
+        It "si el telefono no se abre, la opcion no se ejecuta, y lo dice" {
+            Opcion -Num 63 -Contesta @('') -Emulador $mal | Should Be 'Start-AndroidEmulator.bat|0'
+            ($script:Lineas -join ' ') | Should Match 'Termino con error \(codigo 1\)'
+            $script:MenuPausa | Should Be $true
+        }
+
+        It "con telefono, o en una opcion que no lo necesita, ni se pregunta" {
+            Opcion -Num 63 -Falta $false | Should Be 'Start-AndroidLog.bat|0'
+            Opcion -Num 65 | Should Be 'Start-AndroidEmulator.bat|0'
         }
     }
 }

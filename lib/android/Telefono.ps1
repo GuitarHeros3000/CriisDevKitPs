@@ -163,7 +163,9 @@ function Resolve-AndroidDeviceSerie {
             igual que con -Usb. Lo dice en una linea: ese telefono es de verdad.
 
         Devuelve Serie (la elegida, o $null), Motivo (el mensaje para el usuario
-        cuando Serie es $null) y Usb ($true si es un movil por cable). Lo comparten
+        cuando Serie es $null), Usb ($true si es un movil por cable) y Ninguno
+        ($true si no hay ningun telefono, ni emulador ni movil: entonces el menu
+        ofrece abrir el emulador; un movil sin autorizar no es ninguno). Lo comparten
         los comandos que actuan sobre un telefono ya abierto: el registro (63),
         quitar/limpiar la app (69), la captura (66), traer archivos / shell (70),
         abrir un enlace (67), los ajustes (68) y el informe (64).
@@ -173,7 +175,10 @@ function Resolve-AndroidDeviceSerie {
         [switch]$Usb,
         [string]$Serie,
         [string]$Paquete,
-        [string]$AvdHome = $AndroidAvdHome
+        [string]$AvdHome = $AndroidAvdHome,
+        # Sin anunciar el movil por USB que se elige: para mirar si hay telefono
+        # antes de un comando (el menu), que ya lo anunciara el.
+        [switch]$Callado
     )
     if (-not $Usb) {
         $emus = @(Get-AndroidEmulators -Adb $Adb)
@@ -195,12 +200,12 @@ function Resolve-AndroidDeviceSerie {
     # Con -Usb, o sin ningun emulador abierto: el movil por cable.
     $disp = @(Get-AndroidUsbDevices -Adb $Adb)
     if (-not $Usb -and -not $disp.Count) {
-        return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono: abre el emulador (opcion 65), o conecta un movil por USB con la 'Depuracion por USB' activada."; Usb = $false }
+        return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono: abre el emulador (opcion 65), o conecta un movil por USB con la 'Depuracion por USB' activada."; Usb = $false; Ninguno = $true }
     }
     $sel = Select-AndroidUsbDevice -Dispositivos $disp -Serie $Serie
     if ($sel.Serie -and -not $Usb) {
         $modelo = @($disp | Where-Object { $_.Serie -eq $sel.Serie })[0].Modelo
-        Write-Log "No hay ningun emulador abierto: uso el movil por USB $($sel.Serie)$(if ($modelo) { " ($modelo)" })." "INFO"
+        if (-not $Callado) { Write-Log "No hay ningun emulador abierto: uso el movil por USB $($sel.Serie)$(if ($modelo) { " ($modelo)" })." "INFO" }
     }
     return [PSCustomObject]@{ Serie = $sel.Serie; Motivo = $sel.Motivo; Usb = [bool]$sel.Serie }
 }

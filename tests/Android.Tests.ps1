@@ -3326,6 +3326,8 @@ Describe "Android: elegir el telefono sobre el que actuar" {
         $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd'
         $r.Serie  | Should BeNullOrEmpty
         $r.Motivo | Should Match 'abre el emulador \(opcion 65\), o conecta un movil por USB'
+        # Es lo que hace que el menu ofrezca abrir el emulador.
+        $r.Ninguno | Should Be $true
     }
 
     Context "sin emulador abierto, el movil por USB sin pedirlo" {
@@ -3341,6 +3343,9 @@ Describe "Android: elegir el telefono sobre el que actuar" {
             $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd'
             "$($r.Serie)|$($r.Usb)|$($r.Motivo)" | Should Be 'ABC123|True|'
             Assert-MockCalled Write-Log -Scope It -Times 1 -Exactly -ParameterFilter { $Message -eq 'No hay ningun emulador abierto: uso el movil por USB ABC123 (Pixel 7).' }
+            # -Callado (el menu mirando si hay telefono): el mismo, sin anunciarlo.
+            (Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd' -Callado).Serie | Should Be 'ABC123'
+            Assert-MockCalled Write-Log -Scope It -Times 1 -Exactly
         }
 
         It "varios: pide -Serie, y con -Serie usa ese" {
@@ -3353,7 +3358,10 @@ Describe "Android: elegir el telefono sobre el que actuar" {
 
         It "sin autorizar: dice que se acepte el aviso del telefono" {
             $script:Usbs = @([PSCustomObject]@{ Serie = 'ABC123'; Estado = 'unauthorized'; Modelo = $null })
-            (Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd').Motivo | Should Match 'sin autorizar'
+            $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd'
+            $r.Motivo | Should Match 'sin autorizar'
+            # Hay un telefono: abrir el emulador no es la salida.
+            [bool]$r.Ninguno | Should Be $false
         }
     }
 
