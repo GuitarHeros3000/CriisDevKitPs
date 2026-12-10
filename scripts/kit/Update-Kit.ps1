@@ -26,12 +26,6 @@
 .PARAMETER Si
     No pregunta antes de aplicar. Por defecto Update-Kit ensena las novedades y
     que archivos cambian, y pide confirmacion.
-.PARAMETER Token
-    Pide y guarda el token de GitHub para un repositorio privado (de solo
-    lectura, de ese repositorio). Se guarda cifrado: solo lo lee tu usuario en
-    este equipo. Hace falta una vez por equipo; despues Update-Kit lo usa solo.
-.EXAMPLE
-    .\Update-Kit.ps1 -Token
 .EXAMPLE
     .\Update-Kit.ps1 -Check
 .EXAMPLE
@@ -51,10 +45,7 @@ param(
 
     # No preguntar antes de aplicar. Por defecto Update-Kit ensena las notas y
     # que archivos cambian, y pide confirmacion (no actualizar a ciegas).
-    [switch]$Si,
-
-    # Pedir y guardar el token de GitHub (repositorio privado).
-    [switch]$Token
+    [switch]$Si
 )
 
 $ErrorActionPreference = "Stop"
@@ -80,8 +71,8 @@ function Write-BatNote {
 }
 
 function Show-ReleaseNotes {
-    param([string]$Tag, [string]$Version, [string]$Token)
-    $notas = Format-ReleaseNotes -Texto (Get-KitReleaseNotes -Tag $Tag -Token $Token)
+    param([string]$Tag, [string]$Version)
+    $notas = Format-ReleaseNotes -Texto (Get-KitReleaseNotes -Tag $Tag)
     if (-not $notas.Count) { return }
     Write-Host ""
     Write-Host "Novedades de v${Version}:" -ForegroundColor Cyan
@@ -122,40 +113,19 @@ if ((Test-Path -LiteralPath (Join-Path $DevKitRoot '.git')) -and -not $Force -an
     exit 0
 }
 
-# Un repositorio privado: GitHub no ensena nada sin identificarse. Con -Token
-# se pide y se guarda (cifrado); despues se usa solo.
-if ($Token) {
-    $seguro = Read-Host "Token de GitHub (de solo lectura, del repositorio $KitRepo)" -AsSecureString
-    Save-KitGitHubToken -Token $seguro
-    if (-not (Test-KitGitHubToken -Token (Get-KitGitHubToken -SoloGuardado))) {
-        Remove-Item -LiteralPath $KitTokenFile -Force -ErrorAction SilentlyContinue
-        Write-Log "Ese token no deja ver github.com/$KitRepo. No se ha guardado." "ERROR"
-        Write-Log "  Tiene que ser de ese repositorio, con permiso de lectura de su contenido (Contents: Read-only)." "WARN"
-        exit 1
-    }
-    Write-Log "Token guardado, cifrado: solo lo lee tu usuario en este equipo." "SUCCESS"
-}
-$tk = Get-KitGitHubToken
-
 if ($Version) {
     if ($Version.TrimStart('v') -notmatch '^\d+\.\d+\.\d+$') {
         Write-Log "Version no valida: $Version. Tiene la forma 2.3.0." "ERROR"
         exit 1
     }
     $rel = [PSCustomObject]@{ Tag = "v$($Version.TrimStart('v'))"; Version = $Version.TrimStart('v') }
-    if ($tk) {
-        $rel = Get-KitReleaseApi -Tag $rel.Tag -Token $tk
-        if (-not $rel) { Write-Log "No se encuentra la v$($Version.TrimStart('v')) en github.com/$KitRepo (o el token ya no vale)." "ERROR"; exit 1 }
-    }
 }
 else {
     Write-Log "Mirando la ultima version en github.com/$KitRepo..."
-    $rel = if ($tk) { Get-KitReleaseApi -Token $tk } else { Get-KitLatestRelease }
+    $rel = Get-KitLatestRelease
     if (-not $rel) {
         Write-Log "No hay ninguna version publicada todavia (o no se llega a github.com)." "WARN"
         Write-Log "  https://github.com/$KitRepo/releases" "WARN"
-        if ($tk) { Write-Log "  Si el token caduco o lo revocaste:  .\bin\kit\Update-Kit.bat -Token" "WARN" }
-        else { Write-Log "  Si el repositorio es privado, hace falta un token:  .\bin\kit\Update-Kit.bat -Token" "WARN" }
         Write-Log "  Diagnostico de la red:  .\bin\kit\Doctor-Env.bat" "WARN"
         exit 0
     }
@@ -171,7 +141,7 @@ if ($hay -le $tengo -and -not $Force) {
 
 if ($Check) {
     Write-Log "Hay una version nueva: v$($rel.Version) (tienes v$KitVersion)" "WARN"
-    Show-ReleaseNotes -Tag $rel.Tag -Version $rel.Version -Token $tk
+    Show-ReleaseNotes -Tag $rel.Tag -Version $rel.Version
     Write-Log "  Para ponerla:  .\bin\kit\Update-Kit.bat" "WARN"
     Write-Log "  Que trae:  https://github.com/$KitRepo/releases/tag/$($rel.Tag)" "INFO"
     exit 0
@@ -186,17 +156,9 @@ $trabajo = Join-Path ([IO.Path]::GetTempPath()) ("criisdevkit-update-" + [Guid]:
 New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
 
 try {
-    # Con token (repositorio privado), cada archivo se pide a la API, que da un
-    # enlace firmado y temporal: por eso el del zip se pide justo antes de bajarlo.
-    $urlSha = $archivos.Sha256; $urlZip = $archivos.Zip
-    if ($tk) {
-        $apiSha = $rel.Assets["$($archivos.FileName).sha256"]
-        $urlSha = if ($apiSha) { Resolve-KitAssetDownload -Api $apiSha -Token $tk } else { $null }
-    }
-
     # El SHA-256 lo publica el mismo flujo que crea la release. Sin el no hay
     # forma de saber que el zip llego entero, y un kit a medias no arranca.
-    $textoSha = if ($urlSha) { Get-WebText -Uri $urlSha -Quiet } else { $null }
+    $textoSha = Get-WebText -Uri $archivos.Sha256 -Quiet
     $sha = Get-HashFromChecksumText -Text $textoSha -Algorithm SHA256
     if (-not $sha) {
         Write-Log "La release v$($rel.Version) no trae su SHA-256 ($($archivos.FileName).sha256)." "ERROR"
@@ -206,12 +168,7 @@ try {
 
     $zip = Join-Path $trabajo $archivos.FileName
     Write-Log "Descargando v$($rel.Version)..."
-    if ($tk) {
-        $apiZip = $rel.Assets[$archivos.FileName]
-        $urlZip = if ($apiZip) { Resolve-KitAssetDownload -Api $apiZip -Token $tk } else { $null }
-        if (-not $urlZip) { Write-Log "La release v$($rel.Version) no trae $($archivos.FileName), o GitHub no lo da." "ERROR"; exit 1 }
-    }
-    if (-not (Invoke-Download -Uri $urlZip -OutFile $zip -Sha256 $sha -Description "CriisDevKit v$($rel.Version)")) { exit 1 }
+    if (-not (Invoke-Download -Uri $archivos.Zip -OutFile $zip -Sha256 $sha -Description "CriisDevKit v$($rel.Version)")) { exit 1 }
 
     $nuevo = Join-Path $trabajo 'kit'
     Expand-ZipArchive -Path $zip -Destino $nuevo -QuitarEnvoltorio
@@ -227,7 +184,7 @@ try {
     }
 
     # Ver que trae y que cambia ANTES de aplicar: no actualizar a ciegas.
-    Show-ReleaseNotes -Tag $rel.Tag -Version $rel.Version -Token $tk
+    Show-ReleaseNotes -Tag $rel.Tag -Version $rel.Version
     $plan = Get-KitUpdatePlan -Nuevo $nuevo -Destino $DevKitRoot
     $nCambian = @($plan.Cambian).Count
     $nQuita   = @($plan.Sobran).Count
