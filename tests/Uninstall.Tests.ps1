@@ -1,0 +1,181 @@
+#Requires -Version 5.1
+<#
+    Uninstall-Env -Everything y lo que el kit guarda en %LOCALAPPDATA%\CriisDevKit:
+    que se borra al preguntar, que no se borra nunca, y que pregunta.
+
+    Todo en carpetas temporales que se llaman CriisDevKit (como la de verdad): ni
+    estas pruebas ni una mutacion pueden tocar la del usuario. Lo que pregunta
+    sale de Uninstall-Env.ps1 tal cual (Get-TextoDeFunciones), con Read-Host de
+    mentira.
+#>
+
+$KitRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $KitRoot "lib\Common.ps1")
+. (Join-Path $PSScriptRoot "Helpers.ps1")
+. ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Uninstall-Env.ps1' -Nombres @('Invoke-DatosLocales'))))
+
+$RaizTmp = Join-Path ([IO.Path]::GetTempPath()) ("uninstall-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $RaizTmp -Force | Out-Null
+# La carpeta por defecto, dentro de la temporal.
+$KitDatosDir = Join-Path $RaizTmp 'por-defecto\CriisDevKit'
+
+# Una carpeta del kit de mentira, con un poco de todo. Devuelve su ruta.
+function Nueva-Base {
+    param([switch]$SinTelefonos)
+    $b = Join-Path $RaizTmp ([Guid]::NewGuid().ToString('N').Substring(0, 6) + '\CriisDevKit')
+    $archivos = [ordered]@{
+        'descargas\aaa-node.zip' = 3000; 'logs\a.log' = 100; 'informes\doctor-20261201-120000.md' = 50; 'kit-anterior\lib\x.ps1' = 200
+        'android-avd\kit-api34.avd\userdata.img' = 9000; 'android-keystore\kit-test.jks' = 100; 'path-backups\path-1.txt' = 10
+        'autorun-previo.txt' = 20; 'activate.cmd' = 40; 'activate.ps1' = 40; 'active.json' = 30; 'corp-ca.pem' = 60
+    }
+    foreach ($k in $archivos.Keys) {
+        if ($SinTelefonos -and $k -like 'android-avd\*') { continue }
+        $f = Join-Path $b $k
+        New-Item -ItemType Directory -Path (Split-Path -Parent $f) -Force | Out-Null
+        [IO.File]::WriteAllBytes($f, (New-Object byte[] $archivos[$k]))
+    }
+    return $b
+}
+function Quedan { param([string]$Base) (@(Get-ChildItem -LiteralPath $Base -Force | ForEach-Object { $_.Name } | Sort-Object)) -join ' ' }
+
+Describe "Desinstalar: lo que se borra de %LOCALAPPDATA%\CriisDevKit" {
+
+    It "solo en una carpeta que se llame CriisDevKit: en otra, ni se empieza" {
+        $otra = Join-Path $RaizTmp 'Documentos'
+        New-Item -ItemType Directory -Path $otra -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $otra 'tesis.docx'), 'x')
+        { Remove-KitDatosLocales -Base $otra -Resto -Telefonos } | Should Throw 'No es la carpeta del kit'
+        Test-Path -LiteralPath (Join-Path $otra 'tesis.docx') | Should Be $true
+    }
+
+    It "lo demas: todo menos la clave de firma, las copias del PATH, el AutoRun de antes y los telefonos" {
+        $b = Nueva-Base
+        $r = Remove-KitDatosLocales -Base $b -Resto
+        Quedan $b | Should Be 'android-avd android-keystore autorun-previo.txt path-backups'
+        "$($r.Liberados)|$(@($r.NoSePudo).Count)" | Should Be '3520|0'
+    }
+
+    It "los telefonos, aparte: solo ellos" {
+        $b = Nueva-Base
+        (Remove-KitDatosLocales -Base $b -Telefonos).Liberados | Should Be 9000
+        Quedan $b | Should Not Match 'android-avd'
+        Quedan $b | Should Match 'descargas.*logs'
+    }
+
+    It "con Use-Env todavia en el AutoRun de cmd, sus archivos se quedan (si no, cada consola daria un error)" {
+        $b = Nueva-Base
+        [void](Remove-KitDatosLocales -Base $b -Resto -Telefonos -UseEnvEnCmd)
+        Quedan $b | Should Be 'activate.cmd activate.ps1 active.json android-keystore autorun-previo.txt path-backups'
+    }
+
+    It "lo que esta en uso (el registro de esta misma ejecucion) se queda, y lo dice" {
+        $b = Nueva-Base
+        $abierto = [IO.File]::Open((Join-Path $b 'logs\a.log'), 'Open', 'ReadWrite', 'ReadWrite')
+        try { $r = Remove-KitDatosLocales -Base $b -Resto }
+        finally { $abierto.Dispose() }
+        (@($r.NoSePudo) -join ' ') | Should Be 'logs'
+        Test-Path -LiteralPath (Join-Path $b 'descargas') | Should Be $false
+    }
+
+    It "un enlace no se sigue: lo de fuera no se borra" {
+        $b = Nueva-Base
+        $fuera = Join-Path $RaizTmp ('fuera-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+        New-Item -ItemType Directory -Path $fuera -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $fuera 'importante.txt'), 'x')
+        cmd /c mklink /J "$(Join-Path $b 'enlace')" "$fuera" | Out-Null
+        [void](Remove-KitDatosLocales -Base $b -Resto -Telefonos)
+        Test-Path -LiteralPath (Join-Path $fuera 'importante.txt') | Should Be $true
+        cmd /c rmdir "$(Join-Path $b 'enlace')" | Out-Null
+    }
+
+    It "Use-Env esta en cmd si su AutoRun llama al activate.cmd de esa carpeta" {
+        "$(Test-KitUseEnvEnCmd -Base 'C:\U\AppData\Local\CriisDevKit' -AutoRun '"C:\u\appdata\local\criisdevkit\activate.cmd"')|$(Test-KitUseEnvEnCmd -Base 'C:\U\AppData\Local\CriisDevKit' -AutoRun 'doskey /macrofile=x & "C:\U\AppData\Local\CriisDevKit\activate.cmd"')" | Should Be 'True|True'
+        "$(Test-KitUseEnvEnCmd -Base 'C:\U\AppData\Local\CriisDevKit' -AutoRun '')|$(Test-KitUseEnvEnCmd -Base 'C:\U\AppData\Local\CriisDevKit' -AutoRun 'doskey /macrofile=x')" | Should Be 'False|False'
+        (Get-KitAutoRunCmd) -is [string] | Should Be $true
+    }
+}
+
+Describe "Desinstalar todo: las preguntas" {
+
+    $script:Respuestas = @(); $script:Preguntas = @(); $script:UseEnv = $false
+    Mock Read-Host { $script:Preguntas += "$Prompt"; $r = @($script:Respuestas)[0]; $script:Respuestas = @($script:Respuestas | Select-Object -Skip 1); "$r" }
+    Mock Write-Host { }
+    Mock Write-Log { }
+    Mock Test-KitUseEnvEnCmd { $script:UseEnv }
+    function Preguntar { param([string]$Base, [string[]]$Contesta, [switch]$SoloMirar, [switch]$SinPreguntar)
+        $script:Respuestas = $Contesta; $script:Preguntas = @()
+        Invoke-DatosLocales -Base $Base -SoloMirar:$SoloMirar -SinPreguntar:$SinPreguntar
+    }
+
+    It "dos preguntas, y con Intro en las dos no se borra nada" {
+        $b = Nueva-Base; $antes = Quedan $b
+        Preguntar $b @('', '')
+        $script:Preguntas.Count | Should Be 2
+        # Con lo que ocuparia cada parte: sin lo que se queda siempre ni los telefonos (3520 bytes), y ellos (9000).
+        $script:Preguntas[0] | Should Match 'cache, el registro, los informes y lo demas \(4 KB\)\? \[s/N\]$'
+        $script:Preguntas[1] | Should Match 'telefonos virtuales \(9 KB, con sus apps y sus datos\)\? \[s/N\]$'
+        Quedan $b | Should Be $antes
+    }
+
+    It "si a lo demas y no a los telefonos" {
+        $b = Nueva-Base
+        Preguntar $b @('s', '')
+        Quedan $b | Should Be 'android-avd android-keystore autorun-previo.txt path-backups'
+    }
+
+    It "solo los telefonos" {
+        $b = Nueva-Base
+        Preguntar $b @('n', 'SI')
+        Quedan $b | Should Be 'activate.cmd activate.ps1 active.json android-keystore autorun-previo.txt corp-ca.pem descargas informes kit-anterior logs path-backups'
+    }
+
+    It "las dos: queda solo lo que se queda siempre; y con Use-Env en cmd, tambien lo suyo" {
+        $b = Nueva-Base
+        Preguntar $b @('si', 's')
+        Quedan $b | Should Be 'android-keystore autorun-previo.txt path-backups'
+        $script:UseEnv = $true
+        try {
+            $b = Nueva-Base
+            Preguntar $b @('s', 's')
+            Quedan $b | Should Be 'activate.cmd activate.ps1 active.json android-keystore autorun-previo.txt path-backups'
+        }
+        finally { $script:UseEnv = $false }
+    }
+
+    It "sin telefonos, solo la primera pregunta" {
+        $b = Nueva-Base -SinTelefonos
+        Preguntar $b @('', '')
+        $script:Preguntas.Count | Should Be 1
+    }
+
+    It "con -WhatIf o -Force ni se pregunta ni se borra (esto no se borra sin preguntar)" {
+        $b = Nueva-Base; $antes = Quedan $b
+        Preguntar $b @('s', 's') -SoloMirar
+        Preguntar $b @('s', 's') -SinPreguntar
+        "$($script:Preguntas.Count)|$((Quedan $b) -eq $antes)" | Should Be '0|True'
+    }
+
+    It "sin nada en %LOCALAPPDATA%, ni se habla de ello" {
+        Preguntar (Join-Path $RaizTmp 'no-existe\CriisDevKit') @('s', 's')
+        $script:Preguntas.Count | Should Be 0
+        Assert-MockCalled Write-Host -Scope It -Times 0 -Exactly
+    }
+}
+
+Describe "Desinstalar todo: cuando se pregunta" {
+
+    $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Uninstall-Env.ps1') -Raw
+
+    It "con -Everything, al final de las tres salidas: sin nada instalado, con -WhatIf y despues de desinstalar" {
+        ([regex]::Matches($t, '(?m)^\s*if \(\$Everything\) \{ Invoke-DatosLocales')).Count | Should Be 3
+        $t | Should Match 'if \(\$Everything\) \{ Invoke-DatosLocales -SoloMirar:\$WhatIf -SinPreguntar:\$Force \}\r?\n\s*exit 0'
+        $t | Should Match 'if \(\$WhatIf\) \{\r?\n\s*if \(\$Everything\) \{ Invoke-DatosLocales -SoloMirar \}'
+        $t | Should Match 'Remove-CarpetasMadreVacias\r?\n\r?\n.*\r?\nif \(\$Everything\) \{ Invoke-DatosLocales -SinPreguntar:\$Force \}'
+    }
+
+    It "y si se cancela la desinstalacion, tampoco" {
+        $t | Should Match 'Cancelado\. No se ha tocado nada\."[^\r\n]*\r?\n\s*exit 0'
+    }
+}
+
+Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

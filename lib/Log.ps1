@@ -151,6 +151,55 @@ function Clear-KitDatosRegenerables {
     return $libres
 }
 
+# Al desinstalar todo (Uninstall-Env -Everything), lo que se queda SIEMPRE aunque
+# se borre lo demas: la clave con la que el kit firmo APK (una app firmada con
+# ella no se puede actualizar con otra), las copias del PATH (por si hay que
+# deshacer la propia desinstalacion) y el AutoRun que habia antes de Use-Env.
+$KitDatosSeQuedan = @('android-keystore', 'path-backups', 'autorun-previo.txt')
+# Los de Use-Env: se quedan mientras cmd los siga llamando al abrirse. El AutoRun
+# llama a activate.cmd sin comprobar que exista, asi que sin el cada consola
+# nueva empezaria con un error.
+$KitDatosUseEnv = @('active.json', 'activate.ps1', 'activate.cmd')
+
+function Get-KitAutoRunCmd {
+    <# El AutoRun de cmd del usuario (HKCU), o '' si no hay. #>
+    return "$((Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Command Processor' -Name AutoRun -ErrorAction SilentlyContinue).AutoRun)"
+}
+
+function Test-KitUseEnvEnCmd {
+    <# Si el AutoRun de cmd (-AutoRun; por defecto, el del registro) llama al activate.cmd del kit en -Base. #>
+    param([string]$Base = $KitDatosDir, [AllowEmptyString()][string]$AutoRun = (Get-KitAutoRunCmd))
+    return ("$AutoRun".IndexOf((Join-Path $Base 'activate.cmd'), [StringComparison]::OrdinalIgnoreCase) -ge 0)
+}
+
+function Remove-KitDatosLocales {
+    <#
+        Borra lo que el kit guarda en -Base (%LOCALAPPDATA%\CriisDevKit), para
+        Uninstall-Env -Everything: con -Telefonos, los telefonos virtuales
+        (android-avd); con -Resto, todo lo demas. Nunca lo de $KitDatosSeQuedan,
+        ni los archivos de Use-Env si cmd todavia los llama (-UseEnvEnCmd).
+
+        Solo en una carpeta que se llame CriisDevKit, y un enlace no se sigue. Lo
+        que no se puede borrar (en uso: el registro de esta misma ejecucion, o
+        un telefono abierto) se queda. Devuelve Liberados (bytes) y NoSePudo.
+    #>
+    param([string]$Base = $KitDatosDir, [switch]$Resto, [switch]$Telefonos, [switch]$UseEnvEnCmd)
+    if ((Split-Path -Leaf $Base.TrimEnd('\')) -ne 'CriisDevKit') { throw "No es la carpeta del kit, no se borra nada: $Base" }
+    $fuera = @($KitDatosSeQuedan)
+    if ($UseEnvEnCmd) { $fuera += $KitDatosUseEnv }
+    [long]$libres = 0; $no = @()
+    foreach ($x in @(Get-ChildItem -LiteralPath $Base -Force -ErrorAction SilentlyContinue)) {
+        if ($fuera -contains $x.Name -or ($x.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+        if ($(if ($x.Name -eq 'android-avd') { -not $Telefonos } else { -not $Resto })) { continue }
+        $b = Get-KitTamano -Ruta $x.FullName
+        # Sin parar en el primer error: lo que se pueda, y lo demas se queda.
+        Remove-Item -LiteralPath $x.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $x.FullName) { $no += $x.Name; $libres += $b - (Get-KitTamano -Ruta $x.FullName) }
+        else { $libres += $b }
+    }
+    return [PSCustomObject]@{ Liberados = $libres; NoSePudo = $no }
+}
+
 function Start-KitLog {
     <#
     .SYNOPSIS
