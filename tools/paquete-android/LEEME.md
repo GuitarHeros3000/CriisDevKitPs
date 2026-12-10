@@ -35,6 +35,12 @@ Doble clic en **`Android.bat`**:
     9  Ejecutar las pruebas de la app
    10  Inspeccionar una APK (sin instalar)
    11  Gestionar los telefonos virtuales
+
+   12  Ajustes del telefono para probar (tema, letra, sin red...)
+   13  Informe de la app para un ticket
+   14  Abrir un enlace en la app (deep link)
+   15  Traer un archivo del telefono (o shell)
+   16  Firmar una APK
 ```
 
 **La primera vez**, opcion **1** y la carpeta del proyecto (la que tiene
@@ -51,7 +57,7 @@ primera vez es tan rapida como las siguientes.
 nada, compila y abre la version nueva en el telefono, que se queda abierto entre una
 y otra. Cambiar el codigo, 1, Intro: menos de un minuto. Si la app compilada sale
 **igual** que la que ya tiene el telefono, ni siquiera la reinstala: solo la abre. Y si
-la app **se cae nada mas abrir**, te enseña ahi mismo su ultimo error (su crash).
+la app **se cae nada mas abrir**, te ensena ahi mismo su ultimo error (su crash).
 
 La opcion **2** abre solo el telefono. La **5** quita todo lo que se instalo. La **6**
 limpia la cache de Gradle si una compilacion se queda rara (la siguiente tarda un poco
@@ -84,6 +90,30 @@ pensada, el tamano y los permisos que pide.
 **Opcion 11, los telefonos:** lista los telefonos virtuales (RAM, pantalla, si arrancan
 rapido), y deja borrar uno o rehacerlo con otra RAM o tamano. Borrar uno no toca lo
 instalado de Android, solo ese telefono.
+
+## Probar la app en otras condiciones, y lo que hace falta para un ticket
+
+Estas opciones usan el telefono que ya este abierto; no arrancan ni instalan nada.
+
+**Opcion 12, ajustes para probar:** cambia lo que conviene mirar antes de dar una app
+por buena: tema oscuro, letra grande, sin red (modo avion), sin animaciones, u otro
+idioma solo para tu app (el arabe, que se escribe de derecha a izquierda, destapa
+mucho). Antes de cambiar nada apunta como estaba, y la `r` lo deja todo como antes.
+
+**Opcion 13, informe para un ticket:** junta en un `.zip` lo que se pregunta siempre:
+el registro de la app, su ultimo crash, el modelo y la version de Android, la version
+de la app y una foto de la pantalla. Las claves de las URL y las cabeceras de sesion
+van tapadas. Queda en `%LOCALAPPDATA%\CriisDevKit\informes`.
+
+**Opcion 14, abrir un enlace:** prueba que la app abre un enlace (`miapp://producto/42`
+o `https://...`) sin tener que mandarte un correo o un QR: dice que pantalla lo abrio
+y cuanto tardo, o si ninguna lo abre.
+
+**Opcion 15, traer un archivo:** copia al PC un archivo del telefono (una base de datos,
+un log que escribe la app...), o con `s` abre una consola dentro del telefono.
+
+**Opcion 16, firmar una APK:** firma la APK de release para poder instalarla o pasarla,
+con una clave de pruebas que el paquete crea la primera vez. No vale para Play Store.
 
 **Opcion 4, VS Code:** compila, instala y abre la app **parada**, esperando al
 depurador, y abre VS Code con el proyecto preparado para que lo **entienda**:
@@ -122,7 +152,9 @@ que no da es el disenador de pantallas (layouts): eso sigue siendo de Android St
 cable, activa la "Depuracion por USB" (en Opciones de desarrollador) y, en una consola
 en esta carpeta: `bin\start\Start-AndroidApp.bat -Usb`. La primera vez el telefono
 pregunta "Permitir depuracion por USB": acepta. Depende de que tu equipo deje usar el
-USB.
+USB. Las opciones que usan el telefono ya abierto (3, 7, 8 y de la 12 a la 15), si no
+hay ningun telefono virtual abierto, usan el movil conectado sin que se lo digas, y lo
+avisan.
 
 ## Los avisos de la ventana negra
 

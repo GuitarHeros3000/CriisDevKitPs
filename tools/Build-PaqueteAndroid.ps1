@@ -55,6 +55,11 @@ $tal = [ordered]@{
     'scripts\start\Start-AndroidApkInfo.ps1'  = 'scripts\start\Start-AndroidApkInfo.ps1'
     'scripts\start\Start-AndroidPhones.ps1'   = 'scripts\start\Start-AndroidPhones.ps1'
     'scripts\start\Clear-AndroidGradle.ps1'   = 'scripts\start\Clear-AndroidGradle.ps1'
+    'scripts\start\Start-AndroidSettings.ps1' = 'scripts\start\Start-AndroidSettings.ps1'
+    'scripts\start\Start-AndroidReport.ps1'   = 'scripts\start\Start-AndroidReport.ps1'
+    'scripts\start\Start-AndroidLink.ps1'     = 'scripts\start\Start-AndroidLink.ps1'
+    'scripts\start\Start-AndroidPull.ps1'     = 'scripts\start\Start-AndroidPull.ps1'
+    'scripts\start\Start-AndroidSign.ps1'     = 'scripts\start\Start-AndroidSign.ps1'
     'scripts\setup\Setup-AndroidEnv.ps1'      = 'scripts\setup\Setup-AndroidEnv.ps1'
     'scripts\setup\Setup-JavaEnv.ps1'         = 'scripts\setup\Setup-JavaEnv.ps1'
     'bin\start\Start-AndroidApp.bat'          = 'bin\start\Start-AndroidApp.bat'
@@ -64,6 +69,11 @@ $tal = [ordered]@{
     'bin\start\Start-AndroidApkInfo.bat'      = 'bin\start\Start-AndroidApkInfo.bat'
     'bin\start\Start-AndroidPhones.bat'       = 'bin\start\Start-AndroidPhones.bat'
     'bin\start\Clear-AndroidGradle.bat'       = 'bin\start\Clear-AndroidGradle.bat'
+    'bin\start\Start-AndroidSettings.bat'     = 'bin\start\Start-AndroidSettings.bat'
+    'bin\start\Start-AndroidReport.bat'       = 'bin\start\Start-AndroidReport.bat'
+    'bin\start\Start-AndroidLink.bat'         = 'bin\start\Start-AndroidLink.bat'
+    'bin\start\Start-AndroidPull.bat'         = 'bin\start\Start-AndroidPull.bat'
+    'bin\start\Start-AndroidSign.bat'         = 'bin\start\Start-AndroidSign.bat'
 }
 
 # Lo que dicen los scripts del kit completo y en el paquete es otra cosa: un
@@ -84,6 +94,7 @@ $cambios = [ordered]@{
     '(la opcion 74 limpia la cache de Gradle)'             = '(la opcion 6 de Android.bat limpia la cache de Gradle)'
     'abre el emulador (opcion 65)'                         = 'abre el emulador (Android.bat, opcion 2)'
     'al compilar y abrir una app (opcion 60)'              = 'al compilar y abrir una app (Android.bat, opcion 1)'
+    '(opcion 68, r)'                                       = '(Android.bat, opcion 12, r)'
 }
 
 function Read-Ast {

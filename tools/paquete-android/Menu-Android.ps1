@@ -5,8 +5,9 @@
 .DESCRIPTION
     Lo de Android y nada mas: compilar una app y abrirla en el telefono
     virtual, abrir solo el telefono, ver lo que escribe la app, depurarla en
-    VS Code, y quitar todo lo que el paquete instalo (Android y el Java que
-    trajo para compilar).
+    VS Code, probarla con otros ajustes, sacar un informe o un archivo del
+    telefono, firmar una APK, y quitar todo lo que el paquete instalo (Android
+    y el Java que trajo para compilar).
 
     Cada opcion llama al mismo script que el kit completo, en su propio
     proceso: lo que ese script cambie de su entorno no se queda en el menu.
@@ -55,6 +56,12 @@ while ($true) {
     Write-Host "    9  Ejecutar las pruebas de la app"
     Write-Host "   10  Inspeccionar una APK (sin instalar)"
     Write-Host "   11  Gestionar los telefonos virtuales"
+    Write-Host ""
+    Write-Host "   12  Ajustes del telefono para probar (tema, letra, sin red...)"
+    Write-Host "   13  Informe de la app para un ticket"
+    Write-Host "   14  Abrir un enlace en la app (deep link)"
+    Write-Host "   15  Traer un archivo del telefono (o shell)"
+    Write-Host "   16  Firmar una APK"
     Write-Host ""
     Write-Host "    q  Salir" -ForegroundColor DarkGray
     Write-Host ""
@@ -123,6 +130,52 @@ while ($true) {
                 }
             }
             Invoke-PaqueteScript -Nombre 'Start-AndroidPhones.ps1' -Argumentos $a
+        }
+        '12' {
+            # Los numeros y lo que significan salen de la tabla de ajustes del kit
+            # ($AndroidAjustes), como en su menu.
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Todo se puede deshacer con la 'r'." -ForegroundColor DarkGray
+            foreach ($l in @(Get-AndroidAjustesMenu)) { Write-Host $l -ForegroundColor DarkGray }
+            $el = ConvertFrom-AndroidAjustesEleccion -Texto ([string](Read-Host "   Que cambiar (uno o varios, p. ej. 1 6)"))
+            if ($el.Error) { Write-Host "   $($el.Error)" -ForegroundColor Yellow }
+            else {
+                $a = @($el.Argumentos)
+                $sigue = $true
+                if ($el.PideIdioma) {
+                    $i = ([string](Read-Host "   Idioma (p. ej. ar, en-US, fr; 'sistema' = el del telefono)")).Trim()
+                    if ($i) { $a += @('-Idioma', $i) } else { $sigue = $false }
+                }
+                if ($sigue) { Invoke-PaqueteScript -Nombre 'Start-AndroidSettings.ps1' -Argumentos $a }
+            }
+        }
+        '13' {
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Junta en un .zip el registro," -ForegroundColor DarkGray
+            Write-Host "   el ultimo crash, los datos del telefono y de la app, y una foto de la pantalla." -ForegroundColor DarkGray
+            $r = ([string](Read-Host "   Anadir el informe completo de Android (bugreport: 1-3 min, decenas de MB)? [s/N]")).Trim()
+            Invoke-PaqueteScript -Nombre 'Start-AndroidReport.ps1' -Argumentos $(if ($r.ToLower().StartsWith('s')) { @('-Completo') } else { @() })
+        }
+        '14' {
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Se abre con la app del ultimo proyecto compilado." -ForegroundColor DarkGray
+            $u = ([string](Read-Host "   Enlace (p. ej. miapp://producto/42)")).Trim().Trim('"')
+            if ($u) { Invoke-PaqueteScript -Nombre 'Start-AndroidLink.ps1' -Argumentos @('-Url', $u) }
+        }
+        '15' {
+            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). La ruta del archivo EN EL TELEFONO" -ForegroundColor DarkGray
+            Write-Host "   (p. ej. /sdcard/Download/x.txt), o 's' para abrir un shell de adb en el telefono." -ForegroundColor DarkGray
+            $r = ([string](Read-Host "   Ruta en el telefono (o 's' para shell)")).Trim()
+            if ($r -in @('s', 'shell')) { Invoke-PaqueteScript -Nombre 'Start-AndroidPull.ps1' -Argumentos @('-Shell') }
+            elseif ($r) {
+                $a = @('-Remoto', $r)
+                $d = ([string](Read-Host "   Carpeta del PC donde dejarlo (vacio = la actual)")).Trim().Trim('"')
+                if ($d) { $a += @('-Local', $d) }
+                Invoke-PaqueteScript -Nombre 'Start-AndroidPull.ps1' -Argumentos $a
+            }
+        }
+        '16' {
+            Write-Host "   La APK a firmar: normalmente la de release sin firmar (app\build\outputs\apk\release\...)." -ForegroundColor DarkGray
+            Write-Host "   Se firma con la clave de PRUEBAS del paquete: vale para instalar o compartir, no para Play Store." -ForegroundColor DarkGray
+            $p = ([string](Read-Host "   Ruta de la APK")).Trim().Trim('"')
+            if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidSign.ps1' -Argumentos @('-Apk', $p) }
         }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }
