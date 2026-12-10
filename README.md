@@ -31,7 +31,7 @@ instalado**.
 
 ```
   ============================================================
-   CriisDevKit v2.10.0   -   entornos de desarrollo sin admin
+   CriisDevKit v2.10.1   -   entornos de desarrollo sin admin
   ============================================================
 
    Instalado: python 3.12
@@ -62,7 +62,7 @@ una sola, Intro la abre:
 
 ```
   ============================================================
-   CriisDevKit v2.10.0   >   buscar 'log'
+   CriisDevKit v2.10.1   >   buscar 'log'
   ============================================================
 
     63  Ver el registro de la app                     Android
@@ -74,7 +74,7 @@ La `t` las ensena todas:
 
 ```
   ============================================================
-   CriisDevKit v2.10.0   -   todas las opciones
+   CriisDevKit v2.10.1   -   todas las opciones
   ============================================================
 
      0  Empezar en un equipo nuevo

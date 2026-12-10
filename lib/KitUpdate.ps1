@@ -60,12 +60,101 @@ function Get-KitReleaseNotes {
         Las notas (el cuerpo) de una release, de la API de GitHub, para ver que
         trae antes de actualizar. Cadena vacia si no se pudo: una red sin API, un
         espejo interno que no la tenga, o el limite de peticiones; en ese caso
-        Update-Kit sigue y solo deja el enlace a la pagina de la release.
+        Update-Kit sigue y solo deja el enlace a la pagina de la release. Con
+        -Token, para un repositorio privado.
     #>
-    param([Parameter(Mandatory=$true)][string]$Tag)
-    $json = Invoke-JsonApi -Uri "https://api.github.com/repos/$KitRepo/releases/tags/$Tag" -Quiet
+    param([Parameter(Mandatory=$true)][string]$Tag, [string]$Token)
+    $json = Invoke-JsonApi -Uri "https://api.github.com/repos/$KitRepo/releases/tags/$Tag" -Headers (Get-KitApiHeaders -Token $Token) -Quiet
     if (-not $json -or -not $json.body) { return '' }
     return [string]$json.body
+}
+
+# --------------------------------------------------------------------------
+# Un repositorio privado: con token
+# --------------------------------------------------------------------------
+#
+# Sin identificarse, GitHub no ensena nada de un repositorio privado: ni sus
+# releases ni sus archivos. Con un token (de solo lectura, de ese repositorio)
+# todo va por la API: la release, sus notas y, para bajar el zip, el enlace
+# firmado y temporal que da la API de cada archivo, que se baja ya sin token y
+# por Invoke-Download como siempre (proxy, reanudar, SHA-256, cache).
+
+# Cifrado con DPAPI (ConvertFrom-SecureString): solo lo descifra este usuario en
+# este equipo. Copiar el archivo a otro equipo no sirve de nada.
+$KitTokenFile = Join-Path $env:LOCALAPPDATA "CriisDevKit\github-token.txt"
+
+function Get-KitGitHubToken {
+    <#
+        El token para un repositorio privado: el de CRIISDEVKIT_GITHUB_TOKEN, o el
+        que se guardo con Update-Kit -Token (-SoloGuardado: ese, aunque haya
+        variable). '' si no hay (o si no se puede descifrar: de otro usuario o de
+        otro equipo).
+    #>
+    param([string]$Archivo = $KitTokenFile, [switch]$SoloGuardado)
+    if ($env:CRIISDEVKIT_GITHUB_TOKEN -and -not $SoloGuardado) { return $env:CRIISDEVKIT_GITHUB_TOKEN.Trim() }
+    if (-not (Test-Path -LiteralPath $Archivo)) { return '' }
+    try {
+        # -ErrorAction Stop: si no, un archivo que no se descifra deja un error
+        # en rojo que el catch no recoge.
+        $s = ConvertTo-SecureString -String ([IO.File]::ReadAllText($Archivo).Trim()) -ErrorAction Stop
+        $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
+        try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) }
+        finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
+    }
+    catch { return '' }
+}
+
+function Save-KitGitHubToken {
+    <# Guarda el token cifrado para este usuario y este equipo (DPAPI). #>
+    param([Parameter(Mandatory=$true)][securestring]$Token, [string]$Archivo = $KitTokenFile)
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::WriteAllText($Archivo, (ConvertFrom-SecureString -SecureString $Token))
+}
+
+function Get-KitApiHeaders {
+    <# Las cabeceras para la API de GitHub; con -Token, identificado. #>
+    param([string]$Token, [string]$Accept = 'application/vnd.github+json')
+    $h = @{ 'User-Agent' = "CriisDevKit/$KitVersion"; 'Accept' = $Accept }
+    if ($Token) { $h['Authorization'] = "Bearer $Token" }
+    return $h
+}
+
+function Get-KitReleaseApi {
+    <#
+        Una release por la API (la ultima, o la de -Tag): Tag, Version y Assets
+        (nombre del archivo -> su URL en la API). Es lo que hace falta con un
+        repositorio privado, donde github.com sin identificarse no ensena nada.
+        $null si no se pudo (sin token valido, sin red, o no existe).
+    #>
+    param([string]$Tag, [string]$Token)
+    $uri = if ($Tag) { "https://api.github.com/repos/$KitRepo/releases/tags/$Tag" } else { "https://api.github.com/repos/$KitRepo/releases/latest" }
+    $json = Invoke-JsonApi -Uri $uri -Headers (Get-KitApiHeaders -Token $Token) -Quiet
+    if (-not $json -or "$($json.tag_name)" -notmatch '^(v?(\d+\.\d+\.\d+))$') { return $null }
+    $assets = @{}
+    foreach ($a in @($json.assets)) { if ($a.name) { $assets[[string]$a.name] = [string]$a.url } }
+    return [PSCustomObject]@{ Tag = $Matches[1]; Version = $Matches[2]; Assets = $assets }
+}
+
+function Resolve-KitAssetDownload {
+    <#
+        El enlace de descarga de un archivo de una release, de su URL en la API
+        (-Api): la API contesta con una redireccion a un enlace firmado y
+        temporal, que se baja ya sin token. Se pide sin seguirla para no mandar
+        el token a otro sitio. $null si no se pudo.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Api, [string]$Token)
+    $params = @{ Uri = $Api; Headers = (Get-KitApiHeaders -Token $Token -Accept 'application/octet-stream'); MaximumRedirection = 0; UseBasicParsing = $true; TimeoutSec = 60; ErrorAction = 'SilentlyContinue' }
+    Add-ProxyToRequest -Params $params -Uri ([Uri]$Api)
+    try { $r = Invoke-WebRequest @params } catch { return $null }
+    if ($r -and ([int]$r.StatusCode -in @(301, 302, 303, 307, 308)) -and $r.Headers.Location) { return [string]$r.Headers.Location }
+    return $null
+}
+
+function Test-KitGitHubToken {
+    <# Si el token deja ver el repositorio del kit (la API contesta su ficha). #>
+    param([Parameter(Mandatory=$true)][string]$Token)
+    $json = Invoke-JsonApi -Uri "https://api.github.com/repos/$KitRepo" -Headers (Get-KitApiHeaders -Token $Token) -Quiet
+    return [bool]($json -and $json.full_name)
 }
 
 function Format-ReleaseNotes {
