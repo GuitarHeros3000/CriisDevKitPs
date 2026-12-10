@@ -406,6 +406,43 @@ function Get-MenuLineasGrupo {
     return $l
 }
 
+function Get-UltimosProyectos {
+    <#
+        El ultimo proyecto de Android y el de PHP (sus carpetas, si siguen
+        existiendo): lo que propone Intro en sus opciones. Para la pantalla
+        principal: carga solo las bases de sus librerias, donde se dice en que
+        archivo se apuntan (unos 60 ms), no las librerias enteras (medio segundo
+        cada vez que se pinta).
+    #>
+    . (Join-Path $DevKitRoot 'lib\android\Base.ps1')
+    . (Join-Path $DevKitRoot 'lib\php\Base.ps1')
+    return [PSCustomObject]@{
+        Android = Get-KitCarpetaGuardada -Archivo $AndroidUltimoProyecto
+        Php     = Get-KitCarpetaGuardada -Archivo $PhpUltimoProyecto
+    }
+}
+
+function Get-MenuLineaProyectos {
+    <#
+        La linea de los ultimos proyectos, debajo de lo instalado: el nombre de
+        su carpeta (la ruta entera sale al preguntar). Sin ninguno, nada. Cabe en
+        la pantalla: un nombre largo se corta.
+    #>
+    param($Proyectos)
+    if (-not $Proyectos -or -not ($Proyectos.Android -or $Proyectos.Php)) { return @() }
+    $cuales = @(
+        if ($Proyectos.Android) { [PSCustomObject]@{ Etiqueta = '  Android '; Nombre = (Split-Path -Leaf $Proyectos.Android) } }
+        if ($Proyectos.Php) { [PSCustomObject]@{ Etiqueta = '  PHP '; Nombre = (Split-Path -Leaf $Proyectos.Php) } })
+    # Lo que queda de las 66 columnas, a partes iguales entre los nombres que haya.
+    $cabe = [math]::Floor((66 - '   Ultimo proyecto:'.Length - (($cuales | ForEach-Object { $_.Etiqueta.Length }) | Measure-Object -Sum).Sum) / $cuales.Count)
+    $partes = @('   Ultimo proyecto:', 'DarkGray')
+    foreach ($c in $cuales) {
+        $n = if ($c.Nombre.Length -gt $cabe) { $c.Nombre.Substring(0, $cabe - 3) + '...' } else { $c.Nombre }
+        $partes += @($c.Etiqueta, 'DarkGray', $n, 'Green')
+    }
+    return @(New-MenuLinea @partes)
+}
+
 function Get-MenuLineaRepetir {
     <#
         La linea de la r (repetir la ultima opcion con las mismas respuestas),
@@ -424,14 +461,17 @@ function Get-PantallaMenu {
         letra, de que va y que numeros tiene. Antes estaban todas las opciones
         aqui: 80 lineas, mas que una ventana de consola.
     #>
-    param($Opciones, $Grupos, $Estado, $Ultima)
+    param($Opciones, $Grupos, $Estado, $Ultima, $Proyectos)
     $l = @(Get-MenuCabecera -Titulo '-   entornos de desarrollo sin admin')
 
-    # Lo instalado, arriba del todo: es la pregunta con la que uno llega.
+    # Lo instalado, arriba del todo: es la pregunta con la que uno llega. Y
+    # debajo, los proyectos de la ultima vez: lo que usara Intro en la 60 o en
+    # las de PHP, para no compilar el que no era.
     $puestos = @($Estado.Keys | Where-Object { $Estado[$_] } | Sort-Object)
     $l += New-MenuLinea ''
     if ($puestos.Count -eq 0) { $l += New-MenuLinea '   Instalado: nada todavia' 'DarkGray' }
     else { $l += New-MenuLinea '   Instalado: ' 'DarkGray' (($puestos | ForEach-Object { "$_ $($Estado[$_])" }) -join '   ') 'Green' }
+    $l += @(Get-MenuLineaProyectos -Proyectos $Proyectos)
 
     # El arranque guiado, antes que nada: en un equipo nuevo es lo unico que
     # hace falta saber, y el resto del menu se puede ignorar.
@@ -1022,7 +1062,7 @@ while ($true) {
     $lineas = if ($vista -eq 'TODAS') { Get-PantallaTodas -Opciones $opciones -Grupos $grupos -Estado $estado -Ultima $ultima }
               elseif ($vista -like 'BUSCAR:*') { Get-PantallaBusqueda -Texto $vista.Substring(7) -Opciones $opciones -Grupos $grupos -Ultima $ultima }
               elseif ($vista) { Get-PantallaGrupo -Grupo @($grupos | Where-Object { $_.Id -eq $vista })[0] -Opciones $opciones -Estado $estado -Ultima $ultima }
-              else { Get-PantallaMenu -Opciones $opciones -Grupos $grupos -Estado $estado -Ultima $ultima }
+              else { Get-PantallaMenu -Opciones $opciones -Grupos $grupos -Estado $estado -Ultima $ultima -Proyectos (Get-UltimosProyectos) }
     Clear-Host
     Write-Host ""
     Write-MenuLineas -Lineas $lineas

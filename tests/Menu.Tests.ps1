@@ -522,6 +522,60 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
     }
 }
 
+Describe "Menu: la principal dice el ultimo proyecto de Android y de PHP" {
+
+    # Lo que usara Intro en la 60 o en las de PHP, a la vista antes de entrar:
+    # para no compilar el que no era. En un %LOCALAPPDATA% de prueba.
+    $dirU = Join-Path $RaizTmp 'ultimos'
+    $android = Join-Path $dirU 'mi app android'
+    $php = Join-Path $dirU 'tienda'
+    New-Item -ItemType Directory -Path $android, $php -Force | Out-Null
+    $ladU = Join-Path $dirU 'lad'
+    New-Item -ItemType Directory -Path (Join-Path $ladU 'CriisDevKit') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $ladU 'CriisDevKit\android-proyecto.txt'), " $android `r`n")
+    [IO.File]::WriteAllText((Join-Path $ladU 'CriisDevKit\php-proyecto.txt'), $php)
+    function Principal { param($Proyectos) Get-MenuTexto (Get-PantallaMenu -Opciones $Ops -Grupos $Grupos -Estado @{} -Proyectos $Proyectos) }
+
+    It "la carpeta apuntada, si sigue existiendo; si no, o sin archivo, nada (Get-KitCarpetaGuardada)" {
+        Get-KitCarpetaGuardada -Archivo (Join-Path $ladU 'CriisDevKit\android-proyecto.txt') | Should Be $android
+        $x = Join-Path $dirU 'apunta-a-nada.txt'
+        [IO.File]::WriteAllText($x, (Join-Path $dirU 'se-fue'))
+        Get-KitCarpetaGuardada -Archivo $x | Should BeNullOrEmpty
+        Get-KitCarpetaGuardada -Archivo (Join-Path $dirU 'no-hay.txt') | Should BeNullOrEmpty
+    }
+
+    It "se leen de donde los apuntan sus librerias (Get-UltimosProyectos)" {
+        $antes = $env:LOCALAPPDATA
+        try { $env:LOCALAPPDATA = $ladU; $u = Get-UltimosProyectos } finally { $env:LOCALAPPDATA = $antes }
+        "$($u.Android)|$($u.Php)" | Should Be "$android|$php"
+    }
+
+    It "la principal los ensena por su nombre, debajo de lo instalado; sin ninguno, nada" {
+        Principal ([PSCustomObject]@{ Android = $android; Php = $php }) | Should Match '(?m)^   Instalado: nada todavia\n   Ultimo proyecto:  Android mi app android  PHP tienda$'
+        Principal ([PSCustomObject]@{ Android = $null; Php = $php }) | Should Match '(?m)^   Ultimo proyecto:  PHP tienda$'
+        Principal ([PSCustomObject]@{ Android = $null; Php = $null }) | Should Not Match 'Ultimo proyecto'
+        Principal $null | Should Not Match 'Ultimo proyecto'
+        # Dos nombres largos se cortan, a partes iguales: la principal cabe en 66.
+        $largo = Principal ([PSCustomObject]@{ Android = 'C:\p\un-proyecto-de-nombre-larguisimo'; Php = 'C:\p\otro-proyecto-de-nombre-larguisimo' })
+        @($largo -split "`n" | Where-Object { $_.Length -gt 66 }).Count | Should Be 0
+        $largo | Should Match 'Android un-proyecto-\.\.\.  PHP otro-proyect\.\.\.'
+        # Con uno solo hay sitio para mas: uno de 16 letras sale entero.
+        Principal ([PSCustomObject]@{ Android = 'C:\p\apkmenuejemplo123'; Php = $null }) | Should Match '(?m)^   Ultimo proyecto:  Android apkmenuejemplo123$'
+        $solo = Principal ([PSCustomObject]@{ Android = 'C:\p\un-proyecto-de-nombre-larguisimo-de-verdad-de-verdad'; Php = $null })
+        @($solo -split "`n" | Where-Object { $_.Length -gt 66 }).Count | Should Be 0
+    }
+
+    It "de verdad: el menu los ensena al abrirse" {
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = $ladU; $env:CRIISDEVKIT_NOLOG = '1'
+            $o = ("q`r`n") | & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Menu.ps1') 2>&1 | Out-String
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+        $o | Should Match 'Ultimo proyecto:  Android mi app android  PHP tienda'
+    }
+}
+
 Describe "Menu: sin telefono abierto, ofrece abrir el emulador" {
 
     . (Join-Path $KitRoot 'lib\Android.ps1')
