@@ -507,16 +507,6 @@ function Limit-DownloadCache {
     }
 }
 
-function Get-DownloadCacheInfo {
-    <# Cuantos archivos y cuanto ocupa la cache, para Doctor. #>
-    $todo = @(Get-ChildItem -LiteralPath $KitDownloadCache -File -ErrorAction SilentlyContinue)
-    return [PSCustomObject]@{
-        Carpeta  = $KitDownloadCache
-        Archivos = $todo.Count
-        Bytes    = [long](($todo | Measure-Object -Property Length -Sum).Sum)
-    }
-}
-
 function Get-HashAlgoByLength {
     <# El algoritmo por la longitud del hash en hex: SHA-512 (128), SHA-1 (40),
        o SHA-256 por defecto (64). Una sola fuente para toda la cache. #>

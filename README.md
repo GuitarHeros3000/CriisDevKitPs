@@ -179,7 +179,7 @@ CriisDevKitPs/
 ├── lib/                     La libreria, un archivo por responsabilidad
 │   ├── Common.ps1           Rutas base y carga de los demas (es el unico que
 │   │                        cargan los scripts; los otros salen de aqui)
-│   ├── Log.ps1              Registro en archivo y en consola
+│   ├── Log.ps1              Registro, informes y lo que se guarda en %LOCALAPPDATA%
 │   ├── Arch.ps1             x64 o arm64, y como lo llama cada fuente
 │   ├── Proxy.ps1            Proxy corporativo y espejo interno
 │   ├── Download.ps1         Descargas, checksums, firmas, reintentos

@@ -66,6 +66,91 @@ function Remove-OldKitLogs {
     }
 }
 
+# --------------------------------------------------------------------------
+# Lo que el kit guarda en %LOCALAPPDATA%\CriisDevKit
+# --------------------------------------------------------------------------
+#
+# Que es cada cosa y si se puede borrar sin perder nada (Regenerable: se vuelve
+# a bajar o a calcular cuando haga falta). Lo usa Doctor para decir cuanto ocupa
+# y, con -Fix, liberar lo regenerable. Lo que no esta aqui (ajustes del kit en
+# archivos sueltos, la CA de la empresa...) va junto como "lo demas" y nunca se
+# borra. Una carpeta nueva del kit tiene que entrar aqui: lo vigila una prueba.
+$KitDatosDir = Join-Path $env:LOCALAPPDATA 'CriisDevKit'
+$KitDatosLocales = @(
+    [PSCustomObject]@{ Nombre = 'descargas';           Que = 'Cache de descargas';        Nota = 'se vuelve a bajar si hace falta';                     Regenerable = $true }
+    [PSCustomObject]@{ Nombre = 'android-index-cache'; Que = 'Indice del SDK de Android'; Nota = 'se vuelve a bajar';                                   Regenerable = $true }
+    [PSCustomObject]@{ Nombre = 'android-apk-badging'; Que = 'Lo leido de cada APK';      Nota = 'se vuelve a leer';                                    Regenerable = $true }
+    [PSCustomObject]@{ Nombre = 'cacert-cache';        Que = 'Certificados raiz de PHP';  Nota = 'se vuelven a bajar';                                  Regenerable = $true }
+    [PSCustomObject]@{ Nombre = 'android-avd';         Que = 'Telefonos virtuales';       Nota = 'tuyos, con sus apps y datos (se borran desde la 71)'; Regenerable = $false }
+    [PSCustomObject]@{ Nombre = 'android-keystore';    Que = 'Clave de firma de pruebas'; Nota = 'la de las APK que firmo el kit (73)';                 Regenerable = $false }
+    [PSCustomObject]@{ Nombre = 'kit-anterior';        Que = 'Version anterior del kit';  Nota = 'para volver atras';                                   Regenerable = $false }
+    [PSCustomObject]@{ Nombre = 'logs';                Que = 'Registro de ejecuciones';   Nota = 'los 200 ultimos';                                     Regenerable = $false }
+    [PSCustomObject]@{ Nombre = 'informes';            Que = 'Informes para tickets';     Nota = 'los 20 ultimos de cada tipo';                         Regenerable = $false }
+    [PSCustomObject]@{ Nombre = 'path-backups';        Que = 'Copias del PATH';           Nota = 'una por cada cambio';                                 Regenerable = $false }
+    [PSCustomObject]@{ Nombre = 'estilo-copias';       Que = 'Copias de antes del estilo'; Nota = 'tus archivos antes de arreglarlos (91)';             Regenerable = $false }
+)
+
+function Get-KitTamano {
+    <# Lo que ocupa un archivo, o una carpeta con todo lo que lleva dentro, en bytes. #>
+    param([Parameter(Mandatory=$true)][string]$Ruta)
+    return [long](@(Get-ChildItem -LiteralPath $Ruta -Recurse -File -Force -ErrorAction SilentlyContinue) | Measure-Object -Property Length -Sum).Sum
+}
+
+function Format-KitTamano {
+    <# Un tamano para leerlo: 7,7 GB, 550 MB, 12 KB. #>
+    param([long]$Bytes)
+    if ($Bytes -ge 1GB) { return ('{0:N1} GB' -f ($Bytes / 1GB)) }
+    if ($Bytes -ge 1MB) { return ('{0:N0} MB' -f ($Bytes / 1MB)) }
+    return ('{0:N0} KB' -f [math]::Ceiling($Bytes / 1KB))
+}
+
+function Get-KitDatosLocales {
+    <#
+        Lo que hay en -Base (la carpeta del kit en %LOCALAPPDATA%): una fila por
+        cosa de $KitDatosLocales que exista, con Nombre, Que, Nota, Regenerable,
+        Ruta y Bytes; y una ultima, "Lo demas", con lo que no esta en la lista.
+    #>
+    param([string]$Base = $KitDatosDir)
+    if (-not (Test-Path -LiteralPath $Base)) { return @() }
+    $filas = @()
+    foreach ($c in $KitDatosLocales) {
+        $ruta = Join-Path $Base $c.Nombre
+        if (-not (Test-Path -LiteralPath $ruta)) { continue }
+        $filas += [PSCustomObject]@{ Nombre = $c.Nombre; Que = $c.Que; Nota = $c.Nota; Regenerable = $c.Regenerable; Ruta = $ruta; Bytes = (Get-KitTamano -Ruta $ruta) }
+    }
+    $nombres = @($KitDatosLocales | ForEach-Object { $_.Nombre })
+    $resto = @(Get-ChildItem -LiteralPath $Base -Force -ErrorAction SilentlyContinue | Where-Object { $nombres -notcontains $_.Name })
+    if ($resto.Count) {
+        $b = [long](($resto | ForEach-Object { Get-KitTamano -Ruta $_.FullName }) | Measure-Object -Sum).Sum
+        $filas += [PSCustomObject]@{ Nombre = $null; Que = 'Lo demas'; Nota = 'ajustes del kit y la CA de la empresa'; Regenerable = $false; Ruta = $null; Bytes = $b }
+    }
+    return $filas
+}
+
+function Clear-KitDatosRegenerables {
+    <#
+        Vacia lo regenerable de -Base (las filas de Get-KitDatosLocales con
+        Regenerable): lo de dentro, no la carpeta. Nada mas: ni telefonos, ni la
+        clave de firma, ni informes, ni copias. Lo que no se puede borrar (en
+        uso) se queda. Devuelve los bytes que libero.
+
+        Un enlace (junction) dentro ni se toca. Remove-Item de PowerShell 5.1
+        borra el enlace y no lo de fuera (comprobado), pero no todas las
+        versiones se han portado igual, y borrar a traves de un enlace no tiene
+        vuelta atras.
+    #>
+    param([string]$Base = $KitDatosDir)
+    [long]$libres = 0
+    foreach ($f in @(Get-KitDatosLocales -Base $Base | Where-Object { $_.Regenerable })) {
+        foreach ($x in @(Get-ChildItem -LiteralPath $f.Ruta -Force -ErrorAction SilentlyContinue)) {
+            if ($x.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            $b = Get-KitTamano -Ruta $x.FullName
+            try { Remove-Item -LiteralPath $x.FullName -Recurse -Force -ErrorAction Stop; $libres += $b } catch { }
+        }
+    }
+    return $libres
+}
+
 function Start-KitLog {
     <#
     .SYNOPSIS

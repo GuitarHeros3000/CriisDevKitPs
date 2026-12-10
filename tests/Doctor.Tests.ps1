@@ -26,6 +26,8 @@ $KitRoot = Split-Path -Parent $PSScriptRoot
 $KitInformesDirReal = $KitInformesDir
 $InformesTmp = Join-Path ([IO.Path]::GetTempPath()) ("informes-" + [Guid]::NewGuid().ToString('N'))
 $KitInformesDir = $InformesTmp
+# Lo mismo con la carpeta del kit en %LOCALAPPDATA%: de ella se libera la cache.
+$KitDatosDir = Join-Path $InformesTmp 'datos-por-defecto'
 
 function Reset-Doctor {
     $script:JsonSections = @()
@@ -193,6 +195,110 @@ Describe "Doctor -Json" {
     }
 
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+}
+
+Describe "Lo que el kit guarda en este equipo (%LOCALAPPDATA%)" {
+
+    # Una carpeta del kit de mentira, con un poco de todo.
+    function Nueva-Base {
+        $b = Join-Path $InformesTmp ("datos-" + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+        $archivos = [ordered]@{
+            'descargas\aaa-node.zip' = 3000; 'descargas\bbb-jdk.zip' = 2000; 'android-index-cache\repo.xml' = 500
+            'android-avd\kit-api34.avd\userdata.img' = 9000; 'android-keystore\kit-test.jks' = 100
+            'logs\a.log' = 10; 'informes\doctor-20261201-120000.md' = 10; 'activate.cmd' = 40; 'corp-ca.pem' = 60
+        }
+        foreach ($k in $archivos.Keys) {
+            $f = Join-Path $b $k
+            New-Item -ItemType Directory -Path (Split-Path -Parent $f) -Force | Out-Null
+            [IO.File]::WriteAllBytes($f, (New-Object byte[] $archivos[$k]))
+        }
+        return $b
+    }
+
+    It "que es cada cosa, cuanto ocupa y si se vuelve a bajar; lo que no esta en la lista va como 'lo demas'" {
+        $b = Nueva-Base
+        $f = @(Get-KitDatosLocales -Base $b)
+        (@($f | ForEach-Object { "$($_.Que)=$($_.Bytes)/$($_.Regenerable)" }) -join ' | ') |
+            Should Be 'Cache de descargas=5000/True | Indice del SDK de Android=500/True | Telefonos virtuales=9000/False | Clave de firma de pruebas=100/False | Registro de ejecuciones=10/False | Informes para tickets=10/False | Lo demas=100/False'
+        @(Get-KitDatosLocales -Base (Join-Path $b 'no-existe')).Count | Should Be 0
+    }
+
+    It "liberar vacia solo lo que se vuelve a bajar: ni telefonos, ni la clave de firma, ni lo demas" {
+        $b = Nueva-Base
+        Clear-KitDatosRegenerables -Base $b | Should Be 5500
+        $quedan = @(Get-ChildItem -LiteralPath $b -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($b.Length + 1) } | Sort-Object)
+        $quedan -join ' ' | Should Be 'activate.cmd android-avd\kit-api34.avd\userdata.img android-keystore\kit-test.jks corp-ca.pem informes\doctor-20261201-120000.md logs\a.log'
+        # Las carpetas se quedan (vacias): las vuelve a llenar quien las usa.
+        Test-Path -LiteralPath (Join-Path $b 'descargas') | Should Be $true
+    }
+
+    It "un enlace dentro de la cache no se sigue: lo de fuera no se borra" {
+        $b = Nueva-Base
+        $fuera = Join-Path $InformesTmp ("fuera-" + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+        New-Item -ItemType Directory -Path $fuera -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $fuera 'importante.txt'), 'x')
+        cmd /c mklink /J "$(Join-Path $b 'descargas\enlace')" "$fuera" | Out-Null
+        Test-Path -LiteralPath (Join-Path $b 'descargas\enlace\importante.txt') | Should Be $true
+        [void](Clear-KitDatosRegenerables -Base $b)
+        Test-Path -LiteralPath (Join-Path $fuera 'importante.txt') | Should Be $true
+        cmd /c rmdir "$(Join-Path $b 'descargas\enlace')" | Out-Null
+    }
+
+    Context "en el Doctor" {
+        Mock Write-Host { }
+
+        It "dice cuanto ocupa y en que; con mas de $([math]::Round($KitLiberarDesde / 1GB)) GB que se vuelven a bajar, -Fix ofrece liberarlos" {
+            Reset-Doctor
+            $b = Nueva-Base
+            # El umbral, aqui en bytes: la prueba no escribe gigas.
+            $KitLiberarDesde = 4000
+            Test-KitDatosLocales -Base $b
+            $s = $script:JsonSections[-1]
+            "$($s.titulo)|$($s.comprobaciones[0].etiqueta)" | Should Be 'Lo que el kit guarda en este equipo|Ocupa'
+            # Lo que mas ocupa, primero.
+            $s.comprobaciones[0].detalles[0] | Should Match 'Telefonos virtuales: tuyos'
+            @($script:Fixes | Where-Object { $_.Description -like 'liberar *' }).Count | Should Be 1
+            # Y la reparacion, de verdad.
+            $f = @($script:Fixes)[-1]; $a = $f.Arguments
+            Mock Write-Log { }
+            & $f.Action @a
+            @(Get-ChildItem -LiteralPath (Join-Path $b 'descargas') -Force).Count | Should Be 0
+            Test-Path -LiteralPath (Join-Path $b 'android-keystore\kit-test.jks') | Should Be $true
+        }
+
+        It "por debajo del umbral lo dice, pero no lo ofrece" {
+            Reset-Doctor
+            $b = Nueva-Base
+            $KitLiberarDesde = 1GB
+            Test-KitDatosLocales -Base $b
+            $script:Fixes.Count | Should Be 0
+            (@($script:JsonSections[-1].comprobaciones | Where-Object { $_.etiqueta -eq 'Se puede liberar' })[0]).valor | Should Match 'no merece la pena'
+        }
+
+        It "el Doctor lo comprueba (despues del PATH), y la seccion del PATH ya no lo repite" {
+            (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Doctor-Env.ps1') -Raw) | Should Match 'Test-PathConflicts\r?\nTest-KitDatosLocales'
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $KitRoot 'lib\Doctor.ps1'), [ref]$null, [ref]$null)
+            $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-UserPath' }, $true)
+            $fn.Extent.Text | Should Not Match 'KitLogDir|DownloadCache|path-backups'
+        }
+    }
+
+    # Una carpeta nueva del kit que no este en la lista saldria como "lo demas":
+    # ni se diria que es, ni se sabria si se puede liberar.
+    It "toda carpeta que el kit crea en %LOCALAPPDATA%\CriisDevKit esta en la lista" {
+        $nombres = @($KitDatosLocales | ForEach-Object { $_.Nombre })
+        $vistos = @{}
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib'), (Join-Path $KitRoot 'scripts') -Filter *.ps1 -Recurse -File)) {
+            # El nombre, con su extension si la tiene (no el punto de una frase).
+            foreach ($m in [regex]::Matches([IO.File]::ReadAllText($f.FullName), "LOCALAPPDATA[^\r\n]*?CriisDevKit\\([\w-]+(?:\.[A-Za-z]+)?)")) { $vistos[$m.Groups[1].Value] = $f.Name }
+        }
+        $vistos.Count | Should BeGreaterThan 10
+        # Los archivos sueltos (con extension) son ajustes: van en "lo demas".
+        $carpetas = @($vistos.Keys | Where-Object { $_ -notmatch '\.\w+$' } | Sort-Object)
+        @($carpetas | Where-Object { $nombres -notcontains $_ }) -join ', ' | Should Be ''
+        # Y al reves: nada en la lista que el kit ya no use.
+        @($nombres | Where-Object { $carpetas -notcontains $_ }) -join ', ' | Should Be ''
+    }
 }
 
 Describe "El registro: se quedan los 200 ultimos" {

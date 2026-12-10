@@ -21,7 +21,9 @@
 .PARAMETER Fix
     Repara lo que se pueda arreglar sin descargar nada: shells que faltan,
     ._pth sin parchear, entradas muertas o duplicadas del PATH y JAVA_HOME
-    apuntando a una carpeta borrada. SIN este parametro, Doctor no toca nada.
+    apuntando a una carpeta borrada. Y, si pasa de 1 GB, libera lo que el kit
+    guarda en %LOCALAPPDATA% y se vuelve a bajar (la cache de descargas). SIN
+    este parametro, Doctor no toca nada.
 .PARAMETER Force
     Con -Fix, no pide confirmacion.
 .PARAMETER Lock
@@ -130,6 +132,7 @@ Test-PortableApps
 Test-VCRuntimes
 Test-UserPath
 Test-PathConflicts
+Test-KitDatosLocales
 
 Write-Host ""
 Write-Host "============================================" -ForegroundColor Cyan
