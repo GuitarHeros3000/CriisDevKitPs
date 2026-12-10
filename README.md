@@ -157,6 +157,10 @@ que hereda su salida, sus confirmaciones y sus codigos de error. Y la lista de
 runtimes sale del **catalogo**: uno nuevo aparece en el menu por el hecho de estar
 ahi. Los `.bat` sueltos siguen funcionando igual; el menu es un atajo, no una capa.
 
+**Ctrl+C para el comando, no el menu**: el registro de la app, el servidor de PHP, la
+consola del framework... Windows pregunta una vez "Desea terminar el trabajo por
+lotes" (es el `.bat` del comando, igual que lanzado a mano) y se vuelve al menu.
+
 Es de consola a proposito, aunque una ventana seria posible sin instalar nada
 (WinForms viene con Windows). La salida del kit lleva color, progreso y el informe
 del `Doctor`: una GUI tendria que capturarla y repintarla, y **eso es la mayor parte

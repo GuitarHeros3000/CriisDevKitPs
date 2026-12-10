@@ -723,6 +723,77 @@ function Read-OpcionAjustesAndroid {
     if ($el.PideIdioma) { '-Idioma', (Read-Texto -Prompt "Idioma (p. ej. ar, en-US, fr; 'sistema' = el del telefono)" -Obligatoria) }
 }
 
+function Initialize-MenuCtrlC {
+    <#
+        Ctrl+C mientras corre un comando es para el comando (parar el registro,
+        el servidor de PHP...), no para el menu. Sin esto, Windows lo manda a
+        todos los procesos de la ventana: el comando paraba, pero PowerShell
+        paraba tambien el menu, y Menu.bat preguntaba dos veces "Desea terminar
+        el trabajo por lotes" antes de cerrar la ventana.
+
+        Un manejador propio, registrado despues del de PowerShell (asi se le
+        llama antes): mientras Activo, se queda con el Ctrl+C y apunta que lo
+        hubo (Visto, ver Close-MenuBat). Fuera de un comando no lo toca: Ctrl+C
+        en el menu sale, como siempre. En C# y no en PowerShell: Windows llama
+        al manejador desde otro hilo, sin un PowerShell en el que ejecutarlo.
+    #>
+    if (-not ('CriisDevKitMenuCtrlC' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class CriisDevKitMenuCtrlC {
+    delegate bool Manejador(uint tipo);
+    [DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(Manejador h, bool add);
+    static readonly Manejador manejador = Atender;
+    static bool instalado;
+    public static volatile bool Activo;
+    public static volatile bool Visto;
+    // 0 = Ctrl+C, 1 = Ctrl+Inter. Cerrar la ventana o apagar (2, 5, 6) siguen su curso.
+    public static bool Atender(uint tipo) {
+        if (tipo > 1 || !Activo) { return false; }
+        Visto = true;
+        return true;
+    }
+    public static void Instalar() {
+        if (instalado) { return; }
+        instalado = SetConsoleCtrlHandler(manejador, true);
+    }
+}
+'@
+    }
+    [CriisDevKitMenuCtrlC]::Instalar()
+}
+
+function Close-MenuBat {
+    <#
+        Al salir del menu, si alguna vez se paro un comando con Ctrl+C: Windows
+        tambien se lo mando a Menu.bat, y al acabar el menu preguntaria "Desea
+        terminar el trabajo por lotes (S/N)?". Contestarle no se puede (la letra
+        depende del idioma de Windows), asi que se cierra Menu.bat, que ya no
+        tiene nada que hacer. Solo si es el que lanzo este menu (cmd /c
+        ...\Menu.bat): una terminal abierta a mano no se toca nunca.
+    #>
+    if (-not ('CriisDevKitMenuCtrlC' -as [type]) -or -not [CriisDevKitMenuCtrlC]::Visto) { return }
+    try {
+        $yo = Get-CimInstance Win32_Process -Filter "ProcessId=$PID"
+        $padre = Get-CimInstance Win32_Process -Filter "ProcessId=$($yo.ParentProcessId)"
+        if ($padre -and $padre.Name -eq 'cmd.exe' -and (Test-LanzadoPorMenuBat -Linea $padre.CommandLine)) {
+            Stop-Process -Id $padre.ProcessId -Force -ErrorAction SilentlyContinue
+        }
+    }
+    catch { }
+}
+
+function Test-LanzadoPorMenuBat {
+    <#
+        Si la linea de un cmd es la de ejecutar Menu.bat y salir (cmd /c
+        ...\Menu.bat): con doble clic, o desde PowerShell. Una terminal de cmd
+        abierta a mano ("cmd.exe", sin /c) ejecuta Menu.bat dentro y no es esto.
+    #>
+    param([AllowEmptyString()][string]$Linea)
+    return ("$Linea" -match '(?i)\s/c\s.*\\Menu\.bat\b')
+}
+
 function Invoke-Opcion {
     <#
         Ejecuta la opcion elegida: pregunta lo que diga la opcion (Get-Opciones)
@@ -781,7 +852,11 @@ function Invoke-Opcion {
     # Se llama al .bat y no al .ps1 para que el comando sea EXACTAMENTE el que
     # se usaria a mano: mismo pause, mismo codigo de salida, misma salida.
     # CRIISDEVKIT_NOPAUSE no se define: aqui el pause es util, deja leer.
-    & $bat @argumentos
+    # Mientras, Ctrl+C es para el comando y no para el menu (Initialize-MenuCtrlC).
+    Initialize-MenuCtrlC
+    [CriisDevKitMenuCtrlC]::Activo = $true
+    try { & $bat @argumentos }
+    finally { [CriisDevKitMenuCtrlC]::Activo = $false }
 
     if ($carpetaPhp) { Set-PhpLastProject -Ruta $carpetaPhp }
 }
@@ -831,3 +906,5 @@ while ($true) {
     Write-Host ""
     Read-Host "   Pulsa Intro para volver al menu" | Out-Null
 }
+
+Close-MenuBat
