@@ -160,6 +160,10 @@ ahi. Los `.bat` sueltos siguen funcionando igual; el menu es un atajo, no una ca
 Al acabar cada opcion, una linea dice como termino (**bien**, **con error** y su
 codigo, o **cortado con Ctrl+C**) y una sola pausa deja leerlo antes de volver.
 
+Las de Android que trabajan con un telefono ya abierto (el registro, una captura, los
+ajustes...), si no hay ninguno, preguntan **"Lo abro ahora? [S/n]"**: con Intro abren
+el emulador y siguen.
+
 **Ctrl+C para el comando, no el menu**: el registro de la app, el servidor de PHP, la
 consola del framework... Windows pregunta una vez "Desea terminar el trabajo por
 lotes" (es el `.bat` del comando, igual que lanzado a mano) y se vuelve al menu.

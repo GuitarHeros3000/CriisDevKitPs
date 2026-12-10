@@ -172,6 +172,11 @@ falta:
   las build-tools, el emulador y una imagen `default` x86 de esa Api, el kit **no baja
   nada**, compila contra ese SDK y monta el telefono sobre su imagen. Y que con
   `-SinSdkExterno` vuelve a bajar el suyo. El kit nunca escribe dentro del SDK externo.
+- **Abrir el telefono desde el menu.** Con el emulador cerrado y sin movil, la 63 (o la
+  66-70) pregunta "Lo abro ahora? [S/n]"; con Intro abre el emulador, espera a que
+  arranque y sigue con la opcion. Cubierto por pruebas con mutacion (la comprobacion
+  con `ADB_MDNS=0`, el orden, la n y un emulador que no abre), pero aqui no hay SDK:
+  falta verlo de verdad, y que no salte el aviso del cortafuegos.
 
 ```powershell
 .\bin\start\Start-AndroidApp.bat -Path C:\ruta\del\proyecto
