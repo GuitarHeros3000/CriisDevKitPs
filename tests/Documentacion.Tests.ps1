@@ -41,10 +41,9 @@ function Get-PantallasDelMenu {
         sacan solo sus funciones (Get-TextoDeFunciones) y se ejecutan: los Setup
         no estan escritos en Menu.ps1, los numera un bucle sobre el catalogo.
     #>
-    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @(
-        'Get-Grupos', 'Get-Opciones', 'New-MenuLinea', 'Get-MenuTexto', 'Get-MenuCabecera', 'Format-Opcion',
-        'Get-MenuLineasGrupo', 'Get-PantallaMenu', 'Get-PantallaTodas',
-        'ConvertTo-MenuBusqueda', 'Get-MenuPalabras', 'Find-OpcionesMenu', 'Get-PantallaBusqueda'))))
+    # Todas las del menu: con una lista a mano, una funcion nueva que usan las
+    # pantallas (la de la r) rompia esta prueba sin tocarla.
+    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres (Get-FuncionesDeScript -Script 'Menu.ps1'))))
     $o = @(Get-Opciones); $g = @(Get-Grupos); $e = @{ python = '3.12' }
     return [PSCustomObject]@{
         Principal = Get-MenuTexto (Get-PantallaMenu -Opciones $o -Grupos $g -Estado $e)

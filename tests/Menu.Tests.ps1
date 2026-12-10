@@ -20,11 +20,11 @@ $RaizTmp = Join-Path ([IO.Path]::GetTempPath()) ("menu-" + [Guid]::NewGuid().ToS
 
 Describe "Menu: las opciones y los grupos" {
 
-    It "cada opcion tiene su numero, y cada grupo su letra (que no es la t ni la q)" {
+    It "cada opcion tiene su numero, y cada grupo su letra (que no es la t, la q ni la r)" {
         @($Ops | ForEach-Object { $_.Num } | Sort-Object -Unique).Count | Should Be $Ops.Count
         $letras = @($Grupos | ForEach-Object { $_.Letra })
         @($letras | Sort-Object -Unique).Count | Should Be $letras.Count
-        @($letras | Where-Object { $_ -in @('t', 'q') }).Count | Should Be 0
+        @($letras | Where-Object { $_ -in @('t', 'q', 'r') }).Count | Should Be 0
     }
 
     # Un numero retirado (la 37) cuenta como ocupado: el de despues no se mueve.
@@ -114,6 +114,25 @@ Describe "Menu: las pantallas" {
             Should Match '(?m)^     1  Python     \[3\.12\]\s+6  Maven$'
     }
 
+    # Solo cuando ya se ejecuto alguna: las pantallas del README (sin ninguna)
+    # no cambian.
+    It "con una opcion ya ejecutada, todas las pantallas ofrecen la r; sin ninguna, no" {
+        $o66 = @($Ops | Where-Object { $_.Num -eq 66 })[0]
+        # El texto de cada pantalla (una cadena cada una: las lineas sueltas se juntarian).
+        $textos = @(
+            (Get-MenuTexto (Get-PantallaMenu -Opciones $Ops -Grupos $Grupos -Estado $estado -Ultima $o66))
+            (Get-MenuTexto (Get-PantallaGrupo -Grupo (Get-GrupoMenu 'PHP') -Opciones $Ops -Estado $estado -Ultima $o66))
+            (Get-MenuTexto (Get-PantallaTodas -Opciones $Ops -Grupos $Grupos -Estado $estado -Ultima $o66))
+            (Get-MenuTexto (Get-PantallaBusqueda -Texto 'log' -Opciones $Ops -Grupos $Grupos -Ultima $o66)))
+        $textos.Count | Should Be 4
+        foreach ($t in $textos) { $t | Should Match '(?m)^     r  Repetir la 66 \(Captura o video de la pantalla\)$' }
+        Get-MenuTexto (Get-PantallaMenu -Opciones $Ops -Grupos $Grupos -Estado $estado) | Should Not Match 'Repetir'
+        # Un texto largo se corta: la principal cabe en 66 columnas.
+        $largo = Get-MenuTexto (Get-PantallaMenu -Opciones $Ops -Grupos $Grupos -Estado $estado -Ultima @($Ops | Where-Object { $_.Num -eq 86 })[0])
+        @($largo -split "`n" | Where-Object { $_.Length -gt 66 }).Count | Should Be 0
+        $largo | Should Match '(?m)^     r  Repetir la 86 \(Consola del framework.*\)$'
+    }
+
     It "todas: cada opcion una vez, y cada grupo con su letra" {
         $t = Get-MenuTexto (Get-PantallaTodas -Opciones $Ops -Grupos $Grupos -Estado $estado)
         foreach ($o in $Ops) { "$($o.Num)=$(([regex]::Matches($t, "(?m)(^|\s)$($o.Num)  $([regex]::Escape($o.Texto))")).Count)" | Should Be "$($o.Num)=1" }
@@ -144,6 +163,10 @@ Describe "Menu: lo que se escribe" {
         (Eleccion '88' 'ANDROID').Opcion.Bat | Should Be 'Start-PhpTest.bat'
         (Eleccion '0').Opcion.Bat | Should Be 'Empezar.bat'
         (Eleccion '07').Opcion.Num | Should Be 7
+    }
+
+    It "r repite la ultima, desde cualquier pantalla" {
+        "$((Eleccion 'r').Accion)|$((Eleccion ' R ' 'ANDROID').Accion)|$((Eleccion 'repetir' 'BUSCAR:log').Accion)" | Should Be 'repetir|repetir|repetir'
     }
 
     It "q sale y t las ensena todas" {
@@ -461,6 +484,29 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
             (Opcion -Num 73 -Contesta @('') -UltimoAndroid $proy).Corrio | Should Be $false
         }
 
+        # La r: lo de la ultima vez, sin preguntar nada (ni una respuesta mas).
+        It "repetir: la misma opcion con los mismos argumentos, sin preguntar" {
+            Opcion -Num 66 -Contesta @('v', '10') | Out-Null
+            "$($script:MenuUltima.Op.Num)|$($script:MenuUltima.Argumentos -join '|')" | Should Be '66|-Video|-Segundos|10'
+            $script:Respuestas = @('no deberia leerse'); Remove-Item -LiteralPath $ecoArch -ErrorAction SilentlyContinue
+            $antes = $env:LOCALAPPDATA
+            try { $env:LOCALAPPDATA = $lad; $env:ECO = $ecoArch; Invoke-Opcion -Op $script:MenuUltima.Op -Estado @{} -Repetir $script:MenuUltima.Argumentos | Out-Null }
+            finally { $env:LOCALAPPDATA = $antes; Remove-Item Env:\ECO -ErrorAction SilentlyContinue }
+            @(Get-Content -LiteralPath $ecoArch | Where-Object { $_ -like 'ARG *' } | ForEach-Object { $_.Substring(4) }) -join '|' | Should Be '-Video|-Segundos|10'
+            @($script:Respuestas).Count | Should Be 1
+        }
+
+        It "repetir la 20 abre el shell del mismo runtime; y una opcion cancelada no cuenta como la ultima" {
+            Opcion -Num 20 -Contesta @('1') -Estado @{ python = '3.12' } | Out-Null
+            $script:BatPedido = $null
+            $antes = $env:LOCALAPPDATA
+            try { $env:LOCALAPPDATA = $lad; $env:ECO = $ecoArch; Invoke-Opcion -Op $script:MenuUltima.Op -Estado @{ python = '3.12' } -Repetir $script:MenuUltima.Argumentos | Out-Null }
+            finally { $env:LOCALAPPDATA = $antes; Remove-Item Env:\ECO -ErrorAction SilentlyContinue }
+            $script:BatPedido | Should Be 'Start-PythonEnv.bat'
+            Opcion -Num 44 -Contesta @('') | Out-Null
+            $script:MenuUltima.Op.Num | Should Be 20
+        }
+
         # La 20 decide su .bat al preguntar (el shell del runtime elegido). Sobre
         # una copia: si cambiara la fila, la lista del menu se quedaria con el
         # de la ultima vez.
@@ -766,6 +812,18 @@ Describe "Menu: de verdad, con lo que se escribe por la entrada" {
         $LASTEXITCODE | Should Be 1
         $o | Should Match 'Termino con error \(codigo 1\)'
         $o | Should Not Match 'Presione una tecla|Press any key'
+    }
+
+    # La r antes de nada lo dice; despues de una opcion de verdad (la 52 con un
+    # .exe que no existe: falla enseguida sin tocar nada), la repite sin
+    # volver a preguntar la ruta.
+    It "la r: sin nada que repetir lo dice; despues repite la ultima sin preguntar" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $o = ("r`r`n52`r`nC:\no\existe\nada.exe`r`n`r`nr`r`n`r`nq`r`n") | & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Menu.ps1') 2>&1 | Out-String
+        $o | Should Match 'Todavia no has ejecutado ninguna opcion'
+        $o | Should Match 'Repitiendo la 52 \(Por que no arranca un programa\), con las mismas respuestas'
+        ([regex]::Matches($o, 'No existe: C:\\no\\existe\\nada\.exe')).Count | Should Be 2
+        $o | Should Match 'r  Repetir la 52'
     }
 
     It "una palabra busca, Intro vuelve, y lo que no se encuentra lo dice" {

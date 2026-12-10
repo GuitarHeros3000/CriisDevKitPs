@@ -406,13 +406,25 @@ function Get-MenuLineasGrupo {
     return $l
 }
 
+function Get-MenuLineaRepetir {
+    <#
+        La linea de la r (repetir la ultima opcion con las mismas respuestas),
+        solo si ya se ejecuto alguna. Cabe en la pantalla: un texto largo se corta.
+    #>
+    param($Ultima)
+    if (-not $Ultima) { return @() }
+    $linea = "     r  Repetir la $($Ultima.Num) ($($Ultima.Texto))"
+    if ($linea.Length -gt 66) { $linea = $linea.Substring(0, 62) + '...)' }
+    return @(New-MenuLinea $linea 'DarkGray')
+}
+
 function Get-PantallaMenu {
     <#
         La pantalla principal: lo instalado, el 0 y una linea por grupo, con su
         letra, de que va y que numeros tiene. Antes estaban todas las opciones
         aqui: 80 lineas, mas que una ventana de consola.
     #>
-    param($Opciones, $Grupos, $Estado)
+    param($Opciones, $Grupos, $Estado, $Ultima)
     $l = @(Get-MenuCabecera -Titulo '-   entornos de desarrollo sin admin')
 
     # Lo instalado, arriba del todo: es la pregunta con la que uno llega.
@@ -435,6 +447,7 @@ function Get-PantallaMenu {
         $l += New-MenuLinea "     $($g.Letra)  " 'Cyan' $g.Nombre.PadRight(10) 'Yellow' $g.Resumen.PadRight(40) '' $rango.PadLeft(5) 'DarkGray'
     }
     $l += New-MenuLinea ''
+    $l += @(Get-MenuLineaRepetir -Ultima $Ultima)
     $l += New-MenuLinea '     t  Todas las opciones          q  Salir' 'DarkGray'
     $l += New-MenuLinea ''
     return $l
@@ -442,11 +455,12 @@ function Get-PantallaMenu {
 
 function Get-PantallaGrupo {
     <# La pantalla de un grupo: sus opciones, y como volver. #>
-    param($Grupo, $Opciones, $Estado)
+    param($Grupo, $Opciones, $Estado, $Ultima)
     $l = @(Get-MenuCabecera -Titulo ">   $($Grupo.Nombre)")
     $l += New-MenuLinea ''
     $l += @(Get-MenuLineasGrupo -Grupo $Grupo -Opciones $Opciones -Estado $Estado)
     $l += New-MenuLinea ''
+    $l += @(Get-MenuLineaRepetir -Ultima $Ultima)
     $l += New-MenuLinea '     Intro  volver          q  salir' 'DarkGray'
     $l += New-MenuLinea ''
     return $l
@@ -454,7 +468,7 @@ function Get-PantallaGrupo {
 
 function Get-PantallaTodas {
     <# Todas las opciones de todos los grupos, como era el menu antes (la "t"). #>
-    param($Opciones, $Grupos, $Estado)
+    param($Opciones, $Grupos, $Estado, $Ultima)
     $l = @(Get-MenuCabecera -Titulo '-   todas las opciones')
     foreach ($o in @($Opciones | Where-Object { $_.Grupo -eq 'PRIMERO' })) {
         $l += New-MenuLinea ''
@@ -466,6 +480,7 @@ function Get-PantallaTodas {
         $l += @(Get-MenuLineasGrupo -Grupo $g -Opciones $Opciones -Estado $Estado -SinSecciones)
     }
     $l += New-MenuLinea ''
+    $l += @(Get-MenuLineaRepetir -Ultima $Ultima)
     $l += New-MenuLinea '     Intro  volver          q  salir' 'DarkGray'
     $l += New-MenuLinea ''
     return $l
@@ -513,7 +528,7 @@ function Get-PantallaBusqueda {
         Lo que se encontro (Find-OpcionesMenu), cada una con su grupo al lado.
         Si es una sola, Intro la abre.
     #>
-    param([string]$Texto, $Opciones, $Grupos)
+    param([string]$Texto, $Opciones, $Grupos, $Ultima)
     $res = @(Find-OpcionesMenu -Texto $Texto -Opciones $Opciones -Grupos $Grupos)
     $l = @(Get-MenuCabecera -Titulo ">   buscar '$Texto'")
     $l += New-MenuLinea ''
@@ -522,6 +537,7 @@ function Get-PantallaBusqueda {
         $l += New-MenuLinea ("    {0,2}  {1}" -f $o.Num, $o.Texto).PadRight(54) '' $(if ($g) { $g.Nombre } else { '' }) 'DarkGray'
     }
     $l += New-MenuLinea ''
+    $l += @(Get-MenuLineaRepetir -Ultima $Ultima)
     if ($res.Count -eq 1) { $l += New-MenuLinea "     Intro  abrir la $($res[0].Num)          q  salir" 'DarkGray' }
     else { $l += New-MenuLinea '     Intro  volver          q  salir' 'DarkGray' }
     $l += New-MenuLinea ''
@@ -540,6 +556,7 @@ function Resolve-EleccionMenu {
           nada    Intro en la principal: se vuelve a pintar
           grupo   su letra o su nombre (android), desde cualquier pantalla
           todas   t
+          repetir r: la ultima opcion, con las mismas respuestas
           opcion  su numero, desde cualquier pantalla: quien se lo sabe no
                   tiene que pasar por el grupo. E Intro en una busqueda que
                   encontro una sola
@@ -559,6 +576,7 @@ function Resolve-EleccionMenu {
     }
     elseif ($t -in @('q', 'salir', 'exit')) { $r.Accion = 'salir' }
     elseif ($t -in @('t', 'todas')) { $r.Accion = 'todas' }
+    elseif ($t -in @('r', 'repetir')) { $r.Accion = 'repetir' }
     elseif ($g = @($Grupos | Where-Object { $_.Letra -eq $t -or (ConvertTo-MenuBusqueda $_.Nombre) -eq (ConvertTo-MenuBusqueda $t) })[0]) { $r.Accion = 'grupo'; $r.Grupo = $g }
     elseif ($t -match '^\d+$') {
         # Como texto y sin ceros delante: "07" es la 7, y un numero larguisimo
@@ -913,10 +931,14 @@ function Invoke-Opcion {
         "> Doctor-Env.bat" (que es Write-Host, y por eso sobrevivia) y despues nada.
 
         Lo que el bucle necesita saber lo deja en el ambito del script:
-        $script:MenuPausa (si hay algo que leer antes de volver al menu) y
-        $script:MenuCodigo (el codigo de salida del comando, para -Once).
+        $script:MenuPausa (si hay algo que leer antes de volver al menu),
+        $script:MenuCodigo (el codigo de salida del comando, para -Once) y
+        $script:MenuUltima (la opcion y sus argumentos, para repetirla con la r).
+
+        Con -Repetir (los argumentos de la ultima vez) no pregunta nada: es la r.
+        El telefono si se vuelve a mirar, por si se cerro.
     #>
-    param($Op, $Estado)
+    param($Op, $Estado, [object[]]$Repetir)
 
     $script:MenuPausa = $true
     $script:MenuCodigo = 0
@@ -950,7 +972,8 @@ function Invoke-Opcion {
     }
 
     $argumentos = @()
-    if ($Op.Argumentos -is [scriptblock]) {
+    if ($PSBoundParameters.ContainsKey('Repetir')) { $argumentos = @($Repetir) }
+    elseif ($Op.Argumentos -is [scriptblock]) {
         # Siempre con @(): un argumento solo ('-Everything', '-Completo') llegaba
         # como texto, y al pasarlo con @ se partia en letras (- E v e r y...).
         try { $argumentos = @(& $Op.Argumentos $Op $Estado) }
@@ -973,7 +996,12 @@ function Invoke-Opcion {
     Invoke-KitBat -Nombre $Op.Bat -Argumentos $argumentos
 
     if ($carpetaPhp) { Set-PhpLastProject -Ruta $carpetaPhp }
-    if ($script:MenuEjecutado) { Write-ResultadoOpcion -Codigo $script:MenuCodigo -Cortado:$script:MenuCortado }
+    if ($script:MenuEjecutado) {
+        # Para la r: la copia (con el .bat que se eligio, en la 20) y lo que se
+        # contesto, ya convertido en argumentos.
+        $script:MenuUltima = [PSCustomObject]@{ Op = $Op; Argumentos = @($argumentos) }
+        Write-ResultadoOpcion -Codigo $script:MenuCodigo -Cortado:$script:MenuCortado
+    }
 }
 
 # --------------------------------------------------------------------------
@@ -985,13 +1013,16 @@ $grupos = Get-Grupos
 # grupo. Despues de una opcion se vuelve a la misma pantalla: el trabajo suele
 # ser ir y venir entre opciones del mismo grupo.
 $vista = ''
+# La ultima opcion que se ejecuto, para la r (la deja Invoke-Opcion).
+$script:MenuUltima = $null
 
 while ($true) {
     $estado = Get-EstadoRuntimes
-    $lineas = if ($vista -eq 'TODAS') { Get-PantallaTodas -Opciones $opciones -Grupos $grupos -Estado $estado }
-              elseif ($vista -like 'BUSCAR:*') { Get-PantallaBusqueda -Texto $vista.Substring(7) -Opciones $opciones -Grupos $grupos }
-              elseif ($vista) { Get-PantallaGrupo -Grupo @($grupos | Where-Object { $_.Id -eq $vista })[0] -Opciones $opciones -Estado $estado }
-              else { Get-PantallaMenu -Opciones $opciones -Grupos $grupos -Estado $estado }
+    $ultima = if ($script:MenuUltima) { $script:MenuUltima.Op } else { $null }
+    $lineas = if ($vista -eq 'TODAS') { Get-PantallaTodas -Opciones $opciones -Grupos $grupos -Estado $estado -Ultima $ultima }
+              elseif ($vista -like 'BUSCAR:*') { Get-PantallaBusqueda -Texto $vista.Substring(7) -Opciones $opciones -Grupos $grupos -Ultima $ultima }
+              elseif ($vista) { Get-PantallaGrupo -Grupo @($grupos | Where-Object { $_.Id -eq $vista })[0] -Opciones $opciones -Estado $estado -Ultima $ultima }
+              else { Get-PantallaMenu -Opciones $opciones -Grupos $grupos -Estado $estado -Ultima $ultima }
     Clear-Host
     Write-Host ""
     Write-MenuLineas -Lineas $lineas
@@ -1014,7 +1045,18 @@ while ($true) {
         continue
     }
 
-    Invoke-Opcion -Op $e.Opcion -Estado $estado
+    if ($e.Accion -eq 'repetir') {
+        if (-not $script:MenuUltima) {
+            Write-Host ""
+            Write-Host "   Todavia no has ejecutado ninguna opcion: la r repite la ultima." -ForegroundColor Yellow
+            Start-Sleep -Seconds 2
+            continue
+        }
+        Write-Host ""
+        Write-Host "   Repitiendo la $($script:MenuUltima.Op.Num) ($($script:MenuUltima.Op.Texto)), con las mismas respuestas." -ForegroundColor Cyan
+        Invoke-Opcion -Op $script:MenuUltima.Op -Estado $estado -Repetir $script:MenuUltima.Argumentos
+    }
+    else { Invoke-Opcion -Op $e.Opcion -Estado $estado }
 
     if ($Once) { break }
 

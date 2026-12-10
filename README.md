@@ -54,6 +54,10 @@ desde cualquier pantalla**: quien ya sabe que el registro de Android es la 63 no
 que pasar por el grupo. Los numeros van seguidos dentro de cada grupo (Android del 60 al
 74, PHP del 80 al 91) y en el orden en que se usan.
 
+La `r` **repite la ultima opcion con las mismas respuestas**: compilar, mirar el
+registro, volver a compilar... sin contestar otra vez. Las pantallas la ofrecen en cuanto
+hay algo que repetir.
+
 Y si no sabes donde esta algo, **escribe lo que buscas**: `log`, `apk`, `proxy`,
 `xdebug`, `firmar apk`... Sin tildes ni mayusculas, y vale el principio de una palabra
 (`depur`). Se busca en el texto de cada opcion, en su comando (`Start-AndroidLog`) y en
