@@ -93,10 +93,7 @@ function Test-AndroidApkRuta {
 function Get-AndroidLastProject {
     <# La carpeta del ultimo proyecto de Start-AndroidApp, si sigue existiendo. #>
     param([string]$Archivo = $AndroidUltimoProyecto)
-    if (-not (Test-Path -LiteralPath $Archivo)) { return $null }
-    $r = ([IO.File]::ReadAllText($Archivo)).Trim()
-    if ($r -and (Test-Path -LiteralPath $r -PathType Container)) { return $r }
-    return $null
+    return (Get-KitCarpetaGuardada -Archivo $Archivo)
 }
 
 function Set-AndroidLastProject {

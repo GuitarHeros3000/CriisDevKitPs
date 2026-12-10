@@ -90,6 +90,20 @@ $KitDatosLocales = @(
     [PSCustomObject]@{ Nombre = 'estilo-copias';       Que = 'Copias de antes del estilo'; Nota = 'tus archivos antes de arreglarlos (91)';             Regenerable = $false }
 )
 
+function Get-KitCarpetaGuardada {
+    <#
+        La carpeta que se apunto en -Archivo (el ultimo proyecto de Android, el de
+        PHP...), si sigue existiendo; si no, $null. Lo comparten
+        Get-AndroidLastProject, Get-PhpLastProject y la pantalla principal del
+        menu, que no carga sus librerias para pintarse.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Archivo)
+    if (-not (Test-Path -LiteralPath $Archivo)) { return $null }
+    $r = ([IO.File]::ReadAllText($Archivo)).Trim()
+    if ($r -and (Test-Path -LiteralPath $r -PathType Container)) { return $r }
+    return $null
+}
+
 function Get-KitTamano {
     <# Lo que ocupa un archivo, o una carpeta con todo lo que lleva dentro, en bytes. #>
     param([Parameter(Mandatory=$true)][string]$Ruta)

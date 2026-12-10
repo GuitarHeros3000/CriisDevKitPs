@@ -61,10 +61,7 @@ function Resolve-PhpProyecto {
 function Get-PhpLastProject {
     <# La carpeta del ultimo proyecto PHP que se dio en el menu, si sigue existiendo. #>
     param([string]$Archivo = $PhpUltimoProyecto)
-    if (-not (Test-Path -LiteralPath $Archivo)) { return $null }
-    $r = ([IO.File]::ReadAllText($Archivo)).Trim()
-    if ($r -and (Test-Path -LiteralPath $r -PathType Container)) { return $r }
-    return $null
+    return (Get-KitCarpetaGuardada -Archivo $Archivo)
 }
 
 function Set-PhpLastProject {
