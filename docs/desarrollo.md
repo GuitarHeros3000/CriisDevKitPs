@@ -50,7 +50,7 @@ porque la sintaxis de asercion cambio (`Should Be` paso a `Should -Be`).
 | `Installers.Tests.ps1` | Leer un `.exe` (32, 64 bits y arm64), abrir un bundle Burn con la firma original en medio, sacar los archivos de un MSI sin msiexec, y sacar un zip sin salirse de la carpeta ni dejarla a medias |
 | `Locks.Tests.ps1` | Parsear netstat (el respaldo) y filtrar por puerto, para decir que tiene ocupado un archivo o un puerto |
 | `Menu.Tests.ps1` | El menu por grupos: que hace cada cosa que se escribe en cada pantalla, numeros unicos y seguidos por grupo, y que cada opcion llama a un `.bat` que existe |
-| `KitUpdate.Tests.ps1` | Poner una version nueva del kit sin tocar lo del usuario, dejar pendientes los `.bat` en marcha, volver atras, y que el zip que publica el CI sea el que busca `Update-Kit` |
+| `KitUpdate.Tests.ps1` | Poner una version nueva del kit sin tocar lo del usuario, dejar pendientes los `.bat` en marcha, volver atras, y que el zip que publica el CI sea el que busca `Update-Kit` y salga como borrador |
 | `Project.Tests.ps1` | Que pide un proyecto: la linea de Python de un `requires-python`, las dependencias de `pyproject.toml` (con corchetes dentro), el JDK de un `pom.xml` y un `.venv` roto |
 | `PaqueteAndroid.Tests.ps1` | Que el zip de Android para repartir (`tools\Build-PaqueteAndroid.ps1`) se genere, arranque y lleve solo lo de Android: ni Doctor, ni Update-Kit, ni las demas librerias enteras, ni el menu del kit |
 | `Php.Tests.ps1` | Elegir la build NTS x64 de PHP y el Composer estable del indice, preparar el `php.ini` (descomentar extensiones y poner la CA), y anadir la CA de la empresa al bundle sin duplicarla |
@@ -138,7 +138,16 @@ La etiqueta dispara `.github\workflows\publicar.yml`, que:
    la mire;
 3. empaqueta con `git archive` (solo lo del repositorio, con los `.bat` en CRLF) en
    `CriisDevKitPs-X.Y.Z.zip`, y escribe su SHA-256 en `CriisDevKitPs-X.Y.Z.zip.sha256`;
-4. crea la release con los dos archivos y, como notas, las de `docs\novedades\X.Y.Z.md`.
+4. crea la release **como borrador** con los dos archivos y, como notas, las de
+   `docs\novedades\X.Y.Z.md`.
+
+**Las releases se quedan en borrador** (desde el 09/12/2026, y las de antes se
+pasaron a borrador ese dia). Un borrador solo lo ve el dueno del repositorio, con su
+sesion iniciada, y `Update-Kit` (que busca en `releases/latest`) no lo encuentra: la
+opcion 37 de cualquier copia del kit dice que no hay ninguna version publicada, y
+ninguna se actualiza sola. El zip y su SHA-256 siguen en el borrador, para bajarlos a
+mano. Para darle una version a todos: en GitHub, la release > *Edit* > *Publish
+release*. Una prueba de `KitUpdate.Tests.ps1` vigila que el flujo no publique ninguna.
 
 Las notas son lo que `Update-Kit` ensena antes de preguntar si se actualiza, y solo
 ensena 40 lineas: lo primero, lo que cambia para quien ya lo usa (en la 2.10.0, los

@@ -162,6 +162,17 @@ Describe "Lo que se espera de una release" {
         $yml | Should Match ([regex]::Escape('$notas = "docs\novedades\$v.md"'))
         $yml | Should Match '--notes-file \$notas'
     }
+
+    # Las copias del kit ya repartidas buscan la ultima en releases/latest, que
+    # no ve los borradores. Una release que el flujo publicase les llegaria por
+    # la opcion 37 sin que nadie lo decidiera: darla a todos es a mano.
+    It "el flujo crea las releases como borrador, en todos los casos, y no las publica" {
+        $yml = @(Get-Content -LiteralPath (Join-Path $KitRoot '.github\workflows\publicar.yml'))
+        $crea = @($yml | Where-Object { $_ -match 'gh release create' })
+        $crea.Count | Should BeGreaterThan 0
+        foreach ($l in $crea) { $l | Should Match '\s--draft(\s|$)' }
+        @($yml | Where-Object { $_ -match 'gh release edit|--draft=false|draft=false' }).Count | Should Be 0
+    }
 }
 
 Describe "Start-DeferredCopy" {
