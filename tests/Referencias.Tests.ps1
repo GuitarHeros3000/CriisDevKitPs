@@ -271,3 +271,39 @@ Describe "Referencias a comandos del kit" {
         }
     }
 }
+
+Describe "Variables que se llaman como un parametro" {
+
+    # PowerShell no distingue mayusculas: $ram ES el parametro -Ram. Asi se
+    # rompieron dos cosas sin que nada avisara: la lista de telefonos (71)
+    # guardaba "1536 MB" en el [int] -Ram y revento; y la 60 guardaba la APK
+    # recien compilada en el [string] -Apk, se volvia texto, y el telefono se
+    # abria sin instalarla. Quien sobrescribe un parametro a proposito lo escribe
+    # igual ($Serie = $sel.Serie); escrito de otra forma, se creia otra variable.
+    It "nadie asigna un parametro escribiendolo con otras mayusculas" {
+        $archivos = Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts'), (Join-Path $KitRoot 'lib'), (Join-Path $KitRoot 'tools') -Filter '*.ps1' -Recurse
+        $vistos = 0; $mal = @()
+        foreach ($f in $archivos) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$null)
+            $bloques = @($ast) + @($ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Body })
+            foreach ($b in $bloques) {
+                $params = @()
+                if ($b.ParamBlock) { $params += @($b.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) }
+                if ($b.Parent -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $b.Parent.Parameters) { $params += @($b.Parent.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) }
+                if (-not $params.Count) { continue }
+                $vistos++
+                foreach ($a in $b.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
+                    # Solo las de este bloque: una funcion o un bloque de dentro tiene sus variables.
+                    $p = $a.Parent; $deOtro = $false
+                    while ($p -and $p -ne $b) { if ($p -is [System.Management.Automation.Language.FunctionDefinitionAst] -or $p -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { $deOtro = $true; break }; $p = $p.Parent }
+                    if ($deOtro) { continue }
+                    $v = $a.Left.VariablePath.UserPath
+                    $par = @($params | Where-Object { $_ -ieq $v -and $_ -cne $v })
+                    if ($par.Count) { $mal += "$($f.Name):$($a.Extent.StartLineNumber) `$$v es el parametro -$($par[0])" }
+                }
+            }
+        }
+        $vistos | Should BeGreaterThan 100
+        if ($mal.Count) { throw ("Se asigna un parametro con otras mayusculas (si es a proposito, escribelo igual; si no, usa otro nombre):`n  " + ($mal -join "`n  ")) }
+    }
+}

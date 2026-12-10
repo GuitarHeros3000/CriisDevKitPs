@@ -699,6 +699,22 @@ Describe "Lo demas" {
         Remove-AndroidAvd -Nombre 'no-hay' -AvdHome $h | Should Be $false
     }
 
+    # La lista reventaba en cuanto habia un telefono: $ram ERA el parametro -Ram
+    # ([int]), y "1536 MB" no es un numero. Con el comando de verdad.
+    It "la lista de telefonos (71) ensena cada uno con su RAM y su pantalla" {
+        $lad = Join-Path $RaizTmp ('lad-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        New-AndroidAvd -Nombre 'kit-api26' -AvdHome (Join-Path $lad 'CriisDevKit\android-avd') -ImagePath 'system-images;android-26;default;x86_64' -RamMb 1536 -Ancho 720 -Alto 1280 | Out-Null
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = $lad
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-AndroidPhones.ps1') 2>&1 | Out-String
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+        $LASTEXITCODE | Should Be 0
+        $o | Should Match 'kit-api26'
+        $o | Should Match 'RAM 1536 MB\s+pantalla 720x1280'
+    }
+
     It "senala archivo:linea de los errores del compilador (Kotlin, javac, recursos)" {
         $salida = @(
             'e: file:///C:/proy/app/src/main/java/com/x/Main.kt:12:5 Unresolved reference: foo',

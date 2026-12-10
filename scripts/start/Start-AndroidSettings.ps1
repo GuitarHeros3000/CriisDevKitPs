@@ -107,7 +107,7 @@ if ([string]::IsNullOrWhiteSpace($Paquete)) { $Paquete = Get-AndroidPaqueteDelPr
 
 $sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie
 if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
-$serie = $sel.Serie
+$Serie = $sel.Serie
 
 # Un aviso por ajuste y no por clave: las animaciones son tres. Devuelve cuantos.
 function Write-AjustesFallidos {

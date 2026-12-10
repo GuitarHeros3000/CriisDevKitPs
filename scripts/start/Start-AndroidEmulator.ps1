@@ -130,7 +130,7 @@ if ($Desinstalar -or $Limpiar) {
     $Paquete = $Paquete.Trim()
     $sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie
     if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
-    $serie = $sel.Serie
+    $Serie = $sel.Serie
     if ($Desinstalar) {
         Write-Log "Quitando $Paquete de $serie..."
         $r = Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'uninstall', $Paquete) -Quiet
@@ -156,7 +156,7 @@ if ($Usb) {
     # Un telefono de verdad: no se arranca nada, solo se elige el conectado.
     $sel = Select-AndroidUsbDevice -Dispositivos @(Get-AndroidUsbDevices -Adb $adb) -Serie $Serie
     if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
-    $serie = $sel.Serie
+    $Serie = $sel.Serie
     $modelo = @(Get-AndroidUsbDevices -Adb $adb | Where-Object { $_.Serie -eq $serie })[0].Modelo
     Write-Log "Telefono por USB: $serie$(if ($modelo) { " ($modelo)" })" "SUCCESS"
 }
@@ -184,7 +184,7 @@ function Get-EmuladorEnMarcha {
     return @(Get-AndroidEmulators -Adb $adb | Where-Object { $_.Avd -eq $quiero })[0].Serie
 }
 
-$serie = Get-EmuladorEnMarcha
+$Serie = Get-EmuladorEnMarcha
 if ($serie -and ($EnFrio -or $Borrar)) {
     Write-Log "Ya hay un emulador abierto ($serie): cierralo para arrancar en frio o borrar sus datos." "WARN"
     exit 1
@@ -209,7 +209,7 @@ else {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     do {
         Start-Sleep -Seconds 3
-        $serie = Get-EmuladorEnMarcha
+        $Serie = Get-EmuladorEnMarcha
         $listo = $false
         if ($serie) {
             $listo = ((Invoke-NativeCommand -FilePath $adb -Arguments @('-s', $serie, 'shell', 'getprop', 'sys.boot_completed') -Quiet).Output.Trim() -eq '1')

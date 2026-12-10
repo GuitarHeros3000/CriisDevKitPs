@@ -89,7 +89,7 @@ if ([string]::IsNullOrWhiteSpace($Paquete)) {
 
 $sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie
 if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
-$serie = $sel.Serie
+$Serie = $sel.Serie
 
 if ($Completo) {
     Write-Log "Con el bugreport de Android: tarda de uno a tres minutos." "INFO"

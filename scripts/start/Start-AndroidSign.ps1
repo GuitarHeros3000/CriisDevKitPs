@@ -79,7 +79,7 @@ $zipalign = Get-AndroidBuildToolExe -Sdk $AndroidSdk -Nombre 'zipalign.exe'
 # --------------------------------------------------------------------------
 $propio = -not [string]::IsNullOrWhiteSpace($Keystore)
 $ks     = if ($propio) { $Keystore.Trim().Trim('"') } else { $AndroidTestKeystore }
-$alias  = if ($Alias) { $Alias.Trim() } else { $AndroidTestKeystoreAlias }
+$Alias  = if ($Alias) { $Alias.Trim() } else { $AndroidTestKeystoreAlias }
 
 if ($propio) {
     if ([string]::IsNullOrWhiteSpace($Clave)) { Write-Log "Da la clave del keystore con  -Clave" "ERROR"; exit 1 }

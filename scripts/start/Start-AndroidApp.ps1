@@ -305,9 +305,12 @@ if (-not $r.Ok) {
 }
 Set-AndroidLastProject -Ruta $Path
 
-$apk = Get-AndroidBuiltApk -Proyecto $Path -Modulo $modulo
-if (-not $apk) { Write-Log "Compilo, pero no encuentro la app (.apk) en $modulo\build\outputs\apk." "ERROR"; exit 1 }
-Write-Log ("Compilada en {0:N0} s: {1}" -f $sw.Elapsed.TotalSeconds, $apk.FullName) "SUCCESS"
+# $apkHecha y no $apk: PowerShell no distingue mayusculas, $apk ES el parametro
+# -Apk ([string]), y el archivo se convertia en texto. Sin .FullName, el
+# telefono se abria sin instalar la app recien compilada.
+$apkHecha = Get-AndroidBuiltApk -Proyecto $Path -Modulo $modulo
+if (-not $apkHecha) { Write-Log "Compilo, pero no encuentro la app (.apk) en $modulo\build\outputs\apk." "ERROR"; exit 1 }
+Write-Log ("Compilada en {0:N0} s: {1}" -f $sw.Elapsed.TotalSeconds, $apkHecha.FullName) "SUCCESS"
 
 # Resumen de los avisos del compilador (deprecaciones, etc.): compilo bien, pero
 # conviene verlos recogidos y no perdidos entre la salida de Gradle.
@@ -390,10 +393,10 @@ if ($Depurar) {
 
 $global:LASTEXITCODE = 0
 if ($Usb) {
-    & (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Usb -Serie $Serie -Apk $apk.FullName -Depurar:$Depurar -Puerto $Puerto
+    & (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Usb -Serie $Serie -Apk $apkHecha.FullName -Depurar:$Depurar -Puerto $Puerto
 }
 else {
-    & (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Avd "kit-api$Api" -Apk $apk.FullName -Depurar:$Depurar -Puerto $Puerto
+    & (Resolve-KitScript -Nombre 'Start-AndroidEmulator.ps1') -Avd "kit-api$Api" -Apk $apkHecha.FullName -Depurar:$Depurar -Puerto $Puerto
 }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
