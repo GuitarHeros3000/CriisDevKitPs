@@ -157,6 +157,35 @@ quepan. Sin ellas, GitHub pondria solo un enlace a los cambios.
 El nombre del zip es un contrato entre el flujo y `Update-Kit`, y hay una prueba
 (`KitUpdate.Tests.ps1`) que lee los dos lados.
 
+## Anadir una opcion al menu
+
+Una fila en `Get-Opciones` (`scripts\kit\Menu.ps1`), y nada mas: numero, grupo,
+seccion, texto, el `.bat`, palabras para buscarla y, al final, sus argumentos.
+Ninguno; unos fijos (`@('-Fix')`); o un bloque que pregunta lo que haga falta y
+devuelve los argumentos:
+
+```powershell
+$ops += Nueva 84 'PHP' 'El proyecto' 'Servidor web de desarrollo (php -S)' 'Start-PhpServer.bat' 'servidor web localhost' {
+    Write-Ayuda "La carpeta del proyecto PHP. Si tiene 'public', sirve esa (Laravel/Symfony)."
+    Read-CarpetaPhp
+    $p = Read-Numero -Prompt 'Puerto [8000]'
+    if ($p) { '-Puerto', $p }
+}
+```
+
+Para preguntar, los de la seccion "Preguntar y ejecutar" del mismo archivo:
+`Read-Ruta` (quita las comillas de una ruta copiada del Explorador), `Read-SiNo`
+(NO por defecto), `Read-Numero`, `Read-CarpetaPhp` y `Read-ProyectoAndroid` (la
+carpeta de la ultima vez por defecto), `Select-RuntimeInstalado`, y `Write-Ayuda` o
+`Write-AyudaTelefono` para explicar antes. Con `-Obligatoria`, dejar vacia una
+pregunta no ejecuta nada; `Stop-Pregunta 'por que'` hace lo mismo desde cualquier
+punto. `Invoke-Opcion` no sabe de ninguna opcion: solo pregunta lo que dice la fila
+y llama al `.bat`.
+
+`Menu.Tests.ps1` ejecuta cada opcion con respuestas de ejemplo y un `.bat` de
+mentira, y comprueba con que argumentos se llama, cuantas preguntas hace y cuando no
+ejecuta nada. Una opcion nueva tiene que salir alli en algun caso.
+
 ## Anadir un runtime nuevo
 
 El patron esta pensado para crecer (Java, Go, .NET, Git portable...):

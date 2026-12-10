@@ -43,6 +43,17 @@ function Get-TextoDeFunciones {
     return ($partes -join "`n")
 }
 
+function Get-FuncionesDeScript {
+    <#
+        Los nombres de todas las funciones de un script del kit (las de primer
+        nivel), para sacarlas todas con Get-TextoDeFunciones: una funcion nueva
+        de la que dependen las demas no obliga a tocar cada lista.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Script)
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-KitScript -Nombre $Script), [ref]$null, [ref]$null)
+    return @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] } | ForEach-Object { $_.Name })
+}
+
 function New-PeDePrueba {
     <#
         Escribe un ejecutable PE minimo: las cabeceras, una seccion con las

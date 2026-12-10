@@ -1760,7 +1760,7 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
     # Del menu, las funciones de verdad (el menu entero no se puede cargar: al
     # final se queda preguntando).
     . (Join-Path $PSScriptRoot 'Helpers.ps1')
-    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @('Get-Opciones', 'Read-Texto', 'Read-CarpetaPhp', 'Invoke-Opcion'))))
+    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres (Get-FuncionesDeScript -Script 'Menu.ps1'))))
 
     $dir  = Join-Path $RaizTmp 'menu'
     $arch = Join-Path $dir 'php-proyecto.txt'
@@ -1785,13 +1785,11 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
     }
 
     It "las 10 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
-        $ast = [System.Management.Automation.Language.Parser]::ParseInput((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @('Invoke-Opcion')), [ref]$null, [ref]$null)
-        $sw = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)
-        $pides = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Pide } | ForEach-Object { $_.Pide })
-        $pides.Count | Should Be 10
-        foreach ($p in $pides) {
-            $b = @($sw.Clauses | Where-Object { $_.Item1.Extent.Text -eq "'$p'" })[0].Item2.Extent.Text
-            "$p=$($b -match 'Read-CarpetaPhp')|$($b -match 'Read-Texto -Prompt "   Carpeta del proyecto')" | Should Be "$p=True|False"
+        $preguntan = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Argumentos -is [scriptblock] })
+        $preguntan.Count | Should Be 10
+        foreach ($o in $preguntan) {
+            $b = "$($o.Argumentos)"
+            "$($o.Num)=$($b -match 'Read-CarpetaPhp')|$($b -match 'Read-(Texto|Ruta) -Prompt [''\x22]Carpeta del proyecto')" | Should Be "$($o.Num)=True|False"
         }
     }
 

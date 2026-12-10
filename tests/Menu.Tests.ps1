@@ -19,6 +19,8 @@ $Ops = @(Get-Opciones)
 $Grupos = @(Get-Grupos)
 function Get-GrupoMenu { param([string]$Id) @($Grupos | Where-Object { $_.Id -eq $Id })[0] }
 
+$RaizTmp = Join-Path ([IO.Path]::GetTempPath()) ("menu-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+
 Describe "Menu: las opciones y los grupos" {
 
     It "cada opcion tiene su numero, y cada grupo su letra (que no es la t ni la q)" {
@@ -200,6 +202,226 @@ Describe "Menu: buscar una opcion escribiendo" {
     }
 }
 
+Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
+
+    # TODAS las funciones del menu (las de preguntar incluidas), sin el bucle.
+    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres (Get-FuncionesDeScript -Script 'Menu.ps1'))))
+    . (Join-Path $KitRoot 'lib\Android.ps1')
+    . (Join-Path $KitRoot 'lib\Php.ps1')
+
+    # En vez del comando, un .bat que apunta en un archivo que se ejecuto y con
+    # que argumentos (uno por linea, sin las comillas que pone PowerShell). En
+    # un archivo y no por la salida: asi no depende de como lo lance el menu.
+    # La redireccion delante: "echo ARG 8>>x" seria redirigir el canal 8.
+    $dir = Join-Path $RaizTmp 'opciones'
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $eco = Join-Path $dir 'eco.bat'
+    [IO.File]::WriteAllText($eco, (@(
+        '@echo off'
+        '>>"%ECO%" echo RUN'
+        ':otro'
+        'if "%~1"=="" goto fin'
+        '>>"%ECO%" echo ARG %~1'
+        'shift'
+        'goto otro'
+        ':fin'
+    ) -join "`r`n"))
+    $ecoArch = Join-Path $dir 'eco.txt'
+    # Lo que el menu y las librerias apuntan, aqui y no en el %LOCALAPPDATA% de
+    # quien pasa las pruebas.
+    $lad = Join-Path $dir 'lad'
+    $PhpUltimoProyecto = Join-Path $dir 'fuera-php.txt'
+    $AndroidUltimoProyecto = Join-Path $dir 'fuera-android.txt'
+
+    # Lo que pregunta cada opcion va en su fila. Invoke-Opcion era un switch de
+    # 300 lineas por nombre, y una opcion nueva se tocaba en dos sitios.
+    It "Invoke-Opcion no sabe de ninguna opcion: sin switch" {
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @('Invoke-Opcion')), [ref]$null, [ref]$null)
+        @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)).Count | Should Be 0
+    }
+
+    It "cada opcion: sin argumentos, unos fijos o un bloque que los pregunta" {
+        $mal = @($Ops | Where-Object {
+            $a = $_.Argumentos
+            -not ($null -eq $a -or $a -is [scriptblock] -or ($a -is [array] -and @($a | Where-Object { $_ -isnot [string] }).Count -eq 0))
+        } | ForEach-Object { $_.Num })
+        $mal -join ',' | Should Be ''
+    }
+
+    It "el aviso de que el telefono tiene que estar abierto se escribe en un solo sitio" {
+        $t = [IO.File]::ReadAllText((Resolve-KitScript -Nombre 'Menu.ps1'))
+        [regex]::Matches($t, 'tiene que estar abierto').Count | Should Be 1
+    }
+
+    Context "con las respuestas de cada caso" {
+        $script:Respuestas = @(); $script:Avisos = @(); $script:BatPedido = $null; $script:Linea = $null
+        Mock Read-Host { $r = @($script:Respuestas)[0]; $script:Respuestas = @($script:Respuestas | Select-Object -Skip 1); "$r" }
+        # Lo que se dice en amarillo, y la linea "> comando argumentos" que se
+        # ensena antes de ejecutar: el .bat de mentira no ve las comillas que
+        # quedarian dentro de un argumento (%~1 las quita), esta linea si.
+        Mock Write-Host { if ("$ForegroundColor" -eq 'Yellow') { $script:Avisos += "$Object" }; if ("$Object" -like '   > *') { $script:Linea = "$Object" } }
+        Mock Resolve-KitCommand { $script:BatPedido = $Nombre; $eco }
+
+        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{})
+            $script:Respuestas = @($Contesta); $script:Avisos = @(); $script:BatPedido = $null; $script:Linea = $null
+            Remove-Item -LiteralPath $ecoArch -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $lad -Recurse -Force -ErrorAction SilentlyContinue
+            $op = @($Ops | Where-Object { $_.Num -eq $Num })[0]
+            $antes = $env:LOCALAPPDATA
+            try { $env:LOCALAPPDATA = $lad; $env:ECO = $ecoArch; Invoke-Opcion -Op $op -Estado $Estado | Out-Null }
+            finally { $env:LOCALAPPDATA = $antes; Remove-Item Env:\ECO -ErrorAction SilentlyContinue }
+            $lineas = @(if (Test-Path -LiteralPath $ecoArch) { Get-Content -LiteralPath $ecoArch })
+            [PSCustomObject]@{
+                Corrio   = ($lineas -contains 'RUN')
+                Args     = (@($lineas | Where-Object { $_ -like 'ARG *' } | ForEach-Object { $_.Substring(4) }) -join '|')
+                Bat      = $script:BatPedido
+                Linea    = $script:Linea
+                Avisos   = @($script:Avisos)
+                Sobran   = @($script:Respuestas).Count
+            }
+        }
+
+        # E: los argumentos con los que se ejecuta, o CANCELA (no se ejecuta
+        # nada). Aviso: lo que se dice en amarillo al cancelar.
+        $casos = @(
+            @{ N = 0 }
+            @{ N = 1;  R = @('') }
+            @{ N = 1;  R = @('3.12');           E = '-PythonVersion|3.12' }
+            @{ N = 8;  R = @('8');              E = '-Channel|8' }
+            @{ N = 20; R = @('1');              Estado = @{ python = '3.12' }; Bat = 'Start-PythonEnv.bat' }
+            @{ N = 20; R = @('');               Estado = @{ python = '3.12' }; E = 'CANCELA' }
+            @{ N = 20;                          Estado = @{};                  E = 'CANCELA'; Aviso = 'No hay nada instalado que abrir' }
+            @{ N = 21; R = @('1');              Estado = @{ python = '3.12, 3.11' }; E = '-Runtime|Python|-Version|3.12' }
+            @{ N = 21; R = @('9');              Estado = @{ python = '3.12' }; E = 'CANCELA' }
+            @{ N = 21;                          Estado = @{};                  E = 'CANCELA'; Aviso = 'No hay nada instalado que activar' }
+            @{ N = 22; E = '-Off' }
+            @{ N = 23 }
+            @{ N = 24 }
+            @{ N = 30 }
+            @{ N = 31; E = '-Fix' }
+            @{ N = 32; E = '-Report' }
+            @{ N = 33; E = '-Red' }
+            @{ N = 34 }
+            @{ N = 35 }
+            @{ N = 36; E = '-Apply' }
+            @{ N = 38; R = @('');               E = '-Everything' }
+            @{ N = 38; R = @('node');           E = '-Runtime|node|-All' }
+            @{ N = 40; R = @('') }
+            @{ N = 40; R = @('C:\env');         E = '-Path|C:\env' }
+            @{ N = 41; E = '-Save' }
+            @{ N = 42; E = '-Lock' }
+            @{ N = 43 }
+            @{ N = 44; R = @('');               E = 'CANCELA' }
+            @{ N = 44; R = @('C:\b.zip');       E = '-Path|C:\b.zip' }
+            @{ N = 45; R = @('') }
+            @{ N = 45; R = @('"C:\mi proy"');   E = '-Path|C:\mi proy' }
+            @{ N = 50; R = @('');               E = 'CANCELA' }
+            @{ N = 50; R = @('C:\i.exe');       E = '-Path|C:\i.exe' }
+            @{ N = 51; R = @('"C:\p\a.exe"');   E = '-App|C:\p\a.exe' }
+            @{ N = 51; R = @('', '');           E = '-Version|2015-2022' }
+            @{ N = 51; R = @('', '2013');       E = '-Version|2013' }
+            @{ N = 51; R = @('', 'xx');         E = 'CANCELA'; Aviso = 'No conozco esa version' }
+            @{ N = 52; R = @('');               E = 'CANCELA' }
+            @{ N = 52; R = @('"C:\p\a.exe"');   E = '-Path|C:\p\a.exe' }
+            @{ N = 53 }
+            @{ N = 54; R = @('');               E = 'CANCELA' }
+            @{ N = 54; R = @('5037');           E = '-Puerto|5037' }
+            @{ N = 54; R = @('"C:\x y\a.txt"'); E = '-Archivo|C:\x y\a.txt' }
+            @{ N = 60; R = @('');               E = 'CANCELA' }
+            @{ N = 60; R = @('"C:\mi app"');    E = '-Path|C:\mi app' }
+            @{ N = 61; R = @('C:\app');         E = '-Path|C:\app|-Depurar' }
+            @{ N = 62; R = @('C:\app');         E = '-Path|C:\app|-Pruebas' }
+            @{ N = 63 }
+            @{ N = 64; R = @('') }
+            @{ N = 64; R = @('s');              E = '-Completo' }
+            @{ N = 65 }
+            @{ N = 66; R = @('') }
+            @{ N = 66; R = @('v', '');          E = '-Video' }
+            @{ N = 66; R = @('V', '10');        E = '-Video|-Segundos|10' }
+            @{ N = 66; R = @('v', 'diez');      E = '-Video' }
+            @{ N = 67; R = @('');               E = 'CANCELA' }
+            @{ N = 67; R = @('"miapp://producto/42"'); E = '-Url|miapp://producto/42' }
+            @{ N = 68; R = @('zz');             E = 'CANCELA'; Aviso = '.' }
+            @{ N = 68; R = @('1');              E = (@((ConvertFrom-AndroidAjustesEleccion -Texto '1').Argumentos) -join '|') }
+            @{ N = 69; R = @('');               E = 'CANCELA' }
+            @{ N = 69; R = @('com.a.b');        E = '-Desinstalar|-Paquete|com.a.b' }
+            @{ N = 69; R = @('d com.a.b');      E = '-Limpiar|-Paquete|com.a.b' }
+            @{ N = 70; R = @('');               E = 'CANCELA' }
+            @{ N = 70; R = @('s');              E = '-Shell' }
+            @{ N = 70; R = @('/sdcard/x.txt', ''); E = '-Remoto|/sdcard/x.txt' }
+            @{ N = 70; R = @('/sdcard/x.txt', '"C:\d d"'); E = '-Remoto|/sdcard/x.txt|-Local|C:\d d' }
+            @{ N = 71; R = @('') }
+            @{ N = 71; R = @('b Pixel 6');      E = '-Borrar|Pixel 6' }
+            @{ N = 71; R = @('r Pixel', '2048'); E = '-Rehacer|Pixel|-Ram|2048' }
+            @{ N = 71; R = @('r Pixel', '');    E = '-Rehacer|Pixel' }
+            @{ N = 72; R = @('');               E = 'CANCELA' }
+            @{ N = 72; R = @('"C:\a b.apk"');   E = '-Apk|C:\a b.apk' }
+            @{ N = 73; R = @('');               E = 'CANCELA' }
+            @{ N = 73; R = @('C:\r.apk');       E = '-Apk|C:\r.apk' }
+            @{ N = 74 }
+            @{ N = 80 }
+            @{ N = 81 }
+            @{ N = 82; R = @('', '') }
+            @{ N = 82; R = @('', 'C:\p');       E = '-Path|C:\p' }
+            @{ N = 82; R = @('Laravel', '"C:\n n"'); E = '-Nuevo|laravel|-Path|C:\n n' }
+            @{ N = 82; R = @('laravel', '');    E = 'CANCELA' }
+            @{ N = 83; R = @('') }
+            @{ N = 83; R = @('C:\p');           E = '-Path|C:\p' }
+            @{ N = 84; R = @('', '') }
+            @{ N = 84; R = @('C:\p', '8080');   E = '-Path|C:\p|-Puerto|8080' }
+            @{ N = 84; R = @('', 'ocho') }
+            @{ N = 85; R = @('') }
+            @{ N = 86; R = @('', '') }
+            @{ N = 86; R = @('', 'migrate --seed'); E = '--|migrate|--seed' }
+            @{ N = 87; R = @('', '') }
+            @{ N = 87; R = @('', 'test --filter X'); E = '--|test|--filter|X' }
+            @{ N = 88; R = @('') }
+            @{ N = 89; R = @('') }
+            @{ N = 90; R = @('', '') }
+            @{ N = 90; R = @('', '5');          E = '-Nivel|5' }
+            @{ N = 91; R = @('', '') }
+            @{ N = 91; R = @('', 's');          E = '-Arreglar' }
+            @{ N = 91; R = @('', 'no') }
+        )
+        # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
+        $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })
+
+        foreach ($c in $casos) {
+            $esperado = if ($c.ContainsKey('E')) { $c.E } else { '' }
+            $resp = @(if ($c.ContainsKey('R')) { $c.R })
+            It "la $($c.N) con [$($resp -join '][')]: $(if ($esperado -eq 'CANCELA') { 'no ejecuta nada' } else { "'$esperado'" })" {
+                $r = Opcion -Num $c.N -Contesta $resp -Estado $(if ($c.Estado) { $c.Estado } else { @{} })
+                # Que pregunto tantas veces como respuestas hay: ni una mas ni una menos.
+                $r.Sobran | Should Be 0
+                if ($esperado -eq 'CANCELA') {
+                    "$($r.Corrio)|$($r.Bat)" | Should Be 'False|'
+                    if ($c.Aviso) { ($r.Avisos -join ' ') | Should Match $c.Aviso }
+                }
+                else {
+                    $op = @($Ops | Where-Object { $_.Num -eq $c.N })[0]
+                    "$($r.Corrio)|$($r.Bat)|$($r.Args)" | Should Be "True|$(if ($c.Bat) { $c.Bat } else { $op.Bat })|$esperado"
+                    # Las rutas copiadas del Explorador llegan entre comillas: al
+                    # comando, sin ellas.
+                    $r.Linea | Should Not Match '"'
+                }
+            }
+        }
+
+        # La 20 decide su .bat al preguntar (el shell del runtime elegido). Sobre
+        # una copia: si cambiara la fila, la lista del menu se quedaria con el
+        # de la ultima vez.
+        It "la 20 abre el shell elegido sin cambiar su fila en la lista del menu" {
+            (Opcion -Num 20 -Contesta @('1') -Estado @{ python = '3.12' }).Bat | Should Be 'Start-PythonEnv.bat'
+            @($Ops | Where-Object { $_.Num -eq 20 })[0].Bat | Should BeNullOrEmpty
+        }
+
+        It "todas las opciones salen en algun caso" {
+            $probadas = @($casos | ForEach-Object { $_.N } | Sort-Object -Unique)
+            @($Ops | Where-Object { $probadas -notcontains $_.Num -and $_.Bat -ne 'Update-Kit.bat' } | ForEach-Object { $_.Num }) -join ',' | Should Be ''
+        }
+    }
+}
+
 Describe "Menu: de verdad, con lo que se escribe por la entrada" {
 
     # El bucle esta en el cuerpo del script: se prueba ejecutandolo. Cada pantalla
@@ -227,3 +449,5 @@ Describe "Menu: de verdad, con lo que se escribe por la entrada" {
         $script:Salida | Should Match "Nada con 'zzz'"
     }
 }
+
+Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue
