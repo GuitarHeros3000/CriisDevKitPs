@@ -68,11 +68,12 @@ function Get-AndroidBuiltApk {
     <#
         La APK de depuracion mas reciente de un modulo, o $null. La mas
         reciente y no "la de despues de compilar": si nada cambio, Gradle no la
-        reescribe, y sigue siendo la buena.
+        reescribe, y sigue siendo la buena. Con -Filtro, solo las que encajan
+        (*-unsigned.apk: las de release sin firmar).
     #>
-    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Modulo)
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Modulo, [string]$Filtro = '*.apk')
     $base = if ($Modulo) { Join-Path $Proyecto $Modulo } else { $Proyecto }
-    return @(Get-ChildItem -LiteralPath (Join-Path $base 'build\outputs\apk') -Recurse -Filter '*.apk' -File -ErrorAction SilentlyContinue |
+    return @(Get-ChildItem -LiteralPath (Join-Path $base 'build\outputs\apk') -Recurse -Filter $Filtro -File -ErrorAction SilentlyContinue |
         Where-Object { $_.FullName -notmatch '\\androidTest\\' } | Sort-Object LastWriteTime -Descending)[0]
 }
 
@@ -168,20 +169,33 @@ function Set-AndroidInstalledHash {
 }
 
 
+function Get-AndroidApkDelProyecto {
+    <#
+        La APK compilada mas reciente de la app de un proyecto (sin -Path, el
+        ultimo de Start-AndroidApp), o $null si aun no hay. Con -SinFirmar, la
+        mas reciente de las que salen sin firmar (la release, "...-unsigned.apk"):
+        la que se firma con Start-AndroidSign. Es lo que proponen, sin tener
+        que escribir la ruta, inspeccionar una APK (72) y firmarla (73).
+        Necesita lib\Project.ps1 cargado.
+    #>
+    param([string]$Path, [switch]$SinFirmar)
+    if (-not $Path) { $Path = Get-AndroidLastProject }
+    if (-not $Path) { return $null }
+    $info = Get-AndroidProjectInfo -Ruta $Path
+    if (-not $info) { return $null }
+    return (Get-AndroidBuiltApk -Proyecto $Path -Modulo (Split-Path -Parent $info.Fuente) -Filtro $(if ($SinFirmar) { '*-unsigned.apk' } else { '*.apk' }))
+}
+
 function Get-AndroidPaqueteDelProyecto {
     <#
         El paquete (com.empresa.app) de la app de un proyecto, leido de la APK que
         se compilo (es lo mismo que se instala), o $null si aun no hay APK. Sin
         -Path, el ultimo proyecto de Start-AndroidApp. Lo usan ver el registro
-        (63), abrir un enlace (67) y el idioma de los ajustes (68). Necesita
-        lib\Project.ps1 cargado.
+        (63), abrir un enlace (67), el idioma de los ajustes (68) y quitar la app
+        (69). Necesita lib\Project.ps1 cargado.
     #>
     param([string]$Path, [string]$Sdk = $AndroidSdk)
-    if (-not $Path) { $Path = Get-AndroidLastProject }
-    if (-not $Path) { return $null }
-    $info = Get-AndroidProjectInfo -Ruta $Path
-    if (-not $info) { return $null }
-    $apk = Get-AndroidBuiltApk -Proyecto $Path -Modulo (Split-Path -Parent $info.Fuente)
+    $apk = Get-AndroidApkDelProyecto -Path $Path
     if (-not $apk) { return $null }
     $datos = Get-AndroidApkInfo -Apk $apk.FullName -Sdk $Sdk
     if ($datos) { return $datos.Paquete }

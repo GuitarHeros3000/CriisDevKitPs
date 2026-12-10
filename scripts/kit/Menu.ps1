@@ -205,11 +205,17 @@ function Get-Opciones {
     }
     $ops += Nueva 68 'ANDROID' 'El telefono'  'Ajustes del telefono para probar'        'Start-AndroidSettings.bat' 'tema oscuro dark idioma letra avion animaciones red' { Read-OpcionAjustesAndroid }
     $ops += Nueva 69 'ANDROID' 'El telefono'  'Quitar la app o borrar sus datos'        'Start-AndroidEmulator.bat' 'desinstalar uninstall borrar datos clear' {
-        Write-AyudaTelefono 'El nombre de la app es su paquete (com.empresa.app).' "Intro = quitarla entera; pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla)."
-        $r = Read-Texto -Prompt "App (o 'd com.empresa.app' para solo borrar datos)" -Obligatoria
+        # La del ultimo proyecto por defecto, como en la 60: Intro y listo.
+        $paquete = Get-AndroidPaqueteDelProyecto
+        Write-AyudaTelefono 'El nombre de la app es su paquete (com.empresa.app).' "Pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla)." $(if ($paquete) { "Intro = quitar $paquete; 'd' sola = solo borrar sus datos." })
+        $r = Read-Texto -Prompt "App que quitar (o 'd' y la app para solo borrar datos)" -PorDefecto $paquete -Obligatoria
         $t = @($r -split '\s+', 2)
-        if ($t[0] -in @('d', 'datos', 'limpiar') -and $t.Count -ge 2) { '-Limpiar', '-Paquete', $t[1].Trim() }
-        else { '-Desinstalar', '-Paquete', $r }
+        if ($t[0] -in @('d', 'datos', 'limpiar')) {
+            $p = if ($t.Count -ge 2) { $t[1].Trim() } else { $paquete }
+            if (-not $p) { Stop-Pregunta "Falta la app: d com.empresa.app" }
+            return @('-Limpiar', '-Paquete', $p)
+        }
+        '-Desinstalar', '-Paquete', $r
     }
     $ops += Nueva 70 'ANDROID' 'El telefono'  'Traer un archivo del telefono (o shell)' 'Start-AndroidPull.bat'     'pull adb shell' {
         Write-AyudaTelefono 'Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt).' "Escribe 's' para abrir en su lugar un shell de adb en el telefono."
@@ -231,12 +237,16 @@ function Get-Opciones {
         }
     }
     $ops += Nueva 72 'ANDROID' 'APK y Gradle' 'Inspeccionar una APK (sin instalar)'     'Start-AndroidApkInfo.bat'  'aapt manifest permisos version' {
-        Write-Ayuda 'La APK a mirar (un .apk; no se instala, solo se lee).'
-        '-Apk', (Read-Ruta -Prompt 'Ruta de la APK' -Obligatoria)
+        # Por defecto, la ultima que se compilo del ultimo proyecto.
+        $hecha = Get-AndroidApkDelProyecto
+        Write-Ayuda 'La APK a mirar (un .apk; no se instala, solo se lee).' $(if ($hecha) { 'Intro = la ultima que compilaste.' })
+        '-Apk', (Read-Ruta -Prompt 'Ruta de la APK' -PorDefecto $(if ($hecha) { $hecha.FullName }) -Obligatoria)
     }
     $ops += Nueva 73 'ANDROID' 'APK y Gradle' 'Firmar una APK'                          'Start-AndroidSign.bat'     'apksigner keystore release firma' {
-        Write-Ayuda 'La APK a firmar: normalmente la de release sin firmar' '(app\build\outputs\apk\release\app-release-unsigned.apk).' 'Se firma con el keystore de PRUEBAS del kit: vale para instalar o compartir, no para Play Store.'
-        '-Apk', (Read-Ruta -Prompt 'Ruta de la APK' -Obligatoria)
+        # Por defecto, la release sin firmar del ultimo proyecto.
+        $hecha = Get-AndroidApkDelProyecto -SinFirmar
+        Write-Ayuda 'La APK a firmar: normalmente la de release sin firmar' '(app\build\outputs\apk\release\app-release-unsigned.apk).' 'Se firma con el keystore de PRUEBAS del kit: vale para instalar o compartir, no para Play Store.' $(if ($hecha) { 'Intro = la release sin firmar del ultimo proyecto.' })
+        '-Apk', (Read-Ruta -Prompt 'Ruta de la APK' -PorDefecto $(if ($hecha) { $hecha.FullName }) -Obligatoria)
     }
     $ops += Nueva 74 'ANDROID' 'APK y Gradle' 'Limpiar la cache de Gradle'              'Clear-AndroidGradle.bat'   'gradle cache'
 
@@ -616,10 +626,14 @@ function Read-Numero {
 }
 
 function Write-Ayuda {
-    <# Lo que se explica antes de preguntar: una linea en blanco y, en gris, cada linea. #>
+    <#
+        Lo que se explica antes de preguntar: una linea en blanco y, en gris, cada
+        linea. Las vacias no salen: asi una linea que solo vale a veces (Intro =
+        la del ultimo proyecto, si lo hay) se pasa con un if, sin mas.
+    #>
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Lineas)
     Write-Host ""
-    foreach ($l in $Lineas) { Write-Host "   $l" -ForegroundColor DarkGray }
+    foreach ($l in @($Lineas | Where-Object { $_ })) { Write-Host "   $l" -ForegroundColor DarkGray }
 }
 
 function Write-AyudaTelefono {
@@ -839,7 +853,7 @@ function Invoke-Opcion {
 
     # Las preguntas de Android y de PHP usan sus librerias: el ultimo proyecto,
     # la tabla de ajustes, partir lo escrito...
-    if ($Op.Grupo -eq 'ANDROID') { . (Join-Path $raiz 'lib\Android.ps1') }
+    if ($Op.Grupo -eq 'ANDROID') { . (Join-Path $raiz 'lib\Android.ps1'); . (Join-Path $raiz 'lib\Project.ps1') }
     if ($Op.Grupo -eq 'PHP') { . (Join-Path $raiz 'lib\Php.ps1') }
 
     # Una copia: lo que pregunta una opcion puede cambiar su .bat (la 20 abre el

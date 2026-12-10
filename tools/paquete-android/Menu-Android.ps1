@@ -91,8 +91,10 @@ while ($true) {
         '6' { Invoke-PaqueteScript -Nombre 'Clear-AndroidGradle.ps1' }
         '7' {
             Write-Host "   El telefono tiene que estar abierto. El nombre es el paquete (com.empresa.app)." -ForegroundColor DarkGray
-            $p = Read-Host "   Nombre de la app"
-            if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidEmulator.ps1' -Argumentos @('-Desinstalar', '-Paquete', $p.Trim()) }
+            Write-Host "   Intro = la app del ultimo proyecto que compilaste." -ForegroundColor DarkGray
+            $p = ([string](Read-Host "   Nombre de la app")).Trim()
+            $a = @('-Desinstalar'); if ($p) { $a += @('-Paquete', $p) }
+            Invoke-PaqueteScript -Nombre 'Start-AndroidEmulator.ps1' -Argumentos $a
         }
         '8' {
             Write-Host "   El telefono tiene que estar abierto. Intro = una foto; 'v' = grabar un video." -ForegroundColor DarkGray
@@ -112,9 +114,9 @@ while ($true) {
             if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidApp.ps1' -Argumentos @('-Path', $p.Trim().Trim('"'), '-Pruebas') }
         }
         '10' {
-            Write-Host "   La APK a mirar (un .apk; no se instala, solo se lee)." -ForegroundColor DarkGray
+            Write-Host "   La APK a mirar (un .apk; no se instala, solo se lee). Intro = la ultima que compilaste." -ForegroundColor DarkGray
             $p = ([string](Read-Host "   Ruta de la APK")).Trim().Trim('"')
-            if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidApkInfo.ps1' -Argumentos @('-Apk', $p) }
+            Invoke-PaqueteScript -Nombre 'Start-AndroidApkInfo.ps1' -Argumentos $(if ($p) { @('-Apk', $p) } else { @() })
         }
         '11' {
             Write-Host "   Intro = ver la lista. Para borrar: b <nombre>. Para rehacer: r <nombre>." -ForegroundColor DarkGray
@@ -174,8 +176,9 @@ while ($true) {
         '16' {
             Write-Host "   La APK a firmar: normalmente la de release sin firmar (app\build\outputs\apk\release\...)." -ForegroundColor DarkGray
             Write-Host "   Se firma con la clave de PRUEBAS del paquete: vale para instalar o compartir, no para Play Store." -ForegroundColor DarkGray
+            Write-Host "   Intro = la release sin firmar del ultimo proyecto." -ForegroundColor DarkGray
             $p = ([string](Read-Host "   Ruta de la APK")).Trim().Trim('"')
-            if ($p) { Invoke-PaqueteScript -Nombre 'Start-AndroidSign.ps1' -Argumentos @('-Apk', $p) }
+            Invoke-PaqueteScript -Nombre 'Start-AndroidSign.ps1' -Argumentos $(if ($p) { @('-Apk', $p) } else { @() })
         }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }

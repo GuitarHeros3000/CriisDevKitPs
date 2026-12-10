@@ -11,13 +11,16 @@
     Lo lee con aapt, de las build-tools del SDK: hace falta tener Android
     instalado (la opcion de instalar, o compilar una app una vez).
 .PARAMETER Apk
-    La APK a mirar.
+    La APK a mirar. Sin ella, la ultima que se compilo del ultimo proyecto
+    (el de Start-AndroidApp).
 .EXAMPLE
     .\Start-AndroidApkInfo.ps1 -Apk C:\descargas\app.apk
+.EXAMPLE
+    .\Start-AndroidApkInfo.ps1
 #>
 
 param(
-    [Parameter(Mandatory = $true, Position = 0)]
+    [Parameter(Position = 0)]
     [string]$Apk
 )
 
@@ -27,11 +30,19 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 # El SDK de Android (ver su cabecera: no lo carga Common).
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
+# Para saber cual es la app del ultimo proyecto (Get-AndroidProjectInfo).
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
 Write-Log "========================================" "INFO"
 Write-Log "  Que es una APK (sin instalarla)" "INFO"
 Write-Log "========================================" "INFO"
 
+if ([string]::IsNullOrWhiteSpace($Apk)) {
+    $hecha = Get-AndroidApkDelProyecto
+    if (-not $hecha) { Write-Log "Di que APK mirar:  -Apk C:\ruta\app.apk  (del ultimo proyecto aun no hay ninguna compilada)." "ERROR"; exit 1 }
+    $Apk = $hecha.FullName
+    Write-Log "La ultima compilada del ultimo proyecto: $Apk" "INFO"
+}
 $Apk = $Apk.Trim().Trim('"')
 if (-not (Test-Path -LiteralPath $Apk -PathType Leaf)) { Write-Log "No existe esa APK: $Apk" "ERROR"; exit 1 }
 $Apk = (Resolve-Path -LiteralPath $Apk).ProviderPath
