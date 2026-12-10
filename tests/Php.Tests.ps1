@@ -710,6 +710,113 @@ Describe "PHP: dependencias con version nueva (composer outdated)" {
         @(Get-ComposerOutdated -Json 'no es json').Count | Should Be 0
         @(Get-ComposerOutdated -Json '').Count | Should Be 0
     }
+
+    # La salida llega con la de errores mezclada: un aviso de Composer delante
+    # o detras rompia el JSON, y se perdia todo.
+    It "con un aviso de Composer delante y detras, el JSON se lee igual" {
+        $sucio = "Composer is operating slower than normal because you have Xdebug enabled.`r`n$json`r`nA new version of Composer is available."
+        @(Get-ComposerOutdated -Json $sucio).Count | Should Be 2
+        (ConvertFrom-ComposerJsonSalida -Texto 'sin json por ningun lado') | Should BeNullOrEmpty
+        (ConvertFrom-ComposerJsonSalida -Texto "{`n roto") | Should BeNullOrEmpty
+    }
+}
+
+Describe "PHP: vulnerabilidades conocidas en las dependencias (composer audit, 83)" {
+
+    # Como lo escribe "composer audit --format=json": una lista de avisos por
+    # paquete, y los abandonados con su sustituto (o null).
+    $auditJson = @'
+{
+    "advisories": {
+        "symfony/http-kernel": [
+            { "advisoryId": "PKSA-1", "packageName": "symfony/http-kernel", "affectedVersions": ">=6.0.0,<6.4.1", "title": "Cache poisoning in HttpCache", "cve": "CVE-2024-0001", "link": "https://symfony.com/cve-2024-0001" },
+            { "advisoryId": "PKSA-2", "packageName": "symfony/http-kernel", "affectedVersions": "<6.3.8", "title": "CVE-2023-9999: Open redirect", "cve": "CVE-2023-9999", "link": "https://symfony.com/cve-2023-9999" }
+        ],
+        "guzzlehttp/psr7": [
+            { "advisoryId": "PKSA-3", "packageName": "guzzlehttp/psr7", "affectedVersions": "<2.4.5", "title": "Improper header validation", "cve": null, "link": "https://github.com/advisories/GHSA-x" }
+        ]
+    },
+    "abandoned": { "swiftmailer/swiftmailer": "symfony/mailer", "fzaninotto/faker": null }
+}
+'@
+
+    It "lee los avisos de cada paquete y los abandonados" {
+        $a = Get-ComposerAudit -Salida $auditJson
+        $a.Ok | Should Be $true
+        @($a.Avisos).Count | Should Be 3
+        (@($a.Avisos | ForEach-Object { $_.Paquete } | Sort-Object -Unique) -join ',') | Should Be 'guzzlehttp/psr7,symfony/http-kernel'
+        $k = @($a.Avisos | Where-Object { $_.Cve -eq 'CVE-2024-0001' })[0]
+        "$($k.Titulo)|$($k.Afectadas)|$($k.Enlace)" | Should Be 'Cache poisoning in HttpCache|>=6.0.0,<6.4.1|https://symfony.com/cve-2024-0001'
+        (@($a.Abandonados | ForEach-Object { "$($_.Paquete)=$($_.Sustituto)" } | Sort-Object) -join ' ') | Should Be 'fzaninotto/faker= swiftmailer/swiftmailer=symfony/mailer'
+    }
+
+    It "sin ninguno (listas vacias), con avisos como objeto, o sin poder leerlo" {
+        $v = Get-ComposerAudit -Salida '{ "advisories": [], "abandoned": [] }'
+        "$($v.Ok)|$(@($v.Avisos).Count)|$(@($v.Abandonados).Count)" | Should Be 'True|0|0'
+        # Alguna version los escribe como objeto con claves "0", "1"...
+        $o = Get-ComposerAudit -Salida '{ "advisories": { "a/b": { "0": { "title": "T", "cve": "CVE-1", "affectedVersions": "<1", "link": "L" } } } }'
+        "$(@($o.Avisos).Count)|$($o.Avisos[0].Paquete)|$($o.Avisos[0].Titulo)" | Should Be '1|a/b|T'
+        (Get-ComposerAudit -Salida 'curl error 6: Could not resolve host: repo.packagist.org').Ok | Should Be $false
+    }
+
+    Context "lo que se dice, y lo que cuenta como problema" {
+        $script:Dicho = @()
+        Mock Write-Host { $script:Dicho += "$Object" }
+
+        It "cuenta los paquetes vulnerables (no los avisos), y los abandonados no cuentan" {
+            $script:Dicho = @()
+            Write-ComposerAudit -Resultado (Get-ComposerAudit -Salida $auditJson) | Should Be 2
+            $t = $script:Dicho -join "`n"
+            $t | Should Match '2 paquete\(s\) con vulnerabilidades conocidas'
+            $t | Should Match 'symfony/http-kernel: Cache poisoning in HttpCache \(CVE-2024-0001\)'
+            # El CVE que ya va en el titulo no se repite.
+            $t | Should Match 'symfony/http-kernel: CVE-2023-9999: Open redirect\n'
+            $t | Should Match 'composer update guzzlehttp/psr7 symfony/http-kernel'
+            $t | Should Match 'Abandonado \(ya no se mantiene\): swiftmailer/swiftmailer; el sustituto es symfony/mailer'
+        }
+
+        It "sin ninguna, lo dice; y si no se pudo consultar, tampoco es un problema del proyecto" {
+            $script:Dicho = @()
+            Write-ComposerAudit -Resultado (Get-ComposerAudit -Salida '{ "advisories": [] }') | Should Be 0
+            ($script:Dicho -join ' ') | Should Match 'Ninguna vulnerabilidad conocida'
+            $script:Dicho = @()
+            $sinRed = Get-ComposerAudit -Salida 'curl error 6: Could not resolve host'
+            $sinRed | Add-Member -NotePropertyName Salida -NotePropertyValue 'curl error 6: Could not resolve host'
+            Write-ComposerAudit -Resultado $sinRed | Should Be 0
+            ($script:Dicho -join ' ') | Should Match 'No se pudo consultar.*Could not resolve host'
+        }
+    }
+
+    It "la 83 con -Audit: sin composer.lock lo dice, y cada paquete vulnerable cuenta como problema" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw
+        $t | Should Match "if \(-not \(Test-Path -LiteralPath \(Join-Path \`$carpeta 'composer\.lock'\)\)\)"
+        $t | Should Match '\$problemas \+= Write-ComposerAudit -Resultado \(Invoke-ComposerAudit -Php \$exe -Phar \$phar -Carpeta \$carpeta\)'
+    }
+
+    Context "como se llama a Composer" {
+        # Un php.exe de mentira: apunta con que argumentos lo llamaron, escribe
+        # un aviso por la salida de errores y el JSON por la normal, como Composer.
+        $exe = Join-Path $RaizTmp 'php-audit\php.exe'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $exe) -Force | Out-Null
+        if (-not (Test-Path -LiteralPath $exe)) {
+            Add-Type -OutputAssembly $exe -OutputType ConsoleApplication -TypeDefinition @'
+public static class PhpAudit { public static int Main(string[] a) {
+    System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("PHP_AUDIT_ARGS"), string.Join("|", a));
+    System.Console.Error.WriteLine("Composer is operating slower than normal because you have Xdebug enabled.");
+    System.Console.WriteLine("{ \"advisories\": { \"a/b\": [ { \"title\": \"T\", \"cve\": \"CVE-1\", \"affectedVersions\": \"<1\", \"link\": \"L\" } ] } }");
+    return 1; } }
+'@
+        }
+        $argsArch = Join-Path $RaizTmp 'php-audit\args.txt'
+
+        It "sobre el composer.lock (--locked), en JSON, desde la carpeta del proyecto; y el aviso no estorba" {
+            $env:PHP_AUDIT_ARGS = $argsArch
+            try { $r = Invoke-ComposerAudit -Php $exe -Phar 'C:\k\composer.phar' -Carpeta 'C:\mis proy\app' }
+            finally { Remove-Item Env:\PHP_AUDIT_ARGS -ErrorAction SilentlyContinue }
+            [IO.File]::ReadAllText($argsArch) | Should Be 'C:\k\composer.phar|audit|--locked|--format=json|--no-interaction|--working-dir|C:\mis proy\app'
+            "$($r.Ok)|$(@($r.Avisos).Count)|$($r.Avisos[0].Paquete)" | Should Be 'True|1|a/b'
+        }
+    }
 }
 
 Describe "PHP: la version de PHP que pide el composer.json" {

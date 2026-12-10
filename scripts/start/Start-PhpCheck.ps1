@@ -18,16 +18,22 @@
     Ademas, lista las dependencias con version nueva (composer outdated). Esto SI
     va a la red (consulta Packagist) y necesita el proyecto con 'composer install'
     hecho; por eso no va por defecto. Solo informa, no toca nada.
+.PARAMETER Audit
+    Ademas, busca vulnerabilidades conocidas en las dependencias (composer audit,
+    sobre el composer.lock: no hace falta vendor\). Va a la red (los avisos de
+    seguridad de Packagist). Cada paquete afectado cuenta como un problema; uno
+    abandonado se dice, pero no cuenta. No toca nada.
 .EXAMPLE
     .\Start-PhpCheck.ps1
 .EXAMPLE
-    .\Start-PhpCheck.ps1 -Path C:\proyectos\mi-api -Outdated
+    .\Start-PhpCheck.ps1 -Path C:\proyectos\mi-api -Audit -Outdated
 #>
 
 param(
     [string]$Path,
     [string]$Version,
-    [switch]$Outdated
+    [switch]$Outdated,
+    [switch]$Audit
 )
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
@@ -122,23 +128,36 @@ else {
 }
 
 # --------------------------------------------------------------------------
-# Dependencias con version nueva (composer outdated). Solo con -Outdated: va a
-# la red y necesita vendor\ (composer install hecho). Solo informa.
+# Lo que va a la red, solo si se pide: vulnerabilidades conocidas (-Audit) y
+# dependencias con version nueva (-Outdated). Las dos con el Composer del PHP
+# elegido y su entorno (proxy, CA, cache), que se pone una vez.
 # --------------------------------------------------------------------------
-if ($Outdated) {
+$phar = Join-Path $elegido.FullName 'composer.phar'
+if (($Outdated -or $Audit) -and -not (Test-Path -LiteralPath $phar)) {
     Write-Host ""
-    $phar = Join-Path $elegido.FullName 'composer.phar'
-    if (-not (Test-Path -LiteralPath $phar)) {
-        Write-Host "No esta Composer para mirar las dependencias (reinstala con Setup-PhpEnv)." -ForegroundColor Yellow
+    Write-Host "No esta Composer para mirar las dependencias (reinstala con Setup-PhpEnv)." -ForegroundColor Yellow
+}
+elseif ($Outdated -or $Audit) {
+    $ce = Get-ComposerEntorno -PhpPath $elegido.FullName -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
+    foreach ($k in $ce.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $ce[$k] }
+}
+
+if ($Audit -and (Test-Path -LiteralPath $phar)) {
+    Write-Host ""
+    Write-Host "Vulnerabilidades conocidas en las dependencias (composer audit)..." -ForegroundColor Yellow
+    if (-not (Test-Path -LiteralPath (Join-Path $carpeta 'composer.lock'))) {
+        Write-Host "  No hay composer.lock: sin el no se sabe que versiones usa el proyecto. Lo crea 'composer install' (opcion 82)." -ForegroundColor Yellow
     }
-    elseif (-not (Test-Path -LiteralPath (Join-Path $carpeta 'vendor'))) {
+    else { $problemas += Write-ComposerAudit -Resultado (Invoke-ComposerAudit -Php $exe -Phar $phar -Carpeta $carpeta) }
+}
+
+if ($Outdated -and (Test-Path -LiteralPath $phar)) {
+    Write-Host ""
+    if (-not (Test-Path -LiteralPath (Join-Path $carpeta 'vendor'))) {
         Write-Host "No hay vendor\: haz antes 'composer install' (opcion 82) para poder comparar versiones." -ForegroundColor Yellow
     }
     else {
         Write-Host "Dependencias con version nueva (composer outdated)..." -ForegroundColor Yellow
-        $ce = Get-ComposerEntorno -PhpPath $elegido.FullName -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
-        foreach ($k in $ce.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $ce[$k] }
-
         $o = Invoke-NativeCommand -FilePath $exe -Arguments @($phar, 'outdated', '--format=json', '--no-interaction', '--working-dir', $carpeta) -Quiet
         $viejas = @(Get-ComposerOutdated -Json ([string]$o.Output))
         if (-not $viejas.Count) {

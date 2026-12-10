@@ -362,6 +362,14 @@ que falla. Falta:
 - En el trabajo: un script que descarga algo, por el proxy, y que `composer install`
   (82) sigue funcionando igual con el `NO_PROXY` nuevo.
 
+### 20. Vulnerabilidades de las dependencias (opcion 83, -Audit)
+
+Cubierto por pruebas con mutacion contra el JSON que escribe `composer audit` (con un
+aviso de Composer mezclado, listas vacias, avisos como objeto, abandonados), y la llamada
+contra un `php.exe` de mentira. Aqui no habia PHP instalado: falta verlo con Composer de
+verdad, en un proyecto con un `composer.lock` que tenga alguna dependencia vulnerable
+(p. ej. una version vieja de `symfony/http-kernel`), y en el trabajo, por el proxy.
+
 
 ## Decisiones tomadas
 

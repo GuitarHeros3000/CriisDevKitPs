@@ -425,8 +425,9 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
             @{ N = 82; R = @('', 'C:\p');       E = '-Path|C:\p' }
             @{ N = 82; R = @('Laravel', '"C:\n n"'); E = '-Nuevo|laravel|-Path|C:\n n' }
             @{ N = 82; R = @('laravel', '');    E = 'CANCELA' }
-            @{ N = 83; R = @('') }
-            @{ N = 83; R = @('C:\p');           E = '-Path|C:\p' }
+            @{ N = 83; R = @('', '');           E = '-Audit' }
+            @{ N = 83; R = @('C:\p', 'n');      E = '-Path|C:\p' }
+            @{ N = 83; R = @('C:\p', 's');      E = '-Path|C:\p|-Audit' }
             @{ N = 84; R = @('', '') }
             @{ N = 84; R = @('C:\p', '8080');   E = '-Path|C:\p|-Puerto|8080' }
             @{ N = 84; R = @('', 'ocho') }

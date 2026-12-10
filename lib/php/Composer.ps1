@@ -267,6 +267,98 @@ function Get-ComposerCreatePackage {
     }
 }
 
+function ConvertFrom-ComposerJsonSalida {
+    <#
+        El objeto JSON de la salida de un "composer ... --format=json", o $null.
+        La salida llega con la de errores mezclada (Invoke-NativeCommand), y un
+        aviso de Composer delante o detras (Xdebug, una version nueva de
+        Composer...) rompia el JSON. Se toma desde la primera linea que empieza
+        por { hasta la ultima que acaba en }.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $l = @("$Texto" -split "`r?`n")
+    $ini = -1
+    for ($i = 0; $i -lt $l.Count; $i++) { if ($l[$i] -match '^\s*\{') { $ini = $i; break } }
+    if ($ini -lt 0) { return $null }
+    $fin = -1
+    for ($i = $l.Count - 1; $i -ge $ini; $i--) { if ($l[$i] -match '\}\s*$') { $fin = $i; break } }
+    if ($fin -lt 0) { return $null }
+    try { return ((@($l[$ini..$fin]) -join "`n") | ConvertFrom-Json) } catch { return $null }
+}
+
+function Get-ComposerAudit {
+    <#
+        De la salida de "composer audit --format=json": Ok (se pudo leer: sin red
+        o con el proxy cortando, no), Avisos (Paquete, Titulo, Cve, Afectadas,
+        Enlace) y Abandonados (Paquete y su Sustituto, o $null). En el JSON,
+        "advisories" es un objeto con una lista por paquete (sin ninguno, una
+        lista vacia), y "abandoned", paquete -> sustituto o null.
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    $o = ConvertFrom-ComposerJsonSalida -Texto $Salida
+    if (-not $o -or -not $o.PSObject.Properties['advisories']) { return [PSCustomObject]@{ Ok = $false; Avisos = @(); Abandonados = @() } }
+    $avisos = @()
+    if ($o.advisories -and $o.advisories -isnot [array]) {
+        foreach ($p in $o.advisories.PSObject.Properties) {
+            # Una lista por paquete (o un objeto con claves "0", "1"... segun la version).
+            $lista = if ($p.Value -is [array]) { $p.Value } else { @($p.Value.PSObject.Properties | ForEach-Object { $_.Value }) }
+            foreach ($a in $lista) {
+                $avisos += [PSCustomObject]@{ Paquete = $p.Name; Titulo = [string]$a.title; Cve = [string]$a.cve; Afectadas = [string]$a.affectedVersions; Enlace = [string]$a.link }
+            }
+        }
+    }
+    $abandonados = @()
+    if ($o.PSObject.Properties['abandoned'] -and $o.abandoned -and $o.abandoned -isnot [array]) {
+        foreach ($p in $o.abandoned.PSObject.Properties) {
+            $abandonados += [PSCustomObject]@{ Paquete = $p.Name; Sustituto = $(if ($p.Value) { [string]$p.Value } else { $null }) }
+        }
+    }
+    return [PSCustomObject]@{ Ok = $true; Avisos = $avisos; Abandonados = $abandonados }
+}
+
+function Invoke-ComposerAudit {
+    <#
+        "composer audit" sobre el composer.lock del proyecto (--locked: no hace
+        falta vendor\, vale recien clonado) y lo que dice, leido con
+        Get-ComposerAudit. Va a la red (los avisos de seguridad de Packagist):
+        quien llama pone antes el entorno de Composer (Get-ComposerEntorno).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Php, [Parameter(Mandatory=$true)][string]$Phar, [Parameter(Mandatory=$true)][string]$Carpeta)
+    $o = Invoke-NativeCommand -FilePath $Php -Arguments @($Phar, 'audit', '--locked', '--format=json', '--no-interaction', '--working-dir', $Carpeta) -Quiet
+    $r = Get-ComposerAudit -Salida ([string]$o.Output)
+    $r | Add-Member -NotePropertyName Salida -NotePropertyValue ([string]$o.Output)
+    return $r
+}
+
+function Write-ComposerAudit {
+    <#
+        Lo que encontro composer audit, para la 83. Devuelve cuantos paquetes
+        tienen una vulnerabilidad conocida: cuentan como problemas del
+        proyecto. Los abandonados se dicen, pero no cuentan. Si no se pudo
+        consultar, lo dice y no cuenta: sin red no es un problema del proyecto.
+    #>
+    param([Parameter(Mandatory=$true)]$Resultado)
+    if (-not $Resultado.Ok) {
+        $primera = @("$($Resultado.Salida)" -split "`r?`n" | Where-Object { $_.Trim() })[0]
+        Write-Host "  No se pudo consultar (sin red, o el proxy no deja): $primera" -ForegroundColor Yellow
+        return 0
+    }
+    $paquetes = @($Resultado.Avisos | ForEach-Object { $_.Paquete } | Sort-Object -Unique)
+    if (-not $paquetes.Count) { Write-Host "  Ninguna vulnerabilidad conocida." -ForegroundColor Green }
+    else {
+        Write-Host ("  {0} paquete(s) con vulnerabilidades conocidas:" -f $paquetes.Count) -ForegroundColor Red
+        foreach ($a in $Resultado.Avisos) {
+            Write-Host ("    - {0}: {1}{2}" -f $a.Paquete, $a.Titulo, $(if ($a.Cve -and $a.Titulo -notmatch [regex]::Escape($a.Cve)) { " ($($a.Cve))" } else { '' })) -ForegroundColor White
+            Write-Host ("      afecta a {0}   {1}" -f $a.Afectadas, $a.Enlace) -ForegroundColor Gray
+        }
+        Write-Host ("  Actualizalos:  composer update {0}" -f ($paquetes -join ' ')) -ForegroundColor Gray
+    }
+    foreach ($b in $Resultado.Abandonados) {
+        Write-Host ("  Abandonado (ya no se mantiene): {0}{1}" -f $b.Paquete, $(if ($b.Sustituto) { "; el sustituto es $($b.Sustituto)" } else { '' })) -ForegroundColor Yellow
+    }
+    return $paquetes.Count
+}
+
 function Get-ComposerOutdated {
     <#
         De la salida JSON de "composer outdated --format=json", los paquetes con
@@ -275,8 +367,7 @@ function Get-ComposerOutdated {
         al dia; aqui solo se ordena lo que trae.)
     #>
     param([AllowEmptyString()][string]$Json)
-    if ([string]::IsNullOrWhiteSpace($Json)) { return @() }
-    try { $o = $Json | ConvertFrom-Json } catch { return @() }
+    $o = ConvertFrom-ComposerJsonSalida -Texto $Json
     if (-not $o -or -not $o.PSObject.Properties['installed']) { return @() }
     return @($o.installed | Where-Object { $_ -and $_.name } | ForEach-Object {
         [PSCustomObject]@{ Nombre = [string]$_.name; Actual = [string]$_.version; Ultima = [string]$_.latest }

@@ -144,7 +144,7 @@ La `t` las ensena todas:
     80  Instalar PHP y Composer
     81  Abrir PHP (shell)
     82  Preparar un proyecto (composer)
-    83  Revisar extensiones de un proyecto
+    83  Revisar el proyecto (extensiones, seguridad)
     84  Servidor web de desarrollo (php -S)
     85  Depurar con Xdebug en VS Code
     86  Consola del framework (artisan, bin/console)
