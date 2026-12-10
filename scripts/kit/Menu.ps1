@@ -220,7 +220,7 @@ function Get-Opciones {
         '-Desinstalar', '-Paquete', $r
     }
     $ops += Nueva 70 'ANDROID' 'El telefono'  'Traer un archivo del telefono (o shell)' 'Start-AndroidPull.bat'     'pull adb shell' -Telefono {
-        Write-Ayuda 'Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt).' "Escribe 's' para abrir en su lugar un shell de adb en el telefono."
+        Write-Ayuda 'Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt), o de la carpeta de' 'tu app (p. ej. /data/data/com.empresa.app/databases/app.db, si es de depuracion).' "Escribe 's' para abrir en su lugar un shell de adb en el telefono."
         $r = Read-Texto -Prompt "Ruta en el telefono (o 's' para shell)" -Obligatoria
         if ($r -in @('s', 'shell')) { return '-Shell' }
         '-Remoto', $r

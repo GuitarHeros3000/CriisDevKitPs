@@ -222,10 +222,46 @@ function ConvertTo-AdbShellArg {
         2. PowerShell 5.1 no escapa las comillas dobles al pasar un argumento a un
            .exe, y adb (como todo programa de Windows) las quitaria: se le pasan
            como \".
+
+        Con -SoloSh, solo la capa 1: para Save-AdbSalida, que arranca adb con
+        Join-ArgumentosWindows y esa ya escapa las comillas dobles.
     #>
-    param([AllowEmptyString()][string]$Texto)
+    param([AllowEmptyString()][string]$Texto, [switch]$SoloSh)
     $sh = "'" + ("$Texto" -replace "'", "'\''") + "'"
+    if ($SoloSh) { return $sh }
     return ($sh -replace '"', '\"')
+}
+
+function Get-AndroidRutaPrivada {
+    <#
+        Si una ruta del telefono es de la carpeta privada de una app
+        (/data/data/<paquete>/... o, con varios usuarios, /data/user/N/<paquete>/...):
+        devuelve Paquete y Ruta; si no, $null. adb no entra ahi sin root, pero
+        "run-as <paquete>" si, en una app de depuracion: asi trae la 70 la base
+        de datos o las preferencias de la app.
+    #>
+    param([AllowEmptyString()][string]$Remoto)
+    $m = [regex]::Match("$Remoto".Trim(), '^/data/(?:data|user/\d+)/([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)(?:/.*)?$')
+    if (-not $m.Success) { return $null }
+    return [PSCustomObject]@{ Paquete = $m.Groups[1].Value; Ruta = "$Remoto".Trim() }
+}
+
+function Get-AndroidRunAsEstado {
+    <#
+        Que dice "run-as <paquete> ls -ld <ruta>" de la ruta: archivo, carpeta,
+        no-existe, no-depurable (run-as solo entra en las apps de depuracion; las
+        que compila el kit con la 60 lo son, una release no), no-instalada, o
+        error. Los mensajes de run-as cambian con la version de Android: se
+        reconocen los dos.
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    $s = "$Salida"
+    if ($s -match '(?i)not debuggable') { return 'no-depurable' }
+    if ($s -match "(?i)unknown package|package '[^']*' is unknown") { return 'no-instalada' }
+    if ($s -match '(?i)No such file or directory') { return 'no-existe' }
+    if ($s -match '(?m)^d[rwxsStT-]{9}') { return 'carpeta' }
+    if ($s -match '(?m)^[-l][rwxsStT-]{9}') { return 'archivo' }
+    return 'error'
 }
 
 function Get-AndroidIntentArgs {
