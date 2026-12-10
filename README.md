@@ -196,8 +196,14 @@ CriisDevKitPs/
 │   ├── Doctor.ps1           Las comprobaciones de Doctor (solo lo carga Doctor)
 │   ├── Project.ps1          Que pide un proyecto (solo lo carga Setup-Project)
 │   ├── KitUpdate.ps1        Actualizar el kit (solo lo carga Update-Kit)
-│   └── Android.ps1          El SDK de Android sin sdkmanager (lo cargan los
-│                            comandos de Android y Doctor)
+│   ├── Android.ps1          Android: carga las partes de android/ (lo cargan
+│   │                        los comandos de Android y Doctor)
+│   ├── android/             El SDK sin sdkmanager, el emulador, compilar, el
+│   │                        telefono, ajustes, informe, depurar: un archivo por tema
+│   ├── Php.ps1              PHP: carga las partes de php/ (lo cargan los
+│   │                        comandos de PHP y Doctor)
+│   └── php/                 Instalar PHP y Composer, el proyecto, pruebas,
+│                            Xdebug, analisis, estilo...: un archivo por tema
 ├── sources.json.ejemplo         Espejo interno (opcional)
 ├── devenv.json.ejemplo          Manifiesto de entorno (para tus proyectos)
 ├── scripts/                  La implementacion, agrupada por lo que hace

@@ -706,7 +706,7 @@ function Invoke-Opcion {
         'android-ajustes' {
             Write-Host ""
             # Los numeros y lo que significan salen de la tabla de ajustes
-            # (lib\Android.ps1, $AndroidAjustes), con sus pruebas.
+            # (lib\android\Ajustes.ps1, $AndroidAjustes), con sus pruebas.
             . (Join-Path $raiz 'lib\Android.ps1')
             Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Todo se puede deshacer con la 'r'." -ForegroundColor DarkGray
             foreach ($l in @(Get-AndroidAjustesMenu)) { Write-Host $l -ForegroundColor DarkGray }

@@ -1,0 +1,50 @@
+#Requires -Version 5.1
+<#
+    PHP: las rutas, las fuentes y lo que leen las demas partes al cargarse.
+
+    Parte de lib\Php.ps1, que es quien la carga (ver alli el orden).
+#>
+
+$PhpRoot              = Join-Path $WorkspaceRoot 'Php'
+# COMPOSER_HOME (config, auth) y COMPOSER_CACHE_DIR (los paquetes ya bajados)
+# viven dentro del kit y los comparten TODAS las lineas de PHP y TODOS los
+# proyectos: lo que Composer baja en un proyecto se reaprovecha en los demas. La
+# cache va en su propia carpeta, aparte del home, para poder vaciarla sin tocar
+# la config.
+$ComposerHome     = Join-Path $PhpRoot 'composer-home'
+$ComposerCacheDir = Join-Path $PhpRoot 'composer-cache'
+$PhpWindowsReleasesApi = 'https://windows.php.net/downloads/releases/releases.json'
+$PhpWindowsBase        = 'https://windows.php.net/downloads/releases/'
+$ComposerVersionsApi   = 'https://getcomposer.org/versions'
+$ComposerBase          = 'https://getcomposer.org'
+$CacertUrl             = 'https://curl.se/ca/cacert.pem'
+$CacertShaUrl          = 'https://curl.se/ca/cacert.pem.sha256'
+
+# cacert.pem (las raices publicas) cambia pocas veces al ano, pero cada linea de
+# PHP tiene el suyo: instalar una segunda linea -o reinstalar con -Force- lo
+# volvia a bajar. Se guarda una copia en el kit y se reutiliza unos dias; en la
+# red del trabajo, por el proxy, ese re-bajar se notaba.
+$CacertCacheFile    = Join-Path $env:LOCALAPPDATA 'CriisDevKit\cacert-cache\cacert.pem'
+$CacertCacheMaxDias = 7
+
+# La carpeta del ultimo proyecto PHP que se dio en el menu: la que ofrece por
+# defecto la proxima vez (Get-PhpLastProject). Desde Menu.bat, "la actual" es
+# la carpeta del kit, que nunca es la del proyecto.
+$PhpUltimoProyecto  = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-proyecto.txt'
+
+# Xdebug (depurar paso a paso en VS Code): la DLL se baja de xdebug.org, que sirve
+# el .dll directo y publica su SHA-256 en el title de cada enlace de la pagina de
+# descargas. El nombre depende de la build de PHP (linea, compilador vs16/vs17,
+# NTS/TS y arquitectura).
+$XdebugFilesBase    = 'https://xdebug.org/files/'
+$XdebugDownloadPage = 'https://xdebug.org/download'
+
+# La linea de PHP por defecto: una estable con soporte. Se resuelve a su ultimo
+# parche por el indice, asi que no se queda en un parche viejo; una linea nueva
+# se pide con -PhpVersion 8.5.
+$PhpLineaPorDefecto = '8.4'
+
+# Las extensiones que Composer pide (o recomienda): HTTPS, descargas, texto, zip
+# y tipos de archivo. Fuente unica: las activa Setup-PhpEnv y las comprueba el
+# Doctor (Test-PhpInstall).
+$PhpExtensiones = @('openssl', 'curl', 'mbstring', 'fileinfo', 'zip')

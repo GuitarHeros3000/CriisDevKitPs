@@ -1,0 +1,189 @@
+#Requires -Version 5.1
+<#
+    Android: la app del proyecto: la CA de la empresa para Gradle, su APK, su
+    paquete y lo ya instalado.
+
+    Parte de lib\Android.ps1, que es quien la carga (ver alli el orden).
+#>
+
+function Sync-AndroidCorpCa {
+    <#
+        Que el JDK con el que compila el proyecto conozca la CA de la empresa,
+        si la red abre el HTTPS con ella. Windows ya la conoce (por eso las
+        descargas del kit funcionan); el JDK trae su propio almacen y no.
+
+        Por orden: con -Certificado, ese (el que da IT); si ya se guardo una
+        (con Use-CorpCert o una vez anterior), esa; y si no, se busca mirando
+        quien firma los sitios de los que baja Gradle, y si Java no conoce esa
+        raiz, es la de la empresa. Se guarda donde la busca el resto del kit,
+        asi que los JDK que se instalen despues la llevan ya.
+
+        Nunca pone un certificado que no sea de una CA (Test-CertEsAutoridad):
+        el de un sitio no arregla nada. Paso en el primer equipo del trabajo, y
+        por eso una guardada que no lo sea se ignora y se vuelve a buscar.
+
+        Devuelve Estado (puesta | sin-interceptacion | no-se-pudo) y Detalle.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Jdk, [string]$Certificado)
+
+    $alias = 'criisdevkit-corp'
+    $guardada = $null
+    if (Test-Path -LiteralPath $CorpCaFile) {
+        try { $guardada = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($CorpCaFile) } catch { }
+        if ($guardada -and -not (Test-CertEsAutoridad -Cert $guardada)) { $guardada = $null }
+    }
+    if ($Certificado) {
+        if (-not (Test-Path -LiteralPath $Certificado)) { return [PSCustomObject]@{ Estado = 'no-se-pudo'; Detalle = "no existe $Certificado" } }
+        try { $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $Certificado).ProviderPath) }
+        catch { return [PSCustomObject]@{ Estado = 'no-se-pudo'; Detalle = "$Certificado no es un certificado que se pueda leer (.cer o .crt)" } }
+        if (-not (Test-CertEsAutoridad -Cert $cert)) {
+            return [PSCustomObject]@{ Estado = 'no-se-pudo'; Detalle = "$($cert.Subject) es el certificado de un sitio, no el de una CA: hace falta el RAIZ de la empresa" }
+        }
+        $detalle = "el que se indico ($($cert.Subject))"
+    }
+    elseif ($guardada -and (Get-JdkTrustedAliases -JdkPath $Jdk) -notcontains $alias) {
+        $cert = $guardada
+        $detalle = "la guardada ($($cert.Subject))"
+    }
+    else {
+        # Los sitios de los que baja Gradle, y no otros: la empresa puede
+        # dejar pasar sin abrir algunos dominios y otros no.
+        $h = Find-CorpCa -Hosts @('services.gradle.org', 'dl.google.com', 'repo.maven.apache.org', 'jcenter.bintray.com') -JdkPath $Jdk
+        if (-not $h.Interceptado) { return [PSCustomObject]@{ Estado = 'sin-interceptacion'; Detalle = $h.Motivo } }
+        if (-not $h.Cert) { return [PSCustomObject]@{ Estado = 'no-se-pudo'; Detalle = $h.Motivo } }
+        $cert = $h.Cert
+        $detalle = "$($cert.Subject): $($h.Motivo)"
+    }
+
+    New-Item -ItemType Directory -Path (Split-Path -Parent $CorpCaFile) -Force | Out-Null
+    [IO.File]::WriteAllBytes($CorpCaFile, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+    Write-CorpCaPem | Out-Null
+    $r = Import-JdkCertificate -JdkPath $Jdk -CertPath $CorpCaFile -Alias $alias
+    if (-not $r.Ok) { return [PSCustomObject]@{ Estado = 'no-se-pudo'; Detalle = (@($r.Salida) | Select-Object -Last 1) } }
+    Sync-JdkCertificates | Out-Null
+    return [PSCustomObject]@{ Estado = 'puesta'; Detalle = $detalle }
+}
+
+function Get-AndroidBuiltApk {
+    <#
+        La APK de depuracion mas reciente de un modulo, o $null. La mas
+        reciente y no "la de despues de compilar": si nada cambio, Gradle no la
+        reescribe, y sigue siendo la buena.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Modulo)
+    $base = if ($Modulo) { Join-Path $Proyecto $Modulo } else { $Proyecto }
+    return @(Get-ChildItem -LiteralPath (Join-Path $base 'build\outputs\apk') -Recurse -Filter '*.apk' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '\\androidTest\\' } | Sort-Object LastWriteTime -Descending)[0]
+}
+
+function Test-AndroidApkRuta {
+    <#
+        Si -Ruta es una APK ya hecha (un archivo .apk que existe) y no la carpeta
+        de un proyecto. Start-AndroidApp la acepta en -Path igual que en -Apk: en
+        el menu (opcion 60) solo se pregunta una ruta, y escribir ahi la de una APK
+        decia "No existe la carpeta".
+    #>
+    param([AllowEmptyString()][string]$Ruta)
+    $r = "$Ruta".Trim().Trim('"')
+    if (-not $r -or $r -notmatch '(?i)\.apk$') { return $false }
+    return (Test-Path -LiteralPath $r -PathType Leaf)
+}
+
+function Get-AndroidLastProject {
+    <# La carpeta del ultimo proyecto de Start-AndroidApp, si sigue existiendo. #>
+    param([string]$Archivo = $AndroidUltimoProyecto)
+    if (-not (Test-Path -LiteralPath $Archivo)) { return $null }
+    $r = ([IO.File]::ReadAllText($Archivo)).Trim()
+    if ($r -and (Test-Path -LiteralPath $r -PathType Container)) { return $r }
+    return $null
+}
+
+function Set-AndroidLastProject {
+    param([Parameter(Mandatory=$true)][string]$Ruta, [string]$Archivo = $AndroidUltimoProyecto)
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::WriteAllText($Archivo, $Ruta)
+}
+
+function Test-AndroidApkSinCambios {
+    <#
+        Decide si la APK que se va a instalar ya esta puesta igual en el
+        telefono, para saltarse el reinstalar (un "1, Intro" sin tocar el
+        codigo se vuelve casi instantaneo).
+
+        Solo es cierto cuando se cumplen las DOS cosas:
+          - el hash de la APK coincide con el que se guardo la ultima vez, y
+          - la app sigue de verdad en el telefono (la salida de
+            "adb shell pm path <paquete>" trae una linea "package:...").
+
+        Si falta cualquiera de las dos (la APK cambio, o alguien borro la app o
+        reseteo el telefono), hay que instalar.
+    #>
+    param(
+        [AllowEmptyString()][string]$HashApk,
+        [AllowEmptyString()][string]$HashGuardado,
+        [AllowEmptyString()][string]$SalidaPmPath
+    )
+    if ([string]::IsNullOrWhiteSpace($HashApk)) { return $false }
+    if ($HashApk -ne $HashGuardado) { return $false }
+    return ("$SalidaPmPath" -match '(?im)^\s*package:')
+}
+
+function Get-AndroidInstalledHash {
+    <#
+        El hash de la ultima APK que se instalo de -Paquete en el telefono
+        -Serie, o cadena vacia si no hay nota. Cada linea del archivo es
+        "serie<TAB>paquete<TAB>hash".
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [Parameter(Mandatory=$true)][string]$Paquete,
+        [string]$Archivo = $AndroidInstallHashes
+    )
+    if (-not (Test-Path -LiteralPath $Archivo)) { return '' }
+    $clave = "$Serie`t$Paquete`t"
+    foreach ($linea in [IO.File]::ReadAllLines($Archivo)) {
+        if ($linea.StartsWith($clave, [StringComparison]::Ordinal)) {
+            return $linea.Substring($clave.Length).Trim()
+        }
+    }
+    return ''
+}
+
+function Set-AndroidInstalledHash {
+    <# Apunta que de -Paquete se instalo la APK con -Hash en el telefono -Serie. #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [Parameter(Mandatory=$true)][string]$Paquete,
+        [Parameter(Mandatory=$true)][string]$Hash,
+        [string]$Archivo = $AndroidInstallHashes
+    )
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    $clave = "$Serie`t$Paquete`t"
+    $otras = @()
+    if (Test-Path -LiteralPath $Archivo) {
+        $otras = @([IO.File]::ReadAllLines($Archivo) | Where-Object { $_ -and -not $_.StartsWith($clave, [StringComparison]::Ordinal) })
+    }
+    $todas = @($otras) + @("$clave$Hash")
+    [IO.File]::WriteAllText($Archivo, (($todas -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false)))
+}
+
+
+function Get-AndroidPaqueteDelProyecto {
+    <#
+        El paquete (com.empresa.app) de la app de un proyecto, leido de la APK que
+        se compilo (es lo mismo que se instala), o $null si aun no hay APK. Sin
+        -Path, el ultimo proyecto de Start-AndroidApp. Lo usan ver el registro
+        (63), abrir un enlace (67) y el idioma de los ajustes (68). Necesita
+        lib\Project.ps1 cargado.
+    #>
+    param([string]$Path, [string]$Sdk = $AndroidSdk)
+    if (-not $Path) { $Path = Get-AndroidLastProject }
+    if (-not $Path) { return $null }
+    $info = Get-AndroidProjectInfo -Ruta $Path
+    if (-not $info) { return $null }
+    $apk = Get-AndroidBuiltApk -Proyecto $Path -Modulo (Split-Path -Parent $info.Fuente)
+    if (-not $apk) { return $null }
+    $datos = Get-AndroidApkInfo -Apk $apk.FullName -Sdk $Sdk
+    if ($datos) { return $datos.Paquete }
+    return $null
+}

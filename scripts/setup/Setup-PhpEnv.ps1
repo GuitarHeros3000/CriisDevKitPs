@@ -47,7 +47,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $ShaMarker    = ".criisdevkit-sha256"
 $OrigenMarker = ".criisdevkit-origen"
-# $PhpExtensiones (las que activa el php.ini) viene de lib\Php.ps1: la misma lista
+# $PhpExtensiones (las que activa el php.ini) viene de lib\php\Base.ps1: la misma lista
 # que comprueba el Doctor.
 
 Write-Log "========================================" "INFO"

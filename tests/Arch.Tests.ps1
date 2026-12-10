@@ -137,7 +137,8 @@ Describe "Carpetas de Node de las dos arquitecturas" {
     It "ningun archivo de lib\ ni scripts\ se quedo con el patron de solo x64" {
         $malos = @()
         $fuentes = @(
-            (Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib') -Filter *.ps1 -File),
+            # -Recurse tambien en lib\: Android y PHP estan en lib\android y lib\php.
+            (Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib') -Filter *.ps1 -File -Recurse),
             (Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts') -Filter *.ps1 -File -Recurse)
         ) | ForEach-Object { $_ }
 
