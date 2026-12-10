@@ -667,8 +667,11 @@ Describe "Entrecomillar argumentos para un programa de Windows" {
         ConvertTo-ArgumentoWindows -Texto '' | Should Be '""'
     }
     It "el informe de Android y las herramientas de PHP usan esta, y no una copia" {
-        foreach ($n in 'Android.ps1', 'Php.ps1') {
-            $t = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) "lib\$n"))
+        # Sus partes (lib\android\, lib\php\): lib\Android.ps1 y lib\Php.ps1 solo las cargan.
+        foreach ($n in 'android', 'php') {
+            $partes = @(Get-ChildItem -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) "lib\$n") -Filter *.ps1)
+            $partes.Count | Should BeGreaterThan 5
+            $t = ($partes | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
             $t | Should Match ([regex]::Escape('$psi.Arguments = Join-ArgumentosWindows -Argumentos $Argumentos'))
             # La copia de antes (ConvertTo-AdbShellArg tiene otro -replace parecido,
             # que es para el shell del telefono y se queda).

@@ -3150,6 +3150,27 @@ Describe "Android: localizar una herramienta de build-tools" {
     }
 }
 
+Describe "Android: la libreria, por partes" {
+
+    # lib\Android.ps1 solo carga las partes de lib\android\. Una que no estuviera
+    # en su lista no se cargaria nunca, y sus funciones "no existirian" solo al
+    # usarlas; una que la lista nombra y no esta, rompe al cargar.
+    It "carga todas las partes de lib\android, y solo esas" {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $KitRoot 'lib\Android.ps1'), [ref]$null, [ref]$null)
+        $bucle = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.ForEachStatementAst] })[0]
+        $lista = @($bucle.Condition.FindAll({ $args[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true) | ForEach-Object Value | Where-Object { $_ -like '*.ps1' })
+        $hay = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib\android') -Filter *.ps1 | ForEach-Object { $_.Name })
+        $lista.Count | Should BeGreaterThan 5
+        $lista[0] | Should Be 'Base.ps1'
+        (@($lista | Sort-Object) -join ' ') | Should Be (@($hay | Sort-Object) -join ' ')
+    }
+
+    It "y no deja sus variables de paso en quien lo carga" {
+        Test-Path variable:parteAndroid | Should Be $false
+        Test-Path variable:rutaAndroid | Should Be $false
+    }
+}
+
 Describe "Android: elegir el telefono sobre el que actuar" {
 
     # En su Context: un Mock dentro de un It llega a todo lo que hay debajo.

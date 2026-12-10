@@ -265,7 +265,7 @@ quedaba descartado y nadie se enteraba.
 ## Anadir un ajuste de prueba del telefono (opcion 68)
 
 Los ajustes de `Start-AndroidSettings` (tema, letra, red, animaciones, idioma) son
-una tabla, `$AndroidAjustes` en `lib\Android.ps1`. Un ajuste nuevo es:
+una tabla, `$AndroidAjustes` en `lib\android\Ajustes.ps1`. Un ajuste nuevo es:
 
 1. Una fila en la tabla: su `Clase` (como se habla con Android: `setting`, `uimode`,
    `avion` o `locale`), sus `Valores` o su `Escala`, como se ensena (`Textos`,

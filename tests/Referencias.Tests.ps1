@@ -31,7 +31,8 @@ function Get-ArchivosDelKit {
         (Get-ChildItem -LiteralPath $KitRoot -Filter *.bat -File),
         (Get-ChildItem -LiteralPath (Join-Path $KitRoot 'bin') -Filter *.bat -File -Recurse -ErrorAction SilentlyContinue),
         (Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts') -Filter *.ps1 -File -Recurse),
-        (Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib') -Filter *.ps1 -File),
+        # Y en lib\, por lo mismo: Android y PHP se partieron en lib\android y lib\php.
+        (Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib') -Filter *.ps1 -File -Recurse),
         (Get-ChildItem -LiteralPath (Join-Path $KitRoot 'tests') -Filter *.ps1 -File),
         (Get-ChildItem -LiteralPath $KitRoot -Filter *.ejemplo -File),
         # Todos los .md y no solo README.md: al partir la documentacion en

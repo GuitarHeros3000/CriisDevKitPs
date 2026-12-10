@@ -117,24 +117,50 @@ $modulos = @($cargador.Condition.FindAll({ $args[0] -is [System.Management.Autom
 if ($modulos.Count -lt 10) { throw "No encuentro la lista de librerias que carga lib\Common.ps1 (salen $($modulos.Count))." }
 $libs = @($modulos) + @('Android.ps1', 'Project.ps1')
 
+function Get-PartesLib {
+    <#
+        Los archivos de los que sale un modulo de la libreria: el suyo, o, si es
+        un cargador como lib\Android.ps1 (que carga lib\android\*.ps1, en el orden
+        de su lista), esos. En el paquete van todos juntos en lib\<modulo>: el
+        cargador no se copia, porque cargaria archivos que el paquete no lleva.
+    #>
+    param([string]$Modulo)
+    $ruta = Join-Path $repo "lib\$Modulo"
+    $sub = Join-Path $repo ("lib\" + [IO.Path]::GetFileNameWithoutExtension($Modulo).ToLowerInvariant())
+    $bucle = @((Read-Ast $ruta).EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.ForEachStatementAst] })[0]
+    if (-not $bucle -or -not (Test-Path -LiteralPath $sub -PathType Container)) { return @($ruta) }
+    $partes = @($bucle.Condition.FindAll({ $args[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true) | ForEach-Object Value | Where-Object { $_ -like '*.ps1' })
+    if (-not $partes.Count) { throw "lib\$Modulo parece un cargador, pero no encuentro su lista de partes." }
+    return @($partes | ForEach-Object { Join-Path $sub $_ })
+}
+
 $funciones = @{}; $asignaciones = @{}; $sueltas = @{}; $todas = @{}
+# El orden en que se escribe cada pieza: el de su parte y, dentro, el de su
+# archivo. Por la posicion a secas se mezclarian piezas de partes distintas.
+$orden = @{}
 foreach ($m in $libs) {
     $sueltas[$m] = @()
-    foreach ($st in (Read-Ast (Join-Path $repo "lib\$m")).EndBlock.Statements) {
-        if ($st -is [System.Management.Automation.Language.FunctionDefinitionAst]) {
-            $funciones[$st.Name.ToLowerInvariant()] = [PSCustomObject]@{ Archivo = $m; Ast = $st }
+    $k = 0
+    foreach ($parte in @(Get-PartesLib -Modulo $m)) {
+        $k++
+        foreach ($st in @((Read-Ast $parte).EndBlock.Statements)) {
+            $orden[$st] = [long]$k * 100000000 + $st.Extent.StartOffset
+            if ($st -is [System.Management.Automation.Language.FunctionDefinitionAst]) {
+                $funciones[$st.Name.ToLowerInvariant()] = [PSCustomObject]@{ Archivo = $m; Ast = $st }
+            }
+            elseif ($st -is [System.Management.Automation.Language.AssignmentStatementAst] -and $st.Left -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                $n = Get-NombreVariable $st.Left
+                if (-not $asignaciones.ContainsKey($n)) { $asignaciones[$n] = @() }
+                $asignaciones[$n] += [PSCustomObject]@{ Archivo = $m; Ast = $st }
+            }
+            else { $sueltas[$m] += $st }
         }
-        elseif ($st -is [System.Management.Automation.Language.AssignmentStatementAst] -and $st.Left -is [System.Management.Automation.Language.VariableExpressionAst]) {
-            $n = Get-NombreVariable $st.Left
-            if (-not $asignaciones.ContainsKey($n)) { $asignaciones[$n] = @() }
-            $asignaciones[$n] += [PSCustomObject]@{ Archivo = $m; Ast = $st }
-        }
-        else { $sueltas[$m] += $st }
     }
 }
 # Todas las funciones del kit, tambien las de las librerias que se cargan
-# aparte (Doctor, KitUpdate): para saber si algo llama a una que no va.
-foreach ($f in Get-ChildItem (Join-Path $repo 'lib') -Filter '*.ps1') {
+# aparte (Doctor, KitUpdate) y las de las partes de lib\android y lib\php:
+# para saber si algo llama a una que no va.
+foreach ($f in Get-ChildItem (Join-Path $repo 'lib') -Filter '*.ps1' -Recurse) {
     foreach ($fn in (Read-Ast $f.FullName).FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) { $todas[$fn.Name.ToLowerInvariant()] = $f.Name }
 }
 
@@ -239,7 +265,7 @@ $nFunc = 0
 foreach ($m in $libs) {
     if (-not $usado[$m]) { continue }
     $piezas = @($sueltas[$m]) + @($funciones.Values | Where-Object { $_.Archivo -eq $m } | ForEach-Object Ast) + @($asignaciones.Values | ForEach-Object { $_ } | Where-Object { $_.Archivo -eq $m } | ForEach-Object Ast)
-    $van = @($piezas | Where-Object { $dentro[$_] } | Sort-Object { $_.Extent.StartOffset })
+    $van = @($piezas | Where-Object { $dentro[$_] } | Sort-Object { $orden[$_] })
     $f = @($van | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] }).Count
     $total = @($funciones.Values | Where-Object { $_.Archivo -eq $m }).Count
     $nFunc += $f

@@ -1579,7 +1579,10 @@ Describe "PHP: los scripts de Composer (opcion 87)" {
         finally { $env:NO_PROXY = $antes }
     }
     It "el proxy se monta en un solo sitio (Get-PhpProxyVariables)" {
-        $t = [IO.File]::ReadAllText((Join-Path $KitRoot 'lib\Php.ps1'))
+        # Todas las partes de lib\php (lib\Php.ps1 solo las carga).
+        $partes = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib\php') -Filter *.ps1)
+        $partes.Count | Should BeGreaterThan 5
+        $t = ($partes | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
         ([regex]::Matches($t, "\['NO_PROXY'\]\s*=")).Count | Should Be 1
         ([regex]::Matches($t, "\['HTTPS_PROXY'\]\s*=")).Count | Should Be 1
         foreach ($f in 'Get-ComposerProxyLines', 'Get-PhpConsolaEntorno', 'Get-ComposerEntorno') {
@@ -1733,6 +1736,25 @@ Describe "PHP: la carpeta del proyecto, en un solo sitio" {
         $o | Should Not Match 'PHP instalado|no esta instalado|composer\.phar|Setup-PhpEnv'
     }
 }
+Describe "PHP: la libreria, por partes" {
+
+    # Como lib\Android.ps1: lib\Php.ps1 solo carga las partes de lib\php\.
+    It "carga todas las partes de lib\php, y solo esas" {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $KitRoot 'lib\Php.ps1'), [ref]$null, [ref]$null)
+        $bucle = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.ForEachStatementAst] })[0]
+        $lista = @($bucle.Condition.FindAll({ $args[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true) | ForEach-Object Value | Where-Object { $_ -like '*.ps1' })
+        $hay = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib\php') -Filter *.ps1 | ForEach-Object { $_.Name })
+        $lista.Count | Should BeGreaterThan 5
+        $lista[0] | Should Be 'Base.ps1'
+        (@($lista | Sort-Object) -join ' ') | Should Be (@($hay | Sort-Object) -join ' ')
+    }
+
+    It "y no deja sus variables de paso en quien lo carga" {
+        Test-Path variable:partePhp | Should Be $false
+        Test-Path variable:rutaPhp | Should Be $false
+    }
+}
+
 Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
 
     # Del menu, las funciones de verdad (el menu entero no se puede cargar: al

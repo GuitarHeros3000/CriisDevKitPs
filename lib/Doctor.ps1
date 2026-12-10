@@ -2363,7 +2363,10 @@ function Test-KitIntegrity {
         "lib\KitUpdate.ps1",
         "scripts\kit\Update-Kit.ps1",
         "bin\kit\Update-Kit.bat",
+        # Los dos cargadores; sus partes (lib\android\, lib\php\) las comprueban
+        # ellos al cargarse, y sin una no arrancaria ni el propio Doctor.
         "lib\Android.ps1",
+        "lib\Php.ps1",
         "scripts\setup\Setup-AndroidEnv.ps1",
         "bin\setup\Setup-AndroidEnv.bat",
         "scripts\start\Start-AndroidEmulator.ps1",

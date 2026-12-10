@@ -46,7 +46,9 @@ Describe "El paquete de Android" {
     It "de la libreria, solo una parte: las funciones que usa Android" {
         $hay = @(Get-ChildItem -LiteralPath (Join-Path $p 'lib') -Filter '*.ps1' | ForEach-Object {
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$null).FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) }).Count
-        $kit = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib') -Filter '*.ps1' | ForEach-Object {
+        # -Recurse: las de Android y PHP viven en lib\android y lib\php. Sin el, el
+        # kit "tendria" menos funciones que el paquete y esto no mediria nada.
+        $kit = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib') -Filter '*.ps1' -Recurse | ForEach-Object {
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$null).FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) }).Count
         $hay | Should BeGreaterThan 50
         # El paquete deja fuera lo que no es de Android (CorpNet, Update, Python,
