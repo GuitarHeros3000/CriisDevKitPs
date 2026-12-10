@@ -50,6 +50,33 @@ function Get-AndroidEnvironment {
     return [PSCustomObject]@{ Variables = $vars; Rutas = $rutas }
 }
 
+function Get-AndroidAdbPath {
+    <# Donde esta el adb de un SDK (exista o no). #>
+    param([string]$Sdk = $AndroidSdk)
+    return (Join-Path $Sdk 'platform-tools\adb.exe')
+}
+
+function Initialize-AndroidAdb {
+    <#
+        El adb del kit, listo para hablar con el telefono: comprueba que esta y
+        pone las mismas variables que el shell del kit (ANDROID_HOME,
+        ANDROID_AVD_HOME, ADB_MDNS...). Sin adb lo dice y devuelve $null, y
+        quien llama sale con exit 1.
+
+        Ocho comandos tenian su copia de esto, con tres mensajes distintos para
+        lo mismo y unos con el JDK y otros sin el.
+    #>
+    param([string]$Sdk = $AndroidSdk)
+    $adb = Get-AndroidAdbPath -Sdk $Sdk
+    if (-not (Test-Path -LiteralPath $adb)) {
+        Write-Log "No esta adb (platform-tools): instalalo con  .\bin\setup\Setup-AndroidEnv.bat" "ERROR"
+        return $null
+    }
+    $e = Get-AndroidEnvironment -Sdk $Sdk -Jdk (Get-KitJdkForAndroid)
+    foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
+    return $adb
+}
+
 function Set-AndroidEmulatorAdbPath {
     <#
         Que el emulador use el adb del kit en vez de buscarlo solo. Al arrancar,
@@ -84,7 +111,7 @@ function Set-AndroidEmulatorAdbPath {
         return 'quitado'
     }
 
-    $adb = Join-Path $Sdk 'platform-tools\adb.exe'
+    $adb = Get-AndroidAdbPath -Sdk $Sdk
     if (-not (Test-Path -LiteralPath $adb)) { return 'sin-adb' }
     if (-not (Test-Path -LiteralPath $Clave)) { New-Item -Path $Clave -Force | Out-Null }
 

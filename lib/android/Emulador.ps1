@@ -125,7 +125,7 @@ function Initialize-AndroidSnapshot {
     )
 
     $emu = Join-Path $Sdk 'emulator\emulator.exe'
-    $adb = Join-Path $Sdk 'platform-tools\adb.exe'
+    $adb = Get-AndroidAdbPath -Sdk $Sdk
     if (-not (Test-Path -LiteralPath $emu) -or -not (Test-Path -LiteralPath $adb)) { return 'sin-emulador' }
     if (Test-AndroidHasSnapshot -Avd $Avd -AvdHome $AvdHome) { return 'ya-tiene' }
     if (-not (Test-AndroidEmulatorAccel -Sdk $Sdk).Ok) { return 'sin-aceleracion' }

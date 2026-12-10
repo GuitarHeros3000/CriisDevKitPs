@@ -56,10 +56,8 @@ Write-Log "========================================" "INFO"
 Write-Log $(if ($Video) { "  Grabar la pantalla del telefono" } else { "  Foto de la pantalla del telefono" }) "INFO"
 Write-Log "========================================" "INFO"
 
-$adb = Join-Path $AndroidSdk 'platform-tools\adb.exe'
-if (-not (Test-Path -LiteralPath $adb)) { Write-Log "No esta adb: abre el telefono primero (Start-AndroidEmulator), o compila la app (Start-AndroidApp)." "ERROR"; exit 1 }
-$e = Get-AndroidEnvironment -Sdk $AndroidSdk
-foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
+$adb = Initialize-AndroidAdb
+if (-not $adb) { exit 1 }
 
 # Que telefono: el emulador del kit abierto, o el movil por USB si no hay
 # ninguno, o con -Usb.

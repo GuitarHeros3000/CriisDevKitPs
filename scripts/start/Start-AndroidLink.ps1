@@ -72,12 +72,8 @@ if ([string]::IsNullOrWhiteSpace($Url) -and $porDefecto) {
     Write-Log "Di que enlace abrir:  Start-AndroidLink.bat miapp://producto/42   (o -Accion <accion> para un intent sin enlace)" "ERROR"; exit 1
 }
 
-$adb = Join-Path $AndroidSdk 'platform-tools\adb.exe'
-if (-not (Test-Path -LiteralPath $adb)) {
-    Write-Log "No esta adb (platform-tools): instalalo con  .\bin\setup\Setup-AndroidEnv.bat" "ERROR"; exit 1
-}
-$e = Get-AndroidEnvironment -Sdk $AndroidSdk -Jdk (Get-KitJdkForAndroid)
-foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
+$adb = Initialize-AndroidAdb
+if (-not $adb) { exit 1 }
 
 # Que app: la que se diga, la del ultimo proyecto, o ninguna (-SinPaquete).
 if ($SinPaquete) { $Paquete = $null }

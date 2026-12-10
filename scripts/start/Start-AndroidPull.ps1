@@ -52,14 +52,8 @@ if (-not $Shell -and [string]::IsNullOrWhiteSpace($Remoto)) {
     Write-Log "Di que traer:  -Remoto /sdcard/Download/archivo   (o -Shell para un shell)" "ERROR"; exit 1
 }
 
-$adb = Join-Path $AndroidSdk 'platform-tools\adb.exe'
-if (-not (Test-Path -LiteralPath $adb)) {
-    Write-Log "No esta adb (platform-tools): instalalo con  .\bin\setup\Setup-AndroidEnv.bat" "ERROR"; exit 1
-}
-
-# Las mismas variables que el shell del kit (ANDROID_AVD_HOME, ADB_MDNS...).
-$e = Get-AndroidEnvironment -Sdk $AndroidSdk -Jdk (Get-KitJdkForAndroid)
-foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
+$adb = Initialize-AndroidAdb
+if (-not $adb) { exit 1 }
 
 $sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie
 if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }

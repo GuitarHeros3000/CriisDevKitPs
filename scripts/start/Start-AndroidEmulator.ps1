@@ -100,11 +100,10 @@ Write-Log $(if ($Usb) { "  Telefono por USB" } else { "  Emulador de Android" })
 Write-Log "========================================" "INFO"
 
 $emu = Join-Path $AndroidSdk 'emulator\emulator.exe'
-$adb = Join-Path $AndroidSdk 'platform-tools\adb.exe'
-if (-not (Test-Path -LiteralPath $adb)) {
-    Write-Log "No esta adb (platform-tools): instalalo con  .\bin\setup\Setup-AndroidEnv.bat" "ERROR"
-    exit 1
-}
+# Con las mismas variables que el shell del kit: el emulador busca la imagen en
+# ANDROID_SDK_ROOT y los telefonos en ANDROID_AVD_HOME.
+$adb = Initialize-AndroidAdb
+if (-not $adb) { exit 1 }
 # El emulador solo hace falta para arrancarlo: quitar o limpiar la app usan el
 # telefono que haya, y sin ninguno abierto puede ser un movil por USB.
 if (-not $Usb -and -not ($Desinstalar -or $Limpiar) -and -not (Test-Path -LiteralPath $emu)) {
@@ -119,10 +118,6 @@ if ($Apk) {
     $Apk = (Resolve-Path -LiteralPath $Apk).ProviderPath
 }
 
-# Las mismas variables que el shell del kit: el emulador busca la imagen en
-# ANDROID_SDK_ROOT y los telefonos en ANDROID_AVD_HOME.
-$e = Get-AndroidEnvironment -Sdk $AndroidSdk -Jdk (Get-KitJdkForAndroid)
-foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
 
 # Actuar sobre una app que ya esta en el telefono (quitarla, o borrarle los
 # datos): ni se arranca ni se instala nada; se usa el telefono que ya este
