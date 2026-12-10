@@ -157,6 +157,9 @@ que hereda su salida, sus confirmaciones y sus codigos de error. Y la lista de
 runtimes sale del **catalogo**: uno nuevo aparece en el menu por el hecho de estar
 ahi. Los `.bat` sueltos siguen funcionando igual; el menu es un atajo, no una capa.
 
+Al acabar cada opcion, una linea dice como termino (**bien**, **con error** y su
+codigo, o **cortado con Ctrl+C**) y una sola pausa deja leerlo antes de volver.
+
 **Ctrl+C para el comando, no el menu**: el registro de la app, el servidor de PHP, la
 consola del framework... Windows pregunta una vez "Desea terminar el trabajo por
 lotes" (es el `.bat` del comando, igual que lanzado a mano) y se vuelve al menu.

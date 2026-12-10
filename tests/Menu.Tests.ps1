@@ -39,6 +39,18 @@ Describe "Menu: las opciones y los grupos" {
         }
     }
 
+    # El menu hace la unica pausa y le pasa CRIISDEVKIT_NOPAUSE al comando: un
+    # .bat que pausara siempre volveria a dar dos pausas seguidas.
+    It "todo .bat que lanza el menu tiene una sola pausa, la que se salta con CRIISDEVKIT_NOPAUSE" {
+        $bats = @($Ops | Where-Object { $_.Bat } | ForEach-Object { $_.Bat }) + @(Get-RuntimeCatalog | ForEach-Object { "Start-$($_.Carpeta)Env.bat" })
+        $mal = @()
+        foreach ($b in ($bats | Sort-Object -Unique)) {
+            $l = @(Get-Content -LiteralPath (Resolve-KitCommand -Nombre $b) | Where-Object { $_ -match '(?i)\bpause\b' -and $_ -notmatch '^\s*rem\b' })
+            if ($l.Count -ne 1 -or $l[0] -notmatch '(?i)^\s*if not defined CRIISDEVKIT_NOPAUSE pause\s*$') { $mal += $b }
+        }
+        $mal -join ', ' | Should Be ''
+    }
+
     It "un numero retirado no lo vuelve a usar ninguna opcion" {
         $usados = @($Ops | ForEach-Object { [string]$_.Num })
         @((Get-OpcionesRetiradas).Keys | Where-Object { $usados -contains $_ }) -join ',' | Should Be ''
@@ -517,6 +529,66 @@ Describe "Menu: Ctrl+C es para el comando, no para el menu" {
     }
 }
 
+Describe "Menu: una sola pausa, y como acabo el comando" {
+
+    Initialize-MenuCtrlC
+
+    Context "con un comando de mentira" {
+        # Un .ps1 en vez del .bat: corre en este proceso, apunta si le llego
+        # CRIISDEVKIT_NOPAUSE y sale con el codigo que se le diga.
+        $dirP = Join-Path $RaizTmp 'pausa'
+        New-Item -ItemType Directory -Path $dirP -Force | Out-Null
+        $vio = Join-Path $dirP 'nopause.txt'
+        $espia = Join-Path $dirP 'espia.ps1'
+        $cortado = Join-Path $dirP 'cortado.ps1'
+        [IO.File]::WriteAllText($espia, "[IO.File]::WriteAllText('$($vio.Replace("'", "''"))', [string]`$env:CRIISDEVKIT_NOPAUSE); `$global:LASTEXITCODE = [int]`$env:ESPIA_CODIGO")
+        # Como si se pulsara Ctrl+C con el comando en marcha.
+        [IO.File]::WriteAllText($cortado, "[void][CriisDevKitMenuCtrlC]::Atender(0); `$global:LASTEXITCODE = 255")
+        $script:Comando = $espia; $script:Lineas = @(); $script:Respuestas = @()
+        Mock Resolve-KitCommand { $script:Comando }
+        Mock Write-Host { $script:Lineas += "$Object" }
+        Mock Read-Host { $r = @($script:Respuestas)[0]; $script:Respuestas = @($script:Respuestas | Select-Object -Skip 1); "$r" }
+        function Ejecutar { param([int]$Num = 30, [string]$Comando = $espia, [string[]]$Contesta = @(), [string]$Codigo = '0')
+            $script:Comando = $Comando; $script:Lineas = @(); $script:Respuestas = @($Contesta)
+            $env:ESPIA_CODIGO = $Codigo
+            try { Invoke-Opcion -Op @($Ops | Where-Object { $_.Num -eq $Num })[0] -Estado @{} | Out-Null }
+            finally { Remove-Item -LiteralPath Env:\ESPIA_CODIGO -ErrorAction SilentlyContinue }
+            ($script:Lineas | Where-Object { $_ -match 'Termino|Cortado' }) -join ' / '
+        }
+
+        It "el .bat del comando no pausa (la pausa es del menu), y la variable vuelve a como estaba" {
+            $antes = $env:CRIISDEVKIT_NOPAUSE
+            try {
+                Remove-Item -LiteralPath Env:\CRIISDEVKIT_NOPAUSE -ErrorAction SilentlyContinue
+                Ejecutar | Out-Null
+                [IO.File]::ReadAllText($vio) | Should Be '1'
+                Test-Path -LiteralPath Env:\CRIISDEVKIT_NOPAUSE | Should Be $false
+                $env:CRIISDEVKIT_NOPAUSE = 'x'
+                Ejecutar | Out-Null
+                $env:CRIISDEVKIT_NOPAUSE | Should Be 'x'
+            }
+            finally { if ($null -eq $antes) { Remove-Item -LiteralPath Env:\CRIISDEVKIT_NOPAUSE -ErrorAction SilentlyContinue } else { $env:CRIISDEVKIT_NOPAUSE = $antes } }
+        }
+
+        It "dice como acabo: bien, con error y su codigo, o cortado con Ctrl+C" {
+            Ejecutar -Codigo '0' | Should Be '   Termino bien.'
+            "$(Ejecutar -Codigo '3')|$script:MenuCodigo" | Should Be '   Termino con error (codigo 3): lo de arriba dice que paso.|3'
+            "$(Ejecutar -Comando $cortado)|$script:MenuCodigo" | Should Be '   Cortado con Ctrl+C.|255'
+            # Y el siguiente, sin Ctrl+C, ya no sale como cortado.
+            Ejecutar -Codigo '0' | Should Be '   Termino bien.'
+        }
+
+        It "cancelar una pregunta sin nada que leer vuelve sin pausa; con un porque, la hay" {
+            Ejecutar -Num 44 -Contesta @('') | Should Be ''
+            $script:MenuPausa | Should Be $false
+            Ejecutar -Num 51 -Contesta @('', 'xx') | Should Be ''
+            $script:MenuPausa | Should Be $true
+            Ejecutar -Num 30 | Out-Null
+            $script:MenuPausa | Should Be $true
+        }
+    }
+}
+
 Describe "Menu: de verdad, con lo que se escribe por la entrada" {
 
     # El bucle esta en el cuerpo del script: se prueba ejecutandolo. Cada pantalla
@@ -537,6 +609,26 @@ Describe "Menu: de verdad, con lo que se escribe por la entrada" {
     It "un error deja en la misma pantalla, y la t ensena todas" {
         Pantallas @('p', '99', '', 't', 'q') | Should Be '- entornos de desarrollo sin admin | > PHP | > PHP | - entornos de desarrollo sin admin | - todas las opciones'
         $script:Salida | Should Match 'No hay opcion 99\.'
+    }
+
+    # Tras cancelar con Intro (la 44 sin ruta) se vuelve al menu sin pausa: la
+    # t de despues ya es para el menu. Con un porque (la 51 con una version que
+    # no existe) la pausa se queda con la t, y se vuelve a la principal.
+    It "cancelar una pregunta con Intro vuelve directo; si hay algo que leer, espera" {
+        Pantallas @('44', '', 't', 'q') | Should Be '- entornos de desarrollo sin admin | - entornos de desarrollo sin admin | - todas las opciones'
+        Pantallas @('51', '', 'xx', 't', 'q') | Should Be '- entornos de desarrollo sin admin | - entornos de desarrollo sin admin'
+        $script:Salida | Should Match 'No conozco esa version'
+    }
+
+    # Un comando de verdad que falla enseguida y sin tocar nada: Doctor-App con
+    # un .exe que no existe. Sin la pausa del .bat, con la linea de como acabo,
+    # y con -Once el menu sale con el codigo del comando.
+    It "una opcion de verdad: una sola pausa, dice como acabo, y -Once sale con su codigo" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $o = ("52`r`nC:\no\existe\nada.exe`r`n") | & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Menu.ps1') -Once 2>&1 | Out-String
+        $LASTEXITCODE | Should Be 1
+        $o | Should Match 'Termino con error \(codigo 1\)'
+        $o | Should Not Match 'Presione una tecla|Press any key'
     }
 
     It "una palabra busca, Intro vuelve, y lo que no se encuentra lo dice" {
