@@ -87,7 +87,7 @@ elseif ([string]::IsNullOrWhiteSpace($Paquete)) {
 
 $sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie
 if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
-$serie = $sel.Serie
+$Serie = $sel.Serie
 
 try { $args_ = @(Get-AndroidIntentArgs -Url $Url -Accion $Accion -Paquete $Paquete -Extras @($Extras)) }
 catch { Write-Log "$($_.Exception.Message)  (los extras van como clave=valor)" "ERROR"; exit 1 }

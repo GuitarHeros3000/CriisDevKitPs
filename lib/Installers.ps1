@@ -265,7 +265,7 @@ function Expand-ZipArchive {
     )
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
-    $destino = [IO.Path]::GetFullPath($Destino).TrimEnd('\')
+    $Destino = [IO.Path]::GetFullPath($Destino).TrimEnd('\')
     $temp = "$destino.part-" + [Guid]::NewGuid().ToString('N').Substring(0, 8)
     $base = $temp + '\'
 
@@ -367,7 +367,7 @@ function Expand-TarArchive {
         throw "Este Windows no trae tar.exe (llego con Windows 10 1803); no se puede abrir $Path."
     }
 
-    $destino = [IO.Path]::GetFullPath($Destino).TrimEnd('\')
+    $Destino = [IO.Path]::GetFullPath($Destino).TrimEnd('\')
     $temp = "$destino.part-" + [Guid]::NewGuid().ToString('N').Substring(0, 8)
     [void][IO.Directory]::CreateDirectory($temp)
 

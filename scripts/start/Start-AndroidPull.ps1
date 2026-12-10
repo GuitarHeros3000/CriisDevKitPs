@@ -57,7 +57,7 @@ if (-not $adb) { exit 1 }
 
 $sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie
 if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
-$serie = $sel.Serie
+$Serie = $sel.Serie
 
 # --------------------------------------------------------------------------
 # Shell interactivo

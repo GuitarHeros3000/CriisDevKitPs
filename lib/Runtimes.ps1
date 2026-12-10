@@ -779,7 +779,7 @@ function Get-VSCodeRelease {
     $api = Invoke-JsonApi -Uri $VSCodeUpdateApi -Quiet
     if (-not $api -or [string]::IsNullOrWhiteSpace($api.url)) { return $null }
 
-    $version = if ($api.productVersion) { $api.productVersion } else { $api.name }
+    $Version = if ($api.productVersion) { $api.productVersion } else { $api.name }
 
     return [PSCustomObject]@{
         Version  = $version

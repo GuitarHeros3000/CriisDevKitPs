@@ -119,12 +119,14 @@ Write-Host ""
 foreach ($a in $avds) {
     $cfg = Get-ConfigDe -Avd $a
     $snap = if (Test-AndroidHasSnapshot -Avd $a) { 'arranque rapido: si' } else { 'arranque rapido: no (la primera vez tarda)' }
-    $ram = if ($cfg -and $cfg.Ram) { "$($cfg.Ram) MB" } else { '?' }
+    # $memoria y no $ram: $ram ES el parametro -Ram ([int]), y "1536 MB" no es
+    # un numero. La lista reventaba en cuanto habia un telefono.
+    $memoria = if ($cfg -and $cfg.Ram) { "$($cfg.Ram) MB" } else { '?' }
     $pant = if ($cfg -and $cfg.Ancho) { "$($cfg.Ancho)x$($cfg.Alto)" } else { '?' }
     $img = if ($cfg -and $cfg.Imagen) { ($cfg.Imagen -replace '^system-images;', '') } else { '?' }
     $abierto = if (Test-EstaAbierto -Avd $a) { '  [ABIERTO]' } else { '' }
     Write-Host ("  {0}{1}" -f $a, $abierto) -ForegroundColor Cyan
-    Write-Host ("     RAM {0,-8}  pantalla {1,-10}  {2}" -f $ram, $pant, $img) -ForegroundColor Gray
+    Write-Host ("     RAM {0,-8}  pantalla {1,-10}  {2}" -f $memoria, $pant, $img) -ForegroundColor Gray
     Write-Host ("     {0}" -f $snap) -ForegroundColor DarkGray
 }
 Write-Host ""

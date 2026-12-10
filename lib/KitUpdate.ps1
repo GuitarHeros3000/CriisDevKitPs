@@ -230,8 +230,8 @@ function Get-KitUpdatePlan {
         [Parameter(Mandatory=$true)][string]$Nuevo,
         [Parameter(Mandatory=$true)][string]$Destino
     )
-    $nuevo = (Resolve-Path -LiteralPath $Nuevo).ProviderPath.TrimEnd('\')
-    $destino = (Resolve-Path -LiteralPath $Destino).ProviderPath.TrimEnd('\')
+    $Nuevo = (Resolve-Path -LiteralPath $Nuevo).ProviderPath.TrimEnd('\')
+    $Destino = (Resolve-Path -LiteralPath $Destino).ProviderPath.TrimEnd('\')
 
     $archivosNuevos = @(Get-ChildItem -LiteralPath $nuevo -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($nuevo.Length + 1) })
     $setNuevos = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -286,8 +286,8 @@ function Update-KitFiles {
         [string]$VersionAnterior = $KitVersion
     )
 
-    $nuevo = (Resolve-Path -LiteralPath $Nuevo).ProviderPath.TrimEnd('\')
-    $destino = (Resolve-Path -LiteralPath $Destino).ProviderPath.TrimEnd('\')
+    $Nuevo = (Resolve-Path -LiteralPath $Nuevo).ProviderPath.TrimEnd('\')
+    $Destino = (Resolve-Path -LiteralPath $Destino).ProviderPath.TrimEnd('\')
 
     # La misma cuenta que ensena Get-KitUpdatePlan (una sola implementacion).
     $plan = Get-KitUpdatePlan -Nuevo $nuevo -Destino $destino
@@ -349,8 +349,8 @@ function Restore-KitBackup {
         [Parameter(Mandatory=$true)][string]$Destino
     )
 
-    $respaldo = (Resolve-Path -LiteralPath $Respaldo).ProviderPath.TrimEnd('\')
-    $destino = (Resolve-Path -LiteralPath $Destino).ProviderPath.TrimEnd('\')
+    $Respaldo = (Resolve-Path -LiteralPath $Respaldo).ProviderPath.TrimEnd('\')
+    $Destino = (Resolve-Path -LiteralPath $Destino).ProviderPath.TrimEnd('\')
     $marcas = @('.criisdevkit-anadidos.txt', '.criisdevkit-version')
 
     $pendientes = @(); $escritos = 0; $borrados = 0

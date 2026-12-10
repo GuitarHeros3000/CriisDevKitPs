@@ -63,7 +63,7 @@ if (-not $adb) { exit 1 }
 # ninguno, o con -Usb.
 $sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie
 if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
-$serie = $sel.Serie
+$Serie = $sel.Serie
 
 $destino = Get-AndroidCaptureFile -Salida $Salida -Video:$Video
 $dir = Split-Path -Parent $destino

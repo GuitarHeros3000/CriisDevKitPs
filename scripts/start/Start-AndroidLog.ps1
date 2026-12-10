@@ -96,7 +96,7 @@ if (-not $Paquete -and -not $Todo) {
 # marcha), o el movil por USB si no hay ninguno, o con -Usb.
 $sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie -Paquete $(if ($Todo) { '' } else { $Paquete })
 if (-not $sel.Serie) { Write-Log $sel.Motivo "ERROR"; exit 1 }
-$serie = $sel.Serie
+$Serie = $sel.Serie
 
 # Solo el ultimo crash: se saca del buffer de crash (que guarda los FATAL
 # EXCEPTION), se ensena y se termina. No sigue en directo.
