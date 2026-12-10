@@ -107,6 +107,38 @@ Describe "La documentacion no contradice al codigo" {
         if ($mal.Count) { throw ("Opciones que no son la de su comando:`n  " + ($mal -join "`n  ")) }
     }
 
+    # Un parametro que se quita del comando y sigue en la documentacion manda al
+    # usuario a escribir algo que falla (paso al quitar Update-Kit -Token: la
+    # seccion que lo explicaba se habria quedado). En cada linea, el .bat y los
+    # -Parametros que lo siguen; los comandos sin param() (Start-PhpConsole,
+    # Start-PhpScript leen los suyos a mano) se saltan. Las notas de cada
+    # version (docs\novedades) cuentan lo que llevaba ESA version: no cuentan.
+    It "todo -Parametro que se cita detras de un .bat existe en ese comando" {
+        $params = @{}
+        $vistos = 0; $mal = @()
+        foreach ($d in @(Get-DocumentosDelKit | Where-Object { $_.FullName -notlike '*\docs\novedades\*' })) {
+            $n = 0
+            foreach ($l in [IO.File]::ReadAllLines($d.FullName)) {
+                $n++
+                foreach ($m in [regex]::Matches($l, '([A-Za-z][\w-]*)\.bat((?:\s+(?:-[A-Za-z]\w*|[^\s`|-][^\s`|]*|"[^"]*"))*)')) {
+                    $cmd = $m.Groups[1].Value
+                    if (-not $params.ContainsKey($cmd)) {
+                        $ps = Resolve-KitScript -Nombre "$cmd.ps1"
+                        $ast = if ($ps) { [System.Management.Automation.Language.Parser]::ParseFile($ps, [ref]$null, [ref]$null) } else { $null }
+                        $params[$cmd] = if ($ast -and $ast.ParamBlock) { @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) } else { $null }
+                    }
+                    if ($null -eq $params[$cmd]) { continue }
+                    foreach ($p in [regex]::Matches($m.Groups[2].Value, '(?<=^|\s)-([A-Za-z]\w*)')) {
+                        $vistos++
+                        if (-not @($params[$cmd] | Where-Object { $_ -ieq $p.Groups[1].Value }).Count) { $mal += "$($d.Name):$n  $cmd.bat -$($p.Groups[1].Value)" }
+                    }
+                }
+            }
+        }
+        $vistos | Should BeGreaterThan 150
+        if ($mal.Count) { throw ("Parametros que el comando no tiene:`n  " + ($mal -join "`n  ")) }
+    }
+
     It "las extensiones de depurar dicen la opcion que depura (Doctor lo ensena)" {
         $porNum = @{}; foreach ($o in $pantallas.Opciones) { $porNum[[int]$o.Num] = $o }
         foreach ($x in @(Get-DebugExtensionsNecesarias -Android -Php)) {
