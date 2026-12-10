@@ -23,7 +23,10 @@
     Retira TODO lo que el kit instalo de ese runtime, incluidas todas las Node.
 .PARAMETER Everything
     Retira TODO lo que el kit instalo, de TODOS los runtimes. Sustituye a tener
-    que ejecutar el comando una vez por cada uno.
+    que ejecutar el comando una vez por cada uno. Al final ensena lo que el kit
+    guarda en %LOCALAPPDATA%\CriisDevKit y pregunta si se borra (por defecto,
+    no): lo demas por un lado y los telefonos virtuales por otro. La clave de
+    firma de pruebas y las copias del PATH se quedan siempre.
 .PARAMETER WhatIf
     Muestra lo que haria sin tocar nada.
 .PARAMETER Force
@@ -204,6 +207,61 @@ function Get-FolderSize {
     catch { return "?" }
 }
 
+function Invoke-DatosLocales {
+    <#
+        Solo con -Everything, al final: lo que el kit guarda en
+        %LOCALAPPDATA%\CriisDevKit, y dos preguntas, las dos con NO por defecto:
+        borrar lo demas, y borrar los telefonos virtuales (aparte: son lo que mas
+        ocupa y llevan las apps y sus datos). Se queda siempre la clave de firma
+        y las copias del PATH ($KitDatosSeQuedan), y los archivos de Use-Env
+        mientras cmd los llame.
+
+        Con -SoloMirar (-WhatIf) o -SinPreguntar (-Force) no se borra nada:
+        -Force es para no confirmar lo de siempre, y esto no se borra sin
+        preguntar. Se dice que queda y como decidirlo.
+    #>
+    param([string]$Base = $KitDatosDir, [switch]$SoloMirar, [switch]$SinPreguntar)
+    $filas = @(Get-KitDatosLocales -Base $Base)
+    if (-not $filas.Count) { return }
+    $useEnv = Test-KitUseEnvEnCmd -Base $Base
+    $quedan = @($KitDatosSeQuedan) + $(if ($useEnv) { $KitDatosUseEnv })
+    [long]$bQuedan = (@($quedan | ForEach-Object { Join-Path $Base $_ } | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-KitTamano -Ruta $_ }) | Measure-Object -Sum).Sum
+    $avd = @($filas | Where-Object { $_.Nombre -eq 'android-avd' })[0]
+    [long]$bAvd = $(if ($avd) { $avd.Bytes } else { 0 })
+    [long]$total = (@($filas | ForEach-Object { $_.Bytes }) | Measure-Object -Sum).Sum
+    [long]$bResto = [math]::Max(0, $total - $bAvd - $bQuedan)
+
+    Write-Host ""
+    Write-Host "Ademas, el kit guarda $(Format-KitTamano $total) en %LOCALAPPDATA%\CriisDevKit:" -ForegroundColor Yellow
+    foreach ($f in @($filas | Sort-Object Bytes -Descending)) {
+        Write-Host ("  {0,8}  {1}: {2}" -f (Format-KitTamano $f.Bytes), $f.Que, $f.Nota) -ForegroundColor Gray
+    }
+    Write-Host "  Se queda siempre: la clave de firma de pruebas y las copias del PATH." -ForegroundColor DarkGray
+    if ($useEnv) { Write-Host "  Y lo de Use-Env, que cmd sigue llamando al abrirse: desactivalo con  .\bin\env\Use-Env.bat -Off" -ForegroundColor DarkGray }
+    Write-Host ""
+
+    if ($SoloMirar) { Write-Host "-WhatIf: se preguntaria si borrar esto (por defecto, no)." -ForegroundColor Cyan; return }
+    if ($SinPreguntar) {
+        Write-Host "Con -Force no se pregunta, y esto no se borra sin preguntar: se queda." -ForegroundColor Yellow
+        Write-Host "  Para decidirlo:  .\bin\env\Uninstall-Env.bat -Everything   (sin -Force)" -ForegroundColor Gray
+        return
+    }
+
+    $resto = $bResto -gt 0 -and ("$(Read-Host "Borrar la cache, el registro, los informes y lo demas ($(Format-KitTamano $bResto))? [s/N]")".Trim() -match '^(s|si)$')
+    $tel = $bAvd -gt 0 -and ("$(Read-Host "Borrar tambien los telefonos virtuales ($(Format-KitTamano $bAvd), con sus apps y sus datos)? [s/N]")".Trim() -match '^(s|si)$')
+    if (-not $resto -and -not $tel) { Write-Host "No se ha borrado nada de %LOCALAPPDATA%\CriisDevKit." -ForegroundColor Gray; return }
+
+    $r = Remove-KitDatosLocales -Base $Base -Resto:$resto -Telefonos:$tel -UseEnvEnCmd:$useEnv
+    Write-Log "Liberados $(Format-KitTamano $r.Liberados) de %LOCALAPPDATA%\CriisDevKit" "SUCCESS"
+    if (@($r.NoSePudo).Count) {
+        Write-Log "  No se pudo borrar (en uso): $(@($r.NoSePudo) -join ', ')" "WARN"
+        if (@($r.NoSePudo) -contains 'android-avd') { Write-Log "  Cierra el telefono virtual y vuelve a pasar por aqui." "WARN" }
+    }
+    if (Test-Path -LiteralPath (Join-Path $Base 'android-keystore')) {
+        Write-Host "  La clave de firma de pruebas sigue en %LOCALAPPDATA%\CriisDevKit\android-keystore: si ya no la quieres, borrala a mano." -ForegroundColor Gray
+    }
+}
+
 # --------------------------------------------------------------------------
 
 $titulo = if ($Everything) { "TODO lo instalado por el kit" } else { $Runtime }
@@ -225,6 +283,8 @@ if ($installed.Count -eq 0) {
     # Aunque no quede nada que desinstalar, puede haber carpetas de runtime
     # vacias de una limpieza anterior. Se barren igual.
     if (-not $WhatIf) { Remove-CarpetasMadreVacias }
+    # Y lo de %LOCALAPPDATA%, que puede seguir ahi de antes.
+    if ($Everything) { Invoke-DatosLocales -SoloMirar:$WhatIf -SinPreguntar:$Force }
     exit 0
 }
 
@@ -341,6 +401,7 @@ if (@($targets | Where-Object { $_.Kind -eq 'Apps' }).Count -gt 0) {
 }
 
 if ($WhatIf) {
+    if ($Everything) { Invoke-DatosLocales -SoloMirar }
     Write-Host "-WhatIf: no se ha tocado nada." -ForegroundColor Cyan
     Write-Host ""
     exit 0
@@ -432,6 +493,9 @@ if ($Runtime -eq 'Java') {
 # contiene el kit y los proyectos del usuario. Borrarla "por estar vacia" seria
 # catastrofico, y que hoy no lo este es suerte, no diseno.
 Remove-CarpetasMadreVacias
+
+# Con -Everything, por ultimo, lo que el kit guarda en %LOCALAPPDATA% (preguntando).
+if ($Everything) { Invoke-DatosLocales -SinPreguntar:$Force }
 
 $left = if ($Everything) { @() } else { @(Get-ChildItem -LiteralPath $RuntimeRoot -Force -ErrorAction SilentlyContinue) }
 if ($left.Count -gt 0 -and $Runtime -eq 'Angular') {

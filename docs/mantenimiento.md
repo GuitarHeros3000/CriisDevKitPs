@@ -416,6 +416,22 @@ Alinearlo **no necesita admin**: el `JAVA_HOME` de usuario le gana al de maquina
 estar en el catalogo y no por acordarse de tocar este comando. Sustituye a ejecutarlo
 nueve veces para dejar limpia una maquina. Incluye `VCRuntime\` y `Apps\`.
 
+Al final ensena lo que el kit guarda en `%LOCALAPPDATA%\CriisDevKit` (lo mismo que el
+Diagnostico) y hace **dos preguntas, las dos con "no" por defecto**:
+
+1. Borrar la cache, el registro, los informes y lo demas.
+2. Borrar los telefonos virtuales, aparte: son lo que mas ocupa y llevan tus apps y sus
+   datos.
+
+Se quedan **siempre** la clave con la que el kit firma las APK de prueba (una app
+firmada con ella no se puede actualizar con otra; si no la quieres, se borra a mano),
+las copias del PATH (por si hay que deshacer la propia desinstalacion) y el AutoRun de
+cmd que habia antes de Use-Env. Si Use-Env sigue activado, sus archivos tambien se
+quedan: cmd los llama al abrirse y sin ellos cada consola empezaria con un error
+(`Use-Env.bat -Off` primero). Lo que esta en uso, como el registro de esa misma
+ejecucion o un telefono abierto, se queda y lo dice. Con `-WhatIf` solo ensena que
+habria; con `-Force` no se pregunta y por eso no se borra nada de ahi.
+
 Lo que **no** deshace, y lo dice antes de confirmar: las DLL que `Install-VCRuntime`
 copio junto a tus programas (esos programas siguen funcionando) y lo que
 `Install-NoAdmin` instalo por usuario, que se quita desde *Configuracion >

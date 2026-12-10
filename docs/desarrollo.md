@@ -60,6 +60,7 @@ porque la sintaxis de asercion cambio (`Should Be` paso a `Should -Be`).
 | `Runtimes.Tests.ps1` | Resolver la version de Git y de los JDK, y el shell por cada JDK |
 | `Semver.Tests.ps1` | `Test-SemverRange` contra los `engines` reales del CLI |
 | `Shells.Tests.ps1` | Que el `.bat` generado **funciona al ejecutarlo en cmd**, incluso con una ruta hostil, y que `Use-Env` recupera de el la ruta exacta |
+| `Uninstall.Tests.ps1` | `Uninstall-Env -Everything` y `%LOCALAPPDATA%\CriisDevKit`: que pregunta (con "no" por defecto), que se borra en cada caso, y que nunca (la clave de firma, las copias del PATH, lo de Use-Env si cmd lo llama, lo de detras de un enlace) |
 | `UpdateEnv.Tests.ps1` | Que el comando que `-Apply` ejecuta sea el mismo que se imprime |
 | `UseEnv.Tests.ps1` | Que `Use-Env` no enganche el perfil de PowerShell cuando la politica de ejecucion no lo dejaria cargar |
 | `UserPath.Tests.ps1` | `Add-UserPathEntry` y `Remove-UserPathEntry` |
