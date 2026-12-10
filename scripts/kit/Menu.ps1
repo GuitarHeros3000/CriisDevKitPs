@@ -77,95 +77,225 @@ function Get-Grupos {
 function Get-Opciones {
     <#
         Cada opcion es: numero, grupo, seccion dentro del grupo (o ninguna), texto,
-        el .bat al que llama, que hay que preguntar antes y, al final, otras
-        palabras con las que se la busca (log, logcat...: las que no salen en su
-        texto, ver Find-OpcionesMenu). Los Setup salen del catalogo; el resto van
-        a mano porque no son uno por runtime.
+        el .bat al que llama, otras palabras con las que se la busca (log,
+        logcat...: las que no salen en su texto, ver Find-OpcionesMenu) y, al
+        final, sus argumentos: ninguno, unos fijos (@('-Fix')) o un bloque que
+        pregunta lo que haga falta y los devuelve (ver "Preguntar", mas abajo).
+        Los Setup salen del catalogo; el resto van a mano porque no son uno por
+        runtime.
+
+        Lo que pregunta cada opcion va aqui, con ella, y no en Invoke-Opcion:
+        alli era un switch de 300 lineas por nombre ('php-servidor'...), y una
+        opcion nueva se tocaba en dos sitios. Un nombre mal escrito no
+        preguntaba nada, sin avisar.
 
         Los numeros van seguidos dentro de cada grupo y en el orden en que se
         usan. Hasta la 2.10 Android y PHP estaban intercalados (70-72 PHP, 73-74
         Android, 75-79 PHP, 80-82 Android...), porque cada opcion nueva cogia el
         siguiente numero libre.
     #>
-    function Nueva { param($Num, $Grupo, $Seccion, $Texto, $Bat, $Pide, $Busca)
-        [PSCustomObject]@{ Num = $Num; Grupo = $Grupo; Seccion = $Seccion; Texto = $Texto; Bat = $Bat; Clave = $null; Pide = $Pide; Busca = $Busca }
+    function Nueva { param($Num, $Grupo, $Seccion, $Texto, $Bat, $Busca, $Argumentos)
+        [PSCustomObject]@{ Num = $Num; Grupo = $Grupo; Seccion = $Seccion; Texto = $Texto; Bat = $Bat; Clave = $null; Busca = $Busca; Argumentos = $Argumentos }
     }
 
     # Empezar va aparte y con el 0: es lo primero que hace falta en un equipo
     # nuevo, y enterrado en un grupo no lo encontraba nadie.
-    $ops = @(Nueva 0 'PRIMERO' $null 'Empezar en un equipo nuevo' 'Empezar.bat' $null 'inicio primeros pasos equipo nuevo')
+    $ops = @(Nueva 0 'PRIMERO' $null 'Empezar en un equipo nuevo' 'Empezar.bat' 'inicio primeros pasos equipo nuevo')
 
     $n = 1
     foreach ($e in (Get-RuntimeCatalog)) {
-        $o = Nueva $n 'INSTALAR' $null $e.Nombre "Setup-$($e.Carpeta)Env.bat" 'version' "$($e.Clave) $($e.Carpeta)"
+        $o = Nueva $n 'INSTALAR' $null $e.Nombre "Setup-$($e.Carpeta)Env.bat" "$($e.Clave) $($e.Carpeta)" { param($Op) Read-VersionRuntime -Clave $Op.Clave }
         $o.Clave = $e.Clave
         $ops += $o
         $n++
     }
 
-    $ops += Nueva 20 'USAR' $null 'Abrir un shell'             $null                'runtime' 'consola terminal cmd'
-    $ops += Nueva 21 'USAR' $null 'Activar en toda terminal'   'Use-Env.bat'        'useenv' 'use-env path global'
-    $ops += Nueva 22 'USAR' $null 'Desactivar todo (Use-Env)'  'Use-Env.bat'        'off' 'use-env off path'
-    $ops += Nueva 23 'USAR' $null 'Dar los JDK a VS Code'      'Use-VSCodeJava.bat' $null 'java jdk vscode'
-    $ops += Nueva 24 'USAR' $null 'CA de la empresa en Java'   'Use-CorpCert.bat'   $null 'certificado cacerts proxy ssl tls'
+    $ops += Nueva 20 'USAR' $null 'Abrir un shell'             $null                'consola terminal cmd' {
+        param($Op, $Estado)
+        $e = Select-RuntimeInstalado -Estado $Estado -Para 'abrir'
+        $Op.Bat = "Start-$($e.Carpeta)Env.bat"
+    }
+    $ops += Nueva 21 'USAR' $null 'Activar en toda terminal'   'Use-Env.bat'        'use-env path global' {
+        param($Op, $Estado)
+        $e = Select-RuntimeInstalado -Estado $Estado -Para 'activar'
+        # Si hay varias lineas instaladas se toma la primera; el usuario
+        # siempre puede llamar a Use-Env a mano para elegir otra.
+        '-Runtime', $e.Carpeta, '-Version', ($Estado[$e.Clave] -split ',')[0].Trim()
+    }
+    $ops += Nueva 22 'USAR' $null 'Desactivar todo (Use-Env)'  'Use-Env.bat'        'use-env off path' @('-Off')
+    $ops += Nueva 23 'USAR' $null 'Dar los JDK a VS Code'      'Use-VSCodeJava.bat' 'java jdk vscode'
+    $ops += Nueva 24 'USAR' $null 'CA de la empresa en Java'   'Use-CorpCert.bat'   'certificado cacerts proxy ssl tls'
 
-    $ops += Nueva 30 'MANTENER' 'Ver como esta' 'Diagnostico'                 'Doctor-Env.bat'    $null 'doctor'
-    $ops += Nueva 31 'MANTENER' 'Ver como esta' 'Diagnostico y reparar'       'Doctor-Env.bat'    'fix' 'doctor fix arreglar'
-    $ops += Nueva 32 'MANTENER' 'Ver como esta' 'Informe para un ticket'      'Doctor-Env.bat'    'report' 'doctor report ticket'
-    $ops += Nueva 33 'MANTENER' 'Ver como esta' 'Probar la red de la empresa' 'Doctor-Env.bat'    'red' 'proxy certificado ssl tls internet'
-    $ops += Nueva 34 'MANTENER' 'Ver como esta' 'Verificar lo instalado'      'Verify-Env.bat'    $null 'verify checksum sha'
-    $ops += Nueva 35 'MANTENER' 'Actualizar'    'Ver actualizaciones'         'Update-Env.bat'    $null 'update versiones nuevas'
-    $ops += Nueva 36 'MANTENER' 'Actualizar'    'Aplicar actualizaciones'     'Update-Env.bat'    'apply' 'update'
-    $ops += Nueva 37 'MANTENER' 'Actualizar'    'Actualizar el propio kit'    'Update-Kit.bat'    $null 'update kit version'
-    $ops += Nueva 38 'MANTENER' 'Quitar'        'Desinstalar'                 'Uninstall-Env.bat' 'desinstalar' 'uninstall borrar quitar eliminar'
+    $ops += Nueva 30 'MANTENER' 'Ver como esta' 'Diagnostico'                 'Doctor-Env.bat'    'doctor'
+    $ops += Nueva 31 'MANTENER' 'Ver como esta' 'Diagnostico y reparar'       'Doctor-Env.bat'    'doctor fix arreglar' @('-Fix')
+    $ops += Nueva 32 'MANTENER' 'Ver como esta' 'Informe para un ticket'      'Doctor-Env.bat'    'doctor report ticket' @('-Report')
+    $ops += Nueva 33 'MANTENER' 'Ver como esta' 'Probar la red de la empresa' 'Doctor-Env.bat'    'proxy certificado ssl tls internet' @('-Red')
+    $ops += Nueva 34 'MANTENER' 'Ver como esta' 'Verificar lo instalado'      'Verify-Env.bat'    'verify checksum sha'
+    $ops += Nueva 35 'MANTENER' 'Actualizar'    'Ver actualizaciones'         'Update-Env.bat'    'update versiones nuevas'
+    $ops += Nueva 36 'MANTENER' 'Actualizar'    'Aplicar actualizaciones'     'Update-Env.bat'    'update' @('-Apply')
+    $ops += Nueva 37 'MANTENER' 'Actualizar'    'Actualizar el propio kit'    'Update-Kit.bat'    'update kit version'
+    $ops += Nueva 38 'MANTENER' 'Quitar'        'Desinstalar'                 'Uninstall-Env.bat' 'uninstall borrar quitar eliminar' {
+        Write-Ayuda 'Vacio = TODO lo que instalo el kit.'
+        $r = Read-Texto -Prompt 'Runtime'
+        if ($r) { '-Runtime', $r, '-All' } else { '-Everything' }
+    }
 
-    $ops += Nueva 40 'ENTORNO' $null 'Reproducir un devenv.json' 'Restore-Env.bat'   'ruta' 'devenv restore'
-    $ops += Nueva 41 'ENTORNO' $null 'Guardar devenv.json'       'Restore-Env.bat'   'save' 'devenv save'
-    $ops += Nueva 42 'ENTORNO' $null 'Fijar versiones (lock)'    'Restore-Env.bat'   'lock' 'devenv lock lockfile'
-    $ops += Nueva 43 'ENTORNO' $null 'Llevar a otra maquina'     'Export-Env.bat'    $null 'export zip offline sin internet'
-    $ops += Nueva 44 'ENTORNO' $null 'Traer de otra maquina'     'Import-Env.bat'    'ruta-zip' 'import zip offline sin internet'
-    $ops += Nueva 45 'ENTORNO' $null 'Dejar listo un proyecto'   'Setup-Project.bat' 'proyecto' 'proyecto setup-project'
+    $ops += Nueva 40 'ENTORNO' $null 'Reproducir un devenv.json' 'Restore-Env.bat'   'devenv restore' {
+        $r = Read-Ruta -Prompt 'Ruta del devenv.json (vacio = carpeta actual)'
+        if ($r) { '-Path', $r }
+    }
+    $ops += Nueva 41 'ENTORNO' $null 'Guardar devenv.json'       'Restore-Env.bat'   'devenv save' @('-Save')
+    $ops += Nueva 42 'ENTORNO' $null 'Fijar versiones (lock)'    'Restore-Env.bat'   'devenv lock lockfile' @('-Lock')
+    $ops += Nueva 43 'ENTORNO' $null 'Llevar a otra maquina'     'Export-Env.bat'    'export zip offline sin internet'
+    $ops += Nueva 44 'ENTORNO' $null 'Traer de otra maquina'     'Import-Env.bat'    'import zip offline sin internet' {
+        '-Path', (Read-Ruta -Prompt 'Ruta del .zip' -Obligatoria)
+    }
+    $ops += Nueva 45 'ENTORNO' $null 'Dejar listo un proyecto'   'Setup-Project.bat' 'proyecto setup-project' {
+        $r = Read-Ruta -Prompt 'Carpeta del proyecto (vacio = la actual)'
+        if ($r) { '-Path', $r }
+    }
 
-    $ops += Nueva 50 'OTROS' $null 'Instalar software sin admin'        'Install-NoAdmin.bat'   'instalador' 'portable instalador msi exe programa'
-    $ops += Nueva 51 'OTROS' $null 'Runtime de Visual C++'              'Install-VCRuntime.bat' 'vcruntime' 'dll msvcp vcruntime visual'
-    $ops += Nueva 52 'OTROS' $null 'Por que no arranca un programa'     'Doctor-App.bat'        'app' 'dll error exe falta'
-    $ops += Nueva 53 'OTROS' $null 'Pruebas del kit'                    'Run-Tests.bat'         $null 'tests pester'
-    $ops += Nueva 54 'OTROS' $null 'Que bloquea un archivo o un puerto' 'Find-Lock.bat'         'bloqueo' 'lock bloqueado proceso puerto archivo'
+    $ops += Nueva 50 'OTROS' $null 'Instalar software sin admin'        'Install-NoAdmin.bat'   'portable instalador msi exe programa' {
+        '-Path', (Read-Ruta -Prompt 'Ruta del instalador' -Obligatoria)
+    }
+    $ops += Nueva 51 'OTROS' $null 'Runtime de Visual C++'              'Install-VCRuntime.bat' 'dll msvcp vcruntime visual' { Read-OpcionVcRuntime }
+    $ops += Nueva 52 'OTROS' $null 'Por que no arranca un programa'     'Doctor-App.bat'        'dll error exe falta' {
+        '-Path', (Read-Ruta -Prompt 'Ruta del .exe (o de su carpeta)' -Obligatoria)
+    }
+    $ops += Nueva 53 'OTROS' $null 'Pruebas del kit'                    'Run-Tests.bat'         'tests pester'
+    $ops += Nueva 54 'OTROS' $null 'Que bloquea un archivo o un puerto' 'Find-Lock.bat'         'lock bloqueado proceso puerto archivo' {
+        Write-Ayuda 'Un puerto (un numero, p. ej. 5037) o un archivo (su ruta).'
+        $r = Read-Ruta -Prompt 'Archivo o puerto' -Obligatoria
+        if ($r -match '^\d+$') { '-Puerto', $r } else { '-Archivo', $r }
+    }
 
     # Grupo propio y no INSTALAR: aquel sale del catalogo de runtimes, y el SDK
     # de Android no es un runtime con versiones que elegir. La 60 hace todo
     # (instala lo que falte la primera vez, compila y abre la app); el resto es
     # trabajar con la app, con el telefono y con las APK.
-    $ops += Nueva 60 'ANDROID' 'La app'       'Compilar y probar una app'               'Start-AndroidApp.bat'      'android-app' 'build compilar run gradle apk emulador instalar'
-    $ops += Nueva 61 'ANDROID' 'La app'       'Depurar la app en VS Code'               'Start-AndroidApp.bat'      'android-depurar' 'debug depurar breakpoint'
-    $ops += Nueva 62 'ANDROID' 'La app'       'Ejecutar las pruebas de la app'          'Start-AndroidApp.bat'      'android-pruebas' 'tests unitarias junit'
-    $ops += Nueva 63 'ANDROID' 'La app'       'Ver el registro de la app'               'Start-AndroidLog.bat'      $null 'log logcat crash'
-    $ops += Nueva 64 'ANDROID' 'La app'       'Informe de la app para un ticket'        'Start-AndroidReport.bat'   'android-informe' 'bugreport ticket zip crash'
-    $ops += Nueva 65 'ANDROID' 'El telefono'  'Abrir el telefono'                       'Start-AndroidEmulator.bat' $null 'emulador avd'
-    $ops += Nueva 66 'ANDROID' 'El telefono'  'Captura o video de la pantalla'          'Start-AndroidCapture.bat'  'android-captura' 'screenshot foto video screenrecord'
-    $ops += Nueva 67 'ANDROID' 'El telefono'  'Abrir un enlace en la app (deep link)'   'Start-AndroidLink.bat'     'android-enlace' 'deep link intent url'
-    $ops += Nueva 68 'ANDROID' 'El telefono'  'Ajustes del telefono para probar'        'Start-AndroidSettings.bat' 'android-ajustes' 'tema oscuro dark idioma letra avion animaciones red'
-    $ops += Nueva 69 'ANDROID' 'El telefono'  'Quitar la app o borrar sus datos'        'Start-AndroidEmulator.bat' 'android-app-datos' 'desinstalar uninstall borrar datos clear'
-    $ops += Nueva 70 'ANDROID' 'El telefono'  'Traer un archivo del telefono (o shell)' 'Start-AndroidPull.bat'     'android-pull' 'pull adb shell'
-    $ops += Nueva 71 'ANDROID' 'El telefono'  'Gestionar los telefonos virtuales'       'Start-AndroidPhones.bat'   'android-telefonos' 'avd emulador ram'
-    $ops += Nueva 72 'ANDROID' 'APK y Gradle' 'Inspeccionar una APK (sin instalar)'     'Start-AndroidApkInfo.bat'  'android-apk-info' 'aapt manifest permisos version'
-    $ops += Nueva 73 'ANDROID' 'APK y Gradle' 'Firmar una APK'                          'Start-AndroidSign.bat'     'android-firmar' 'apksigner keystore release firma'
-    $ops += Nueva 74 'ANDROID' 'APK y Gradle' 'Limpiar la cache de Gradle'              'Clear-AndroidGradle.bat'   $null 'gradle cache'
+    $ops += Nueva 60 'ANDROID' 'La app'       'Compilar y probar una app'               'Start-AndroidApp.bat'      'build compilar run gradle apk emulador instalar' {
+        Read-ProyectoAndroid 'La primera vez instala lo que falte (puede ser 1 GB); despues, solo compila y abre.' 'O la ruta de una .apk ya hecha (la que te pasaron): la instala y la abre sin compilar.'
+    }
+    $ops += Nueva 61 'ANDROID' 'La app'       'Depurar la app en VS Code'               'Start-AndroidApp.bat'      'debug depurar breakpoint' {
+        Read-ProyectoAndroid 'La primera vez instala lo que falte (puede ser 1 GB); despues, solo compila y abre.'
+        '-Depurar'
+    }
+    $ops += Nueva 62 'ANDROID' 'La app'       'Ejecutar las pruebas de la app'          'Start-AndroidApp.bat'      'tests unitarias junit' {
+        Read-ProyectoAndroid 'Ejecuta las pruebas unitarias y ensena cuantas pasan y cuantas fallan.'
+        '-Pruebas'
+    }
+    $ops += Nueva 63 'ANDROID' 'La app'       'Ver el registro de la app'               'Start-AndroidLog.bat'      'log logcat crash'
+    $ops += Nueva 64 'ANDROID' 'La app'       'Informe de la app para un ticket'        'Start-AndroidReport.bat'   'bugreport ticket zip crash' {
+        Write-AyudaTelefono 'Junta en un .zip el registro, el ultimo crash,' 'los datos del telefono y de la app, y una foto de la pantalla.'
+        if (Read-SiNo -Prompt 'Anadir el informe completo de Android (bugreport: 1-3 min, decenas de MB)?') { '-Completo' }
+    }
+    $ops += Nueva 65 'ANDROID' 'El telefono'  'Abrir el telefono'                       'Start-AndroidEmulator.bat' 'emulador avd'
+    $ops += Nueva 66 'ANDROID' 'El telefono'  'Captura o video de la pantalla'          'Start-AndroidCapture.bat'  'screenshot foto video screenrecord' {
+        Write-AyudaTelefono "Intro = una foto; 'v' = grabar un video."
+        $r = Read-Texto -Prompt 'Foto [Intro] o video (v)'
+        if ($r -and $r.ToLower().StartsWith('v')) {
+            '-Video'
+            $s = Read-Numero -Prompt 'Segundos de video [30]'
+            if ($s) { '-Segundos', $s }
+        }
+    }
+    $ops += Nueva 67 'ANDROID' 'El telefono'  'Abrir un enlace en la app (deep link)'   'Start-AndroidLink.bat'     'deep link intent url' {
+        Write-AyudaTelefono 'Se abre con la app del ultimo proyecto compilado.' 'Te dice que pantalla lo abrio y cuanto tardo, o si nadie lo abre (el intent-filter no encaja).'
+        '-Url', (Read-Ruta -Prompt 'Enlace (p. ej. miapp://producto/42)' -Obligatoria)
+    }
+    $ops += Nueva 68 'ANDROID' 'El telefono'  'Ajustes del telefono para probar'        'Start-AndroidSettings.bat' 'tema oscuro dark idioma letra avion animaciones red' { Read-OpcionAjustesAndroid }
+    $ops += Nueva 69 'ANDROID' 'El telefono'  'Quitar la app o borrar sus datos'        'Start-AndroidEmulator.bat' 'desinstalar uninstall borrar datos clear' {
+        Write-AyudaTelefono 'El nombre de la app es su paquete (com.empresa.app).' "Intro = quitarla entera; pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla)."
+        $r = Read-Texto -Prompt "App (o 'd com.empresa.app' para solo borrar datos)" -Obligatoria
+        $t = @($r -split '\s+', 2)
+        if ($t[0] -in @('d', 'datos', 'limpiar') -and $t.Count -ge 2) { '-Limpiar', '-Paquete', $t[1].Trim() }
+        else { '-Desinstalar', '-Paquete', $r }
+    }
+    $ops += Nueva 70 'ANDROID' 'El telefono'  'Traer un archivo del telefono (o shell)' 'Start-AndroidPull.bat'     'pull adb shell' {
+        Write-AyudaTelefono 'Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt).' "Escribe 's' para abrir en su lugar un shell de adb en el telefono."
+        $r = Read-Texto -Prompt "Ruta en el telefono (o 's' para shell)" -Obligatoria
+        if ($r -in @('s', 'shell')) { return '-Shell' }
+        '-Remoto', $r
+        $d = Read-Ruta -Prompt 'Carpeta del PC donde dejarlo (vacio = la actual)'
+        if ($d) { '-Local', $d }
+    }
+    $ops += Nueva 71 'ANDROID' 'El telefono'  'Gestionar los telefonos virtuales'       'Start-AndroidPhones.bat'   'avd emulador ram' {
+        Write-Ayuda 'Intro = ver la lista. Para borrar uno: b <nombre>. Para rehacerlo con otra RAM: r <nombre>.'
+        $t = @("$(Read-Texto -Prompt 'Opcion')" -split '\s+', 2)
+        if ($t.Count -lt 2) { return }
+        if ($t[0] -in @('b', 'borrar')) { '-Borrar', $t[1].Trim() }
+        elseif ($t[0] -in @('r', 'rehacer')) {
+            '-Rehacer', $t[1].Trim()
+            $ram = Read-Numero -Prompt 'RAM en MB [la que tenga]'
+            if ($ram) { '-Ram', $ram }
+        }
+    }
+    $ops += Nueva 72 'ANDROID' 'APK y Gradle' 'Inspeccionar una APK (sin instalar)'     'Start-AndroidApkInfo.bat'  'aapt manifest permisos version' {
+        Write-Ayuda 'La APK a mirar (un .apk; no se instala, solo se lee).'
+        '-Apk', (Read-Ruta -Prompt 'Ruta de la APK' -Obligatoria)
+    }
+    $ops += Nueva 73 'ANDROID' 'APK y Gradle' 'Firmar una APK'                          'Start-AndroidSign.bat'     'apksigner keystore release firma' {
+        Write-Ayuda 'La APK a firmar: normalmente la de release sin firmar' '(app\build\outputs\apk\release\app-release-unsigned.apk).' 'Se firma con el keystore de PRUEBAS del kit: vale para instalar o compartir, no para Play Store.'
+        '-Apk', (Read-Ruta -Prompt 'Ruta de la APK' -Obligatoria)
+    }
+    $ops += Nueva 74 'ANDROID' 'APK y Gradle' 'Limpiar la cache de Gradle'              'Clear-AndroidGradle.bat'   'gradle cache'
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
-    # runtimes (lleva su propio Composer y su CA en php.ini).
-    $ops += Nueva 80 'PHP' 'Instalar y abrir' 'Instalar PHP y Composer'                      'Setup-PhpEnv.bat'     $null 'instalar composer'
-    $ops += Nueva 81 'PHP' 'Instalar y abrir' 'Abrir PHP (shell)'                            'Start-PhpEnv.bat'     $null 'consola terminal'
-    $ops += Nueva 82 'PHP' 'El proyecto'      'Preparar un proyecto (composer)'              'Start-PhpProject.bat' 'php-preparar' 'composer install laravel symfony slim nuevo'
-    $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar extensiones de un proyecto'           'Start-PhpCheck.bat'   'php-proyecto' 'extensiones ext requisitos composer.json'
-    $ops += Nueva 84 'PHP' 'El proyecto'      'Servidor web de desarrollo (php -S)'          'Start-PhpServer.bat'  'php-servidor' 'servidor web localhost'
-    $ops += Nueva 85 'PHP' 'El proyecto'      'Depurar con Xdebug en VS Code'                'Start-PhpDebug.bat'   'php-xdebug' 'xdebug debug depurar breakpoint'
-    $ops += Nueva 86 'PHP' 'El proyecto'      'Consola del framework (artisan, bin/console)' 'Start-PhpConsole.bat' 'php-consola' 'artisan bin/console migrate laravel symfony'
-    $ops += Nueva 87 'PHP' 'El proyecto'      'Scripts de Composer (composer run)'           'Start-PhpScript.bat'  'php-scripts' 'composer run scripts'
-    $ops += Nueva 88 'PHP' 'El codigo'        'Ejecutar las pruebas (PHPUnit/Pest)'          'Start-PhpTest.bat'    'php-pruebas' 'phpunit pest tests'
-    $ops += Nueva 89 'PHP' 'El codigo'        'Revisar sin ejecutar (lint + validate)'       'Start-PhpLint.bat'    'php-lint' 'lint sintaxis validate'
-    $ops += Nueva 90 'PHP' 'El codigo'        'Analisis estatico (PHPStan)'                  'Start-PhpAnalyze.bat' 'php-analisis' 'phpstan psalm'
-    $ops += Nueva 91 'PHP' 'El codigo'        'Estilo de codigo (revisar o arreglar)'        'Start-PhpStyle.bat'   'php-estilo' 'php-cs-fixer pint phpcs formato psr-12'
+    # runtimes (lleva su propio Composer y su CA en php.ini). Las de proyecto
+    # preguntan la carpeta con Read-CarpetaPhp: la de la ultima vez por defecto.
+    $ops += Nueva 80 'PHP' 'Instalar y abrir' 'Instalar PHP y Composer'                      'Setup-PhpEnv.bat'     'instalar composer'
+    $ops += Nueva 81 'PHP' 'Instalar y abrir' 'Abrir PHP (shell)'                            'Start-PhpEnv.bat'     'consola terminal'
+    $ops += Nueva 82 'PHP' 'El proyecto'      'Preparar un proyecto (composer)'              'Start-PhpProject.bat' 'composer install laravel symfony slim nuevo' {
+        Write-Ayuda "Intro = 'composer install' en un proyecto que ya tiene composer.json." 'O escribe un framework para empezar uno nuevo: laravel, symfony o slim.'
+        $r = Read-Texto -Prompt 'Framework para uno nuevo, o Intro para instalar dependencias'
+        if (-not $r) { return (Read-CarpetaPhp) }
+        '-Nuevo', $r.ToLower(), '-Path', (Read-Ruta -Prompt 'Carpeta NUEVA del proyecto' -Obligatoria)
+    }
+    $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar extensiones de un proyecto'           'Start-PhpCheck.bat'   'extensiones ext requisitos composer.json' {
+        Write-Ayuda 'La carpeta del proyecto PHP (la que tiene composer.json).'
+        Read-CarpetaPhp
+    }
+    $ops += Nueva 84 'PHP' 'El proyecto'      'Servidor web de desarrollo (php -S)'          'Start-PhpServer.bat'  'servidor web localhost' {
+        Write-Ayuda "La carpeta del proyecto PHP. Si tiene 'public', sirve esa (Laravel/Symfony)." 'Se abre en http://localhost:PUERTO; para el servidor con Ctrl+C.'
+        Read-CarpetaPhp
+        $p = Read-Numero -Prompt 'Puerto [8000]'
+        if ($p) { '-Puerto', $p }
+    }
+    $ops += Nueva 85 'PHP' 'El proyecto'      'Depurar con Xdebug en VS Code'                'Start-PhpDebug.bat'   'xdebug debug depurar breakpoint' {
+        Write-Ayuda 'Baja Xdebug, lo activa en el php.ini y escribe el .vscode\launch.json del proyecto.' 'Da la carpeta del proyecto donde dejar el launch.json.'
+        Read-CarpetaPhp
+    }
+    $ops += Nueva 86 'PHP' 'El proyecto'      'Consola del framework (artisan, bin/console)' 'Start-PhpConsole.bat' 'artisan bin/console migrate laravel symfony' {
+        Write-Ayuda 'php artisan (Laravel), php bin/console (Symfony)... con el PHP que pide el proyecto.'
+        Read-CarpetaPhp
+        $c = Read-Texto -Prompt 'Comando (p. ej. migrate, make:controller Factura; vacio = la lista)'
+        if ($c) { '--'; ConvertFrom-PhpConsolaTexto -Texto $c }
+    }
+    $ops += Nueva 87 'PHP' 'El proyecto'      'Scripts de Composer (composer run)'           'Start-PhpScript.bat'  'composer run scripts' {
+        Write-Ayuda 'Los scripts del composer.json (test, lint, dev...). Vacio = ver cuales hay.'
+        Read-CarpetaPhp
+        $c = Read-Texto -Prompt 'Script, y lo que quieras pasarle (vacio = la lista)'
+        if ($c) { '--'; ConvertFrom-PhpConsolaTexto -Texto $c }
+    }
+    $ops += Nueva 88 'PHP' 'El codigo'        'Ejecutar las pruebas (PHPUnit/Pest)'          'Start-PhpTest.bat'    'phpunit pest tests' {
+        Write-Ayuda 'La carpeta del proyecto PHP (con PHPUnit o Pest en vendor\bin).'
+        Read-CarpetaPhp
+    }
+    $ops += Nueva 89 'PHP' 'El codigo'        'Revisar sin ejecutar (lint + validate)'       'Start-PhpLint.bat'    'lint sintaxis validate' {
+        Write-Ayuda 'La carpeta del proyecto PHP. Revisa la sintaxis (.php) y el composer.json, sin ejecutar nada.'
+        Read-CarpetaPhp
+    }
+    $ops += Nueva 90 'PHP' 'El codigo'        'Analisis estatico (PHPStan)'                  'Start-PhpAnalyze.bat' 'phpstan psalm' {
+        Write-Ayuda 'Busca errores sin ejecutar nada (metodos que no existen, tipos que no encajan...).' 'Usa el PHPStan del proyecto si lo trae; si no, uno comprobado del kit.'
+        Read-CarpetaPhp
+        $n = Read-Texto -Prompt 'Nivel, de 0 (lo basico) a 10 (vacio = el del proyecto, o 2)'
+        if ($n) { '-Nivel', $n }
+    }
+    $ops += Nueva 91 'PHP' 'El codigo'        'Estilo de codigo (revisar o arreglar)'        'Start-PhpStyle.bat'   'php-cs-fixer pint phpcs formato psr-12' {
+        Write-Ayuda 'Revisa el formato (espacios, llaves, lineas en blanco...) con el formateador del proyecto,' 'o con PSR-12 si no trae ninguno. Revisar no cambia nada.'
+        Read-CarpetaPhp
+        if (Read-SiNo -Prompt 'Arreglarlo ademas de revisarlo? Antes guarda una copia de lo que cambie') { '-Arreglar' }
+    }
 
     return $ops
 }
@@ -423,15 +553,111 @@ function Resolve-EleccionMenu {
 }
 
 # --------------------------------------------------------------------------
-# Ejecucion
+# Preguntar y ejecutar
 # --------------------------------------------------------------------------
+#
+# Lo que pregunta cada opcion esta en su fila (Get-Opciones); aqui, lo que se
+# usa para preguntar, igual en todas: una ruta (sin comillas), un si o no, un
+# numero, uno de los runtimes instalados... Invoke-Opcion solo ejecuta.
 
 function Read-Texto {
-    param([string]$Prompt, [string]$PorDefecto)
+    <#
+        Lo que se escribe, sin huecos alrededor; vacio es -PorDefecto (si lo
+        hay, sale entre corchetes). Con -Obligatoria, vacio deja la opcion sin
+        ejecutar (Stop-Pregunta): es lo que se hace para echarse atras.
+    #>
+    param([string]$Prompt, [string]$PorDefecto, [switch]$Obligatoria)
 
-    $t = if ($PorDefecto) { Read-Host "$Prompt [$PorDefecto]" } else { Read-Host $Prompt }
-    if ([string]::IsNullOrWhiteSpace($t)) { return $PorDefecto }
-    return $t.Trim()
+    $t = if ($PorDefecto) { Read-Host "   $Prompt [$PorDefecto]" } else { Read-Host "   $Prompt" }
+    $t = if ([string]::IsNullOrWhiteSpace($t)) { $PorDefecto } else { $t.Trim() }
+    if (-not $t -and $Obligatoria) { Stop-Pregunta }
+    return $t
+}
+
+function Read-Ruta {
+    <#
+        Una ruta (o un enlace): como Read-Texto, y sin las comillas con que llega
+        al copiarla del Explorador ("Copiar como ruta de acceso").
+    #>
+    param([string]$Prompt, [string]$PorDefecto, [switch]$Obligatoria)
+
+    $r = Read-Texto -Prompt $Prompt -PorDefecto $PorDefecto
+    if ($r) { $r = $r.Trim('"').Trim() }
+    if (-not $r -and $Obligatoria) { Stop-Pregunta }
+    return $r
+}
+
+function Read-SiNo {
+    <# Si o no, con NO por defecto: solo lo que empieza por s es un si. #>
+    param([string]$Prompt)
+    $r = Read-Texto -Prompt "$Prompt [s/N]"
+    return [bool]($r -and $r.ToLower().StartsWith('s'))
+}
+
+function Read-Numero {
+    <# Un numero; vacio o lo que no lo es devuelve $null, y el comando usa el suyo por defecto. #>
+    param([string]$Prompt)
+    $r = Read-Texto -Prompt $Prompt
+    if ($r -match '^\d+$') { return $r }
+    return $null
+}
+
+function Write-Ayuda {
+    <# Lo que se explica antes de preguntar: una linea en blanco y, en gris, cada linea. #>
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Lineas)
+    Write-Host ""
+    foreach ($l in $Lineas) { Write-Host "   $l" -ForegroundColor DarkGray }
+}
+
+function Write-AyudaTelefono {
+    <# Igual, para las opciones que trabajan con un telefono ya abierto: lo dice delante. #>
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Lineas)
+    $primera = ('El telefono tiene que estar abierto (o un movil por USB). ' + @($Lineas)[0]).TrimEnd()
+    Write-Ayuda -Lineas (@($primera) + @($Lineas | Select-Object -Skip 1))
+}
+
+function Stop-Pregunta {
+    <#
+        Deja la opcion sin ejecutar: quien contesta se echo atras (Intro en algo
+        que hace falta) o lo que dijo no vale. Con -Mensaje, antes dice por que.
+        Es una excepcion para que baste con llamarla, en cualquier punto de las
+        preguntas, sin un "if (-not $r) { return }" detras de cada una;
+        Invoke-Opcion la recoge.
+    #>
+    param([string]$Mensaje)
+    if ($Mensaje) {
+        Write-Host ""
+        Write-Host "   $Mensaje" -ForegroundColor Yellow
+    }
+    throw (New-Object System.OperationCanceledException)
+}
+
+function Select-RuntimeInstalado {
+    <#
+        Uno de los runtimes instalados, de una lista numerada. Sin ninguno, o
+        con Intro o un numero que no esta, la opcion no se ejecuta. -Para es lo
+        que se iba a hacer con el (abrir, activar), para decir que no hay nada.
+    #>
+    param($Estado, [string]$Para)
+    $puestos = @(Get-RuntimeCatalog | Where-Object { $Estado[$_.Clave] })
+    if ($puestos.Count -eq 0) { Stop-Pregunta "No hay nada instalado que $Para." }
+    Write-Host ""
+    for ($i = 0; $i -lt $puestos.Count; $i++) {
+        Write-Host ("    {0}  {1} {2}" -f ($i + 1), $puestos[$i].Nombre, $Estado[$puestos[$i].Clave])
+    }
+    $s = Read-Texto -Prompt 'Cual'
+    $idx = 0
+    if (-not [int]::TryParse("$s", [ref]$idx) -or $idx -lt 1 -or $idx -gt $puestos.Count) { Stop-Pregunta }
+    return $puestos[$idx - 1]
+}
+
+function Read-VersionRuntime {
+    <# La version de un Setup del catalogo, con el parametro de ese Setup (-PythonVersion, -Channel...). #>
+    param([string]$Clave)
+    $e = @(Get-RuntimeCatalog | Where-Object { $_.Clave -eq $Clave })[0]
+    Write-Ayuda 'Version: vacio = la ultima. Admite la linea o la exacta.'
+    $v = Read-Texto -Prompt $e.Nombre
+    if ($v) { "-$($e.ParamVersion)", $v }
 }
 
 function Read-CarpetaPhp {
@@ -442,309 +668,82 @@ function Read-CarpetaPhp {
         la carpeta actual, y no devuelve nada.
     #>
     $ultimo = Get-PhpLastProject
-    $r = if ($ultimo) { Read-Texto -Prompt "   Carpeta del proyecto" -PorDefecto $ultimo }
-         else { Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)" }
-    if ($r) { return @('-Path', $r.Trim().Trim('"')) }
+    $r = if ($ultimo) { Read-Ruta -Prompt 'Carpeta del proyecto' -PorDefecto $ultimo }
+         else { Read-Ruta -Prompt 'Carpeta del proyecto (vacio = la actual)' }
+    if ($r) { return @('-Path', $r) }
+}
+
+function Read-ProyectoAndroid {
+    <#
+        La carpeta del proyecto de Android como -Path, con la del ultimo proyecto
+        por defecto: el ciclo de trabajo es volver a la opcion y darle a Intro.
+        Lo que se pasa se explica antes, debajo de la linea de siempre.
+    #>
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Ayuda)
+    Write-Ayuda -Lineas (@('La carpeta del proyecto: la que tiene gradlew.bat.') + @($Ayuda))
+    return @('-Path', (Read-Ruta -Prompt 'Carpeta del proyecto' -PorDefecto (Get-AndroidLastProject) -Obligatoria))
+}
+
+function Read-OpcionVcRuntime {
+    <#
+        La 51. Vaciar la ruta descargaba todo en verde y parecia que el programa
+        ya estaba servido: por eso se dice antes, y se pregunta la version.
+    #>
+    Write-Ayuda 'Dale el .exe que falla: el kit ve que version pide y deja las DLL' 'en su carpeta. Vacio = solo descargarlas, SIN copiar nada.'
+    $r = Read-Ruta -Prompt 'Ruta del .exe'
+    if ($r) { return @('-App', $r) }
+    $versiones = @(Get-VCRuntimeCatalog | ForEach-Object { $_.Version })
+    $vc = Get-VCRuntimeEntry -Version (Read-Texto -Prompt "Version que descargar ($($versiones -join ', '))" -PorDefecto $versiones[-1])
+    if (-not $vc) { Stop-Pregunta 'No conozco esa version.' }
+    return @('-Version', $vc.Version)
+}
+
+function Read-OpcionAjustesAndroid {
+    <#
+        La 68. Los numeros y lo que significan salen de la tabla de ajustes
+        (lib\android\Ajustes.ps1, $AndroidAjustes), con sus pruebas.
+    #>
+    Write-AyudaTelefono "Todo se puede deshacer con la 'r'."
+    foreach ($l in @(Get-AndroidAjustesMenu)) { Write-Host $l -ForegroundColor DarkGray }
+    $el = ConvertFrom-AndroidAjustesEleccion -Texto (Read-Texto -Prompt 'Que cambiar (uno o varios, p. ej. 1 6)')
+    if ($el.Error) { Stop-Pregunta $el.Error }
+    $el.Argumentos
+    if ($el.PideIdioma) { '-Idioma', (Read-Texto -Prompt "Idioma (p. ej. ar, en-US, fr; 'sistema' = el del telefono)" -Obligatoria) }
 }
 
 function Invoke-Opcion {
     <#
-        Ejecuta la opcion elegida. NO devuelve nada, y es a proposito: lo que
-        imprime el .bat sale por el flujo de salida de esta funcion, asi que
-        cualquier cosa que capture ese flujo -un "| Out-Null", o asignar la
-        llamada a una variable- se lleva por delante toda la salida del comando.
-        Paso: se veia la linea "> Doctor-Env.bat" (que es Write-Host, y por eso
-        sobrevivia) y despues nada.
+        Ejecuta la opcion elegida: pregunta lo que diga la opcion (Get-Opciones)
+        y llama a su .bat. No sabe nada de ninguna opcion en concreto.
+
+        NO devuelve nada, y es a proposito: lo que imprime el .bat sale por el
+        flujo de salida de esta funcion, asi que cualquier cosa que capture ese
+        flujo -un "| Out-Null", o asignar la llamada a una variable- se lleva por
+        delante toda la salida del comando. Paso: se veia la linea
+        "> Doctor-Env.bat" (que es Write-Host, y por eso sobrevivia) y despues nada.
     #>
     param($Op, $Estado)
 
     # $DevKitRoot y no contar Split-Path: este archivo vive en scripts\kit\ y el
     # calculo a mano se rompe en cuanto cambia de sitio.
     $raiz = $DevKitRoot
-    $argumentos = @()
 
-    # Las de PHP preguntan la carpeta del proyecto (Read-CarpetaPhp) y algunas
-    # parten lo escrito: eso vive en lib\Php.ps1, con sus pruebas.
+    # Las preguntas de Android y de PHP usan sus librerias: el ultimo proyecto,
+    # la tabla de ajustes, partir lo escrito...
+    if ($Op.Grupo -eq 'ANDROID') { . (Join-Path $raiz 'lib\Android.ps1') }
     if ($Op.Grupo -eq 'PHP') { . (Join-Path $raiz 'lib\Php.ps1') }
 
-    switch ($Op.Pide) {
-        'version' {
-            $e = @(Get-RuntimeCatalog | Where-Object { $_.Clave -eq $Op.Clave })[0]
-            Write-Host ""
-            Write-Host "   Version: vacio = la ultima. Admite la linea o la exacta." -ForegroundColor DarkGray
-            $v = Read-Texto -Prompt "   $($e.Nombre)"
-            if ($v) { $argumentos = @("-$($e.ParamVersion)", $v) }
-        }
-        'runtime' {
-            $conShell = @(Get-RuntimeCatalog | Where-Object { $Estado[$_.Clave] })
-            if ($conShell.Count -eq 0) {
-                Write-Host ""
-                Write-Host "   No hay nada instalado que abrir." -ForegroundColor Yellow
-                return
-            }
-            Write-Host ""
-            for ($i = 0; $i -lt $conShell.Count; $i++) {
-                Write-Host ("    {0}  {1} {2}" -f ($i + 1), $conShell[$i].Nombre, $Estado[$conShell[$i].Clave])
-            }
-            $s = Read-Texto -Prompt "   Cual"
-            $idx = 0
-            if (-not [int]::TryParse($s, [ref]$idx) -or $idx -lt 1 -or $idx -gt $conShell.Count) { return }
-            $Op = [PSCustomObject]@{ Bat = "Start-$($conShell[$idx - 1].Carpeta)Env.bat" }
-        }
-        'useenv' {
-            $puestos = @(Get-RuntimeCatalog | Where-Object { $Estado[$_.Clave] })
-            if ($puestos.Count -eq 0) {
-                Write-Host ""
-                Write-Host "   No hay nada instalado que activar." -ForegroundColor Yellow
-                return
-            }
-            Write-Host ""
-            for ($i = 0; $i -lt $puestos.Count; $i++) {
-                Write-Host ("    {0}  {1} {2}" -f ($i + 1), $puestos[$i].Nombre, $Estado[$puestos[$i].Clave])
-            }
-            $s = Read-Texto -Prompt "   Cual"
-            $idx = 0
-            if (-not [int]::TryParse($s, [ref]$idx) -or $idx -lt 1 -or $idx -gt $puestos.Count) { return }
-            $e = $puestos[$idx - 1]
-            # Si hay varias lineas instaladas se toma la primera; el usuario
-            # siempre puede llamar a Use-Env a mano para elegir otra.
-            $ver = ($Estado[$e.Clave] -split ',')[0].Trim()
-            $argumentos = @('-Runtime', $e.Carpeta, '-Version', $ver)
-        }
-        'apply'        { $argumentos = @('-Apply') }
-        'off'          { $argumentos = @('-Off') }
-        'fix'          { $argumentos = @('-Fix') }
-        'report'       { $argumentos = @('-Report') }
-        'red'          { $argumentos = @('-Red') }
-        'bloqueo'      {
-            Write-Host ""
-            Write-Host "   Un puerto (un numero, p. ej. 5037) o un archivo (su ruta)." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Archivo o puerto"
-            if (-not $r) { return }
-            $r = $r.Trim().Trim('"')
-            $argumentos = if ($r -match '^\d+$') { @('-Puerto', $r) } else { @('-Archivo', $r) }
-        }
-        'save'         { $argumentos = @('-Save') }
-        'lock'         { $argumentos = @('-Lock') }
-        'ruta'         { $r = Read-Texto -Prompt "   Ruta del devenv.json (vacio = carpeta actual)"; if ($r) { $argumentos = @('-Path', $r) } }
-        'ruta-zip'     { $r = Read-Texto -Prompt "   Ruta del .zip"; if (-not $r) { return }; $argumentos = @('-Path', $r) }
-        'instalador'   { $r = Read-Texto -Prompt "   Ruta del instalador"; if (-not $r) { return }; $argumentos = @('-Path', $r) }
-        'app'          { $r = Read-Texto -Prompt "   Ruta del .exe (o de su carpeta)"; if (-not $r) { return }; $argumentos = @('-Path', $r.Trim('"')) }
-        'proyecto'     { $r = Read-Texto -Prompt "   Carpeta del proyecto (vacio = la actual)"; if ($r) { $argumentos = @('-Path', $r.Trim('"')) } }
-        'php-proyecto' {
-            Write-Host ""
-            Write-Host "   La carpeta del proyecto PHP (la que tiene composer.json)." -ForegroundColor DarkGray
-            $argumentos = @(Read-CarpetaPhp)
-        }
-        'php-servidor' {
-            Write-Host ""
-            Write-Host "   La carpeta del proyecto PHP. Si tiene 'public', sirve esa (Laravel/Symfony)." -ForegroundColor DarkGray
-            Write-Host "   Se abre en http://localhost:PUERTO; para el servidor con Ctrl+C." -ForegroundColor DarkGray
-            $argumentos = @(Read-CarpetaPhp)
-            $p = Read-Texto -Prompt "   Puerto [8000]"
-            if ($p -and ($p.Trim() -match '^\d+$')) { $argumentos += @('-Puerto', $p.Trim()) }
-        }
-        'php-preparar' {
-            Write-Host ""
-            Write-Host "   Intro = 'composer install' en un proyecto que ya tiene composer.json." -ForegroundColor DarkGray
-            Write-Host "   O escribe un framework para empezar uno nuevo: laravel, symfony o slim." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Framework para uno nuevo, o Intro para instalar dependencias"
-            if ($r) {
-                $d = Read-Texto -Prompt "   Carpeta NUEVA del proyecto"
-                if (-not $d) { return }
-                $argumentos = @('-Nuevo', $r.Trim().ToLower(), '-Path', $d.Trim().Trim('"'))
-            }
-            else { $argumentos = @(Read-CarpetaPhp) }
-        }
-        'php-pruebas' {
-            Write-Host ""
-            Write-Host "   La carpeta del proyecto PHP (con PHPUnit o Pest en vendor\bin)." -ForegroundColor DarkGray
-            $argumentos = @(Read-CarpetaPhp)
-        }
-        'php-lint' {
-            Write-Host ""
-            Write-Host "   La carpeta del proyecto PHP. Revisa la sintaxis (.php) y el composer.json, sin ejecutar nada." -ForegroundColor DarkGray
-            $argumentos = @(Read-CarpetaPhp)
-        }
-        'php-analisis' {
-            Write-Host ""
-            Write-Host "   Busca errores sin ejecutar nada (metodos que no existen, tipos que no encajan...)." -ForegroundColor DarkGray
-            Write-Host "   Usa el PHPStan del proyecto si lo trae; si no, uno comprobado del kit." -ForegroundColor DarkGray
-            $argumentos = @(Read-CarpetaPhp)
-            $n = Read-Texto -Prompt "   Nivel, de 0 (lo basico) a 10 (vacio = el del proyecto, o 2)"
-            if ($n) { $argumentos += @('-Nivel', $n.Trim()) }
-        }
-        'php-estilo' {
-            Write-Host ""
-            Write-Host "   Revisa el formato (espacios, llaves, lineas en blanco...) con el formateador del proyecto," -ForegroundColor DarkGray
-            Write-Host "   o con PSR-12 si no trae ninguno. Revisar no cambia nada." -ForegroundColor DarkGray
-            $argumentos = @(Read-CarpetaPhp)
-            $a = Read-Texto -Prompt "   Arreglarlo ademas de revisarlo? Antes guarda una copia de lo que cambie [s/N]"
-            if ($a -and $a.Trim().ToLower().StartsWith('s')) { $argumentos += @('-Arreglar') }
-        }
-        'php-consola' {
-            Write-Host ""
-            Write-Host "   php artisan (Laravel), php bin/console (Symfony)... con el PHP que pide el proyecto." -ForegroundColor DarkGray
-            $argumentos = @(Read-CarpetaPhp)
-            $c = Read-Texto -Prompt "   Comando (p. ej. migrate, make:controller Factura; vacio = la lista)"
-            if ($c) { $argumentos += @('--') + @(ConvertFrom-PhpConsolaTexto -Texto $c) }
-        }
-        'php-scripts' {
-            Write-Host ""
-            Write-Host "   Los scripts del composer.json (test, lint, dev...). Vacio = ver cuales hay." -ForegroundColor DarkGray
-            $argumentos = @(Read-CarpetaPhp)
-            $c = Read-Texto -Prompt "   Script, y lo que quieras pasarle (vacio = la lista)"
-            if ($c) { $argumentos += @('--') + @(ConvertFrom-PhpConsolaTexto -Texto $c) }
-        }
-        'php-xdebug' {
-            Write-Host ""
-            Write-Host "   Baja Xdebug, lo activa en el php.ini y escribe el .vscode\launch.json del proyecto." -ForegroundColor DarkGray
-            Write-Host "   Da la carpeta del proyecto donde dejar el launch.json." -ForegroundColor DarkGray
-            $argumentos = @(Read-CarpetaPhp)
-        }
-        'vcruntime'    {
-            # Vaciar la ruta descargaba todo en verde y parecia que el programa ya
-            # estaba servido: por eso ahora se dice antes, y se pregunta la version.
-            Write-Host ""
-            Write-Host "   Dale el .exe que falla: el kit ve que version pide y deja las DLL" -ForegroundColor DarkGray
-            Write-Host "   en su carpeta. Vacio = solo descargarlas, SIN copiar nada." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Ruta del .exe"
-            if ($r) { $argumentos = @('-App', $r.Trim('"')) }
-            else {
-                $versiones = @(Get-VCRuntimeCatalog | ForEach-Object { $_.Version })
-                $v = Read-Texto -Prompt "   Version que descargar ($($versiones -join ', '))" -PorDefecto $versiones[-1]
-                $vc = Get-VCRuntimeEntry -Version $v
-                if (-not $vc) {
-                    Write-Host "   No conozco esa version." -ForegroundColor Yellow
-                    return
-                }
-                $argumentos = @('-Version', $vc.Version)
-            }
-        }
-        { $_ -in 'android-app', 'android-depurar', 'android-pruebas' } {
-            # La del proyecto de la ultima vez, por defecto: el ciclo de trabajo
-            # es volver a esta opcion y darle a Intro.
-            . (Join-Path $DevKitRoot 'lib\Android.ps1')
-            Write-Host ""
-            Write-Host "   La carpeta del proyecto: la que tiene gradlew.bat." -ForegroundColor DarkGray
-            if ($Op.Pide -eq 'android-pruebas') { Write-Host "   Ejecuta las pruebas unitarias y ensena cuantas pasan y cuantas fallan." -ForegroundColor DarkGray }
-            else { Write-Host "   La primera vez instala lo que falte (puede ser 1 GB); despues, solo compila y abre." -ForegroundColor DarkGray }
-            if ($Op.Pide -eq 'android-app') { Write-Host "   O la ruta de una .apk ya hecha (la que te pasaron): la instala y la abre sin compilar." -ForegroundColor DarkGray }
-            $r = Read-Texto -Prompt "   Carpeta del proyecto" -PorDefecto (Get-AndroidLastProject)
-            if (-not $r) { return }
-            $argumentos = @('-Path', $r.Trim('"'))
-            if ($Op.Pide -eq 'android-depurar') { $argumentos += '-Depurar' }
-            if ($Op.Pide -eq 'android-pruebas') { $argumentos += '-Pruebas' }
-        }
-        'android-app-datos' {
-            Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). El nombre de la app es su paquete (com.empresa.app)." -ForegroundColor DarkGray
-            Write-Host "   Intro = quitarla entera; pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla)." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   App (o 'd com.empresa.app' para solo borrar datos)"
-            if (-not $r) { return }
-            $t = @($r.Trim() -split '\s+', 2)
-            if ($t[0] -in @('d', 'datos', 'limpiar') -and $t.Count -ge 2) {
-                $argumentos = @('-Limpiar', '-Paquete', $t[1].Trim())
-            }
-            else {
-                $argumentos = @('-Desinstalar', '-Paquete', $r.Trim())
-            }
-        }
-        'android-telefonos' {
-            Write-Host ""
-            Write-Host "   Intro = ver la lista. Para borrar uno: b <nombre>. Para rehacerlo con otra RAM: r <nombre>." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Opcion"
-            if ($r) {
-                $t = @($r.Trim() -split '\s+', 2)
-                if ($t[0] -in @('b', 'borrar') -and $t.Count -ge 2) { $argumentos = @('-Borrar', $t[1].Trim()) }
-                elseif ($t[0] -in @('r', 'rehacer') -and $t.Count -ge 2) {
-                    $argumentos = @('-Rehacer', $t[1].Trim())
-                    $ram = Read-Texto -Prompt "   RAM en MB [la que tenga]"
-                    if ($ram -and ($ram.Trim() -match '^\d+$')) { $argumentos += @('-Ram', $ram.Trim()) }
-                }
-            }
-        }
-        'android-apk-info' {
-            Write-Host ""
-            Write-Host "   La APK a mirar (un .apk; no se instala, solo se lee)." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Ruta de la APK"
-            if (-not $r) { return }
-            $argumentos = @('-Apk', $r.Trim().Trim('"'))
-        }
-        'android-firmar' {
-            Write-Host ""
-            Write-Host "   La APK a firmar: normalmente la de release sin firmar" -ForegroundColor DarkGray
-            Write-Host "   (app\build\outputs\apk\release\app-release-unsigned.apk)." -ForegroundColor DarkGray
-            Write-Host "   Se firma con el keystore de PRUEBAS del kit: vale para instalar o compartir, no para Play Store." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Ruta de la APK"
-            if (-not $r) { return }
-            $argumentos = @('-Apk', $r.Trim().Trim('"'))
-        }
-        'android-pull' {
-            Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt)." -ForegroundColor DarkGray
-            Write-Host "   Escribe 's' para abrir en su lugar un shell de adb en el telefono." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Ruta en el telefono (o 's' para shell)"
-            if (-not $r) { return }
-            if ($r.Trim() -in @('s', 'shell')) {
-                $argumentos = @('-Shell')
-            }
-            else {
-                $argumentos = @('-Remoto', $r.Trim())
-                $d = Read-Texto -Prompt "   Carpeta del PC donde dejarlo (vacio = la actual)"
-                if ($d) { $argumentos += @('-Local', $d.Trim().Trim('"')) }
-            }
-        }
-        'android-enlace' {
-            Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Se abre con la app del ultimo proyecto compilado." -ForegroundColor DarkGray
-            Write-Host "   Te dice que pantalla lo abrio y cuanto tardo, o si nadie lo abre (el intent-filter no encaja)." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Enlace (p. ej. miapp://producto/42)"
-            if (-not $r) { return }
-            $argumentos = @('-Url', $r.Trim().Trim('"'))
-        }
-        'android-ajustes' {
-            Write-Host ""
-            # Los numeros y lo que significan salen de la tabla de ajustes
-            # (lib\android\Ajustes.ps1, $AndroidAjustes), con sus pruebas.
-            . (Join-Path $raiz 'lib\Android.ps1')
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Todo se puede deshacer con la 'r'." -ForegroundColor DarkGray
-            foreach ($l in @(Get-AndroidAjustesMenu)) { Write-Host $l -ForegroundColor DarkGray }
-            $r = Read-Texto -Prompt "   Que cambiar (uno o varios, p. ej. 1 6)"
-            $el = ConvertFrom-AndroidAjustesEleccion -Texto $r
-            if ($el.Error) { Write-Host "   $($el.Error)" -ForegroundColor Yellow; return }
-            $argumentos = @($el.Argumentos)
-            if ($el.PideIdioma) {
-                $i = Read-Texto -Prompt "   Idioma (p. ej. ar, en-US, fr; 'sistema' = el del telefono)"
-                if (-not $i) { return }
-                $argumentos += @('-Idioma', $i)
-            }
-        }
-        'android-informe' {
-            Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Junta en un .zip el registro, el ultimo crash," -ForegroundColor DarkGray
-            Write-Host "   los datos del telefono y de la app, y una foto de la pantalla." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Anadir el informe completo de Android (bugreport: 1-3 min, decenas de MB)? [s/N]"
-            $argumentos = if ($r -and $r.Trim().ToLower().StartsWith('s')) { @('-Completo') } else { @() }
-        }
-        'android-captura' {
-            Write-Host ""
-            Write-Host "   El telefono tiene que estar abierto (o un movil por USB). Intro = una foto; 'v' = grabar un video." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Foto [Intro] o video (v)"
-            if ($r -and $r.Trim().ToLower().StartsWith('v')) {
-                $argumentos = @('-Video')
-                $s = Read-Texto -Prompt "   Segundos de video [30]"
-                if ($s -and ($s.Trim() -match '^\d+$')) { $argumentos += @('-Segundos', $s.Trim()) }
-            }
-            else { $argumentos = @() }
-        }
-        'desinstalar'  {
-            Write-Host ""
-            Write-Host "   Vacio = TODO lo que instalo el kit." -ForegroundColor DarkGray
-            $r = Read-Texto -Prompt "   Runtime"
-            $argumentos = if ($r) { @('-Runtime', $r, '-All') } else { @('-Everything') }
-        }
+    # Una copia: lo que pregunta una opcion puede cambiar su .bat (la 20 abre el
+    # shell del runtime elegido), y la lista de opciones no debe cambiar.
+    $Op = $Op.PSObject.Copy()
+    $argumentos = @()
+    if ($Op.Argumentos -is [scriptblock]) {
+        # Siempre con @(): un argumento solo ('-Everything', '-Completo') llegaba
+        # como texto, y al pasarlo con @ se partia en letras (- E v e r y...).
+        try { $argumentos = @(& $Op.Argumentos $Op $Estado) }
+        catch [System.OperationCanceledException] { return }
     }
+    elseif ($Op.Argumentos) { $argumentos = @($Op.Argumentos) }
 
     # Por el resolutor: la tabla de opciones nombra los .bat a secas, y estan
     # repartidos entre la raiz (Empezar, Menu) y bin\ (todos los demas).
@@ -763,7 +762,7 @@ function Invoke-Opcion {
     # La carpeta que se le dio a una opcion de PHP se ofrece la proxima vez
     # (Read-CarpetaPhp). Se apunta antes, porque el servidor (84) se para con
     # Ctrl+C; y otra vez despues, porque un proyecto nuevo (82) aun no existia.
-    $i = [array]::IndexOf(@($argumentos), '-Path')
+    $i = [array]::IndexOf($argumentos, '-Path')
     $carpetaPhp = if ($Op.Grupo -eq 'PHP' -and $i -ge 0) { $argumentos[$i + 1] } else { $null }
     if ($carpetaPhp) { Set-PhpLastProject -Ruta $carpetaPhp }
 

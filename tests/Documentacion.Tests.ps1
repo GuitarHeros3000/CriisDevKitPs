@@ -111,7 +111,7 @@ Describe "La documentacion no contradice al codigo" {
         $porNum = @{}; foreach ($o in $pantallas.Opciones) { $porNum[[int]$o.Num] = $o }
         foreach ($x in @(Get-DebugExtensionsNecesarias -Android -Php)) {
             $o = $porNum[[int]$x.Opcion]
-            "$($x.Para)=$($o.Pide)" | Should Be $(if ($x.Para -eq 'Android') { 'Android=android-depurar' } else { 'PHP=php-xdebug' })
+            "$($x.Para)=$($o.Bat)|$("$($o.Argumentos)" -match "'-Depurar'")" | Should Be $(if ($x.Para -eq 'Android') { 'Android=Start-AndroidApp.bat|True' } else { 'PHP=Start-PhpDebug.bat|False' })
         }
     }
 
