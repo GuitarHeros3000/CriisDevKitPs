@@ -198,6 +198,29 @@ por defecto. Para vaciarla entera basta con borrar la carpeta.
 .\bin\kit\Doctor-Env.bat -Cache -Fix     ademas quita los corruptos
 ```
 
+### Lo que el kit guarda en este equipo
+
+El Diagnostico termina diciendo cuanto ocupa el kit en `%LOCALAPPDATA%\CriisDevKit` y en
+que, de lo que mas a lo que menos: los telefonos virtuales (que pueden ser varios GB), la
+cache de descargas, la version anterior del kit, el registro, los informes...
+
+```
+-- Lo que el kit guarda en este equipo -----------------------
+      Ocupa                     8,9 GB en %LOCALAPPDATA%\CriisDevKit
+          7,7 GB  Telefonos virtuales: tuyos, con sus apps y datos (se borran desde la 71)
+          1,2 GB  Cache de descargas: se vuelve a bajar si hace falta
+          551 KB  Version anterior del kit: para volver atras
+          ...
+      Se puede liberar          1,2 GB sin perder nada (lo que se vuelve a bajar)
+```
+
+**Se puede liberar** es solo lo que se vuelve a bajar o a calcular cuando haga falta: la
+cache de descargas, el indice del SDK de Android, lo leido de cada APK y los certificados
+raiz de PHP. Si pasa de 1 GB, `-Fix` ofrece vaciarlo (por debajo no merece la pena:
+volver a bajarlo cuesta mas que lo que se gana). Nunca toca lo que es tuyo: los telefonos
+virtuales, la clave con la que el kit firma, los informes, el registro, las copias del
+PATH y del estilo, ni la version anterior del kit.
+
 ### -Report
 
 Guarda el diagnostico en un markdown listo para mandar a IT, con el equipo, el

@@ -2089,34 +2089,58 @@ function Test-UserPath {
         Write-Check "Rutas inexistentes" "ninguna" 'ok'
     }
 
-    $backupDir = Join-Path $env:LOCALAPPDATA "CriisDevKit\path-backups"
-    if (Test-Path $backupDir) {
-        $backups = @(Get-ChildItem $backupDir -Filter *.txt -ErrorAction SilentlyContinue)
-        Write-Check "Copias del PATH" "$($backups.Count) en $backupDir" 'info'
+    # Las copias del PATH, el registro y la cache se ensenan ahora en "Lo que el
+    # kit guarda en este equipo" (Test-KitDatosLocales), con lo que ocupan.
+}
+
+# Por debajo de esto no se ofrece liberar: volver a bajarlo cuesta mas que lo
+# que se gana (la cache de descargas ya se limita sola a 3 GB).
+$KitLiberarDesde = 1GB
+
+function Test-KitDatosLocales {
+    <#
+        Cuanto ocupa el kit en %LOCALAPPDATA%\CriisDevKit y en que (los
+        telefonos virtuales pueden ser varios GB), separando lo que se vuelve a
+        bajar de lo que es del usuario. Con -Fix, y si pasa de $KitLiberarDesde,
+        vacia solo lo regenerable (Clear-KitDatosRegenerables).
+    #>
+    param([string]$Base = $KitDatosDir)
+    Write-Section "Lo que el kit guarda en este equipo"
+    $filas = @(Get-KitDatosLocales -Base $Base)
+    if (-not $filas.Count) { Write-Check "Carpeta" 'nada todavia en %LOCALAPPDATA%\CriisDevKit' 'ok'; return }
+
+    $total = [long](($filas | ForEach-Object { $_.Bytes }) | Measure-Object -Sum).Sum
+    Write-Check "Ocupa" "$(Format-KitTamano $total) en %LOCALAPPDATA%\CriisDevKit" 'info'
+    foreach ($f in @($filas | Sort-Object Bytes -Descending)) {
+        Write-Detail ("{0,8}  {1}: {2}" -f (Format-KitTamano $f.Bytes), $f.Que, $f.Nota)
     }
 
     # El registro se menciona aqui y no al arrancar cada comando: Doctor es el
     # punto de entrada documentado cuando algo falla, asi que es donde el usuario
     # va a mirar. Anadir una linea a cada ejecucion seria ruido.
-    if (Test-Path $KitLogDir) {
-        $logs = @(Get-ChildItem $KitLogDir -Filter *.log -ErrorAction SilentlyContinue)
-        if ($logs.Count -gt 0) {
-            Write-Check "Registro de ejecuciones" "$($logs.Count) en $KitLogDir" 'info'
-            # Puede haber logs de ejecuciones ANTERIORES y no de esta: con
-            # CRIISDEVKIT_NOLOG la variable no existe. Sin esta comprobacion,
-            # Split-Path recibia $null y Doctor escupia un error de PowerShell.
-            if ($env:CRIISDEVKIT_LOGFILE) {
-                Write-Detail "El de esta ejecucion: $(Split-Path -Leaf $env:CRIISDEVKIT_LOGFILE)"
-            }
-            Write-Detail "Adjunta el mas reciente si tienes que abrir un ticket a IT."
+    $logs = @(Get-ChildItem -LiteralPath (Join-Path $Base 'logs') -Filter *.log -ErrorAction SilentlyContinue)
+    if ($logs.Count -gt 0) {
+        Write-Check "Registro de ejecuciones" "$($logs.Count) en %LOCALAPPDATA%\CriisDevKit\logs" 'info'
+        # Puede haber logs de ejecuciones ANTERIORES y no de esta: con
+        # CRIISDEVKIT_NOLOG la variable no existe. Sin esta comprobacion,
+        # Split-Path recibia $null y Doctor escupia un error de PowerShell.
+        if ($env:CRIISDEVKIT_LOGFILE) {
+            Write-Detail "El de esta ejecucion: $(Split-Path -Leaf $env:CRIISDEVKIT_LOGFILE)"
         }
+        Write-Detail "Adjunta el mas reciente si tienes que abrir un ticket a IT."
     }
 
-    $cache = Get-DownloadCacheInfo
-    if ($cache.Archivos -gt 0) {
-        Write-Check "Cache de descargas" ("{0} archivo(s), {1:N0} MB" -f $cache.Archivos, ($cache.Bytes / 1MB)) 'info'
-        Write-Detail "En $($cache.Carpeta). Se puede borrar sin romper nada: solo se volveria a descargar."
+    $libre = [long](($filas | Where-Object { $_.Regenerable } | ForEach-Object { $_.Bytes }) | Measure-Object -Sum).Sum
+    if ($libre -le 0) { return }
+    if ($libre -lt $KitLiberarDesde) {
+        Write-Check "Se puede liberar" "$(Format-KitTamano $libre): poco, no merece la pena" 'info'
+        return
     }
+    Write-Check "Se puede liberar" "$(Format-KitTamano $libre) sin perder nada (lo que se vuelve a bajar)" 'info'
+    Write-Detail "Ni los telefonos, ni la clave de firma, ni informes, registro o copias: eso es tuyo."
+    Add-Fix -Description "liberar $(Format-KitTamano $libre): vaciar la cache de descargas y lo demas que se vuelve a bajar" `
+            -Arguments @{ Base = $Base } `
+            -Action { param($Base) $b = Clear-KitDatosRegenerables -Base $Base; Write-Log "Liberados $(Format-KitTamano $b)." "INFO" }
 }
 
 function Get-KitProvidedCommand {

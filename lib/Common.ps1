@@ -77,7 +77,7 @@ catch {
 # version) ya estan definidas a estas alturas.
 
 foreach ($modulo in @(
-    'Log.ps1',        # registro en archivo y en consola
+    'Log.ps1',        # registro, informes y lo que el kit guarda en %LOCALAPPDATA%
     'Arch.ps1',       # x64 o arm64, y como lo llama cada fuente
     'Proxy.ps1',      # proxy corporativo y espejo interno
     'Download.ps1',   # descargas, checksums, firmas
