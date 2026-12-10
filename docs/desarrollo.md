@@ -125,8 +125,9 @@ pruebas usan una carpeta llamada `Marks & Spencer 100% ^O'Brien`.
 
 ```powershell
 # 1. Subir $KitVersion en lib\Common.ps1 (y el README, que la prueba lo vigila)
-git tag v2.9.0
-git push origin v2.9.0
+# 2. Escribir las notas en docs\novedades\X.Y.Z.md (40 lineas como mucho)
+git tag v2.10.0
+git push origin v2.10.0
 ```
 
 La etiqueta dispara `.github\workflows\publicar.yml`, que:
@@ -137,7 +138,12 @@ La etiqueta dispara `.github\workflows\publicar.yml`, que:
    la mire;
 3. empaqueta con `git archive` (solo lo del repositorio, con los `.bat` en CRLF) en
    `CriisDevKitPs-X.Y.Z.zip`, y escribe su SHA-256 en `CriisDevKitPs-X.Y.Z.zip.sha256`;
-4. crea la release con los dos archivos.
+4. crea la release con los dos archivos y, como notas, las de `docs\novedades\X.Y.Z.md`.
+
+Las notas son lo que `Update-Kit` ensena antes de preguntar si se actualiza, y solo
+ensena 40 lineas: lo primero, lo que cambia para quien ya lo usa (en la 2.10.0, los
+numeros del menu). Una prueba exige que la version del kit tenga las suyas y que
+quepan. Sin ellas, GitHub pondria solo un enlace a los cambios.
 
 El nombre del zip es un contrato entre el flujo y `Update-Kit`, y hay una prueba
 (`KitUpdate.Tests.ps1`) que lee los dos lados.

@@ -61,10 +61,21 @@ jobs:
           Write-Host "$zip  $h"
           "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      # Las notas son lo que ensena Update-Kit antes de actualizar. Si el
+      # repositorio trae las de esta version (docs\novedades\X.Y.Z.md), esas;
+      # si no, las automaticas, que sin PRs son solo un enlace a los cambios.
       - name: Crear la release
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" "$env:ZIP" "$env:ZIP.sha256" `
-            --title "CriisDevKit ${{ github.ref_name }}" --generate-notes
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          $notas = "docs\novedades\$v.md"
+          if (Test-Path -LiteralPath $notas) {
+            gh release create "${{ github.ref_name }}" "$env:ZIP" "$env:ZIP.sha256" `
+              --title "CriisDevKit ${{ github.ref_name }}" --notes-file $notas
+          }
+          else {
+            gh release create "${{ github.ref_name }}" "$env:ZIP" "$env:ZIP.sha256" `
+              --title "CriisDevKit ${{ github.ref_name }}" --generate-notes
+          }

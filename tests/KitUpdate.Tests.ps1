@@ -148,6 +148,20 @@ Describe "Lo que se espera de una release" {
         $yml | Should Match ([regex]::Escape('"$env:ZIP.sha256"'))
         $yml | Should Match ([regex]::Escape('--prefix=CriisDevKitPs/'))
     }
+
+    # Las notas de la release son lo que ensena Update-Kit antes de preguntar.
+    # Sin las del repositorio, GitHub ponia solo un enlace a los cambios: en la
+    # 2.10.0 nadie se habria enterado de que el menu cambiaba de numeros.
+    It "la version del kit tiene sus notas, caben en lo que ensena Update-Kit, y el flujo las publica" {
+        $notas = Join-Path $KitRoot "docs\novedades\$KitVersion.md"
+        Test-Path -LiteralPath $notas | Should Be $true
+        $lineas = @(Format-ReleaseNotes -Texto ([IO.File]::ReadAllText($notas)))
+        $lineas.Count | Should BeGreaterThan 3
+        $lineas[-1] | Should Not Match 'linea\(s\) mas'
+        $yml = Get-Content -LiteralPath (Join-Path $KitRoot '.github\workflows\publicar.yml') -Raw
+        $yml | Should Match ([regex]::Escape('$notas = "docs\novedades\$v.md"'))
+        $yml | Should Match '--notes-file \$notas'
+    }
 }
 
 Describe "Start-DeferredCopy" {
