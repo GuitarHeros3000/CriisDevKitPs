@@ -133,7 +133,6 @@ function Get-Opciones {
     $ops += Nueva 34 'MANTENER' 'Ver como esta' 'Verificar lo instalado'      'Verify-Env.bat'    'verify checksum sha'
     $ops += Nueva 35 'MANTENER' 'Actualizar'    'Ver actualizaciones'         'Update-Env.bat'    'update versiones nuevas'
     $ops += Nueva 36 'MANTENER' 'Actualizar'    'Aplicar actualizaciones'     'Update-Env.bat'    'update' @('-Apply')
-    $ops += Nueva 37 'MANTENER' 'Actualizar'    'Actualizar el propio kit'    'Update-Kit.bat'    'update kit version'
     $ops += Nueva 38 'MANTENER' 'Quitar'        'Desinstalar'                 'Uninstall-Env.bat' 'uninstall borrar quitar eliminar' {
         Write-Ayuda 'Vacio = TODO lo que instalo el kit.'
         $r = Read-Texto -Prompt 'Runtime'
@@ -298,6 +297,17 @@ function Get-Opciones {
     }
 
     return $ops
+}
+
+function Get-OpcionesRetiradas {
+    <#
+        Los numeros que ya no estan en el menu, con lo que se dice al
+        escribirlos. No se reutilizan: quien se sabe uno de memoria acabaria en
+        otra cosa sin darse cuenta. Por eso la 38 sigue siendo la 38.
+    #>
+    return @{
+        '37' = 'La 37 (actualizar el propio kit) ya no esta en el menu. Sigue por consola:  .\bin\kit\Update-Kit.bat'
+    }
 }
 
 # --------------------------------------------------------------------------
@@ -542,7 +552,9 @@ function Resolve-EleccionMenu {
         # no revienta al convertirlo.
         $num = $t.TrimStart('0'); if (-not $num) { $num = '0' }
         $o = @($Opciones | Where-Object { [string]$_.Num -eq $num })[0]
+        $retirada = (Get-OpcionesRetiradas)[$num]
         if ($o) { $r.Accion = 'opcion'; $r.Opcion = $o }
+        elseif ($retirada) { $r.Mensaje = $retirada }
         else { $r.Mensaje = "No hay opcion $num." }
     }
     # Una letra suelta que no es de un grupo: buscarla encontraria casi todo.

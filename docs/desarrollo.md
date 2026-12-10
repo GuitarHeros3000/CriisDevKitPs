@@ -143,9 +143,9 @@ La etiqueta dispara `.github\workflows\publicar.yml`, que:
 
 **Las releases se quedan en borrador** (desde el 09/12/2026, y las de antes se
 pasaron a borrador ese dia). Un borrador solo lo ve el dueno del repositorio, con su
-sesion iniciada, y `Update-Kit` (que busca en `releases/latest`) no lo encuentra: la
-opcion 37 de cualquier copia del kit dice que no hay ninguna version publicada, y
-ninguna se actualiza sola. El zip y su SHA-256 siguen en el borrador, para bajarlos a
+sesion iniciada, y `Update-Kit` (que busca en `releases/latest`) no lo encuentra: el
+de cualquier copia del kit (en el menu de las que lo traen, la 37) dice que no hay
+ninguna version publicada, y ninguna se actualiza sola. El zip y su SHA-256 siguen en el borrador, para bajarlos a
 mano. Para darle una version a todos: en GitHub, la release > *Edit* > *Publish
 release*. Una prueba de `KitUpdate.Tests.ps1` vigila que el flujo no publique ninguna.
 

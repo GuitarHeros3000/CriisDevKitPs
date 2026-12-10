@@ -10,10 +10,7 @@
 $KitRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $KitRoot "lib\Common.ps1")
 . (Join-Path $PSScriptRoot "Helpers.ps1")
-. ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @(
-    'Get-Grupos', 'Get-Opciones', 'New-MenuLinea', 'Get-MenuTexto', 'Get-MenuCabecera', 'Format-Opcion',
-    'Get-MenuLineasGrupo', 'Get-PantallaMenu', 'Get-PantallaGrupo', 'Get-PantallaTodas', 'Resolve-EleccionMenu',
-    'ConvertTo-MenuBusqueda', 'Get-MenuPalabras', 'Find-OpcionesMenu', 'Get-PantallaBusqueda'))))
+. ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres (Get-FuncionesDeScript -Script 'Menu.ps1'))))
 
 $Ops = @(Get-Opciones)
 $Grupos = @(Get-Grupos)
@@ -30,13 +27,22 @@ Describe "Menu: las opciones y los grupos" {
         @($letras | Where-Object { $_ -in @('t', 'q') }).Count | Should Be 0
     }
 
-    It "dentro de cada grupo los numeros van seguidos, y un grupo no se mete en el siguiente" {
+    # Un numero retirado (la 37) cuenta como ocupado: el de despues no se mueve.
+    It "dentro de cada grupo los numeros van seguidos (con los retirados), y un grupo no se mete en el siguiente" {
+        $retirados = @((Get-OpcionesRetiradas).Keys | ForEach-Object { [int]$_ })
         $antes = 0
         foreach ($g in $Grupos) {
             $n = @($Ops | Where-Object { $_.Grupo -eq $g.Id } | ForEach-Object { [int]$_.Num } | Sort-Object)
+            $n = @($n + @($retirados | Where-Object { $_ -gt $n[0] -and $_ -lt $n[-1] }) | Sort-Object)
             "$($g.Id)=$($n.Count -gt 0)|$($n[-1] - $n[0] + 1 -eq $n.Count)|$($n[0] -gt $antes)" | Should Be "$($g.Id)=True|True|True"
             $antes = $n[-1]
         }
+    }
+
+    It "un numero retirado no lo vuelve a usar ninguna opcion" {
+        $usados = @($Ops | ForEach-Object { [string]$_.Num })
+        @((Get-OpcionesRetiradas).Keys | Where-Object { $usados -contains $_ }) -join ',' | Should Be ''
+        (Get-OpcionesRetiradas).Keys -contains '37' | Should Be $true
     }
 
     It "toda opcion es de un grupo que se ensena, o la 0" {
@@ -135,6 +141,9 @@ Describe "Menu: lo que se escribe" {
 
     It "lo que no existe: error, con el porque" {
         (Eleccion '99').Mensaje | Should Be 'No hay opcion 99.'
+        # La 37 se fue del menu: quien se la sabe de memoria se entera de donde esta.
+        $r = Eleccion '037'
+        "$($r.Accion)|$($r.Mensaje)" | Should Match '^error\|La 37 .*ya no esta en el menu.*Update-Kit\.bat$'
         (Eleccion '999999999999999999999').Accion | Should Be 'error'
         (Eleccion ' x ').Mensaje | Should Be "'x' no es una opcion: una letra abre su grupo, un numero va a su opcion, y una palabra la busca."
         (Eleccion ' xyz ').Mensaje | Should Be "Nada con 'xyz'. Prueba con otra palabra (log, apk, proxy...), o con la t para verlas todas."
@@ -417,7 +426,7 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
 
         It "todas las opciones salen en algun caso" {
             $probadas = @($casos | ForEach-Object { $_.N } | Sort-Object -Unique)
-            @($Ops | Where-Object { $probadas -notcontains $_.Num -and $_.Bat -ne 'Update-Kit.bat' } | ForEach-Object { $_.Num }) -join ',' | Should Be ''
+            @($Ops | Where-Object { $probadas -notcontains $_.Num } | ForEach-Object { $_.Num }) -join ',' | Should Be ''
         }
     }
 }
