@@ -131,6 +131,11 @@ Termina diciendo como comprobar que quedo bien: `.\bin\env\Verify-Env.bat`.
 Antes, para tener la version nueva en el equipo del trabajo habia que llevarla a mano.
 Ahora sale de las **releases de GitHub**, y del menu, opcion **37**:
 
+> **Desde el 09/12/2026 las releases se quedan en borrador** (ver
+> [Desarrollo](desarrollo.md#publicar-una-version)): la opcion 37 dice "No hay ninguna
+> version publicada todavia" hasta que se publique una a mano en GitHub. Ninguna copia
+> del kit se actualiza sola.
+
 - Mira la ultima siguiendo la redireccion de `releases/latest`, sin gastar consultas
   de la API (sin autenticar deja 60 por hora y por IP, y en una oficina sale todo el
   mundo por la misma).

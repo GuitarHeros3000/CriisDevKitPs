@@ -7,7 +7,8 @@
     Antes, para tener la version nueva en el equipo del trabajo habia que
     llevarla a mano. Las releases las crea el flujo de .github\workflows\
     publicar.yml al subir una etiqueta vX.Y.Z: pasa la suite, empaqueta el kit
-    y publica el zip con su SHA-256 al lado.
+    y deja el zip con su SHA-256 al lado, en una release en BORRADOR: hasta que
+    alguien la publica a mano en GitHub, aqui no se ve.
 #>
 
 # El repositorio de donde sale el kit. CRIISDEVKIT_REPO lo cambia para una

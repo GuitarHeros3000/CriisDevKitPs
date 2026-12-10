@@ -111,8 +111,6 @@ detras del proxy de la empresa:
 - **Python de python-build-standalone.** Se descarga de GitHub, y el archivo lo
   sirve `release-assets.githubusercontent.com`, otro dominio: si el cortafuegos solo
   deja `github.com`, la descarga falla. `Doctor` prueba `github.com`, no ese.
-- **`Update-Kit`**, la primera vez que haya una release publicada. Este equipo de
-  trabajo tiene la 2.2: la 2.3.0 hay que llevarla a mano una ultima vez.
 - **`Doctor-Env -Red`** (probar la red de verdad), en la red del trabajo y con las
   herramientas instaladas. La parte testeable esta cubierta (interpretar el resultado de
   cada herramienta con mutacion), pero falta ver que git, pip/Python y el JDK de
