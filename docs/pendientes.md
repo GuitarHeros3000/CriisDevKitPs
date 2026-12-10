@@ -177,6 +177,10 @@ falta:
   arranque y sigue con la opcion. Cubierto por pruebas con mutacion (la comprobacion
   con `ADB_MDNS=0`, el orden, la n y un emulador que no abre), pero aqui no hay SDK:
   falta verlo de verdad, y que no salte el aviso del cortafuegos.
+- **Traer la base de datos de la app (70).** `/data/data/<paquete>/databases/app.db` con
+  `run-as`: probado contra un adb de mentira que se porta como el telefono (byte a byte,
+  `-wal` y `-shm`, rutas con espacios), pero no con un telefono de verdad: falta ver en el
+  emulador del kit (Android 8 y 14) que la .db llega y se abre con sus ultimos cambios.
 
 ```powershell
 .\bin\start\Start-AndroidApp.bat -Path C:\ruta\del\proyecto
