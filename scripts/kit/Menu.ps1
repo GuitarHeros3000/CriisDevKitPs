@@ -19,7 +19,8 @@
     salida del kit -que lleva color, progreso y el informe de Doctor- y eso es
     la mayor parte del trabajo, no la ventana.
 .PARAMETER Once
-    Ejecuta una opcion y sale, en vez de volver al menu. Util para probarlo.
+    Ejecuta una opcion y sale, en vez de volver al menu, con el codigo de
+    salida de su comando. Util para probarlo.
 .EXAMPLE
     .\Menu.ps1
 #>
@@ -641,7 +642,23 @@ function Stop-Pregunta {
         Write-Host ""
         Write-Host "   $Mensaje" -ForegroundColor Yellow
     }
-    throw (New-Object System.OperationCanceledException)
+    # Con mensaje, el menu espera a que se lea; sin el, vuelve directo.
+    $e = New-Object System.OperationCanceledException
+    $e.Data['ConMensaje'] = [bool]$Mensaje
+    throw $e
+}
+
+function Write-ResultadoOpcion {
+    <#
+        Como acabo el comando, en una linea, justo antes de la pausa del menu.
+        Antes habia que deducirlo de la salida, y venian dos pausas seguidas:
+        la del .bat y la del menu.
+    #>
+    param([int]$Codigo, [switch]$Cortado)
+    Write-Host ""
+    if ($Cortado) { Write-Host "   Cortado con Ctrl+C." -ForegroundColor Yellow }
+    elseif ($Codigo -eq 0) { Write-Host "   Termino bien." -ForegroundColor Green }
+    else { Write-Host "   Termino con error (codigo $Codigo): lo de arriba dice que paso." -ForegroundColor Red }
 }
 
 function Select-RuntimeInstalado {
@@ -748,10 +765,12 @@ public static class CriisDevKitMenuCtrlC {
     static bool instalado;
     public static volatile bool Activo;
     public static volatile bool Visto;
+    public static volatile int Veces;
     // 0 = Ctrl+C, 1 = Ctrl+Inter. Cerrar la ventana o apagar (2, 5, 6) siguen su curso.
     public static bool Atender(uint tipo) {
         if (tipo > 1 || !Activo) { return false; }
         Visto = true;
+        Veces++;
         return true;
     }
     public static void Instalar() {
@@ -804,8 +823,15 @@ function Invoke-Opcion {
         flujo -un "| Out-Null", o asignar la llamada a una variable- se lleva por
         delante toda la salida del comando. Paso: se veia la linea
         "> Doctor-Env.bat" (que es Write-Host, y por eso sobrevivia) y despues nada.
+
+        Lo que el bucle necesita saber lo deja en el ambito del script:
+        $script:MenuPausa (si hay algo que leer antes de volver al menu) y
+        $script:MenuCodigo (el codigo de salida del comando, para -Once).
     #>
     param($Op, $Estado)
+
+    $script:MenuPausa = $true
+    $script:MenuCodigo = 0
 
     # $DevKitRoot y no contar Split-Path: este archivo vive en scripts\kit\ y el
     # calculo a mano se rompe en cuanto cambia de sitio.
@@ -824,7 +850,12 @@ function Invoke-Opcion {
         # Siempre con @(): un argumento solo ('-Everything', '-Completo') llegaba
         # como texto, y al pasarlo con @ se partia en letras (- E v e r y...).
         try { $argumentos = @(& $Op.Argumentos $Op $Estado) }
-        catch [System.OperationCanceledException] { return }
+        catch [System.OperationCanceledException] {
+            # Intro en algo que hace falta: de vuelta al menu sin otra pausa.
+            # Con un porque (Stop-Pregunta -Mensaje), espera a que se lea.
+            $script:MenuPausa = [bool]$_.Exception.Data['ConMensaje']
+            return
+        }
     }
     elseif ($Op.Argumentos) { $argumentos = @($Op.Argumentos) }
 
@@ -850,15 +881,27 @@ function Invoke-Opcion {
     if ($carpetaPhp) { Set-PhpLastProject -Ruta $carpetaPhp }
 
     # Se llama al .bat y no al .ps1 para que el comando sea EXACTAMENTE el que
-    # se usaria a mano: mismo pause, mismo codigo de salida, misma salida.
-    # CRIISDEVKIT_NOPAUSE no se define: aqui el pause es util, deja leer.
-    # Mientras, Ctrl+C es para el comando y no para el menu (Initialize-MenuCtrlC).
+    # se usaria a mano: misma salida y mismo codigo de salida. Su pausa no:
+    # con CRIISDEVKIT_NOPAUSE la hace el menu, una sola, despues de decir como
+    # acabo (antes eran dos seguidas). Mientras, Ctrl+C es para el comando y no
+    # para el menu (Initialize-MenuCtrlC).
     Initialize-MenuCtrlC
+    $nopauseAntes = $env:CRIISDEVKIT_NOPAUSE
+    $cortesAntes = [CriisDevKitMenuCtrlC]::Veces
+    $env:CRIISDEVKIT_NOPAUSE = '1'
     [CriisDevKitMenuCtrlC]::Activo = $true
-    try { & $bat @argumentos }
-    finally { [CriisDevKitMenuCtrlC]::Activo = $false }
+    try {
+        & $bat @argumentos
+        $script:MenuCodigo = $LASTEXITCODE
+    }
+    finally {
+        [CriisDevKitMenuCtrlC]::Activo = $false
+        if ($null -eq $nopauseAntes) { Remove-Item -LiteralPath Env:\CRIISDEVKIT_NOPAUSE -ErrorAction SilentlyContinue }
+        else { $env:CRIISDEVKIT_NOPAUSE = $nopauseAntes }
+    }
 
     if ($carpetaPhp) { Set-PhpLastProject -Ruta $carpetaPhp }
+    Write-ResultadoOpcion -Codigo $script:MenuCodigo -Cortado:([CriisDevKitMenuCtrlC]::Veces -ne $cortesAntes)
 }
 
 # --------------------------------------------------------------------------
@@ -903,8 +946,14 @@ while ($true) {
 
     if ($Once) { break }
 
-    Write-Host ""
-    Read-Host "   Pulsa Intro para volver al menu" | Out-Null
+    # La unica pausa: la del .bat no se hace (CRIISDEVKIT_NOPAUSE), y si se
+    # cancelo una pregunta sin nada que leer, tampoco esta.
+    if ($script:MenuPausa) {
+        Write-Host ""
+        Read-Host "   Pulsa Intro para volver al menu" | Out-Null
+    }
 }
 
 Close-MenuBat
+# Con -Once, el codigo del comando: para usar el menu desde un script.
+if ($Once) { exit $script:MenuCodigo }
