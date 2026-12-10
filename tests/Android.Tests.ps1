@@ -769,6 +769,59 @@ Describe "Lo demas" {
     }
 }
 
+Describe "adb listo para hablar con el telefono (Initialize-AndroidAdb)" {
+
+    $sdkAdb = Join-Path $RaizTmp 'sdk-adb'
+    New-Item -ItemType Directory -Path (Join-Path $sdkAdb 'platform-tools') -Force | Out-Null
+    $nombresEnv = @('ANDROID_HOME', 'ANDROID_SDK_ROOT', 'ANDROID_AVD_HOME', 'ADB_MDNS', 'JAVA_HOME')
+    function Get-EnvAndroid { $h = @{}; foreach ($n in $nombresEnv) { $h[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }; $h }
+    function Set-EnvAndroid { param($H) foreach ($n in $nombresEnv) { [Environment]::SetEnvironmentVariable($n, $H[$n], 'Process') } }
+
+    Context "con un SDK de prueba" {
+        $script:Errores = @()
+        Mock Write-Log { if ($Level -eq 'ERROR') { $script:Errores += $Message } }
+        Mock Get-KitJdkForAndroid { 'C:\kit\Java\jdk-21' }
+
+        It "sin adb lo dice, no devuelve nada y no toca el entorno" {
+            $antes = Get-EnvAndroid
+            Initialize-AndroidAdb -Sdk $sdkAdb | Should BeNullOrEmpty
+            ($script:Errores -join ' ') | Should Match 'No esta adb .*Setup-AndroidEnv\.bat'
+            foreach ($n in $nombresEnv) { "$n=$([Environment]::GetEnvironmentVariable($n, 'Process'))" | Should Be "$n=$($antes[$n])" }
+        }
+
+        It "con adb devuelve su ruta y pone las variables del shell del kit, JDK incluido" {
+            $adb = Join-Path $sdkAdb 'platform-tools\adb.exe'
+            [IO.File]::WriteAllText($adb, '')
+            $antes = Get-EnvAndroid
+            try {
+                Initialize-AndroidAdb -Sdk $sdkAdb | Should Be $adb
+                "$env:ANDROID_HOME|$env:ANDROID_SDK_ROOT|$env:ADB_MDNS|$env:JAVA_HOME" | Should Be "$sdkAdb|$sdkAdb|0|C:\kit\Java\jdk-21"
+            }
+            finally { Set-EnvAndroid $antes }
+        }
+    }
+
+    # Ocho comandos tenian su copia, con tres mensajes distintos para lo mismo y
+    # unos con el JDK y otros sin el.
+    It "la ruta de adb se escribe en un solo sitio (Get-AndroidAdbPath)" {
+        $donde = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts'), (Join-Path $KitRoot 'lib') -Filter '*.ps1' -Recurse |
+            Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match "platform-tools\\adb\.exe'" } | ForEach-Object { $_.Name })
+        $donde -join ', ' | Should Be 'Entorno.ps1'
+    }
+
+    It "los comandos que hablan con el telefono preparan adb con Initialize-AndroidAdb" {
+        $vistos = 0; $mal = @()
+        foreach ($f in Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts\start') -Filter 'Start-Android*.ps1') {
+            $t = Get-Content -LiteralPath $f.FullName -Raw
+            if ($t -notmatch 'Resolve-AndroidDeviceSerie') { continue }
+            $vistos++
+            if ($t -notmatch '\$adb = Initialize-AndroidAdb\s+if \(-not \$adb\) \{ exit 1 \}') { $mal += $f.Name }
+        }
+        $vistos | Should BeGreaterThan 5
+        $mal -join ', ' | Should Be ''
+    }
+}
+
 Describe "Lo que pide cada version de AGP" {
 
     # Los valores salen de los JAR de AGP; aqui se comprueba que la tabla se

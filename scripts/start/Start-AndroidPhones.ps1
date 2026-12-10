@@ -49,7 +49,8 @@ Write-Log "========================================" "INFO"
 Write-Log "  Telefonos virtuales del kit" "INFO"
 Write-Log "========================================" "INFO"
 
-$adb = Join-Path $AndroidSdk 'platform-tools\adb.exe'
+# Solo para ver si un telefono esta abierto: sin adb la lista sale igual.
+$adb = Get-AndroidAdbPath
 
 function Get-ConfigDe {
     param([string]$Avd)

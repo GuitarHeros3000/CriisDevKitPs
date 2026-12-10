@@ -77,13 +77,11 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
-$adb = Join-Path $AndroidSdk 'platform-tools\adb.exe'
-if (-not (Test-Path -LiteralPath $adb)) { Write-Log "No esta adb: compila y abre la app primero (Start-AndroidApp)." "ERROR"; exit 1 }
 if ($Nivel -and -not (Test-LogcatNivel -Nivel $Nivel)) {
     Write-Log "Nivel no valido: '$Nivel'. Usa uno de V D I W E F (por gravedad)." "ERROR"; exit 1
 }
-$e = Get-AndroidEnvironment -Sdk $AndroidSdk
-foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
+$adb = Initialize-AndroidAdb
+if (-not $adb) { exit 1 }
 
 # Como se llama la app: lo dice su APK, que es lo mismo que se instala.
 if (-not $Paquete -and -not $Todo) {

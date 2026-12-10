@@ -76,12 +76,8 @@ Write-Log "========================================" "INFO"
 Write-Log "  Informe de la app para un ticket" "INFO"
 Write-Log "========================================" "INFO"
 
-$adb = Join-Path $AndroidSdk 'platform-tools\adb.exe'
-if (-not (Test-Path -LiteralPath $adb)) {
-    Write-Log "No esta adb (platform-tools): instalalo con  .\bin\setup\Setup-AndroidEnv.bat" "ERROR"; exit 1
-}
-$e = Get-AndroidEnvironment -Sdk $AndroidSdk -Jdk (Get-KitJdkForAndroid)
-foreach ($k in $e.Variables.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $e.Variables[$k] }
+$adb = Initialize-AndroidAdb
+if (-not $adb) { exit 1 }
 
 if ([string]::IsNullOrWhiteSpace($Paquete)) {
     $Paquete = Get-AndroidPaqueteDelProyecto -Path $Path
