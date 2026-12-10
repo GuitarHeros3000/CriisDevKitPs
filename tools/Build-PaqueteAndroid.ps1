@@ -79,6 +79,11 @@ $cambios = [ordered]@{
     '.\bin\setup\Setup-JavaEnv.bat'                        = 'scripts\setup\Setup-JavaEnv.ps1'
     'Instala uno con:  Setup-JavaEnv.bat'                  = 'Instala uno con:  Android.bat, opcion 1'
     '.\bin\env\Uninstall-Env.bat -Runtime $Label -Version <version>' = 'Android.bat, opcion 3 (quita todo)'
+    # Los numeros del menu del kit (Menu.bat) que nombran los mensajes, por los
+    # del menu del paquete. La comprobacion de abajo falla si se cuela otro.
+    '(la opcion 74 limpia la cache de Gradle)'             = '(la opcion 6 de Android.bat limpia la cache de Gradle)'
+    'abre el emulador (opcion 65)'                         = 'abre el emulador (Android.bat, opcion 2)'
+    'al compilar y abrir una app (opcion 60)'              = 'al compilar y abrir una app (Android.bat, opcion 1)'
 }
 
 function Read-Ast {
@@ -307,6 +312,15 @@ $hay = @(Get-ChildItem -LiteralPath $carpeta -Recurse -Filter '*.bat' -File | Fo
 foreach ($t in Get-ChildItem -LiteralPath $carpeta -Recurse -File -Include '*.ps1', '*.md', '*.bat') {
     foreach ($b in ([regex]::Matches([IO.File]::ReadAllText($t.FullName), '(?<![\w$%-])[\w-]+\.bat\b') | ForEach-Object Value | Select-Object -Unique)) {
         if ($comandosKit -contains $b -and $hay -notcontains $b) { $fallos += "$($t.Name) manda a $b, que no va en el paquete" }
+    }
+}
+# Que no mande a una opcion de menu que el suyo no tiene: los mensajes del kit
+# hablan de su menu (opcion 65, 74...), y el del paquete va del 1 al ultimo de
+# Menu-Android.ps1. Se colaron tres asi; cada uno necesita su traduccion arriba.
+$ultimaOpcion = (@(Select-String -LiteralPath (Join-Path $repo 'tools\paquete-android\Menu-Android.ps1') -Pattern "^\s+'(\d+)' \{" | ForEach-Object { [int]$_.Matches[0].Groups[1].Value }) | Measure-Object -Maximum).Maximum
+foreach ($t in Get-ChildItem -LiteralPath $carpeta -Recurse -File -Include '*.ps1', '*.md') {
+    foreach ($m in [regex]::Matches([IO.File]::ReadAllText($t.FullName), '(?i)opcion \**(\d+)')) {
+        if ([int]$m.Groups[1].Value -gt $ultimaOpcion) { $fallos += "$($t.Name) habla de la opcion $($m.Groups[1].Value), y el menu del paquete llega a la $ultimaOpcion" }
     }
 }
 
