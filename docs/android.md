@@ -568,14 +568,21 @@ movil por USB, ver mas abajo); no arranca ni instala nada:
 ```powershell
 .\bin\start\Start-AndroidPull.bat -Remoto /sdcard/Download/informe.pdf
 .\bin\start\Start-AndroidPull.bat -Remoto /sdcard/Download/datos.db -Local C:\tmp
+.\bin\start\Start-AndroidPull.bat -Remoto /data/data/com.empresa.app/databases/app.db
 .\bin\start\Start-AndroidPull.bat -Shell      abre un shell de adb en el telefono
 ```
 
 Trae el archivo (o carpeta) con `adb pull` a la carpeta que digas (por defecto, la
-actual), o con `-Shell` abre un shell interactivo en el telefono. adb no puede leer el
-almacen privado de otra app (`/data/data/<paquete>`) sin root; para eso, en una app
-depurable, usa el shell con `run-as <paquete>`. Lo normal -`/sdcard`, `Download`,
-archivos que la app deja accesibles- se trae sin mas.
+actual), o con `-Shell` abre un shell interactivo en el telefono. Lo normal -`/sdcard`,
+`Download`, archivos que la app deja accesibles- se trae sin mas.
+
+La **carpeta privada de tu app** (`/data/data/<paquete>/...`: su base de datos, sus
+preferencias, sus archivos) adb no la lee sin root. De ahi se trae con
+`run-as <paquete>`, que entra si la app es **de depuracion** (las que compila el kit con
+la 60 lo son; una release no). Llega tal cual, byte a byte. Una base de datos (`.db`)
+viene con su `-wal` y su `-shm`, si los tiene: sin ellos, al abrirla faltarian los
+ultimos cambios. Si la ruta es una carpeta, dice lo que tiene; y si no se puede, por
+que (la app no es de depuracion, no esta en el telefono, o no existe esa ruta).
 
 ### Abrir un enlace en la app: deep links e intents (67)
 

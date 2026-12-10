@@ -3420,4 +3420,158 @@ Describe "Android: elegir el telefono sobre el que actuar" {
     }
 }
 
+Describe "Traer un archivo del telefono, tambien de la carpeta de la app (70)" {
+
+    It "la carpeta privada de una app: de que app es; lo demas no" {
+        $r = Get-AndroidRutaPrivada -Remoto ' /data/data/com.empresa.app/databases/app.db '
+        "$($r.Paquete)|$($r.Ruta)" | Should Be 'com.empresa.app|/data/data/com.empresa.app/databases/app.db'
+        (Get-AndroidRutaPrivada -Remoto '/data/user/0/com.empresa.app/shared_prefs').Paquete | Should Be 'com.empresa.app'
+        (Get-AndroidRutaPrivada -Remoto '/data/data/com.empresa.app').Paquete | Should Be 'com.empresa.app'
+        Get-AndroidRutaPrivada -Remoto '/sdcard/Download/x.txt' | Should BeNullOrEmpty
+        Get-AndroidRutaPrivada -Remoto '/data/local/tmp/x' | Should BeNullOrEmpty
+        Get-AndroidRutaPrivada -Remoto '/data/data/sinpunto/x' | Should BeNullOrEmpty
+    }
+
+    It "lo que dice run-as, en las dos formas de cada version de Android" {
+        $casos = [ordered]@{
+            '-rw-rw---- 1 u0_a99 u0_a99 20480 2026-12-10 01:00 /data/data/com.x/databases/app.db' = 'archivo'
+            'drwxrwx--x 2 u0_a99 u0_a99 4096 2026-12-10 01:00 /data/data/com.x/shared_prefs'      = 'carpeta'
+            'run-as: package not debuggable: com.x'                                                = 'no-depurable'
+            "run-as: Package 'com.x' is not debuggable"                                            = 'no-depurable'
+            'run-as: unknown package: com.x'                                                       = 'no-instalada'
+            "run-as: Package 'com.x' is unknown"                                                   = 'no-instalada'
+            'ls: /data/data/com.x/nada: No such file or directory'                                 = 'no-existe'
+            'algo raro'                                                                            = 'error'
+        }
+        foreach ($k in $casos.Keys) { "$k => $(Get-AndroidRunAsEstado -Salida $k)" | Should Be "$k => $($casos[$k])" }
+    }
+
+    It "para Save-AdbSalida, solo las comillas de sh (las dobles ya las escapa Join-ArgumentosWindows)" {
+        ConvertTo-AdbShellArg "nota de O'Brien `"1`".txt" -SoloSh | Should Be "'nota de O'\''Brien `"1`".txt'"
+        ConvertTo-AdbShellArg "a`"b" | Should Be "'a\`"b'"
+    }
+
+    Context "el comando de verdad, con un telefono de mentira" {
+        # Un adb de mentira que se porta como el telefono: parte la orden como el
+        # sh de Android (comillas simples incluidas) y contesta run-as ls y cat
+        # desde una carpeta del PC que hace de "/". El kit lo usa como SDK externo
+        # (lo apunta un %LOCALAPPDATA% de prueba), asi que se ejecuta el comando
+        # entero, en otro proceso, sin tocar nada de quien pasa las pruebas.
+        $base = Join-Path $RaizTmp ('pull-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        $sdk = Join-Path $base 'sdk'
+        foreach ($d in 'platform-tools', 'platforms') { New-Item -ItemType Directory -Path (Join-Path $sdk $d) -Force | Out-Null }
+        Add-Type -OutputAssembly (Join-Path $sdk 'platform-tools\adb.exe') -OutputType ConsoleApplication -TypeDefinition @'
+using System; using System.IO; using System.Text; using System.Collections.Generic;
+public static class AdbTelefono {
+    static List<string> Sh(string linea) {
+        var toks = new List<string>(); var sb = new StringBuilder(); bool hay = false, q = false;
+        for (int i = 0; i < linea.Length; i++) {
+            char c = linea[i];
+            if (q) { if (c == '\'') q = false; else sb.Append(c); continue; }
+            if (c == '\'') { q = true; hay = true; continue; }
+            if (c == '\\' && i + 1 < linea.Length) { i++; sb.Append(linea[i]); hay = true; continue; }
+            if (c == ' ') { if (hay) { toks.Add(sb.ToString()); sb.Clear(); hay = false; } continue; }
+            sb.Append(c); hay = true;
+        }
+        if (hay) toks.Add(sb.ToString());
+        return toks;
+    }
+    public static int Main(string[] a) {
+        string raiz = Environment.GetEnvironmentVariable("ADB_FALSO_RAIZ");
+        var l = new List<string>(a);
+        if (l.Contains("devices")) { Console.WriteLine("List of devices attached"); Console.WriteLine("emulator-5554\tdevice"); return 0; }
+        if (l.Contains("emu")) { Console.WriteLine(raiz + "\\avd\\kit-api34.avd"); Console.WriteLine("OK"); return 0; }
+        if (l.Contains("pull")) { Console.Error.WriteLine("adb: error: remote object does not exist"); return 1; }
+        int k = l.IndexOf("shell"); if (k < 0) k = l.IndexOf("exec-out");
+        if (k < 0) return 1;
+        var t = Sh(string.Join(" ", l.GetRange(k + 1, l.Count - k - 1)));
+        if (t.Count < 4 || t[0] != "run-as") { Console.Error.WriteLine("no se finge: " + string.Join("|", t)); return 1; }
+        string app = t[1];
+        if (app == "com.release.app") { Console.Error.WriteLine("run-as: package not debuggable: " + app); return 1; }
+        if (app == "com.no.esta") { Console.Error.WriteLine("run-as: unknown package: " + app); return 1; }
+        string ruta = t[t.Count - 1];
+        string local = Path.Combine(raiz, ruta.TrimStart('/').Replace('/', '\\'));
+        if (t[2] == "ls") {
+            if (Directory.Exists(local)) {
+                if (t[3] == "-ld") Console.WriteLine("drwxrwx--x 2 u0_a99 u0_a99 4096 2026-12-10 01:00 " + ruta);
+                else foreach (var f in Directory.GetFileSystemEntries(local)) Console.WriteLine(Path.GetFileName(f));
+                return 0;
+            }
+            if (File.Exists(local)) { Console.WriteLine("-rw-rw---- 1 u0_a99 u0_a99 " + new FileInfo(local).Length + " 2026-12-10 01:00 " + ruta); return 0; }
+            Console.Error.WriteLine("ls: " + ruta + ": No such file or directory"); return 1;
+        }
+        if (t[2] == "cat") {
+            if (!File.Exists(local)) { Console.Error.WriteLine("cat: " + ruta + ": No such file or directory"); return 1; }
+            byte[] b = File.ReadAllBytes(local);
+            using (var o = Console.OpenStandardOutput()) { o.Write(b, 0, b.Length); }
+            return 0;
+        }
+        return 1;
+    }
+}
+'@
+        # El "telefono": la carpeta de la app con una base de datos (con su -wal y
+        # su -shm), un archivo con espacios y comilla, y una carpeta.
+        $tel = Join-Path $base 'telefono'
+        $app = Join-Path $tel 'data\data\com.empresa.app'
+        foreach ($d in 'databases', 'files', 'shared_prefs') { New-Item -ItemType Directory -Path (Join-Path $app $d) -Force | Out-Null }
+        $bytes = [byte[]](0..255) + [byte[]](13, 10, 10, 13, 0, 26)
+        [IO.File]::WriteAllBytes((Join-Path $app 'databases\app.db'), $bytes)
+        [IO.File]::WriteAllBytes((Join-Path $app 'databases\app.db-wal'), [byte[]](1, 2, 3))
+        [IO.File]::WriteAllBytes((Join-Path $app 'databases\app.db-shm'), [byte[]](4, 5))
+        [IO.File]::WriteAllText((Join-Path $app "files\nota de O'Brien.txt"), 'hola')
+        [IO.File]::WriteAllText((Join-Path $app 'shared_prefs\ajustes.xml'), '<map/>')
+        $lad = Join-Path $base 'lad'
+        New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-sdk-externo.txt'), $sdk)
+
+        function Traer { param([string]$Remoto)
+            $dest = Join-Path $base ('pc-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+            $antes = @{ L = $env:LOCALAPPDATA; R = $env:ADB_FALSO_RAIZ }
+            try {
+                $env:LOCALAPPDATA = $lad; $env:ADB_FALSO_RAIZ = $tel; $env:CRIISDEVKIT_NOLOG = '1'
+                $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-AndroidPull.ps1') -Remoto $Remoto -Local $dest 2>&1 | Out-String
+                $codigo = $LASTEXITCODE
+            }
+            finally { $env:LOCALAPPDATA = $antes.L; if ($null -eq $antes.R) { Remove-Item Env:\ADB_FALSO_RAIZ -ErrorAction SilentlyContinue } else { $env:ADB_FALSO_RAIZ = $antes.R } }
+            [PSCustomObject]@{ Codigo = $codigo; Salida = $o; Destino = $dest }
+        }
+
+        It "una base de datos: tal cual, byte a byte, y con su -wal y su -shm" {
+            $r = Traer '/data/data/com.empresa.app/databases/app.db'
+            $r.Codigo | Should Be 0
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $r.Destino 'app.db'))) | Should Be ([Convert]::ToBase64String($bytes))
+            (@(Get-ChildItem -LiteralPath $r.Destino | ForEach-Object { $_.Name } | Sort-Object) -join ',') | Should Be 'app.db,app.db-shm,app.db-wal'
+            $r.Salida | Should Match 'run-as'
+        }
+
+        It "una ruta con espacios y comilla llega entera al telefono" {
+            $r = Traer "/data/data/com.empresa.app/files/nota de O'Brien.txt"
+            $r.Codigo | Should Be 0
+            [IO.File]::ReadAllText((Join-Path $r.Destino "nota de O'Brien.txt")) | Should Be 'hola'
+        }
+
+        It "una carpeta: dice lo que tiene y como traer uno" {
+            $r = Traer '/data/data/com.empresa.app/shared_prefs'
+            "$($r.Codigo)" | Should Be '1'
+            $r.Salida | Should Match 'Es una carpeta'
+            $r.Salida | Should Match 'ajustes\.xml'
+        }
+
+        It "lo que no se puede, con el porque: app no de depuracion, no instalada, o no existe" {
+            $r = Traer '/data/data/com.release.app/databases/x.db'
+            "$($r.Codigo)" | Should Be '1'; $r.Salida | Should Match 'no es de depuracion'
+            (Traer '/data/data/com.no.esta/files/x').Salida | Should Match 'no esta en ese telefono'
+            (Traer '/data/data/com.empresa.app/files/no-hay.txt').Salida | Should Match 'No existe en la app'
+        }
+
+        It "lo que no es de una app va por adb pull, como siempre" {
+            $r = Traer '/sdcard/Download/x.txt'
+            "$($r.Codigo)" | Should Be '1'
+            $r.Salida | Should Match 'No se pudo traer'
+            $r.Salida | Should Not Match 'run-as'
+        }
+    }
+}
+
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

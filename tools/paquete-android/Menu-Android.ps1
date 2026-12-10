@@ -163,7 +163,8 @@ while ($true) {
         }
         '15' {
             Write-Host "   El telefono tiene que estar abierto (o un movil por USB). La ruta del archivo EN EL TELEFONO" -ForegroundColor DarkGray
-            Write-Host "   (p. ej. /sdcard/Download/x.txt), o 's' para abrir un shell de adb en el telefono." -ForegroundColor DarkGray
+            Write-Host "   (p. ej. /sdcard/Download/x.txt), o de la carpeta de tu app (/data/data/com.empresa.app/...," -ForegroundColor DarkGray
+            Write-Host "   si es de depuracion), o 's' para abrir un shell de adb en el telefono." -ForegroundColor DarkGray
             $r = ([string](Read-Host "   Ruta en el telefono (o 's' para shell)")).Trim()
             if ($r -in @('s', 'shell')) { Invoke-PaqueteScript -Nombre 'Start-AndroidPull.ps1' -Argumentos @('-Shell') }
             elseif ($r) {
