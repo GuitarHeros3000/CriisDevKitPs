@@ -431,6 +431,92 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
     }
 }
 
+Describe "Menu: Ctrl+C es para el comando, no para el menu" {
+
+    # Antes, Ctrl+C para cortar el registro o el servidor de PHP paraba tambien
+    # el menu, y Menu.bat preguntaba dos veces antes de cerrar la ventana.
+    # Comprobado de verdad, en una consola aparte y con Ctrl+C de verdad; aqui,
+    # las piezas.
+    Initialize-MenuCtrlC
+
+    It "el manejador se queda con Ctrl+C solo mientras corre un comando, y lo apunta" {
+        try {
+            [CriisDevKitMenuCtrlC]::Activo = $false; [CriisDevKitMenuCtrlC]::Visto = $false
+            # Fuera de un comando lo deja pasar: Ctrl+C en el menu sale, como siempre.
+            "$([CriisDevKitMenuCtrlC]::Atender(0))|$([CriisDevKitMenuCtrlC]::Visto)" | Should Be 'False|False'
+            [CriisDevKitMenuCtrlC]::Activo = $true
+            "$([CriisDevKitMenuCtrlC]::Atender(0))|$([CriisDevKitMenuCtrlC]::Atender(1))|$([CriisDevKitMenuCtrlC]::Visto)" | Should Be 'True|True|True'
+            # Cerrar la ventana o apagar el equipo siguen su curso.
+            [CriisDevKitMenuCtrlC]::Atender(2) | Should Be $false
+        }
+        finally { [CriisDevKitMenuCtrlC]::Activo = $false; [CriisDevKitMenuCtrlC]::Visto = $false }
+    }
+
+    It "el Menu.bat que se cierra es el que lanzo el menu (cmd /c), nunca una terminal" {
+        Test-LanzadoPorMenuBat -Linea 'C:\WINDOWS\system32\cmd.exe /c ""C:\kit\Menu.bat" "' | Should Be $true
+        Test-LanzadoPorMenuBat -Linea '"C:\Windows\system32\cmd.exe" /c "C:\Marks & Spencer\CriisDevKitPs\Menu.bat" -Once' | Should Be $true
+        Test-LanzadoPorMenuBat -Linea '"C:\WINDOWS\system32\cmd.exe"' | Should Be $false
+        Test-LanzadoPorMenuBat -Linea 'cmd.exe /k "C:\kit\Menu.bat"' | Should Be $false
+        Test-LanzadoPorMenuBat -Linea 'cmd.exe /c ""C:\kit\Empezar.bat" "' | Should Be $false
+        Test-LanzadoPorMenuBat -Linea '' | Should Be $false
+    }
+
+    Context "al salir del menu" {
+        $script:Padre = $null; $script:Parado = $null
+        Mock Get-CimInstance { if ("$Filter" -eq "ProcessId=$PID") { [PSCustomObject]@{ ParentProcessId = 4242 } } else { $script:Padre } }
+        Mock Stop-Process { $script:Parado = $Id }
+        function Salir { param([bool]$Visto, $Padre)
+            $script:Padre = $Padre; $script:Parado = $null
+            [CriisDevKitMenuCtrlC]::Visto = $Visto
+            try { Close-MenuBat } finally { [CriisDevKitMenuCtrlC]::Visto = $false }
+            $script:Parado
+        }
+        $menuBat = [PSCustomObject]@{ Name = 'cmd.exe'; ProcessId = 4242; CommandLine = 'C:\WINDOWS\system32\cmd.exe /c ""C:\kit\Menu.bat" "' }
+
+        It "sin ningun Ctrl+C no toca nada: Menu.bat acaba solo" {
+            Salir -Visto $false -Padre $menuBat | Should BeNullOrEmpty
+        }
+
+        It "con alguno, cierra el Menu.bat que lo lanzo (si no, preguntaria al salir)" {
+            Salir -Visto $true -Padre $menuBat | Should Be 4242
+        }
+
+        It "y nada si lo lanzo otra cosa" {
+            Salir -Visto $true -Padre ([PSCustomObject]@{ Name = 'powershell.exe'; ProcessId = 4242; CommandLine = 'powershell.exe -File Menu.ps1' }) | Should BeNullOrEmpty
+            Salir -Visto $true -Padre ([PSCustomObject]@{ Name = 'cmd.exe'; ProcessId = 4242; CommandLine = '"C:\WINDOWS\system32\cmd.exe"' }) | Should BeNullOrEmpty
+        }
+    }
+
+    Context "una opcion de verdad" {
+        # En vez del .bat, un .ps1: corre en este mismo proceso, y puede mirar
+        # el manejador mientras el menu lo ejecuta.
+        $dirC = Join-Path $RaizTmp 'ctrlc'
+        New-Item -ItemType Directory -Path $dirC -Force | Out-Null
+        $espia = Join-Path $dirC 'espia.ps1'
+        $falla = Join-Path $dirC 'falla.ps1'
+        $visto = Join-Path $dirC 'visto.txt'
+        [IO.File]::WriteAllText($espia, "[IO.File]::WriteAllText('$($visto.Replace("'", "''"))', [string][CriisDevKitMenuCtrlC]::Activo)")
+        [IO.File]::WriteAllText($falla, "throw 'el comando revento'")
+        $script:Comando = $espia
+        Mock Resolve-KitCommand { $script:Comando }
+        Mock Write-Host { }
+        $op = @($Ops | Where-Object { $_.Num -eq 30 })[0]
+
+        It "mientras corre el comando, Ctrl+C es suyo; al acabar, otra vez del menu" {
+            $script:Comando = $espia
+            Invoke-Opcion -Op $op -Estado @{} | Out-Null
+            [IO.File]::ReadAllText($visto) | Should Be 'True'
+            [CriisDevKitMenuCtrlC]::Activo | Should Be $false
+        }
+
+        It "tambien si el comando revienta" {
+            $script:Comando = $falla
+            { Invoke-Opcion -Op $op -Estado @{} | Out-Null } | Should Throw 'revento'
+            [CriisDevKitMenuCtrlC]::Activo | Should Be $false
+        }
+    }
+}
+
 Describe "Menu: de verdad, con lo que se escribe por la entrada" {
 
     # El bucle esta en el cuerpo del script: se prueba ejecutandolo. Cada pantalla
