@@ -101,7 +101,6 @@ La `t` las ensena todas:
     34  Verificar lo instalado
     35  Ver actualizaciones
     36  Aplicar actualizaciones
-    37  Actualizar el propio kit
     38  Desinstalar
 
    ENTORNO   (e)
