@@ -263,9 +263,10 @@ function Get-Opciones {
         if (-not $r) { return (Read-CarpetaPhp) }
         '-Nuevo', $r.ToLower(), '-Path', (Read-Ruta -Prompt 'Carpeta NUEVA del proyecto' -Obligatoria)
     }
-    $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar extensiones de un proyecto'           'Start-PhpCheck.bat'   'extensiones ext requisitos composer.json' {
-        Write-Ayuda 'La carpeta del proyecto PHP (la que tiene composer.json).'
+    $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar el proyecto (extensiones, seguridad)' 'Start-PhpCheck.bat'   'extensiones ext requisitos composer.json audit vulnerabilidades cve' {
+        Write-Ayuda 'La carpeta del proyecto PHP (la que tiene composer.json). Revisa la version de PHP y las' 'extensiones que pide y, si quieres, si alguna dependencia tiene una vulnerabilidad conocida.'
         Read-CarpetaPhp
+        if (Read-SiNo -Prompt 'Buscar tambien vulnerabilidades conocidas (composer audit, va a la red)?' -SiPorDefecto) { '-Audit' }
     }
     $ops += Nueva 84 'PHP' 'El proyecto'      'Servidor web de desarrollo (php -S)'          'Start-PhpServer.bat'  'servidor web localhost' {
         Write-Ayuda "La carpeta del proyecto PHP. Si tiene 'public', sirve esa (Laravel/Symfony)." 'Se abre en http://localhost:PUERTO; para el servidor con Ctrl+C.'

@@ -134,6 +134,7 @@ Menu, opcion **83**, o desde una consola:
 ```powershell
 .\bin\start\Start-PhpCheck.bat                   revisa la carpeta actual
 .\bin\start\Start-PhpCheck.bat -Path C:\proyectos\mi-api
+.\bin\start\Start-PhpCheck.bat -Path C:\proyectos\mi-api -Audit    y sus vulnerabilidades
 ```
 
 Lee el `composer.json` del proyecto, saca las extensiones que declara (las claves
@@ -150,6 +151,14 @@ sepa leer con seguridad no lo da por mal (no avisa en falso).
 Devuelve codigo de salida 1 si falta alguna extension o la version no encaja, util para
 encadenarlo en un script. Compara contra el PHP que usarian los demas comandos en ese
 proyecto (ver *Con varias lineas de PHP*); con `-Version 8.3`, contra esa linea.
+
+Con **`-Audit`** ademas busca **vulnerabilidades conocidas** en las dependencias
+(`composer audit`, sobre el `composer.lock`: no hace falta `vendor\`, vale recien
+clonado). De cada una dice el paquete, que es, su CVE, a que versiones afecta y el
+enlace, y como actualizarlo; cada paquete afectado cuenta como problema (codigo 1). Un
+paquete abandonado se dice, con su sustituto, pero no cuenta. Va a la red (los avisos de
+seguridad de Packagist): si no llega, lo dice sin darlo por problema del proyecto. En el
+menu se pregunta, con **si** por defecto.
 
 Con **`-Outdated`** ademas lista las dependencias con version nueva (`composer outdated`,
 solo informativo). Eso si va a la red (consulta Packagist) y necesita el proyecto con
