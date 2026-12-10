@@ -157,6 +157,34 @@ Ahora sale de las **releases de GitHub**, y del menu, opcion **37**:
 Se puede apuntar a otra copia del repositorio (un fork, o el espejo interno) con
 `$env:CRIISDEVKIT_REPO = "usuario/repositorio"`, o a un espejo con `sources.json`.
 
+### Si el repositorio es privado
+
+Sin identificarse, GitHub no ensena nada de un repositorio privado: ni sus versiones
+ni sus archivos. Hace falta un **token de solo lectura**, una vez por equipo:
+
+1. En GitHub: *Settings > Developer settings > Personal access tokens > Fine-grained
+   tokens > Generate new token*. En *Repository access*, **solo** este repositorio; en
+   *Permissions*, **Contents: Read-only** (y, si quieres ver tambien las pruebas desde
+   fuera, *Actions: Read-only*). Ponle una caducidad, por ejemplo un ano.
+2. En cada equipo:
+
+   ```powershell
+   .\bin\kit\Update-Kit.bat -Token
+   ```
+
+   Lo pide sin ensenarlo, comprueba que deja ver el repositorio y lo guarda en
+   `%LOCALAPPDATA%\CriisDevKit\github-token.txt` **cifrado para tu usuario en ese
+   equipo** (copiado a otro equipo no sirve). Desde ahi `Update-Kit` lo usa solo.
+
+Con el token todo va por la API: la version, las notas y los archivos, que se bajan por
+el enlace firmado y temporal que da GitHub (el token no viaja a ningun otro sitio). Si
+caduca o lo revocas, `Update-Kit` lo dice: se vuelve a poner con `-Token`. Tambien vale
+la variable `CRIISDEVKIT_GITHUB_TOKEN`, que manda sobre el guardado.
+
+> La 2.10.1 es la primera que sabe usar un token. A un equipo con una anterior hay que
+> actualizarlo a ella **antes** de hacer privado el repositorio; si no, habra que
+> llevarle la version a mano una vez.
+
 > La 2.3.0 es la primera que trae `Update-Kit`. A un equipo con una anterior hay que
 > llevarla a mano una ultima vez; a partir de ahi, ya no.
 
