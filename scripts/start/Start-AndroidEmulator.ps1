@@ -44,6 +44,7 @@
     ni instala nada; usa el telefono que ya este abierto o conectado.
 .PARAMETER Paquete
     Con -Desinstalar o -Limpiar, la app sobre la que actuar (com.empresa.app).
+    Sin el, la del ultimo proyecto (el de Start-AndroidApp), leida de su APK.
 .EXAMPLE
     .\Start-AndroidEmulator.ps1
 .EXAMPLE
@@ -94,6 +95,8 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 # El SDK de Android (ver su cabecera: no lo carga Common).
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
+# Para saber cual es la app del ultimo proyecto (Get-AndroidProjectInfo).
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
 Write-Log "========================================" "INFO"
 Write-Log $(if ($Usb) { "  Telefono por USB" } else { "  Emulador de Android" }) "INFO"
@@ -124,8 +127,12 @@ if ($Apk) {
 # abierto o conectado.
 if ($Desinstalar -or $Limpiar) {
     if ([string]::IsNullOrWhiteSpace($Paquete)) {
-        $ej = if ($Desinstalar) { '-Desinstalar' } else { '-Limpiar' }
-        Write-Log "Di sobre que app:  $ej -Paquete com.empresa.app" "ERROR"; exit 1
+        $Paquete = Get-AndroidPaqueteDelProyecto
+        if (-not $Paquete) {
+            $ej = if ($Desinstalar) { '-Desinstalar' } else { '-Limpiar' }
+            Write-Log "Di sobre que app:  $ej -Paquete com.empresa.app  (del ultimo proyecto aun no hay ninguna compilada)." "ERROR"; exit 1
+        }
+        Write-Log "La app del ultimo proyecto: $Paquete" "INFO"
     }
     $Paquete = $Paquete.Trim()
     $sel = Resolve-AndroidDeviceSerie -Adb $adb -Usb:$Usb -Serie $Serie

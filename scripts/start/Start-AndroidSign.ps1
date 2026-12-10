@@ -13,6 +13,8 @@
 .PARAMETER Apk
     La APK a firmar: normalmente la de release sin firmar que deja
     assembleRelease (app\build\outputs\apk\release\app-release-unsigned.apk).
+    Sin ella, esa misma: la release sin firmar mas reciente del ultimo proyecto
+    (el de Start-AndroidApp; se compila con Start-AndroidApp -Release).
 .PARAMETER Keystore
     Un keystore propio (.jks/.keystore). Sin esto, el de pruebas del kit.
 .PARAMETER Alias
@@ -29,10 +31,12 @@
     .\Start-AndroidSign.ps1 -Apk app\build\outputs\apk\release\app-release-unsigned.apk
 .EXAMPLE
     .\Start-AndroidSign.ps1 -Apk mi.apk -Keystore C:\claves\empresa.jks -Alias release -Clave secreta
+.EXAMPLE
+    .\Start-AndroidSign.ps1
 #>
 
 param(
-    [Parameter(Mandatory=$true)][string]$Apk,
+    [string]$Apk,
     [string]$Keystore,
     [string]$Alias,
     [string]$Clave,
@@ -45,6 +49,8 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
+# Para saber cual es la app del ultimo proyecto (Get-AndroidProjectInfo).
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
 Write-Log "========================================" "INFO"
 Write-Log "  Firmar una APK" "INFO"
@@ -53,6 +59,16 @@ Write-Log "========================================" "INFO"
 # --------------------------------------------------------------------------
 # La APK y las herramientas
 # --------------------------------------------------------------------------
+if ([string]::IsNullOrWhiteSpace($Apk)) {
+    $hecha = Get-AndroidApkDelProyecto -SinFirmar
+    if (-not $hecha) {
+        Write-Log "Di que APK firmar:  -Apk C:\ruta\app-release-unsigned.apk" "ERROR"
+        Write-Log "  Del ultimo proyecto no hay ninguna release sin firmar. Se compila con:  .\bin\start\Start-AndroidApp.bat -Release" "WARN"
+        exit 1
+    }
+    $Apk = $hecha.FullName
+    Write-Log "La release sin firmar del ultimo proyecto: $Apk" "INFO"
+}
 $Apk = $Apk.Trim().Trim('"')
 if (-not (Test-Path -LiteralPath $Apk -PathType Leaf)) { Write-Log "No existe la APK: $Apk" "ERROR"; exit 1 }
 $Apk = (Resolve-Path -LiteralPath $Apk).ProviderPath

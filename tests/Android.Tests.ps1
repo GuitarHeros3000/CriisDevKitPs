@@ -1855,6 +1855,59 @@ public static class AdbFalso { public static void Main(string[] a) { foreach (va
         }
     }
 
+    Context "la APK del ultimo proyecto (72 y 73 la proponen sin escribir la ruta)" {
+        # Un proyecto de verdad: el modulo app con su build.gradle y dos APK, la
+        # de depuracion (la mas nueva) y la release sin firmar.
+        $proy = Join-Path $RaizTmp ('proy-apk-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        foreach ($d in 'app\build\outputs\apk\debug', 'app\build\outputs\apk\release') { New-Item -ItemType Directory -Path (Join-Path $proy $d) -Force | Out-Null }
+        [IO.File]::WriteAllText((Join-Path $proy 'app\build.gradle'), "plugins { id 'com.android.application' }`r`nandroid {`r`n    compileSdk 34`r`n}`r`n")
+        $debug = Join-Path $proy 'app\build\outputs\apk\debug\app-debug.apk'
+        $release = Join-Path $proy 'app\build\outputs\apk\release\app-release-unsigned.apk'
+        [IO.File]::WriteAllBytes($release, [byte[]](1, 2)); (Get-Item -LiteralPath $release).LastWriteTime = (Get-Date).AddMinutes(-10)
+        [IO.File]::WriteAllBytes($debug, [byte[]](3, 4))
+        Mock Get-AndroidLastProject { $proy }
+
+        It "la mas reciente que se compilo; con -SinFirmar, la release sin firmar" {
+            (Get-AndroidApkDelProyecto).FullName | Should Be $debug
+            (Get-AndroidApkDelProyecto -SinFirmar).FullName | Should Be $release
+            (Get-AndroidApkDelProyecto -Path $proy -SinFirmar).FullName | Should Be $release
+        }
+
+        It "sin release sin firmar, o sin proyecto, nada" {
+            # Y sin errores en rojo: una carpeta que no existe no es un proyecto.
+            $Error.Clear()
+            $r = Get-AndroidApkDelProyecto -Path (Join-Path $RaizTmp 'no-es-un-proyecto') -SinFirmar
+            "$r|$($Error.Count)" | Should Be '|0'
+            $vacio = Join-Path $RaizTmp ('proy-vacio-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+            New-Item -ItemType Directory -Path (Join-Path $vacio 'app') -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $vacio 'app\build.gradle'), "plugins { id 'com.android.application' }`r`nandroid {`r`n}`r`n")
+            Get-AndroidApkDelProyecto -Path $vacio | Should BeNullOrEmpty
+        }
+
+        # Los comandos, sin -Apk: con el ultimo proyecto apuntado (en un
+        # %LOCALAPPDATA% de prueba) dicen cual usan; sin el, piden una. Despues
+        # fallan por no haber SDK aqui, y eso ya no importa.
+        foreach ($c in @(
+            @{ Script = 'Start-AndroidApkInfo.ps1'; Usa = 'La ultima compilada del ultimo proyecto: '; Apk = $debug; Pide = 'Di que APK mirar' }
+            @{ Script = 'Start-AndroidSign.ps1';    Usa = 'La release sin firmar del ultimo proyecto: '; Apk = $release; Pide = 'Di que APK firmar' })) {
+            It "$($c.Script) sin -Apk: la del ultimo proyecto, o la pide si no hay" {
+                $lad = Join-Path $RaizTmp ('lad-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+                $antes = $env:LOCALAPPDATA
+                try {
+                    $env:LOCALAPPDATA = $lad
+                    $sin = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre $c.Script) 2>&1 | Out-String
+                    "$LASTEXITCODE" | Should Be '1'
+                    $sin | Should Match $c.Pide
+                    New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
+                    [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-proyecto.txt'), $proy)
+                    $con = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre $c.Script) 2>&1 | Out-String
+                    $con | Should Match ([regex]::Escape($c.Usa + $c.Apk))
+                }
+                finally { $env:LOCALAPPDATA = $antes }
+            }
+        }
+    }
+
     Context "el paquete, si aun no se compilo" {
         Mock Get-AndroidLastProject { 'C:\proyectos\app' }
         Mock Get-AndroidProjectInfo { [PSCustomObject]@{ Fuente = 'C:\proyectos\app\app\build.gradle' } }

@@ -283,10 +283,14 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
         Mock Write-Host { if ("$ForegroundColor" -eq 'Yellow') { $script:Avisos += "$Object" }; if ("$Object" -like '   > *') { $script:Linea = "$Object" } }
         Mock Resolve-KitCommand { $script:BatPedido = $Nombre; $eco }
 
-        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{})
+        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid)
             $script:Respuestas = @($Contesta); $script:Avisos = @(); $script:BatPedido = $null; $script:Linea = $null
             Remove-Item -LiteralPath $ecoArch -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $lad -Recurse -Force -ErrorAction SilentlyContinue
+            if ($UltimoAndroid) {
+                New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-proyecto.txt'), $UltimoAndroid)
+            }
             $op = @($Ops | Where-Object { $_.Num -eq $Num })[0]
             $antes = $env:LOCALAPPDATA
             try { $env:LOCALAPPDATA = $lad; $env:ECO = $ecoArch; Invoke-Opcion -Op $op -Estado $Estado | Out-Null }
@@ -367,6 +371,7 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
             @{ N = 69; R = @('');               E = 'CANCELA' }
             @{ N = 69; R = @('com.a.b');        E = '-Desinstalar|-Paquete|com.a.b' }
             @{ N = 69; R = @('d com.a.b');      E = '-Limpiar|-Paquete|com.a.b' }
+            @{ N = 69; R = @('d');              E = 'CANCELA'; Aviso = 'Falta la app' }
             @{ N = 70; R = @('');               E = 'CANCELA' }
             @{ N = 70; R = @('s');              E = '-Shell' }
             @{ N = 70; R = @('/sdcard/x.txt', ''); E = '-Remoto|/sdcard/x.txt' }
@@ -428,6 +433,23 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
             }
         }
 
+        # Con un ultimo proyecto de Android que ya compilo (de verdad, en una
+        # carpeta temporal): la 72 propone la ultima APK y la 73 la release sin
+        # firmar; Intro basta. Sin la release, la 73 vuelve a pedirla.
+        It "la 72 y la 73 proponen la APK del ultimo proyecto" {
+            $proy = Join-Path $dir 'proyecto android'
+            foreach ($d in 'app\build\outputs\apk\debug', 'app\build\outputs\apk\release') { New-Item -ItemType Directory -Path (Join-Path $proy $d) -Force | Out-Null }
+            [IO.File]::WriteAllText((Join-Path $proy 'app\build.gradle'), "plugins { id 'com.android.application' }`r`nandroid {`r`n}`r`n")
+            $debug = Join-Path $proy 'app\build\outputs\apk\debug\app-debug.apk'
+            $release = Join-Path $proy 'app\build\outputs\apk\release\app-release-unsigned.apk'
+            [IO.File]::WriteAllBytes($release, [byte[]](1)); (Get-Item -LiteralPath $release).LastWriteTime = (Get-Date).AddMinutes(-10)
+            [IO.File]::WriteAllBytes($debug, [byte[]](2))
+            "$((Opcion -Num 72 -Contesta @('') -UltimoAndroid $proy).Args)|$($script:Respuestas.Count)" | Should Be "-Apk|$debug|0"
+            (Opcion -Num 73 -Contesta @('') -UltimoAndroid $proy).Args | Should Be "-Apk|$release"
+            Remove-Item -LiteralPath $release
+            (Opcion -Num 73 -Contesta @('') -UltimoAndroid $proy).Corrio | Should Be $false
+        }
+
         # La 20 decide su .bat al preguntar (el shell del runtime elegido). Sobre
         # una copia: si cambiara la fila, la lista del menu se quedaria con el
         # de la ultima vez.
@@ -440,6 +462,28 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
             $probadas = @($casos | ForEach-Object { $_.N } | Sort-Object -Unique)
             @($Ops | Where-Object { $probadas -notcontains $_.Num } | ForEach-Object { $_.Num }) -join ',' | Should Be ''
         }
+    }
+}
+
+Describe "Menu: la 69 propone la app del ultimo proyecto" {
+
+    # El paquete sale de leer la APK con aapt, que aqui no hay: se finge. Las
+    # preguntas de la 69 se ejecutan solas (sin Invoke-Opcion, que cargaria las
+    # librerias de nuevo y taparia lo fingido).
+    . (Join-Path $KitRoot 'lib\Android.ps1')
+    $op = @($Ops | Where-Object { $_.Num -eq 69 })[0]
+    $script:Respuestas = @(); $script:Preguntas = @()
+    Mock Read-Host { $script:Preguntas += "$Prompt"; $r = @($script:Respuestas)[0]; $script:Respuestas = @($script:Respuestas | Select-Object -Skip 1); "$r" }
+    Mock Write-Host { }
+    Mock Get-AndroidPaqueteDelProyecto { 'com.ultimo.app' }
+    function Pregunta69 { param([string]$Contesta) $script:Respuestas = @($Contesta); $script:Preguntas = @(); (@(& $op.Argumentos $op @{}) -join '|') }
+
+    It "Intro la quita, 'd' sola borra sus datos, y otra app sigue valiendo" {
+        Pregunta69 '' | Should Be '-Desinstalar|-Paquete|com.ultimo.app'
+        $script:Preguntas[0] | Should Match '\[com\.ultimo\.app\]$'
+        Pregunta69 'd' | Should Be '-Limpiar|-Paquete|com.ultimo.app'
+        Pregunta69 'd com.otra.app' | Should Be '-Limpiar|-Paquete|com.otra.app'
+        Pregunta69 'com.otra.app' | Should Be '-Desinstalar|-Paquete|com.otra.app'
     }
 }
 

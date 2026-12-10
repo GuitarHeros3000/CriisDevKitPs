@@ -187,6 +187,9 @@ function Get-AndroidProjectInfo {
     #>
     param([Parameter(Mandatory=$true)][string]$Ruta)
 
+    # Una carpeta que no existe no es un proyecto: sin esto, Get-Item lo decia
+    # en rojo antes de devolver $null.
+    if (-not (Test-Path -LiteralPath $Ruta -PathType Container)) { return $null }
     $candidatos = @()
     foreach ($d in @(@(Get-Item -LiteralPath $Ruta) + @(Get-ChildItem -LiteralPath $Ruta -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch '^(\.|build$|gradle$|node_modules$)' }))) {
         foreach ($n in @('build.gradle', 'build.gradle.kts')) {

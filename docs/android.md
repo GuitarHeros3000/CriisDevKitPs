@@ -237,6 +237,8 @@ mutacion. El codigo de salida es 0 si todas pasan y 1 si alguna falla (para un s
 .\bin\start\Start-AndroidApkInfo.bat -Apk C:\descargas\app.apk
 ```
 
+Sin `-Apk` (y en el menu, con Intro) mira la ultima que compilaste del ultimo proyecto.
+
 Dice que es una APK (la que te pasaron, o la que compilaste) sin tocarla ni meterla en
 el telefono: el paquete, la version (nombre y codigo), el nombre que se ve, desde que
 Android funciona (`minSdk`) y para cual esta pensada (`targetSdk`), las arquitecturas
@@ -531,6 +533,9 @@ la app y la abre. Si el emulador ya estaba abierto lo reutiliza.
   modo que la deja como recien instalada. Util para repetir el primer arranque o el
   onboarding una y otra vez sin reinstalar. En el menu, pon `d` delante del paquete.
 
+Sin `-Paquete`, las dos actuan sobre la app del ultimo proyecto (leida de su APK). En el
+menu, Intro la quita y `d` sola borra sus datos.
+
 ### Firmar una APK
 
 Opcion **73**, o `Start-AndroidSign.bat`. Alinea la APK (`zipalign`), la firma con
@@ -539,6 +544,9 @@ Opcion **73**, o `Start-AndroidSign.bat`. Alinea la APK (`zipalign`), la firma c
 ```powershell
 .\bin\start\Start-AndroidSign.bat -Apk app\build\outputs\apk\release\app-release-unsigned.apk
 ```
+
+Sin `-Apk` (y en el menu, con Intro) firma la release sin firmar mas reciente del ultimo
+proyecto, la que deja `Start-AndroidApp -Release`.
 
 Sin mas, usa el **keystore de pruebas del kit** (lo crea con `keytool` la primera vez,
 en `%LOCALAPPDATA%\CriisDevKit\android-keystore`): la APK firmada vale para instalarla
