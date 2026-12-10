@@ -22,7 +22,7 @@ $ErrorActionPreference = "Stop"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$GitRoot = Join-Path $WorkspaceRoot "Git"
+$GitRoot = Get-RuntimeRoot git
 
 function Get-GitVersions {
     if (-not (Test-Path $GitRoot)) { return @() }

@@ -14,7 +14,7 @@ $ErrorActionPreference = "Stop"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$MavenRoot = Join-Path $WorkspaceRoot "Maven"
+$MavenRoot = Get-RuntimeRoot maven
 
 function Get-MavenVersions {
     if (-not (Test-Path $MavenRoot)) { return @() }

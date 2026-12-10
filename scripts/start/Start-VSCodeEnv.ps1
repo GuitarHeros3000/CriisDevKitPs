@@ -29,7 +29,7 @@ $ErrorActionPreference = "Stop"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$VSCodeRoot = Join-Path $WorkspaceRoot "VSCode"
+$VSCodeRoot = Get-RuntimeRoot vscode
 
 function Get-VSCodeVersions {
     if (-not (Test-Path $VSCodeRoot)) { return @() }

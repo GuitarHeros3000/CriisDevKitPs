@@ -47,7 +47,7 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$PythonRoot = Join-Path $WorkspaceRoot "Python"
+$PythonRoot = Get-RuntimeRoot python
 
 # El SHA-256 del archivo instalado, ya comprobado contra SHA256SUMS, y de donde
 # salio. Doctor y Verify-Env los leen.

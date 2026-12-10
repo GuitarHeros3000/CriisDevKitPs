@@ -360,6 +360,23 @@ function Get-RuntimeInstallPath {
     return (Join-Path (Join-Path $WorkspaceRoot $Entrada.Carpeta) (Get-RuntimeFolderName -Entrada $Entrada -Linea $Linea))
 }
 
+function Get-RuntimeRoot {
+    <#
+        La carpeta de un runtime del catalogo dentro de la de trabajo
+        (Get-RuntimeRoot java -> ...\Java), sacada de su Carpeta. Estaba escrita
+        a mano (Join-Path con el nombre entre comillas) en 84 sitios de 31
+        archivos. Los que no son del catalogo (Php, Android, Apps, VCRuntime)
+        tienen la suya en su libreria o en su comando.
+
+        Se calcula al llamarla, con el $WorkspaceRoot de ese momento: las
+        pruebas lo cambian por una carpeta temporal.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Clave)
+    $e = @(Get-RuntimeCatalog | Where-Object { $_.Clave -eq $Clave })[0]
+    if (-not $e) { throw "No hay ningun runtime '$Clave' en el catalogo." }
+    return (Join-Path $WorkspaceRoot $e.Carpeta)
+}
+
 function Get-InstalledRuntimeVersion {
     <#
     .SYNOPSIS

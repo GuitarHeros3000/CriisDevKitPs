@@ -59,15 +59,15 @@ function Add-Fix {
     }
 }
 
-$AngularRoot = Join-Path $WorkspaceRoot "Angular"
-$PythonRoot  = Join-Path $WorkspaceRoot "Python"
-$JavaRoot    = Join-Path $WorkspaceRoot "Java"
-$NodeRoot    = Join-Path $WorkspaceRoot "Node"
-$GitRoot     = Join-Path $WorkspaceRoot "Git"
-$MavenRoot   = Join-Path $WorkspaceRoot "Maven"
-$GradleRoot  = Join-Path $WorkspaceRoot "Gradle"
-$DotnetRoot  = Join-Path $WorkspaceRoot "Dotnet"
-$VSCodeRoot  = Join-Path $WorkspaceRoot "VSCode"
+$AngularRoot = Get-RuntimeRoot angular
+$PythonRoot  = Get-RuntimeRoot python
+$JavaRoot    = Get-RuntimeRoot java
+$NodeRoot    = Get-RuntimeRoot node
+$GitRoot     = Get-RuntimeRoot git
+$MavenRoot   = Get-RuntimeRoot maven
+$GradleRoot  = Get-RuntimeRoot gradle
+$DotnetRoot  = Get-RuntimeRoot dotnet
+$VSCodeRoot  = Get-RuntimeRoot vscode
 $AppsRoot    = Join-Path $WorkspaceRoot "Apps"
 
 # Contadores para el resumen final.
@@ -795,7 +795,7 @@ function Test-NodeInstall {
     #>
     Write-Section "Node (suelto)"
 
-    $nodeRoot = Join-Path $WorkspaceRoot "Node"
+    $nodeRoot = Get-RuntimeRoot node
     if (-not (Test-Path $nodeRoot)) {
         Write-Check "Instalado" "no ($nodeRoot no existe)" 'info'
         Write-Detail "Instala con:  .\bin\setup\Setup-NodeEnv.bat"
@@ -1081,7 +1081,7 @@ function Test-CorpNetEndToEnd {
     Write-Section "Red de la empresa (a fondo)"
     $algo = $false
 
-    $git = @(Get-ChildItem (Join-Path $WorkspaceRoot 'Git') -Directory -ErrorAction SilentlyContinue |
+    $git = @(Get-ChildItem (Get-RuntimeRoot git) -Directory -ErrorAction SilentlyContinue |
         Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'cmd\git.exe') } |
         Sort-Object Name -Descending | Select-Object -First 1)
     if ($git.Count) {
@@ -1090,7 +1090,7 @@ function Test-CorpNetEndToEnd {
         Show-NetworkProbe -Nombre 'git (github.com)' -Codigo $r.ExitCode -Salida ([string]$r.Output)
     }
 
-    $py = @(Get-ChildItem (Join-Path $WorkspaceRoot 'Python') -Directory -ErrorAction SilentlyContinue |
+    $py = @(Get-ChildItem (Get-RuntimeRoot python) -Directory -ErrorAction SilentlyContinue |
         Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'python.exe') } |
         Sort-Object Name -Descending | Select-Object -First 1)
     if ($py.Count) {
@@ -1594,7 +1594,7 @@ function Test-AndroidInstall {
     # compilar, o el Diagnostico y reparar (31). Sin CA guardada no se dice nada:
     # no se sabe si la red intercepta, y seria ruido en la mayoria de equipos.
     if ((Test-Path -LiteralPath $CorpCaFile) -and $jdkLineas.Count -gt 0) {
-        $sinCa = @($jdkLineas | Where-Object { (Get-JdkTrustedAliases -JdkPath (Join-Path (Join-Path $WorkspaceRoot 'Java') "jdk-$_")) -notcontains 'criisdevkit-corp' })
+        $sinCa = @($jdkLineas | Where-Object { (Get-JdkTrustedAliases -JdkPath (Join-Path (Get-RuntimeRoot java) "jdk-$_")) -notcontains 'criisdevkit-corp' })
         if ($sinCa.Count -eq 0) { Write-Check "CA de la empresa en el JDK" "puesta" 'ok' }
         else {
             Write-Check "CA de la empresa en el JDK" ("falta en " + (($sinCa | ForEach-Object { "jdk-$_" }) -join ', ')) 'warn'

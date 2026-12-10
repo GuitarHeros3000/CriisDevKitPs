@@ -42,7 +42,7 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$AngularRoot = Join-Path $WorkspaceRoot "Angular"
+$AngularRoot = Get-RuntimeRoot angular
 
 $NpmRegistryUrl = "https://registry.npmjs.org/@angular%2fcli"
 

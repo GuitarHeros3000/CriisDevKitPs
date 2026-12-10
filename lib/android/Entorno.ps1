@@ -26,7 +26,7 @@ function Get-KitJdkForAndroid {
         proyectos con un AGP de antes de la 7 van con el 8).
     #>
     param([int]$Mayor)
-    $raiz = Join-Path $WorkspaceRoot 'Java'
+    $raiz = Get-RuntimeRoot java
     $jdk = @(Get-ChildItem -LiteralPath $raiz -Directory -Filter 'jdk-*' -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match '^jdk-(\d+)$' -and $(if ($Mayor) { [int]$Matches[1] -eq $Mayor } else { [int]$Matches[1] -ge 17 }) -and (Test-Path (Join-Path $_.FullName 'bin\java.exe')) } |
         Sort-Object { [int]($_.Name -replace 'jdk-', '') } -Descending)[0]
@@ -135,7 +135,7 @@ function Write-AndroidShell {
         android-javaN-shell.bat, que es la misma con ese JDK: un doble clic no
         puede pasar argumentos.
     #>
-    param([Parameter(Mandatory=$true)][string]$Sdk, [string]$Jdk, [int[]]$OtrosJdk = @(), [string]$JavaRoot = (Join-Path $WorkspaceRoot 'Java'))
+    param([Parameter(Mandatory=$true)][string]$Sdk, [string]$Jdk, [int[]]$OtrosJdk = @(), [string]$JavaRoot = (Get-RuntimeRoot java))
 
     # El JDK va aparte de las demas rutas: "android-shell.bat 8" lo cambia por
     # el jdk-8 del kit, para un proyecto con un AGP de antes de la 7. Con un

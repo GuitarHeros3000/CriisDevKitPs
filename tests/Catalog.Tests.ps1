@@ -711,6 +711,37 @@ Describe "Get-RuntimeCatalog" {
     }
 }
 
+Describe "La carpeta de cada runtime sale del catalogo (Get-RuntimeRoot)" {
+
+    It "es la Carpeta de su entrada dentro de la de trabajo, y sigue a la de trabajo" {
+        foreach ($e in (Get-RuntimeCatalog)) { Get-RuntimeRoot -Clave $e.Clave | Should Be (Join-Path $WorkspaceRoot $e.Carpeta) }
+        $antes = $WorkspaceRoot
+        try {
+            $WorkspaceRoot = 'C:\otra\carpeta'
+            Get-RuntimeRoot java | Should Be 'C:\otra\carpeta\Java'
+        }
+        finally { $WorkspaceRoot = $antes }
+    }
+
+    It "una clave que no esta en el catalogo es un error, no una ruta inventada" {
+        { Get-RuntimeRoot -Clave 'cobol' } | Should Throw 'cobol'
+    }
+
+    # Estaba escrita a mano ("Join-Path $WorkspaceRoot 'Java'") en 84 sitios de
+    # 31 archivos. Con el nombre de una Carpeta del catalogo entre comillas.
+    It "nadie la escribe a mano" {
+        $carpetas = @(Get-RuntimeCatalog | ForEach-Object { [regex]::Escape($_.Carpeta) }) -join '|'
+        $rx = "Join-Path \`$WorkspaceRoot\s+['""]($carpetas)['""]"
+        $mal = @()
+        $kit = Split-Path -Parent $PSScriptRoot
+        foreach ($f in Get-ChildItem -LiteralPath (Join-Path $kit 'lib'), (Join-Path $kit 'scripts'), (Join-Path $kit 'tools') -Filter '*.ps1' -Recurse) {
+            $n = 0
+            foreach ($l in [IO.File]::ReadAllLines($f.FullName)) { $n++; if ($l -match $rx) { $mal += "$($f.Name):$n" } }
+        }
+        $mal -join ', ' | Should Be ''
+    }
+}
+
 Describe "VCRuntime\ y Apps\ (Get-KitExtraItems y el manifiesto de archivos)" {
 
     $raiz = Join-Path ([IO.Path]::GetTempPath()) ("extras-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))

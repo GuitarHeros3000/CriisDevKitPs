@@ -16,7 +16,7 @@ $ErrorActionPreference = "Stop"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$NodeRoot = Join-Path $WorkspaceRoot "Node"
+$NodeRoot = Get-RuntimeRoot node
 
 function Get-NodeVersions {
     if (-not (Test-Path $NodeRoot)) { return @() }

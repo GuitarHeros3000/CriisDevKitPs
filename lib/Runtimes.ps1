@@ -362,7 +362,7 @@ function Resolve-KitJdk {
 
     if ([string]::IsNullOrWhiteSpace($Linea)) { return (Get-KitJavaHome) }
 
-    $ruta = Join-Path (Join-Path $WorkspaceRoot "Java") ("jdk-" + $Linea.Trim())
+    $ruta = Join-Path (Get-RuntimeRoot java) ("jdk-" + $Linea.Trim())
     if (Test-Path (Join-Path $ruta "bin\java.exe")) { return $ruta }
     return $null
 }
@@ -376,7 +376,7 @@ function Get-KitJdkLines {
         un shell con un JAVA_HOME roto- y ordenar por NUMERO, ya que como texto
         "21" iria antes que "8" y "el mas alto" acabaria siendo el Java 8.
     #>
-    $javaRoot = Join-Path $WorkspaceRoot "Java"
+    $javaRoot = Get-RuntimeRoot java
     if (-not (Test-Path -LiteralPath $javaRoot)) { return @() }
 
     return @(Get-ChildItem -LiteralPath $javaRoot -Directory -ErrorAction SilentlyContinue |
@@ -397,7 +397,7 @@ function Get-KitJavaHome {
     if ($lineas.Count -eq 0) { return $null }
 
     # Get-KitJdkLines ordena de menor a mayor.
-    return (Join-Path (Join-Path $WorkspaceRoot "Java") ("jdk-" + $lineas[-1]))
+    return (Join-Path (Get-RuntimeRoot java) ("jdk-" + $lineas[-1]))
 }
 
 function Write-BuildToolShell {
@@ -512,7 +512,7 @@ function Write-BuildToolShellsPorJdk {
     $escritos = @()
     foreach ($l in $lineas) {
         $escritos += (Write-BuildToolShell -Tool $Tool -ToolPath $ToolPath -Version $Version `
-                                           -JavaHome (Join-Path (Join-Path $WorkspaceRoot "Java") "jdk-$l") `
+                                           -JavaHome (Join-Path (Get-RuntimeRoot java) "jdk-$l") `
                                            -SufijoJdk $l)
     }
 
@@ -543,7 +543,7 @@ function Get-BuildToolJavaBindings {
         Restore-Env en otra maquina.
     #>
     $bindings = [ordered]@{}
-    $javaRoot = (Join-Path $WorkspaceRoot "Java").TrimEnd('\')
+    $javaRoot = (Get-RuntimeRoot java).TrimEnd('\')
 
     foreach ($t in @(
         @{ Clave = 'maven';  Root = 'Maven';  Exe = 'mvn';    Jar = 'lib\maven-core-*.jar';      Rx = 'maven-core-([\d.]+)\.jar' },

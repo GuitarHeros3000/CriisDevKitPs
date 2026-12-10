@@ -44,15 +44,15 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$AngularRoot = Join-Path $WorkspaceRoot "Angular"
-$PythonRoot  = Join-Path $WorkspaceRoot "Python"
-$JavaRoot    = Join-Path $WorkspaceRoot "Java"
-$NodeRoot    = Join-Path $WorkspaceRoot "Node"
-$GitRoot     = Join-Path $WorkspaceRoot "Git"
-$MavenRoot   = Join-Path $WorkspaceRoot "Maven"
-$GradleRoot  = Join-Path $WorkspaceRoot "Gradle"
-$DotnetRoot  = Join-Path $WorkspaceRoot "Dotnet"
-$VSCodeRoot  = Join-Path $WorkspaceRoot "VSCode"
+$AngularRoot = Get-RuntimeRoot angular
+$PythonRoot  = Get-RuntimeRoot python
+$JavaRoot    = Get-RuntimeRoot java
+$NodeRoot    = Get-RuntimeRoot node
+$GitRoot     = Get-RuntimeRoot git
+$MavenRoot   = Get-RuntimeRoot maven
+$GradleRoot  = Get-RuntimeRoot gradle
+$DotnetRoot  = Get-RuntimeRoot dotnet
+$VSCodeRoot  = Get-RuntimeRoot vscode
 
 # Cada fila: que es, que hay, que se publica, y como actualizarlo.
 $script:Filas = @()

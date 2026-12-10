@@ -39,7 +39,7 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$NodeRoot = Join-Path $WorkspaceRoot "Node"
+$NodeRoot = Get-RuntimeRoot node
 
 Write-Log "========================================" "INFO"
 Write-Log "  Node.js Environment Setup" "INFO"

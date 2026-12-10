@@ -51,7 +51,7 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$GradleRoot = Join-Path $WorkspaceRoot "Gradle"
+$GradleRoot = Get-RuntimeRoot gradle
 
 Write-Log "========================================" "INFO"
 Write-Log "  Gradle Setup" "INFO"

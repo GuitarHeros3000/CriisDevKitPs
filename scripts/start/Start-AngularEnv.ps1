@@ -12,7 +12,7 @@ param(
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$AngularRoot = Join-Path $WorkspaceRoot "Angular"
+$AngularRoot = Get-RuntimeRoot angular
 
 function Get-AngularVersions {
     $versions = @()
