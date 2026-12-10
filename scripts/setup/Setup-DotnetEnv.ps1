@@ -41,7 +41,7 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$DotnetRoot = Join-Path $WorkspaceRoot "Dotnet"
+$DotnetRoot = Get-RuntimeRoot dotnet
 
 Write-Log "========================================" "INFO"
 Write-Log "  .NET SDK Setup" "INFO"

@@ -42,7 +42,7 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$VSCodeRoot = Join-Path $WorkspaceRoot "VSCode"
+$VSCodeRoot = Get-RuntimeRoot vscode
 
 Write-Log "========================================" "INFO"
 Write-Log "  Visual Studio Code (portable)" "INFO"

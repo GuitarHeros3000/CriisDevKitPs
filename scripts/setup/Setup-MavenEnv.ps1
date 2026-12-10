@@ -52,7 +52,7 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$MavenRoot = Join-Path $WorkspaceRoot "Maven"
+$MavenRoot = Get-RuntimeRoot maven
 
 Write-Log "========================================" "INFO"
 Write-Log "  Apache Maven Setup" "INFO"

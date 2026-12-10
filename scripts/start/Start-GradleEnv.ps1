@@ -14,7 +14,7 @@ $ErrorActionPreference = "Stop"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$GradleRoot = Join-Path $WorkspaceRoot "Gradle"
+$GradleRoot = Get-RuntimeRoot gradle
 
 function Get-GradleVersions {
     if (-not (Test-Path $GradleRoot)) { return @() }

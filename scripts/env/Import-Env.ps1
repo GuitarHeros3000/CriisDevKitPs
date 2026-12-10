@@ -41,9 +41,9 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$AngularRoot = Join-Path $WorkspaceRoot "Angular"
-$PythonRoot  = Join-Path $WorkspaceRoot "Python"
-$JavaRoot    = Join-Path $WorkspaceRoot "Java"
+$AngularRoot = Get-RuntimeRoot angular
+$PythonRoot  = Get-RuntimeRoot python
+$JavaRoot    = Get-RuntimeRoot java
 
 # 2 desde que el manifiesto lleva la seccion "otros" con los seis runtimes que
 # antes no se empaquetaban. Los bundles v1 se siguen leyendo: solo les falta esa

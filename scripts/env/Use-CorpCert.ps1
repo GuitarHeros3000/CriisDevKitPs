@@ -72,7 +72,7 @@ if ($lineas.Count -eq 0) {
 
 if ($Remove) {
     $conCa = @($lineas | Where-Object {
-        (Get-JdkTrustedAliases -JdkPath (Join-Path (Join-Path $WorkspaceRoot "Java") "jdk-$_")) -contains $Alias
+        (Get-JdkTrustedAliases -JdkPath (Join-Path (Get-RuntimeRoot java) "jdk-$_")) -contains $Alias
     })
     $puestas = @(Get-CorpNetStatus | Where-Object { $_.Ok })
 
@@ -96,24 +96,24 @@ if ($Remove) {
     }
 
     foreach ($l in $conCa) {
-        $jdk = Join-Path (Join-Path $WorkspaceRoot "Java") "jdk-$l"
+        $jdk = Join-Path (Get-RuntimeRoot java) "jdk-$l"
         if (Remove-JdkCertificate -JdkPath $jdk -Alias $Alias) { Write-Log "Retirada de jdk-$l" "SUCCESS" }
         else { Write-Log "No se pudo retirar de jdk-$l" "ERROR" }
     }
 
-    foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Git") -Directory -ErrorAction SilentlyContinue)) {
+    foreach ($d in @(Get-ChildItem (Get-RuntimeRoot git) -Directory -ErrorAction SilentlyContinue)) {
         if (Get-GitCorpCa -GitPath $d.FullName) {
             Set-GitCorpCa -GitPath $d.FullName -Quitar | Out-Null
             Write-Log "Retirada de $($d.Name)" "SUCCESS"
         }
     }
-    foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Python") -Directory -ErrorAction SilentlyContinue)) {
+    foreach ($d in @(Get-ChildItem (Get-RuntimeRoot python) -Directory -ErrorAction SilentlyContinue)) {
         if (Get-PipCorpCa -PythonPath $d.FullName) {
             Set-PipCorpCa -PythonPath $d.FullName -Quitar | Out-Null
             Write-Log "Retirada de $($d.Name) (pip.ini)" "SUCCESS"
         }
     }
-    foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Maven") -Directory -ErrorAction SilentlyContinue)) {
+    foreach ($d in @(Get-ChildItem (Get-RuntimeRoot maven) -Directory -ErrorAction SilentlyContinue)) {
         if (Get-MavenCorpProxy -MavenPath $d.FullName) {
             Set-MavenCorpProxy -MavenPath $d.FullName -Quitar | Out-Null
             Write-Log "Proxy retirado de $($d.Name)" "SUCCESS"
@@ -243,7 +243,7 @@ $fallos = 0
 # Los JDK se rehacen siempre, tambien los que ya la tenian: si la empresa
 # renovo su CA, el alias existe pero con el certificado viejo.
 foreach ($l in $lineas) {
-    $jdk = Join-Path (Join-Path $WorkspaceRoot "Java") "jdk-$l"
+    $jdk = Join-Path (Get-RuntimeRoot java) "jdk-$l"
     $r = Import-JdkCertificate -JdkPath $jdk -CertPath $CorpCaFile -Alias $Alias
     if ($r.Ok) {
         Write-Log "jdk-$l al dia" "SUCCESS"
@@ -256,13 +256,13 @@ foreach ($l in $lineas) {
 }
 
 # Git, Python, Node/Angular y el proxy de Maven y Gradle.
-foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Git") -Directory -ErrorAction SilentlyContinue)) {
+foreach ($d in @(Get-ChildItem (Get-RuntimeRoot git) -Directory -ErrorAction SilentlyContinue)) {
     if (-not (Test-Path (Join-Path $d.FullName "cmd\git.exe"))) { continue }
     if (Set-GitCorpCa -GitPath $d.FullName) { Write-Log "$($d.Name) al dia (http.sslCAInfo)" "SUCCESS" }
     else { Write-Log "No se pudo configurar $($d.Name)" "ERROR"; $fallos++ }
 }
 
-foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Python") -Directory -ErrorAction SilentlyContinue)) {
+foreach ($d in @(Get-ChildItem (Get-RuntimeRoot python) -Directory -ErrorAction SilentlyContinue)) {
     if (-not (Test-Path (Join-Path $d.FullName "python.exe"))) { continue }
     if (Set-PipCorpCa -PythonPath $d.FullName) { Write-Log "$($d.Name) al dia (pip.ini)" "SUCCESS" }
     else { Write-Log "No se pudo configurar $($d.Name)" "ERROR"; $fallos++ }

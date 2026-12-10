@@ -74,7 +74,7 @@ $ErrorActionPreference = "Stop"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$JavaRoot = Join-Path $WorkspaceRoot "Java"
+$JavaRoot = Get-RuntimeRoot java
 $Clave    = 'java.configuration.runtimes'
 
 # La que lee java.configuration.runtimes es redhat.java; el pack la arrastra

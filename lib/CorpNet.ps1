@@ -426,7 +426,7 @@ function Find-CorpCa {
         if ($lineas.Count -eq 0) {
             return [PSCustomObject]@{ Interceptado = $false; Motivo = 'no hay ningun JDK con el que comparar'; Cert = $null }
         }
-        $JdkPath = Join-Path (Join-Path $WorkspaceRoot "Java") "jdk-$($lineas[-1])"
+        $JdkPath = Join-Path (Get-RuntimeRoot java) "jdk-$($lineas[-1])"
     }
     $conocidas = @(Get-JdkTrustedKeys -JdkPath $JdkPath)
     if ($conocidas.Count -eq 0) {
@@ -587,14 +587,14 @@ function Get-CorpNetStatus {
     $hayCa = Test-Path -LiteralPath $CorpCaPem
 
     foreach ($l in @(Get-KitJdkLines)) {
-        $jdk = Join-Path (Join-Path $WorkspaceRoot "Java") "jdk-$l"
+        $jdk = Join-Path (Get-RuntimeRoot java) "jdk-$l"
         $filas += [PSCustomObject]@{
             Nombre = "jdk-$l"; Que = 'CA'; Donde = 'cacerts'
             Ok = ((Get-JdkTrustedAliases -JdkPath $jdk) -contains 'criisdevkit-corp')
         }
     }
 
-    foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Git") -Directory -ErrorAction SilentlyContinue)) {
+    foreach ($d in @(Get-ChildItem (Get-RuntimeRoot git) -Directory -ErrorAction SilentlyContinue)) {
         if (-not (Test-Path (Join-Path $d.FullName "cmd\git.exe"))) { continue }
         $filas += [PSCustomObject]@{
             Nombre = $d.Name; Que = 'CA'; Donde = 'etc\gitconfig'
@@ -602,7 +602,7 @@ function Get-CorpNetStatus {
         }
     }
 
-    foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Python") -Directory -ErrorAction SilentlyContinue)) {
+    foreach ($d in @(Get-ChildItem (Get-RuntimeRoot python) -Directory -ErrorAction SilentlyContinue)) {
         if (-not (Test-Path (Join-Path $d.FullName "python.exe"))) { continue }
         $filas += [PSCustomObject]@{
             Nombre = $d.Name; Que = 'CA'; Donde = 'pip.ini'
@@ -632,7 +632,7 @@ function Get-CorpNetStatus {
     $hayProxy = $null -ne (Resolve-DownloadProxy -Uri ([Uri]"https://repo.maven.apache.org"))
 
     if ($hayProxy) {
-        foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Maven") -Directory -ErrorAction SilentlyContinue)) {
+        foreach ($d in @(Get-ChildItem (Get-RuntimeRoot maven) -Directory -ErrorAction SilentlyContinue)) {
             if (-not (Test-Path (Join-Path $d.FullName "bin\mvn.cmd"))) { continue }
             $filas += [PSCustomObject]@{
                 Nombre = $d.Name; Que = 'proxy'; Donde = 'conf\settings.xml'
@@ -640,7 +640,7 @@ function Get-CorpNetStatus {
             }
         }
 
-        foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Gradle") -Directory -ErrorAction SilentlyContinue)) {
+        foreach ($d in @(Get-ChildItem (Get-RuntimeRoot gradle) -Directory -ErrorAction SilentlyContinue)) {
             $sh = @(Get-ChildItem -LiteralPath $d.FullName -Filter 'gradle*-shell.bat' -ErrorAction SilentlyContinue |
                     Where-Object { $_.Name -notmatch '-java\d+-' })
             if ($sh.Count -eq 0) { continue }
@@ -691,7 +691,7 @@ function Update-GeneratedShells {
     #>
     $resumen = @()
 
-    foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Node") -Directory -ErrorAction SilentlyContinue)) {
+    foreach ($d in @(Get-ChildItem (Get-RuntimeRoot node) -Directory -ErrorAction SilentlyContinue)) {
         if ($d.Name -notmatch '^node-(\d+)$') { continue }
         $exe = Join-Path $d.FullName "node.exe"
         if (-not (Test-Path $exe)) { continue }
@@ -703,7 +703,7 @@ function Update-GeneratedShells {
     }
 
     # El Angular del kit guarda su Node al lado, en la misma carpeta Angular\.
-    $angularRoot = Join-Path $WorkspaceRoot "Angular"
+    $angularRoot = Get-RuntimeRoot angular
     $nodeDirs = @(Get-ChildItem -LiteralPath $angularRoot -Directory -ErrorAction SilentlyContinue |
                   Where-Object { $_.Name -match '^node-v(.+)-win-(?:x64|arm64)$' })
 
@@ -724,7 +724,7 @@ function Update-GeneratedShells {
         $resumen += "Shell rehecho: $($d.Name)"
     }
 
-    foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Gradle") -Directory -ErrorAction SilentlyContinue)) {
+    foreach ($d in @(Get-ChildItem (Get-RuntimeRoot gradle) -Directory -ErrorAction SilentlyContinue)) {
         $jars = @(Get-ChildItem -Path (Join-Path $d.FullName "lib\gradle-launcher-*.jar") -ErrorAction SilentlyContinue)
         if ($jars.Count -eq 0 -or $jars[0].Name -notmatch 'gradle-launcher-([\d.]+)\.jar') { continue }
         $v = $Matches[1]
@@ -779,13 +779,13 @@ function Sync-CorpNet {
     $resumen += @(Sync-JdkCertificates)
 
     if (Test-Path -LiteralPath $CorpCaPem) {
-        foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Git") -Directory -ErrorAction SilentlyContinue)) {
+        foreach ($d in @(Get-ChildItem (Get-RuntimeRoot git) -Directory -ErrorAction SilentlyContinue)) {
             if (-not (Test-Path (Join-Path $d.FullName "cmd\git.exe"))) { continue }
             if (Get-GitCorpCa -GitPath $d.FullName) { continue }
             if (Set-GitCorpCa -GitPath $d.FullName) { $resumen += "CA de la empresa puesta en: $($d.Name)" }
         }
 
-        foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Python") -Directory -ErrorAction SilentlyContinue)) {
+        foreach ($d in @(Get-ChildItem (Get-RuntimeRoot python) -Directory -ErrorAction SilentlyContinue)) {
             if (-not (Test-Path (Join-Path $d.FullName "python.exe"))) { continue }
             if (Get-PipCorpCa -PythonPath $d.FullName) { continue }
             if (Set-PipCorpCa -PythonPath $d.FullName) { $resumen += "CA de la empresa puesta en: $($d.Name) (pip)" }
@@ -793,7 +793,7 @@ function Sync-CorpNet {
     }
 
     # Maven y Gradle solo si hay proxy: sin el, no hay nada que escribir.
-    foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Maven") -Directory -ErrorAction SilentlyContinue)) {
+    foreach ($d in @(Get-ChildItem (Get-RuntimeRoot maven) -Directory -ErrorAction SilentlyContinue)) {
         if (-not (Test-Path (Join-Path $d.FullName "bin\mvn.cmd"))) { continue }
         if (Get-MavenCorpProxy -MavenPath $d.FullName) { continue }
         if (Set-MavenCorpProxy -MavenPath $d.FullName) { $resumen += "Proxy puesto en: $($d.Name)" }
@@ -817,7 +817,7 @@ function Sync-JdkCertificates {
 
     $resumen = @()
     foreach ($l in @(Get-KitJdkLines)) {
-        $jdk = Join-Path (Join-Path $WorkspaceRoot "Java") "jdk-$l"
+        $jdk = Join-Path (Get-RuntimeRoot java) "jdk-$l"
         if ((Get-JdkTrustedAliases -JdkPath $jdk) -contains $Alias) { continue }
 
         $r = Import-JdkCertificate -JdkPath $jdk -CertPath $CorpCaFile -Alias $Alias

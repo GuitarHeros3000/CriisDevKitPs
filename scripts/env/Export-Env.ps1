@@ -50,9 +50,9 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$AngularRoot = Join-Path $WorkspaceRoot "Angular"
-$PythonRoot  = Join-Path $WorkspaceRoot "Python"
-$JavaRoot    = Join-Path $WorkspaceRoot "Java"
+$AngularRoot = Get-RuntimeRoot angular
+$PythonRoot  = Get-RuntimeRoot python
+$JavaRoot    = Get-RuntimeRoot java
 
 # 2 porque el manifiesto lleva ahora la seccion "otros", con los seis runtimes
 # que antes se quedaban fuera. Un Import viejo debe RECHAZAR un bundle nuevo en

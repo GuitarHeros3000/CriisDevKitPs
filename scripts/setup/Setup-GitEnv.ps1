@@ -39,7 +39,7 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$GitRoot = Join-Path $WorkspaceRoot "Git"
+$GitRoot = Get-RuntimeRoot git
 
 Write-Log "========================================" "INFO"
 Write-Log "  Git Environment Setup (portable)" "INFO"

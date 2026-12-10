@@ -24,7 +24,7 @@ function Get-VSCodeSettingsTargets {
     $targets = @()
 
     # 1. El portable del kit, una carpeta data\ por version.
-    $vscodeRoot = Join-Path $WorkspaceRoot "VSCode"
+    $vscodeRoot = Get-RuntimeRoot vscode
     if (Test-Path -LiteralPath $vscodeRoot) {
         foreach ($d in @(Get-ChildItem -LiteralPath $vscodeRoot -Directory -ErrorAction SilentlyContinue)) {
             if ($d.Name -notmatch '^vscode-(\d+\.\d+)$') { continue }
@@ -345,7 +345,7 @@ function Get-KitJavaRuntimeEntries {
     param([string]$Default)
 
     $entradas = @()
-    $javaRoot = Join-Path $WorkspaceRoot "Java"
+    $javaRoot = Get-RuntimeRoot java
 
     foreach ($l in @(Get-KitJdkLines)) {
         $nombre = if ($l -eq '8') { 'JavaSE-1.8' } else { "JavaSE-$l" }
@@ -463,7 +463,7 @@ function Get-RegisteredKitJdks {
     param([AllowNull()]$Ajustes)
 
     if (-not $Ajustes -or -not $Ajustes.PSObject.Properties['java.configuration.runtimes']) { return @() }
-    $raiz = (Join-Path $WorkspaceRoot "Java").TrimEnd('\')
+    $raiz = (Get-RuntimeRoot java).TrimEnd('\')
 
     return @(@($Ajustes.'java.configuration.runtimes') |
         Where-Object { $_ -and $_.path -and ([string]$_.path).StartsWith($raiz, [StringComparison]::OrdinalIgnoreCase) } |
@@ -547,7 +547,7 @@ function Update-VSCodeJavaRuntimes {
     $delKit    = @(Get-KitJavaRuntimeEntries -Default $porDefecto)
     $actual    = if ($tieneClave) { @($s.Ajustes.'java.configuration.runtimes') } else { @() }
     $resultado = @(Merge-VSCodeJavaRuntimes -Actual $actual -DelKit $delKit `
-                                            -RaizJava (Join-Path $WorkspaceRoot "Java"))
+                                            -RaizJava (Get-RuntimeRoot java))
 
     $antes   = (@($actual)    | ForEach-Object { "$($_.name)=$($_.path)=$($_.default)" }) -join '|'
     $despues = (@($resultado) | ForEach-Object { "$($_.name)=$($_.path)=$($_.default)" }) -join '|'

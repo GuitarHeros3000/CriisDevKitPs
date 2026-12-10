@@ -49,7 +49,7 @@ $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
-$JavaRoot = Join-Path $WorkspaceRoot "Java"
+$JavaRoot = Get-RuntimeRoot java
 
 $AdoptiumApi = "https://api.adoptium.net/v3"
 

@@ -264,7 +264,7 @@ if ($py) {
 if ($nodo) {
     Write-Host ""
     Write-Host "--- Node ---" -ForegroundColor Cyan
-    $nodeRoot = Join-Path $WorkspaceRoot 'Node'
+    $nodeRoot = Get-RuntimeRoot node
     $instaladas = @(Get-ChildItem -LiteralPath $nodeRoot -Directory -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match '^node-(\d+)$' -and (Test-Path (Join-Path $_.FullName 'node.exe')) } |
         ForEach-Object { [int]($_.Name -replace 'node-', '') } | Sort-Object -Descending)
@@ -345,10 +345,10 @@ if ($java) {
     }
 
     $conJava = if ($jdkAndroid) { @{ JavaVersion = $jdkAndroid } } elseif ($java.Mayor -and -not $android) { @{ JavaVersion = $java.Mayor } } else { @{} }
-    if ($java.Maven -and -not (Get-ChildItem -LiteralPath (Join-Path $WorkspaceRoot 'Maven') -Directory -Filter 'maven-*' -ErrorAction SilentlyContinue)) {
+    if ($java.Maven -and -not (Get-ChildItem -LiteralPath (Get-RuntimeRoot maven) -Directory -Filter 'maven-*' -ErrorAction SilentlyContinue)) {
         if (-not (Invoke-KitSetup -Script 'Setup-MavenEnv.ps1' -Argumentos $conJava)) { $fallos += 'Maven' }
     }
-    if ($java.Gradle -and -not (Get-ChildItem -LiteralPath (Join-Path $WorkspaceRoot 'Gradle') -Directory -Filter 'gradle-*' -ErrorAction SilentlyContinue)) {
+    if ($java.Gradle -and -not (Get-ChildItem -LiteralPath (Get-RuntimeRoot gradle) -Directory -Filter 'gradle-*' -ErrorAction SilentlyContinue)) {
         if (-not (Invoke-KitSetup -Script 'Setup-GradleEnv.ps1' -Argumentos $conJava)) { $fallos += 'Gradle' }
     }
 }

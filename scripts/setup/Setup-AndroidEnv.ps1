@@ -115,7 +115,7 @@ Write-Log ""
 
 if ($Quitar) {
     $avds = @(Get-AndroidAvds)
-    $javaRoot = Join-Path $WorkspaceRoot 'Java'
+    $javaRoot = Get-RuntimeRoot java
     $jdks = if ($ConJava) { @(Get-ChildItem -LiteralPath $javaRoot -Directory -Filter 'jdk-*' -ErrorAction SilentlyContinue | ForEach-Object Name) } else { @() }
     Write-Host "Se va a quitar:" -ForegroundColor Yellow
     Write-Host "  $AndroidRoot"
