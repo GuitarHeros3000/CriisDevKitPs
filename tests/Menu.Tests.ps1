@@ -560,7 +560,7 @@ Describe "Menu: la principal dice el ultimo proyecto de Android y de PHP" {
         @($largo -split "`n" | Where-Object { $_.Length -gt 66 }).Count | Should Be 0
         $largo | Should Match 'Android un-proyecto-\.\.\.  PHP otro-proyect\.\.\.'
         # Con uno solo hay sitio para mas: uno de 16 letras sale entero.
-        Principal ([PSCustomObject]@{ Android = 'C:\p\apkmenuejemplo123'; Php = $null }) | Should Match '(?m)^   Ultimo proyecto:  Android apkmenuejemplo123$'
+        Principal ([PSCustomObject]@{ Android = 'C:\p\miproyecto123456'; Php = $null }) | Should Match '(?m)^   Ultimo proyecto:  Android miproyecto123456$'
         $solo = Principal ([PSCustomObject]@{ Android = 'C:\p\un-proyecto-de-nombre-larguisimo-de-verdad-de-verdad'; Php = $null })
         @($solo -split "`n" | Where-Object { $_.Length -gt 66 }).Count | Should Be 0
     }
