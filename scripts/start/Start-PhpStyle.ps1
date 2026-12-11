@@ -88,6 +88,8 @@ if ($plan.Herramienta -ne 'pint' -and -not $plan.Config -and -not $plan.Rutas.Co
 $sel = Select-KitPhp -Version $Version -Proyecto $carpeta
 if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
 $phpExe = Join-Path $sel.Php.FullName 'php.exe'
+# Sin Xdebug mientras dura (va mas rapido); si tienes XDEBUG_MODE puesto, el tuyo.
+$null = Disable-PhpXdebug -PhpPath $sel.Php.FullName
 
 $quien = ''
 $script = $plan.Script

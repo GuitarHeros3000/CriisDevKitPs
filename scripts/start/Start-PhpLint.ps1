@@ -53,6 +53,9 @@ $sel = Select-KitPhp -Version $Version -Proyecto $carpeta
 if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
 $elegido = $sel.Php
 $phpExe = Join-Path $elegido.FullName 'php.exe'
+# Sin Xdebug mientras dura (va mas rapido; aqui es un php por archivo). Si tienes
+# XDEBUG_MODE puesto, el tuyo.
+$null = Disable-PhpXdebug -PhpPath $elegido.FullName
 
 $problemas = 0
 

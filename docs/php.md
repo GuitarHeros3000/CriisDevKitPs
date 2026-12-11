@@ -414,6 +414,21 @@ pasar, sin tocar la seguridad de tu VS Code; si ya se abrio restringido:
 tiene "PHP Debug" y, si es el portable del kit, si sigue en Modo restringido (`-Fix` lo
 quita). La extension se instala sola la primera vez que depuras, no con `-Fix`.
 
+**Donde Xdebug solo estorba, se apaga.** Con Xdebug activo, cada `php` intenta conectar
+con VS Code al arrancar (y, si no esta escuchando, avisa de que no pudo), y todo va mas
+lento. Por eso las pruebas (88), el lint (89, que lanza un `php` por archivo), el
+analisis (90) y el estilo (91) lo apagan mientras duran (`XDEBUG_MODE=off`, que manda
+sobre el `php.ini`), y lo dicen en una linea. El servidor (84), la consola (86) y los
+scripts de Composer (87) lo dejan como esta: ahi si se depura.
+
+Para **depurar las pruebas** con un breakpoint, pon tu el modo en una consola y lanzalas
+desde ella; si `XDEBUG_MODE` ya esta puesto, el kit no lo toca:
+
+```bat
+set XDEBUG_MODE=debug
+.\bin\start\Start-PhpTest.bat -Path C:\proyectos\mi-api
+```
+
 ## Servidor web de desarrollo
 
 Menu, opcion **84**, o `Start-PhpServer.bat`. Levanta el servidor embebido de PHP
