@@ -363,6 +363,79 @@ Describe "PHP: el launch.json de Xdebug y el bloque del php.ini" {
     }
 }
 
+Describe "PHP: Xdebug apagado en las pruebas, el lint, el analisis y el estilo (88-91)" {
+
+    $antes = $env:XDEBUG_MODE
+    AfterEach { $env:XDEBUG_MODE = $antes }
+
+    # Un PHP con su php.ini: con el bloque de la 85, sin el, o con Xdebug comentado.
+    function PhpConIni {
+        param([string]$Nombre, [string]$Ini)
+        $d = Join-Path $RaizTmp "xdebug-$Nombre"
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+        if ($null -ne $Ini) { [IO.File]::WriteAllText((Join-Path $d 'php.ini'), $Ini) }
+        return $d
+    }
+    $con = PhpConIni 'con' (Add-PhpXdebugConfig -Texto "extension=mbstring`r`n" -DllPath 'C:\kit\Php\php-8.4\ext\php_xdebug.dll')
+    $sin = PhpConIni 'sin' "extension=mbstring`r`n"
+    $comentado = PhpConIni 'comentado' ";zend_extension=php_xdebug.dll`r`n"
+    $sinIni = PhpConIni 'sin-ini' $null
+    function Apaga { param($P) $s = @(Disable-PhpXdebug -PhpPath $P 6>&1); "$(@($s | Where-Object { $_ -is [string] })[0])|$(@($s | Where-Object { $_ -isnot [string] }) -join ' ')" }
+
+    It "sin XDEBUG_MODE: lo pone a off, y lo dice solo si ese PHP carga Xdebug" {
+        $env:XDEBUG_MODE = $null
+        Apaga $con | Should Match '^off\|Xdebug apagado mientras dura.*set XDEBUG_MODE=debug'
+        $env:XDEBUG_MODE | Should Be 'off'
+        foreach ($p in $sin, $comentado, $sinIni) {
+            $env:XDEBUG_MODE = $null
+            Apaga $p | Should Be 'off|'
+            $env:XDEBUG_MODE | Should Be 'off'
+        }
+    }
+    It "con un XDEBUG_MODE tuyo (para depurar las pruebas) no lo toca, y avisa de que va mas lento" {
+        $env:XDEBUG_MODE = 'debug'
+        Apaga $con | Should Be "debug|Xdebug en modo 'debug' (tu XDEBUG_MODE): va mas lento que apagado."
+        $env:XDEBUG_MODE | Should Be 'debug'
+        Apaga $sin | Should Be 'debug|'
+        $env:XDEBUG_MODE = 'off'
+        Apaga $con | Should Be 'off|'
+    }
+
+    Context "lo heredan los php que se lanzan" {
+        # Un php.exe que solo cuenta su XDEBUG_MODE (como un error de sintaxis,
+        # para que el lint lo devuelva).
+        $exe = Join-Path (PhpConIni 'exe' $null) 'php.exe'
+        Add-Type -OutputAssembly $exe -OutputType ConsoleApplication -TypeDefinition @'
+public static class PhpModoXdebug {
+    public static int Main(string[] a) {
+        System.Console.WriteLine("PHP Parse error: modo=" + System.Environment.GetEnvironmentVariable("XDEBUG_MODE"));
+        return 255;
+    }
+}
+'@
+        It "los del lint, tambien en paralelo, y los de Invoke-PhpHerramienta (90 y 91)" {
+            $env:XDEBUG_MODE = $null
+            Disable-PhpXdebug -PhpPath $sin | Out-Null
+            $r = @(Invoke-PhpLint -Php $exe -Archivos @('a.php', 'b.php', 'c.php') -Hilos 2)
+            ($r | ForEach-Object { $_.Error }) -join '|' | Should Be 'Parse error: modo=off|Parse error: modo=off|Parse error: modo=off'
+            (Invoke-PhpHerramienta -Php $exe -Argumentos @('x') -Carpeta $RaizTmp).Salida.Trim() | Should Be 'PHP Parse error: modo=off'
+        }
+    }
+
+    It "88, 89, 90 y 91 lo apagan nada mas elegir el PHP, antes de lanzar nada" {
+        foreach ($c in @(
+            @{ S = 'Start-PhpTest.ps1';    Lanza = 'Invoke-NativeCommand -FilePath $phpExe' },
+            @{ S = 'Start-PhpLint.ps1';    Lanza = 'Invoke-PhpLint -Php' },
+            @{ S = 'Start-PhpAnalyze.ps1'; Lanza = 'Invoke-PhpHerramienta -Php' },
+            @{ S = 'Start-PhpStyle.ps1';   Lanza = 'Resolve-PhpPharDelProyecto' })) {
+            $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre $c.S) -Raw
+            $i = $t.IndexOf('Disable-PhpXdebug -PhpPath')
+            "$($c.S) $($i -gt $t.IndexOf('Select-KitPhp') -and $i -lt $t.IndexOf($c.Lanza))" | Should Be "$($c.S) True"
+        }
+    }
+    $env:XDEBUG_MODE = $antes
+}
+
 Describe "PHP: que .php quedan fuera del lint" {
 
     It "excluye lo de vendor y node_modules, por segmento de ruta" {

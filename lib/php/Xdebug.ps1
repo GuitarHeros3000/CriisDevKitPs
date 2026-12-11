@@ -1,6 +1,7 @@
 #Requires -Version 5.1
 <#
-    PHP: depurar con Xdebug en VS Code (opcion 85).
+    PHP: depurar con Xdebug en VS Code (opcion 85), y apagarlo donde solo
+    estorba (88 a 91, Disable-PhpXdebug).
 
     Parte de lib\Php.ps1, que es quien la carga (ver alli el orden).
 #>
@@ -108,4 +109,38 @@ function Add-PhpXdebugConfig {
         $fin
     ) -join "`r`n"
     return ($limpio.TrimEnd() + "`r`n`r`n" + $bloque + "`r`n")
+}
+
+function Disable-PhpXdebug {
+    <#
+        Apaga Xdebug (XDEBUG_MODE=off) en este proceso y en todo lo que lance. Lo
+        usan las pruebas (88), el lint (89), el analisis (90) y el estilo (91).
+
+        Despues de la 85 el php.ini deja Xdebug en modo debug y con
+        start_with_request=yes: cada php intenta conectar con VS Code al arrancar
+        (y, si no esta escuchando, avisa de que no pudo), y todo va mas lento. En
+        el lint es un php por archivo. XDEBUG_MODE manda sobre el php.ini, y con
+        off Xdebug no hace nada. Los php del lint en paralelo (runspaces) y los de
+        Invoke-PhpHerramienta lo heredan: el entorno es del proceso.
+
+        Si ya tienes XDEBUG_MODE puesto (set XDEBUG_MODE=debug, para depurar las
+        pruebas), se respeta. Solo dice algo si este PHP carga Xdebug en su
+        php.ini (-PhpPath, la carpeta del PHP). Devuelve el modo que queda.
+    #>
+    param([Parameter(Mandatory=$true)][string]$PhpPath)
+
+    $ini = Join-Path $PhpPath 'php.ini'
+    $conXdebug = (Test-Path -LiteralPath $ini) -and ([IO.File]::ReadAllText($ini) -match '(?im)^\s*zend_extension\s*=.*xdebug')
+
+    if ($env:XDEBUG_MODE) {
+        if ($conXdebug -and $env:XDEBUG_MODE -ne 'off') {
+            Write-Host "Xdebug en modo '$($env:XDEBUG_MODE)' (tu XDEBUG_MODE): va mas lento que apagado." -ForegroundColor DarkGray
+        }
+        return $env:XDEBUG_MODE
+    }
+    $env:XDEBUG_MODE = 'off'
+    if ($conXdebug) {
+        Write-Host "Xdebug apagado mientras dura, para ir mas rapido. Para usarlo aqui: en una consola, set XDEBUG_MODE=debug y lanza el comando desde ella." -ForegroundColor DarkGray
+    }
+    return 'off'
 }

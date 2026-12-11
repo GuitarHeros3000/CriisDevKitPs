@@ -90,6 +90,8 @@ if ($plan.Herramienta -eq 'psalm' -and $Nivel) { Write-Host "Psalm no tiene -Niv
 $sel = Select-KitPhp -Version $Version -Proyecto $carpeta
 if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
 $phpExe = Join-Path $sel.Php.FullName 'php.exe'
+# Sin Xdebug mientras dura (va mas rapido); si tienes XDEBUG_MODE puesto, el tuyo.
+$null = Disable-PhpXdebug -PhpPath $sel.Php.FullName
 
 # El script: el del proyecto, o el phpstan.phar del kit (bajado si hace falta).
 $quien = ''

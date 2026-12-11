@@ -224,6 +224,13 @@ Debug" de VS Code, poner un breakpoint y F5 ("Listen for Xdebug") para en el 900
 navegar contra `Start-PhpServer`. Ojo si el formato de nombres o el sitio del SHA-256
 en la pagina de xdebug.org cambian (hoy el SHA va en el `title` del enlace).
 
+Y con Xdebug ya activo: que las pruebas (88), el lint (89), el analisis (90) y el estilo
+(91) dicen "Xdebug apagado mientras dura", no sale el aviso de "Could not connect to
+debugging client" y van mas rapido que antes (el lint de un proyecto grande, sobre todo).
+Y que con `set XDEBUG_MODE=debug` en la consola, un breakpoint en una prueba para.
+Cubierto por pruebas: el modo que hereda cada `php` (tambien el lint en paralelo), con un
+`php.exe` de mentira; falta con Xdebug de verdad.
+
 ### 10. Depurar en VS Code sin pelearse con el editor
 
 La logica testeable va con mutacion (que extensiones faltan, que VS Code se elige), pero
