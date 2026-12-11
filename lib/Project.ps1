@@ -3,7 +3,8 @@
     Que necesita un proyecto: leerlo de sus archivos, sin ejecutar nada
 
     NO lo carga Common.ps1: solo Setup-Project y sus pruebas, igual que
-    lib\Doctor.ps1. Aqui solo se LEE; instalar es cosa del script.
+    lib\Doctor.ps1, y lib\Php.ps1 (la Node de un proyecto PHP, Select-KitNode).
+    Aqui solo se LEE; instalar es cosa del script.
 
     Existe porque instalar Python no bastaba. Despues habia que saber que
     version pedia el proyecto, crear su .venv con ESA y meterle sus
@@ -262,7 +263,8 @@ function Get-NodeVersionHint {
     foreach ($a in @('.nvmrc', '.node-version')) {
         $f = Join-Path $Ruta $a
         if (-not (Test-Path -LiteralPath $f)) { continue }
-        $t = (Get-Content -LiteralPath $f -TotalCount 1).Trim().TrimStart('v')
+        # "$(...)": un .nvmrc vacio da $null, y $null.Trim() es un error en rojo.
+        $t = "$(Get-Content -LiteralPath $f -TotalCount 1)".Trim().TrimStart('v')
         if ($t -match '^lts/') { return [PSCustomObject]@{ Tipo = 'lts'; Valor = $t; Fuente = $a } }
         if ($t -match '^(\d+)') { return [PSCustomObject]@{ Tipo = 'mayor'; Valor = $Matches[1]; Fuente = $a } }
     }
@@ -278,6 +280,52 @@ function Get-NodeVersionHint {
         catch { }
     }
     return $null
+}
+
+function Select-KitNode {
+    <#
+        Cual de las Node del kit (Node\node-NN) usar con un proyecto: la que
+        pide (Get-NodeVersionHint) si esta instalada; si no, o si no pide
+        ninguna, la mas alta.
+
+        La version exacta se lee del recurso de version de node.exe (el de
+        verdad lo trae igual que su --version), asi que no se ejecuta nada.
+
+        Devuelve Carpeta, Mayor, Pista (lo que pide el proyecto, o $null) y
+        Cumple (si la elegida es la que pide; con lts/... no se sabe y vale
+        cualquiera), o $null si el kit no tiene ninguna Node.
+    #>
+    param([string]$Proyecto)
+
+    $instaladas = @(Get-ChildItem -LiteralPath (Get-RuntimeRoot node) -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^node-(\d+)$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'node.exe')) } |
+        Sort-Object { [int]($_.Name -replace '^node-', '') } -Descending)
+    if (-not $instaladas.Count) { return $null }
+
+    $pista = $null
+    if ($Proyecto) { $pista = Get-NodeVersionHint -Ruta $Proyecto }
+
+    $elegida = $null
+    if ($pista -and $pista.Tipo -eq 'mayor') {
+        $elegida = @($instaladas | Where-Object { $_.Name -eq "node-$($pista.Valor)" })[0]
+    }
+    elseif ($pista -and $pista.Tipo -eq 'rango') {
+        foreach ($d in $instaladas) {
+            $vi = (Get-Item -LiteralPath (Join-Path $d.FullName 'node.exe')).VersionInfo
+            $v = "$($vi.FileMajorPart).$($vi.FileMinorPart).$($vi.FileBuildPart)"
+            # Un rango que Test-SemverRange no entiende no elige ninguna.
+            try { if (Test-SemverRange -Version $v -Range $pista.Valor) { $elegida = $d; break } } catch { }
+        }
+    }
+
+    $cumple = [bool]$elegida -or -not $pista -or $pista.Tipo -eq 'lts'
+    if (-not $elegida) { $elegida = $instaladas[0] }
+    return [PSCustomObject]@{
+        Carpeta = $elegida.FullName
+        Mayor   = [int]($elegida.Name -replace '^node-', '')
+        Pista   = $pista
+        Cumple  = $cumple
+    }
 }
 
 function Get-VenvInfo {

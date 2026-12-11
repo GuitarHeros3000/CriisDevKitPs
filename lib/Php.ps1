@@ -21,7 +21,14 @@
     Este solo los carga, igual que Common.ps1 carga los suyos, y quien lo usa
     sigue cargando lib\Php.ps1 y nada mas. Base va la primera: tiene las rutas
     que las demas leen al cargarse (Herramientas, la de Php\herramientas).
+
+    Carga tambien lib\Project.ps1 (solo lee): Add-KitNodeAlPath elige la Node
+    que pide el proyecto con su Select-KitNode.
 #>
+
+$rutaPhp = Join-Path $PSScriptRoot 'Project.ps1'
+if (-not (Test-Path -LiteralPath $rutaPhp)) { throw "Falta lib\Project.ps1. La instalacion del kit esta incompleta." }
+. $rutaPhp
 
 foreach ($partePhp in @(
     'Base.ps1',          # rutas y fuentes

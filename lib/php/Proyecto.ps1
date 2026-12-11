@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
-    PHP: la carpeta del proyecto, el PHP que le toca, sus extensiones y el
-    puerto del servidor (84).
+    PHP: la carpeta del proyecto, el PHP que le toca, sus extensiones, el
+    puerto del servidor (84) y la Node para los scripts que llaman a npm.
 
     Parte de lib\Php.ps1, que es quien la carga (ver alli el orden).
 #>
@@ -237,4 +237,51 @@ function Get-PhpServerDocroot {
     $public = Join-Path $Proyecto 'public'
     if (Test-Path -LiteralPath $public -PathType Container) { return $public }
     return $Proyecto
+}
+
+function Add-KitNodeAlPath {
+    <#
+        Pone una Node del kit al principio del PATH de este proceso, y con eso en
+        el de todo lo que lance. Los scripts de un proyecto PHP llaman a npm y
+        npx (el "composer run dev" de Laravel lanza "npm run dev", Vite) y, sin
+        Node en el PATH, fallan con un "npm no se reconoce". Lo usan el shell de
+        PHP (81), la consola del framework (86) y los scripts de Composer (87).
+        Pone tambien la CA de la empresa para npm, como el shell de Node.
+
+        Si ya hay un node.exe en el PATH no toca nada: manda el que tenga puesto
+        el usuario. Cual del kit: Select-KitNode (la que pide -Proyecto, o la mas
+        alta). Cuenta en una linea lo que hizo y devuelve la carpeta, o $null.
+    #>
+    param([string]$Proyecto)
+
+    foreach ($entrada in @("$env:Path" -split ';')) {
+        $e = $entrada.Trim().Trim('"')
+        if (-not $e) { continue }
+        # Una entrada con caracteres raros no puede tener node.exe: se salta.
+        try { if ([IO.File]::Exists([IO.Path]::Combine($e, 'node.exe'))) { return $null } } catch { }
+    }
+
+    $n = Select-KitNode -Proyecto $Proyecto
+    if (-not $n) {
+        if ($Proyecto -and (Test-Path -LiteralPath (Join-Path $Proyecto 'package.json'))) {
+            Write-Host "El proyecto tiene package.json y no hay Node: si un script llama a npm o npx, fallara." -ForegroundColor Yellow
+            Write-Host "  Instalala:  .\bin\setup\Setup-NodeEnv.bat" -ForegroundColor Gray
+        }
+        return $null
+    }
+
+    $env:Path = $n.Carpeta + ';' + $env:Path
+    if (-not $env:NODE_EXTRA_CA_CERTS -and (Test-Path -LiteralPath $CorpCaPem)) { $env:NODE_EXTRA_CA_CERTS = $CorpCaPem }
+
+    if ($n.Cumple) {
+        Write-Host "Node del kit en el PATH: node-$($n.Mayor) (para npm y npx)." -ForegroundColor DarkGray
+    }
+    else {
+        $p = $n.Pista
+        $falta = if ($p.Tipo -eq 'mayor') { "y esa no esta" } else { "y ninguna del kit encaja" }
+        $mayor = if ($p.Tipo -eq 'mayor') { $p.Valor } else { '<mayor>' }
+        Write-Host "Node del kit en el PATH: node-$($n.Mayor); $($p.Fuente) pide Node '$($p.Valor)' $falta." -ForegroundColor Yellow
+        Write-Host "  Instalala:  .\bin\setup\Setup-NodeEnv.bat -NodeVersion $mayor" -ForegroundColor Gray
+    }
+    return $n.Carpeta
 }

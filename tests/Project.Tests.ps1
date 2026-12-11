@@ -223,6 +223,53 @@ Describe "Get-ProjectNeeds" {
         $n.Node | Should BeNullOrEmpty
         $n.Java | Should BeNullOrEmpty
     }
+
+    It "un .nvmrc vacio no da error: se pasa a lo siguiente" {
+        $Error.Clear()
+        Get-NodeVersionHint -Ruta (New-Proyecto @{ '.nvmrc' = '' }) | Should BeNullOrEmpty
+        (Get-NodeVersionHint -Ruta (New-Proyecto @{ '.nvmrc' = ''; 'package.json' = '{ "engines": { "node": ">=20" } }' })).Valor | Should Be '>=20'
+        $Error.Count | Should Be 0
+    }
+}
+
+Describe "Select-KitNode (la Node del kit para un proyecto)" {
+
+    . (Join-Path $PSScriptRoot 'Helpers.ps1')
+
+    $WorkspaceRoot = Join-Path $RaizTmp 'ws-node-vacio'
+
+    It "sin ninguna Node en el kit: nada" {
+        Select-KitNode -Proyecto (New-Proyecto @{ '.nvmrc' = '20' }) | Should BeNullOrEmpty
+        Select-KitNode | Should BeNullOrEmpty
+    }
+
+    $WorkspaceRoot = Join-Path $RaizTmp 'ws-node'
+    foreach ($v in '18.20.4', '20.11.1', '22.5.0') { New-NodeDePrueba -Workspace $WorkspaceRoot -Version $v | Out-Null }
+    # Lo que no es una Node del kit no cuenta: sin node.exe, o con otro nombre.
+    New-Item -ItemType Directory -Path (Join-Path $WorkspaceRoot 'Node\node-24') -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $WorkspaceRoot 'Node\node-v26') -Force | Out-Null
+    function Elige { param($P) $n = Select-KitNode -Proyecto $P; "$($n.Mayor)|$($n.Cumple)|$(Split-Path -Leaf $n.Carpeta)" }
+
+    It "sin proyecto, o un proyecto que no pide ninguna: la mas alta" {
+        Elige $null | Should Be '22|True|node-22'
+        Elige (New-Proyecto @{ 'composer.json' = '{}' }) | Should Be '22|True|node-22'
+        (Select-KitNode).Pista | Should BeNullOrEmpty
+    }
+    It "la mayor del .nvmrc si esta; si no, la mas alta y Cumple en falso (para avisar)" {
+        Elige (New-Proyecto @{ '.nvmrc' = "v20.10.0`n" }) | Should Be '20|True|node-20'
+        Elige (New-Proyecto @{ '.node-version' = '18' }) | Should Be '18|True|node-18'
+        Elige (New-Proyecto @{ '.nvmrc' = '16' }) | Should Be '22|False|node-22'
+        (Select-KitNode -Proyecto (New-Proyecto @{ '.nvmrc' = '16' })).Pista.Valor | Should Be '16'
+    }
+    It "un rango del package.json: la mas alta que lo cumple, con la version exacta del node.exe" {
+        Elige (New-Proyecto @{ 'package.json' = '{ "engines": { "node": ">=18 <21" } }' }) | Should Be '20|True|node-20'
+        # 20.11.1 no llega a ^20.12 aunque la mayor sea la 20: ninguna encaja.
+        Elige (New-Proyecto @{ 'package.json' = '{ "engines": { "node": "^20.12.0" } }' }) | Should Be '22|False|node-22'
+        Elige (New-Proyecto @{ 'package.json' = '{ "engines": { "node": "^18.20.0 || ^20.10.0" } }' }) | Should Be '20|True|node-20'
+    }
+    It "lts/... no dice cual: la mas alta, y vale" {
+        Elige (New-Proyecto @{ '.nvmrc' = 'lts/iron' }) | Should Be '22|True|node-22'
+    }
 }
 
 Describe "Get-AndroidProjectInfo" {
