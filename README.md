@@ -25,7 +25,7 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 
 ## Por donde entrar: `Menu.bat`
 
-El kit tiene 60 comandos y nadie se los sabe de memoria. `Menu.bat` los reune por
+El kit tiene 61 comandos y nadie se los sabe de memoria. `Menu.bat` los reune por
 grupos, en una pantalla que ademas responde la pregunta con la que uno llega: **que hay
 instalado**. Debajo, en cuanto los hay, el **ultimo proyecto** de Android y el de PHP:
 lo que propondra Intro en sus opciones, para no compilar el que no era.
@@ -44,7 +44,7 @@ lo que propondra Intro en sus opciones, para no compilar el que no era.
      m  Mantener  diagnostico, actualizar, desinstalar    30-38
      e  Entorno   devenv.json, llevarlo a otra maquina    40-45
      o  Otros     software sin admin, Visual C++...       50-54
-     a  Android   la app, el telefono, firmar una APK     60-74
+     a  Android   la app, el telefono, firmar una APK     60-75
      p  PHP       el proyecto, pruebas, analisis, estilo  80-91
 
      t  Todas las opciones          q  Salir
@@ -53,7 +53,7 @@ lo que propondra Intro en sus opciones, para no compilar el que no era.
 Una letra abre su grupo, y dentro Intro vuelve. **Un numero va directo a su opcion
 desde cualquier pantalla**: quien ya sabe que el registro de Android es la 63 no tiene
 que pasar por el grupo. Los numeros van seguidos dentro de cada grupo (Android del 60 al
-74, PHP del 80 al 91) y en el orden en que se usan.
+75, PHP del 80 al 91) y en el orden en que se usan.
 
 La `r` **repite la ultima opcion con las mismas respuestas**: compilar, mirar el
 registro, volver a compilar... sin contestar otra vez. Las pantallas la ofrecen en cuanto
@@ -139,6 +139,7 @@ La `t` las ensena todas:
     72  Inspeccionar una APK (sin instalar)
     73  Firmar una APK
     74  Limpiar la cache de Gradle
+    75  Conectar un movil por Wi-Fi
 
    PHP   (p)
     80  Instalar PHP y Composer
@@ -184,7 +185,7 @@ del trabajo, no la ventana**.
 CriisDevKitPs/
 ├── Empezar.bat               Empieza por aqui en un equipo nuevo
 ├── Menu.bat                  Todo lo que sabe hacer el kit
-├── bin/                      Los 60 comandos, agrupados igual que scripts/
+├── bin/                      Los 61 comandos, agrupados igual que scripts/
 │   ├── setup/                Setup-*.bat   instalar un runtime (y el SDK de Android)
 │   ├── start/                Start-*.bat   abrir su shell (y el emulador, y una app de Android)
 │   ├── env/                  Export, Import, Restore, Setup-Project, Uninstall,

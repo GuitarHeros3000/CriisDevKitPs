@@ -62,6 +62,7 @@ while ($true) {
     Write-Host "   14  Abrir un enlace en la app (deep link)"
     Write-Host "   15  Traer un archivo del telefono (o shell)"
     Write-Host "   16  Firmar una APK"
+    Write-Host "   17  Conectar un movil por Wi-Fi (sin cable)"
     Write-Host ""
     Write-Host "    q  Salir" -ForegroundColor DarkGray
     Write-Host ""
@@ -184,6 +185,23 @@ while ($true) {
             Write-Host "   Intro = la release sin firmar del ultimo proyecto." -ForegroundColor DarkGray
             $p = ([string](Read-Host "   Ruta de la APK")).Trim().Trim('"')
             Invoke-PaqueteScript -Nombre 'Start-AndroidSign.ps1' -Argumentos $(if ($p) { @('-Apk', $p) } else { @() })
+        }
+        '17' {
+            # Lo que se puede hacer y como se lee sale de lib\android\Wifi.ps1, como en el kit.
+            $ultima = Get-AndroidWifiUltima
+            Write-Host "   Un movil de verdad sin cable: el PC y el movil en la misma red (si la Wi-Fi de la empresa no" -ForegroundColor DarkGray
+            Write-Host "   deja, conecta el PC al punto de acceso del movil). Despues, las opciones lo usan como uno por USB." -ForegroundColor DarkGray
+            foreach ($l in @(Get-AndroidWifiMenu -Ultima $ultima)) { Write-Host $l -ForegroundColor DarkGray }
+            $el = ConvertFrom-AndroidWifiEleccion -Texto ([string](Read-Host "   Elige")) -Ultima $ultima
+            if ($el.Error) { Write-Host "   $($el.Error)" -ForegroundColor Yellow }
+            elseif ($el.Accion -ne 'emparejar') { Invoke-PaqueteScript -Nombre 'Start-AndroidWifi.ps1' -Argumentos @($el.Argumentos) }
+            else {
+                Write-Host "   En el movil: Opciones de desarrollador > Depuracion inalambrica > Vincular dispositivo con codigo." -ForegroundColor DarkGray
+                $par = ([string](Read-Host "   IP y puerto que pone ahi (p. ej. 192.168.1.20:37099)")).Trim()
+                $cod = ([string](Read-Host "   Codigo de 6 cifras")).Trim()
+                $con = ([string](Read-Host "   Puerto de 'Direccion IP y puerto' (arriba en Depuracion inalambrica)")).Trim()
+                if ($par -and $cod -and $con) { Invoke-PaqueteScript -Nombre 'Start-AndroidWifi.ps1' -Argumentos @('-Emparejar', $par, '-Codigo', $cod, '-Conectar', $con) }
+            }
         }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }
