@@ -32,6 +32,13 @@
 .PARAMETER Animaciones
     no = sin animaciones (las pruebas de interfaz, como Espresso, fallan menos);
     si = con ellas.
+.PARAMETER Bateria
+    Un nivel de 0 a 100, sin cargador (para ver la app con la bateria baja), o
+    'real' para que Android vuelva a leer la de verdad.
+.PARAMETER Ubicacion
+    Donde esta el telefono, para una app que usa el GPS: latitud,longitud con
+    punto (19.4326,-99.1332), o 'fabrica' para la del emulador. Solo en el
+    emulador: un movil de verdad necesita una app de ubicacion simulada.
 .PARAMETER Restaurar
     Deja como estaba todo lo que cambio el kit en este telefono.
 .PARAMETER Paquete
@@ -51,6 +58,8 @@
 .EXAMPLE
     .\Start-AndroidSettings.ps1 -Idioma ar -Red no
 .EXAMPLE
+    .\Start-AndroidSettings.ps1 -Bateria 15 -Ubicacion 19.4326,-99.1332
+.EXAMPLE
     .\Start-AndroidSettings.ps1 -Restaurar
 #>
 
@@ -60,6 +69,8 @@ param(
     [string]$Letra,
     [string]$Red,
     [string]$Animaciones,
+    [string]$Bateria,
+    [string]$Ubicacion,
     [switch]$Restaurar,
     [string]$Paquete,
     [string]$Path,
@@ -161,7 +172,7 @@ if (@($estado | Where-Object { $_.Antes }).Count) {
     Write-Host "  Lo amarillo lo cambio el kit. Para dejarlo como estaba:  Start-AndroidSettings.bat -Restaurar   (opcion 68, r)" -ForegroundColor Gray
 }
 else {
-    Write-Host "  Para cambiar algo:  Start-AndroidSettings.bat -Tema oscuro -Letra 1.3 -Red no -Animaciones no -Idioma ar" -ForegroundColor Gray
+    Write-Host "  Para cambiar algo:  Start-AndroidSettings.bat -Tema oscuro -Letra 1.3 -Red no -Animaciones no -Idioma ar -Bateria 15" -ForegroundColor Gray
 }
 Write-Host ""
 if ($fallos) { exit 1 }

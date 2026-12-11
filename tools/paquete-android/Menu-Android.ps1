@@ -147,6 +147,10 @@ while ($true) {
                     $i = ([string](Read-Host "   Idioma (p. ej. ar, en-US, fr; 'sistema' = el del telefono)")).Trim()
                     if ($i) { $a += @('-Idioma', $i) } else { $sigue = $false }
                 }
+                if ($sigue -and $el.PideUbicacion) {
+                    $u = ([string](Read-Host "   Ubicacion: latitud,longitud con punto (p. ej. 19.4326,-99.1332; 'fabrica' = la del emulador)")).Trim()
+                    if ($u) { $a += @('-Ubicacion', $u) } else { $sigue = $false }
+                }
                 if ($sigue) { Invoke-PaqueteScript -Nombre 'Start-AndroidSettings.ps1' -Argumentos $a }
             }
         }

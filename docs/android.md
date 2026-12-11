@@ -625,6 +625,8 @@ app por buena, sin buscar cada cosa en un rincon distinto de los Ajustes de Andr
 .\bin\start\Start-AndroidSettings.bat -Red no                  modo avion: la app sin red
 .\bin\start\Start-AndroidSettings.bat -Idioma ar               la app en arabe (de derecha a izquierda)
 .\bin\start\Start-AndroidSettings.bat -Animaciones no          sin animaciones
+.\bin\start\Start-AndroidSettings.bat -Bateria 15              bateria al 15%, sin cargador
+.\bin\start\Start-AndroidSettings.bat -Ubicacion 19.4326,-99.1332   el GPS del emulador ahi
 .\bin\start\Start-AndroidSettings.bat -Restaurar               todo como estaba antes del kit
 ```
 
@@ -635,9 +637,18 @@ app por buena, sin buscar cada cosa en un rincon distinto de los Ajustes de Andr
 | `-Red` | `no` (modo avion), `si` | que avisa sin red, y que se recupera al volver |
 | `-Animaciones` | `no`, `si` | las pruebas de interfaz (Espresso) fallan menos sin ellas |
 | `-Idioma` | `es`, `en-US`, `ar`, `pt-BR`... o `sistema` | traducciones que faltan, textos largos, derecha a izquierda |
+| `-Bateria` | de `0` a `100` (sin cargador), o `real` | el aviso de bateria baja, lo que se apaga para ahorrar |
+| `-Ubicacion` | `latitud,longitud` con punto, o `fabrica` | una app con mapa o que depende de donde estas (solo el emulador) |
 
-En el menu se eligen por numero (`1 6` = tema oscuro y sin red) y la `r` lo deja todo
-como estaba. La app lo nota al momento: si esta abierta, Android rehace la pantalla,
+En el menu se eligen por numero (`1 6` = tema oscuro y sin red), la `i` pregunta el
+idioma, la `g` la ubicacion, y la `r` lo deja todo como estaba.
+
+**La bateria** se fija con `dumpsys battery` y sin cargador (si no, la app la veria
+cargando); con `real` (o la `r`) Android vuelve a leer la de verdad. Vale tambien en un
+movil por USB. **La ubicacion** se pone con la consola del emulador (`geo fix`); como
+Android solo la toma de vuelta si alguna app esta pidiendo la ubicacion, el kit apunta la
+que puso, y deshacerla vuelve a la de fabrica del emulador. En un movil de verdad no se
+puede: hace falta una app de ubicacion simulada. La app lo nota al momento: si esta abierta, Android rehace la pantalla,
 como cuando el usuario cambia el ajuste.
 
 **Dejarlo como estaba.** Antes de cambiar nada, el kit apunta **en el propio telefono**
