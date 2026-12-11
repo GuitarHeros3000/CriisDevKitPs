@@ -254,23 +254,23 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
     . (Join-Path $KitRoot 'lib\Android.ps1')
     . (Join-Path $KitRoot 'lib\Php.ps1')
 
-    # En vez del comando, un .bat que apunta en un archivo que se ejecuto y con
-    # que argumentos (uno por linea, sin las comillas que pone PowerShell). En
-    # un archivo y no por la salida: asi no depende de como lo lance el menu.
-    # La redireccion delante: "echo ARG 8>>x" seria redirigir el canal 8.
+    # En vez del comando, un .bat que hace lo mismo que los del kit (pasar %*
+    # tal cual) a un .exe que apunta en un archivo que se ejecuto y con que
+    # argumentos, uno por linea, como los recibe un programa de Windows (y
+    # powershell -File). Un .bat que los leyera con %1 y shift partiria
+    # "19.4326,-99.1332" por la coma, y los del kit no la parten. En un archivo y
+    # no por la salida: asi no depende de como lo lance el menu.
     $dir = Join-Path $RaizTmp 'opciones'
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    Add-Type -OutputAssembly (Join-Path $dir 'eco.exe') -OutputType ConsoleApplication -TypeDefinition @'
+public static class EcoMenu { public static void Main(string[] a) {
+    var f = System.Environment.GetEnvironmentVariable("ECO");
+    System.IO.File.AppendAllText(f, "RUN\r\n");
+    foreach (var x in a) System.IO.File.AppendAllText(f, "ARG " + x + "\r\n");
+} }
+'@
     $eco = Join-Path $dir 'eco.bat'
-    [IO.File]::WriteAllText($eco, (@(
-        '@echo off'
-        '>>"%ECO%" echo RUN'
-        ':otro'
-        'if "%~1"=="" goto fin'
-        '>>"%ECO%" echo ARG %~1'
-        'shift'
-        'goto otro'
-        ':fin'
-    ) -join "`r`n"))
+    [IO.File]::WriteAllText($eco, "@echo off`r`n`"%~dp0eco.exe`" %*`r`n")
     $ecoArch = Join-Path $dir 'eco.txt'
     # Lo que el menu y las librerias apuntan, aqui y no en el %LOCALAPPDATA% de
     # quien pasa las pruebas.
@@ -402,6 +402,9 @@ Describe "Menu: lo que pregunta cada opcion y lo que ejecuta" {
             @{ N = 67; R = @('"miapp://producto/42"'); E = '-Url|miapp://producto/42' }
             @{ N = 68; R = @('zz');             E = 'CANCELA'; Aviso = '.' }
             @{ N = 68; R = @('1');              E = (@((ConvertFrom-AndroidAjustesEleccion -Texto '1').Argumentos) -join '|') }
+            @{ N = 68; R = @('10');             E = '-Bateria|15' }
+            @{ N = 68; R = @('g', '19.4326,-99.1332'); E = '-Ubicacion|19.4326,-99.1332' }
+            @{ N = 68; R = @('g', '');          E = 'CANCELA' }
             @{ N = 69; R = @('');               E = 'CANCELA' }
             @{ N = 69; R = @('com.a.b');        E = '-Desinstalar|-Paquete|com.a.b' }
             @{ N = 69; R = @('d com.a.b');      E = '-Limpiar|-Paquete|com.a.b' }

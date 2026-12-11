@@ -17,6 +17,12 @@
 # distintos no se confunden.
 $AndroidAjustesArchivo = '/data/local/tmp/criisdevkit-ajustes.txt'
 
+# La ubicacion que puso el kit en el emulador (adb emu geo fix). Se apunta
+# porque leerla de vuelta no es fiable: Android solo la toma si alguna app esta
+# pidiendo la ubicacion. Sin archivo, el emulador esta en la suya de fabrica.
+$AndroidUbicacionArchivo = '/data/local/tmp/criisdevkit-ubicacion.txt'
+$AndroidUbicacionFabrica = '37.4219983,-122.084'
+
 # Los ajustes de la opcion 68, uno por fila. Anadir uno es anadir su fila aqui y
 # su parametro en Start-AndroidSettings (una prueba vigila que esten los dos).
 #
@@ -29,6 +35,8 @@ $AndroidAjustesArchivo = '/data/local/tmp/criisdevkit-ajustes.txt'
 #                 uimode   cmd uimode night
 #                 avion    cmd connectivity airplane-mode
 #                 locale   cmd locale get/set-app-locales (el idioma de UNA app)
+#                 bateria  dumpsys battery (set level / unplug; real = reset)
+#                 ubicacion adb emu geo fix (solo el emulador; fabrica = la suya)
 #   Valores     palabra del usuario -> valor de Android (o Escala: minimo y maximo)
 #   PorDefecto  en una escala, lo que vale 'null' (el ajuste nunca se toco)
 #   Textos      valor de Android -> lo que se ensena (admite comodines; '*', el resto)
@@ -62,6 +70,19 @@ $AndroidAjustes = @(
         Valores  = [ordered]@{ no = '0'; si = '1' }; PorDefecto = '1'; Mixto = 'a otra velocidad'
         Ayuda    = 'no o si'
         Menu     = [ordered]@{ '8' = @('no', 'sin animaciones'); '9' = @('si', 'con animaciones') }
+    }
+    # Un nivel fijo y sin cargador, para ver como se porta la app con la bateria
+    # baja. Lo de antes es 'real': Android vuelve a leer la de verdad (reset).
+    [PSCustomObject]@{
+        Id = 'bateria'; Nombre = 'Bateria'; Param = 'Bateria'; Clase = 'bateria'
+        Ayuda = "un nivel de 0 a 100 (sin cargador), o 'real' para la de verdad"
+        Menu  = [ordered]@{ '10' = @('15', 'bateria baja (15%)'); '11' = @('real', 'bateria de verdad') }
+    }
+    # Donde esta el telefono, para una app que usa el GPS. Solo en el emulador:
+    # en un movil hace falta una app de ubicacion simulada.
+    [PSCustomObject]@{
+        Id = 'ubicacion'; Nombre = 'Ubicacion'; Param = 'Ubicacion'; Clase = 'ubicacion'
+        Ayuda = "latitud,longitud con punto (p. ej. 19.4326,-99.1332), o 'fabrica' para la del emulador"
     }
     [PSCustomObject]@{
         Id = 'idioma'; Nombre = 'Idioma'; Param = 'Idioma'; Clase = 'locale'
@@ -126,6 +147,38 @@ function Invoke-AndroidShell {
     return ([string]$r.Output).Trim()
 }
 
+function Invoke-AndroidEmu {
+    <#
+        "adb -s <serie> emu ...": la consola del emulador (la ubicacion se pone
+        ahi, no con shell). Como Invoke-AndroidShell, aparte para que las
+        pruebas la cambien por un emulador de mentira.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Adb,
+        [Parameter(Mandatory=$true)][string]$Serie,
+        [string[]]$Argumentos = @()
+    )
+    $r = Invoke-NativeCommand -FilePath $Adb -Arguments (@('-s', $Serie, 'emu') + $Argumentos) -Quiet
+    return ([string]$r.Output).Trim()
+}
+
+function ConvertTo-AndroidUbicacion {
+    <#
+        "latitud,longitud" (con punto; separadas por coma, espacio o punto y
+        coma) como Lat y Lon, o $null si no lo es o se sale del mapa. 'fabrica'
+        es la del emulador ($AndroidUbicacionFabrica).
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $t = "$Texto".Trim()
+    if ($t -eq 'fabrica') { $t = $AndroidUbicacionFabrica }
+    $m = [regex]::Match($t, '^(-?\d{1,3}(?:\.\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:\.\d+)?)$')
+    if (-not $m.Success) { return $null }
+    $c = [Globalization.CultureInfo]::InvariantCulture
+    $lat = [double]::Parse($m.Groups[1].Value, $c); $lon = [double]::Parse($m.Groups[2].Value, $c)
+    if ([math]::Abs($lat) -gt 90 -or [math]::Abs($lon) -gt 180) { return $null }
+    return [PSCustomObject]@{ Lat = $lat; Lon = $lon; Texto = ('{0},{1}' -f $lat.ToString($c), $lon.ToString($c)) }
+}
+
 function ConvertTo-AndroidAjusteNumero {
     <#
         Una escala de Android (letra, animaciones) como numero. Sin valor ('null':
@@ -146,6 +199,11 @@ function Test-AndroidAjusteIgual {
     #>
     param([Parameter(Mandatory=$true)][string]$Clave, [AllowEmptyString()][string]$A, [AllowEmptyString()][string]$B)
     $d = Get-AndroidAjusteDeClave -Clave $Clave
+    if ($d -and $d.Fila.Clase -eq 'ubicacion') {
+        # Dos ubicaciones son la misma a menos de unos metros.
+        $x = ConvertTo-AndroidUbicacion $A; $y = ConvertTo-AndroidUbicacion $B
+        return ($x -and $y -and [math]::Abs($x.Lat - $y.Lat) -lt 0.0001 -and [math]::Abs($x.Lon - $y.Lon) -lt 0.0001)
+    }
     if ($d -and $d.Fila.PorDefecto) {
         $x = ConvertTo-AndroidAjusteNumero $A -PorDefecto $d.Fila.PorDefecto
         $y = ConvertTo-AndroidAjusteNumero $B -PorDefecto $d.Fila.PorDefecto
@@ -176,6 +234,8 @@ function Read-AndroidAjuste {
           uimode   cmd uimode night                yes | no | auto | custom_...
           avion    cmd connectivity airplane-mode  enabled (modo avion) | disabled
           locale   cmd locale get-app-locales      es-ES,en, o '' (el del telefono)
+          bateria  dumpsys battery                 15 (el nivel puesto) | real
+          ubicacion  la apuntada por el kit        19.4326,-99.1332 | la de fabrica
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Adb,
@@ -208,6 +268,23 @@ function Read-AndroidAjuste {
             elseif ($o -match 'Unknown package') { $err = "$($d.App) no esta instalada en este telefono"; $sinApp = $true }
             else { $err = 'en este Android no hay idioma por app (llego en el 13)'; $viejo = $true }
         }
+        'bateria' {
+            # Con un nivel puesto, Android deja de leer la de verdad y lo dice:
+            # "(UPDATES STOPPED -- use 'reset' to restart)".
+            $o = Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos @('dumpsys', 'battery')
+            $m = [regex]::Match($o, '(?m)^\s*level:\s*(\d+)')
+            if (-not $m.Success) { $err = 'no se pudo leer la bateria' }
+            elseif ($o -match 'UPDATES STOPPED') { $valor = $m.Groups[1].Value }
+            else { $valor = 'real' }
+        }
+        'ubicacion' {
+            if ($Serie -notmatch '^emulator-\d+$') { $err = 'solo en el emulador (en un movil hace falta una app de ubicacion simulada)' }
+            else {
+                $o = Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos @('cat', $AndroidUbicacionArchivo)
+                $u = ConvertTo-AndroidUbicacion (@($o -split "`r?`n")[0])
+                $valor = if ($u) { $u.Texto } else { 'fabrica' }
+            }
+        }
     }
     return [PSCustomObject]@{ Valor = $valor; Error = $err; SinApp = $sinApp; Viejo = $viejo }
 }
@@ -238,6 +315,24 @@ function Write-AndroidAjuste {
             # Sin --locales, Android le quita el idioma propio a la app.
             $a = @('cmd', 'locale', 'set-app-locales', (ConvertTo-AdbShellArg $d.App))
             if ($Valor) { $a += @('--locales', (ConvertTo-AdbShellArg $Valor)) }
+        }
+        'bateria' {
+            if ($Valor -eq 'real') { $a = @('dumpsys', 'battery', 'reset') }
+            else {
+                # Sin cargador, o la app la veria cargando y no haria lo de la bateria baja.
+                [void](Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos @('dumpsys', 'battery', 'unplug'))
+                $a = @('dumpsys', 'battery', 'set', 'level', ([string][int]$Valor))
+            }
+        }
+        'ubicacion' {
+            # geo fix va con la LONGITUD primero. Lo que se pone se apunta (ver
+            # $AndroidUbicacionArchivo); la de fabrica, quitando lo apuntado.
+            $u = ConvertTo-AndroidUbicacion $Valor
+            if (-not $u) { return }
+            $c = [Globalization.CultureInfo]::InvariantCulture
+            [void](Invoke-AndroidEmu -Adb $Adb -Serie $Serie -Argumentos @('geo', 'fix', $u.Lon.ToString($c), $u.Lat.ToString($c)))
+            if (Test-AndroidAjusteIgual -Clave $Clave -A $u.Texto -B $AndroidUbicacionFabrica) { $a = @('rm', '-f', $AndroidUbicacionArchivo) }
+            else { $a = @('printf', (ConvertTo-AdbShellArg '%s\n'), (ConvertTo-AdbShellArg $u.Texto), '>', $AndroidUbicacionArchivo) }
         }
     }
     [void](Invoke-AndroidShell -Adb $Adb -Serie $Serie -Argumentos $a)
@@ -390,6 +485,11 @@ function Format-AndroidAjuste {
     $f = Get-AndroidAjuste -Nombre $Tipo
     $v = "$(@($Valores.Values)[0])"
     if ($f.Clase -eq 'locale') { if ($v) { return $v }; return 'el del telefono' }
+    if ($f.Clase -eq 'bateria') { if ($v -eq 'real') { return 'la de verdad' }; return "$v%, sin cargador" }
+    if ($f.Clase -eq 'ubicacion') {
+        if (Test-AndroidAjusteIgual -Clave $f.Id -A $v -B 'fabrica') { return 'la de fabrica del emulador' }
+        return $v
+    }
     if ($f.Escala) {
         $n = ConvertTo-AndroidAjusteNumero $v -PorDefecto $f.PorDefecto
         if ($null -eq $n) { return $v }
@@ -471,6 +571,17 @@ function ConvertFrom-AndroidAjustePedido {
         elseif ($tags.Count -and -not $malas.Count) { $valor = $tags -join ',' }
         else { return [PSCustomObject]@{ Cambios = $c; Error = $mal } }
     }
+    elseif ($Fila.Clase -eq 'bateria') {
+        $t = $Texto.Trim().ToLowerInvariant().TrimEnd('%')
+        if ($t -eq 'real') { $valor = 'real' }
+        elseif ($t -match '^\d{1,3}$' -and [int]$t -le 100) { $valor = [string][int]$t }
+        else { return [PSCustomObject]@{ Cambios = $c; Error = $mal } }
+    }
+    elseif ($Fila.Clase -eq 'ubicacion') {
+        $u = ConvertTo-AndroidUbicacion $Texto
+        if (-not $u) { return [PSCustomObject]@{ Cambios = $c; Error = $mal } }
+        $valor = $u.Texto
+    }
     elseif ($Fila.Escala) {
         $t = $Texto.Trim() -replace ',', '.'
         if ($t -eq 'normal') { $t = $Fila.PorDefecto }
@@ -523,44 +634,48 @@ function Get-AndroidAjustesMenuMapa {
 function Get-AndroidAjustesMenu {
     <#
         Las lineas que ensena el menu (opcion 68) antes de preguntar: los
-        numeros de cada ajuste en su linea, y la "i" del idioma y la "r" de
-        dejarlo como estaba.
+        numeros de cada ajuste en su linea, la "i" del idioma, la "g" de la
+        ubicacion y la "r" de dejarlo como estaba.
     #>
     $l = @()
     foreach ($f in $AndroidAjustes) {
         if (-not $f.Menu) { continue }
         $l += '     ' + ((@($f.Menu.Keys | ForEach-Object { & { $t = "{0} {1}" -f $_, $f.Menu[$_][1]; $t.PadRight([Math]::Max(19, $t.Length + 2)) } }) -join '').TrimEnd())
     }
-    $l += '     i idioma de la app      r dejarlo todo como estaba      Intro: solo ver como esta'
+    $l += '     i idioma de la app      g ubicacion GPS (emulador)'
+    $l += '     r dejarlo todo como estaba      Intro: solo ver como esta'
     return $l
 }
 
 function ConvertFrom-AndroidAjustesEleccion {
     <#
-        Lo que se elige en el menu (opcion 68: "1 6", "3,8", "r", "i"...) como
-        argumentos de Start-AndroidSettings. Los numeros salen de la tabla
-        ($AndroidAjustes, su Menu). Devuelve Argumentos, PideIdioma (hay que
-        preguntar cual) y Error (lo que no se entiende, o dos que se contradicen).
+        Lo que se elige en el menu (opcion 68: "1 6", "3,8", "r", "i", "g"...)
+        como argumentos de Start-AndroidSettings. Los numeros salen de la tabla
+        ($AndroidAjustes, su Menu). Devuelve Argumentos, PideIdioma y
+        PideUbicacion (hay que preguntar cual) y Error (lo que no se entiende,
+        o dos que se contradicen).
     #>
     param([AllowEmptyString()][string]$Texto)
     $mapa = Get-AndroidAjustesMenuMapa
     $ultimo = (@($mapa.Keys | ForEach-Object { [int]$_ }) | Measure-Object -Maximum).Maximum
     $toks = @("$Texto".ToLowerInvariant() -split '[\s,;]+' | Where-Object { $_ })
-    $res = @(); $pide = $false; $de = @{}
+    $res = @(); $pide = $false; $pideUbicacion = $false; $de = @{}
+    $mal = { param($Error_) [PSCustomObject]@{ Argumentos = @(); PideIdioma = $false; PideUbicacion = $false; Error = $Error_ } }
     foreach ($t in $toks) {
         if ($t -eq 'r') {
-            if ($toks.Count -gt 1) { return [PSCustomObject]@{ Argumentos = @(); PideIdioma = $false; Error = "La 'r' (dejarlo como estaba) va sola." } }
+            if ($toks.Count -gt 1) { return (& $mal "La 'r' (dejarlo como estaba) va sola.") }
             $res = @('-Restaurar'); continue
         }
         if ($t -eq 'i') { $pide = $true; continue }
-        if (-not $mapa.Contains($t)) { return [PSCustomObject]@{ Argumentos = @(); PideIdioma = $false; Error = "No hay opcion '$t': elige numeros del 1 al $ultimo, 'i' o 'r'." } }
+        if ($t -eq 'g') { $pideUbicacion = $true; continue }
+        if (-not $mapa.Contains($t)) { return (& $mal "No hay opcion '$t': elige numeros del 1 al $ultimo, 'i', 'g' o 'r'.") }
         $o = $mapa[$t]
         if ($de.ContainsKey($o.Param)) {
-            if ($mapa[$de[$o.Param]].Palabra -ne $o.Palabra) { return [PSCustomObject]@{ Argumentos = @(); PideIdioma = $false; Error = "La $($de[$o.Param]) y la $t se contradicen: elige una." } }
+            if ($mapa[$de[$o.Param]].Palabra -ne $o.Palabra) { return (& $mal "La $($de[$o.Param]) y la $t se contradicen: elige una.") }
             continue
         }
         $de[$o.Param] = $t
         $res += @("-$($o.Param)", $o.Palabra)
     }
-    return [PSCustomObject]@{ Argumentos = $res; PideIdioma = $pide; Error = $null }
+    return [PSCustomObject]@{ Argumentos = $res; PideIdioma = $pide; PideUbicacion = $pideUbicacion; Error = $null }
 }

@@ -813,6 +813,7 @@ function Read-OpcionAjustesAndroid {
     if ($el.Error) { Stop-Pregunta $el.Error }
     $el.Argumentos
     if ($el.PideIdioma) { '-Idioma', (Read-Texto -Prompt "Idioma (p. ej. ar, en-US, fr; 'sistema' = el del telefono)" -Obligatoria) }
+    if ($el.PideUbicacion) { '-Ubicacion', (Read-Texto -Prompt "Ubicacion: latitud,longitud con punto (p. ej. 19.4326,-99.1332; 'fabrica' = la del emulador)" -Obligatoria) }
 }
 
 function Initialize-MenuCtrlC {

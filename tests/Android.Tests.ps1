@@ -1979,6 +1979,8 @@ function Nuevo-Telefono {
             'ro.product.locale' = 'es-ES'; 'ro.kernel.qemu' = '1'; 'ro.serialno' = 'SERIE-PRIVADA-123'
         }
         Pids = @{ 'com.empresa.app' = '4321' }
+        # La bateria de verdad (85%, cargando) y lo que se le haya forzado.
+        Bateria = @{ Real = 85; Nivel = 85; Parada = $false; Cargador = $true }
     }
 }
 function Invoke-TelefonoFalso {
@@ -2025,6 +2027,14 @@ function Invoke-TelefonoFalso {
         'wm' { if ($t[1] -eq 'size') { return 'Physical size: 1080x2400' }; return "Physical density: 420`nOverride density: 480" }
         'pidof' { if ($tel.Pids.ContainsKey($t[1])) { return $tel.Pids[$t[1]] }; return '' }
         'dumpsys' {
+            if ($t[1] -eq 'battery') {
+                # Como BatteryService: set/unplug paran las lecturas de verdad hasta reset.
+                $b = $tel.Bateria
+                if ($t[2] -eq 'set' -and $t[3] -eq 'level') { $b.Nivel = [int]$t[4]; $b.Parada = $true; return '' }
+                if ($t[2] -eq 'unplug') { $b.Cargador = $false; $b.Parada = $true; return '' }
+                if ($t[2] -eq 'reset') { $b.Nivel = $b.Real; $b.Cargador = $true; $b.Parada = $false; return '' }
+                return "Current Battery Service state:`n$(if ($b.Parada) { "  (UPDATES STOPPED -- use 'reset' to restart)`n" })  AC powered: $(if ($b.Cargador) { 'true' } else { 'false' })`n  USB powered: false`n  level: $($b.Nivel)`n  scale: 100`n"
+            }
             $app = $t[2]
             if (-not $tel.Apps.ContainsKey($app)) { return "Activity Resolver Table:`n  Non-Data Actions:`n" }
             return "Packages:`n  Package [$app] (5c1a2b):`n    userId=10123`n    versionCode=42 minSdk=26 targetSdk=34`n    versionName=1.4.2`n" +
@@ -2084,10 +2094,10 @@ Describe "Ajustes del telefono para probar (opcion 68)" {
             (ConvertFrom-AndroidAjustesEleccion -Texto '1 2').Error | Should Match 'se contradicen'
             (ConvertFrom-AndroidAjustesEleccion -Texto '3 5').Error | Should Match 'se contradicen'
             (ConvertFrom-AndroidAjustesEleccion -Texto 'r 1').Error | Should Match 'va sola'
-            (ConvertFrom-AndroidAjustesEleccion -Texto '1 x').Error | Should Be "No hay opcion 'x': elige numeros del 1 al 9, 'i' o 'r'."
+            (ConvertFrom-AndroidAjustesEleccion -Texto '1 x').Error | Should Be "No hay opcion 'x': elige numeros del 1 al 11, 'i', 'g' o 'r'."
         }
         It "cada numero del menu es un ajuste que el comando entiende" {
-            foreach ($n in 1..9) {
+            foreach ($n in @((Get-AndroidAjustesMenuMapa).Keys)) {
                 $a = @((ConvertFrom-AndroidAjustesEleccion -Texto "$n").Argumentos)
                 $p = @{}; for ($i = 0; $i -lt $a.Count; $i += 2) { $p[$a[$i].TrimStart('-')] = $a[$i + 1] }
                 $r = Get-AndroidAjustesPedidos -Pedido $p
@@ -2197,7 +2207,7 @@ Describe "Ajustes del telefono para probar (opcion 68)" {
             [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Tema = 'oscuro'; Animaciones = 'no'; Idioma = 'fr'; Paquete = 'com.otra.app' }))
             $e = @(Get-AndroidAjustesEstado -Adb 'adb' -Serie 's' -Paquete 'com.empresa.app')
             ($e | ForEach-Object { "$($_.Nombre)=$($_.Valor)<$($_.Antes)>" }) -join ' | ' |
-                Should Be 'Tema=oscuro<claro> | Letra=normal<> | Red=si<> | Animaciones=no<si> | Idioma de la app=el del telefono<> | Idioma de com.otra.app=fr<el del telefono>'
+                Should Be 'Tema=oscuro<claro> | Letra=normal<> | Red=si<> | Animaciones=no<si> | Bateria=la de verdad<> | Ubicacion=<> | Idioma de la app=el del telefono<> | Idioma de com.otra.app=fr<el del telefono>'
             # La app de -Paquete, aunque tambien este apuntada, sale una vez.
             [void](Set-AndroidAjustesPrueba -Adb 'adb' -Serie 's' -Cambios (Pedido @{ Idioma = 'ar'; Paquete = 'com.empresa.app' }))
             (@(Get-AndroidAjustesEstado -Adb 'adb' -Serie 's' -Paquete 'com.empresa.app' | Where-Object { $_.Nombre -like 'Idioma*' } | ForEach-Object { "$($_.Nombre)=$($_.Valor)" }) -join ' | ') |
@@ -2233,7 +2243,7 @@ Describe "Ajustes del telefono para probar (opcion 68)" {
 
         It "las claves que se apuntan en el telefono no cambian (lo ya apuntado se puede deshacer)" {
             (@($AndroidAjustes | ForEach-Object { Get-AndroidAjusteClaves -Fila $_ -Paquete 'com.x' }) -join ' ') |
-                Should Be 'tema letra red anim.window_animation_scale anim.transition_animation_scale anim.animator_duration_scale idioma:com.x'
+                Should Be 'tema letra red anim.window_animation_scale anim.transition_animation_scale anim.animator_duration_scale bateria ubicacion idioma:com.x'
         }
 
         It "cada ajuste tiene su parametro en Start-AndroidSettings, y no sobra ninguno" {
@@ -2256,7 +2266,7 @@ Describe "Ajustes del telefono para probar (opcion 68)" {
                 $script:AndroidAjustes = @($antes) + [PSCustomObject]@{
                     Id = 'toques'; Nombre = 'Toques'; Param = 'Toques'; Clase = 'setting'; Ns = 'system'; Settings = @('show_touches')
                     Valores = [ordered]@{ no = '0'; si = '1' }; PorDefecto = '0'; Mixto = 'a medias'; Ayuda = 'no o si'
-                    Menu = [ordered]@{ '10' = @('si', 'ver los toques') }
+                    Menu = [ordered]@{ '12' = @('si', 'ver los toques') }
                 }
                 Nuevo-Telefono
                 $p = Get-AndroidAjustesPedidos -Pedido @{ Toques = 'SI' }
@@ -2265,9 +2275,9 @@ Describe "Ajustes del telefono para probar (opcion 68)" {
                 "$($f[0].Ok)|$($script:Tel.Ajustes['system/show_touches'])|$($script:Tel.Archivos[$arch])" | Should Be "True|1|toques=null`n"
                 $e = @(Get-AndroidAjustesEstado -Adb 'adb' -Serie 's' | Where-Object { $_.Nombre -eq 'Toques' })[0]
                 "$($e.Valor)|$($e.Antes)" | Should Be 'si|no'
-                (ConvertFrom-AndroidAjustesEleccion -Texto '10').Argumentos -join ' ' | Should Be '-Toques si'
-                (ConvertFrom-AndroidAjustesEleccion -Texto '11').Error | Should Match 'del 1 al 10,'
-                @(Get-AndroidAjustesMenu) -join "`n" | Should Match '10 ver los toques'
+                (ConvertFrom-AndroidAjustesEleccion -Texto '12').Argumentos -join ' ' | Should Be '-Toques si'
+                (ConvertFrom-AndroidAjustesEleccion -Texto '13').Error | Should Match 'del 1 al 12,'
+                @(Get-AndroidAjustesMenu) -join "`n" | Should Match '12 ver los toques'
                 @(Restore-AndroidAjustesPrueba -Adb 'adb' -Serie 's')[0].Ok | Should Be $true
                 $script:Tel.Ajustes.ContainsKey('system/show_touches') | Should Be $false
                 (Get-AndroidAjustesPedidos -Pedido @{ Toques = 'a ratos' }).Errores[0] | Should Be "Toques: no o si; no 'a ratos'."
@@ -2279,7 +2289,69 @@ Describe "Ajustes del telefono para probar (opcion 68)" {
             $l = @(Get-AndroidAjustesMenu)
             $l[0] | Should Be '     1 tema oscuro      2 tema claro'
             $l[1] | Should Match '^     3 letra grande\s+4 letra la mas grande\s+5 letra normal$'
-            $l[-1] | Should Match '^     i idioma de la app\s+r dejarlo todo como estaba'
+            ($l -contains '     10 bateria baja (15%)  11 bateria de verdad') | Should Be $true
+            $l[-2] | Should Match '^     i idioma de la app\s+g ubicacion GPS \(emulador\)$'
+            $l[-1] | Should Match '^     r dejarlo todo como estaba\s+Intro: solo ver como esta$'
+        }
+    }
+
+    Context "la bateria y la ubicacion" {
+        Mock Invoke-AndroidShell { Invoke-TelefonoFalso -Argumentos $Argumentos }
+        # La consola del emulador: apunta lo que se le pide (geo fix).
+        Mock Invoke-AndroidEmu { $script:Tel.Llamadas.Add('emu ' + ($Argumentos -join ' ')); 'OK' }
+
+        It "lo que se pide: un nivel (con o sin %) o 'real'; latitud,longitud o 'fabrica'; lo demas, error" {
+            (Pedido @{ Bateria = '15%' })['bateria'] | Should Be '15'
+            (Pedido @{ Bateria = 'REAL' })['bateria'] | Should Be 'real'
+            (Pedido @{ Ubicacion = ' 19.4326 , -99.1332 ' })['ubicacion'] | Should Be '19.4326,-99.1332'
+            (Pedido @{ Ubicacion = 'fabrica' })['ubicacion'] | Should Be $AndroidUbicacionFabrica
+            foreach ($mal in @(@{ Bateria = '101' }, @{ Bateria = 'baja' }, @{ Ubicacion = '19,43,-99,13' }, @{ Ubicacion = '95,10' }, @{ Ubicacion = 'Madrid' })) {
+                @((Get-AndroidAjustesPedidos -Pedido $mal).Errores).Count | Should Be 1
+            }
+        }
+
+        It "en el menu: 10 y 11 la bateria; g pregunta la ubicacion" {
+            ((ConvertFrom-AndroidAjustesEleccion -Texto '10').Argumentos -join ' ') | Should Be '-Bateria 15'
+            $e = ConvertFrom-AndroidAjustesEleccion -Texto '11 g'
+            "$($e.Argumentos -join ' ')|$($e.PideUbicacion)|$($e.PideIdioma)" | Should Be '-Bateria real|True|False'
+        }
+
+        It "la bateria: un nivel sin cargador; se ve; -Restaurar la deja leyendo la de verdad" {
+            Nuevo-Telefono
+            $f = @(Set-AndroidAjustesPrueba -Adb 'adb' -Serie 'emulator-5554' -Cambios (Pedido @{ Bateria = '15' }))
+            "$($f[0].Ok)|$($script:Tel.Bateria.Nivel)|$($script:Tel.Bateria.Cargador)|$($script:Tel.Archivos[$arch])" | Should Be "True|15|False|bateria=real`n"
+            $e = @(Get-AndroidAjustesEstado -Adb 'adb' -Serie 'emulator-5554' | Where-Object { $_.Nombre -eq 'Bateria' })[0]
+            "$($e.Valor)|$($e.Antes)" | Should Be '15%, sin cargador|la de verdad'
+            @(Restore-AndroidAjustesPrueba -Adb 'adb' -Serie 'emulator-5554')[0].Ok | Should Be $true
+            "$($script:Tel.Bateria.Parada)|$($script:Tel.Bateria.Nivel)|$($script:Tel.Archivos.ContainsKey($arch))" | Should Be 'False|85|False'
+        }
+
+        It "la ubicacion: geo fix con la LONGITUD primero, se apunta, y -Restaurar vuelve a la de fabrica" {
+            Nuevo-Telefono
+            $f = @(Set-AndroidAjustesPrueba -Adb 'adb' -Serie 'emulator-5554' -Cambios (Pedido @{ Ubicacion = '19.4326,-99.1332' }))
+            $f[0].Ok | Should Be $true
+            ($script:Tel.Llamadas -contains 'emu geo fix -99.1332 19.4326') | Should Be $true
+            "$($script:Tel.Archivos[$AndroidUbicacionArchivo])|$($script:Tel.Archivos[$arch])" | Should Be "19.4326,-99.1332`n|ubicacion=fabrica`n"
+            $e = @(Get-AndroidAjustesEstado -Adb 'adb' -Serie 'emulator-5554' | Where-Object { $_.Nombre -eq 'Ubicacion' })[0]
+            "$($e.Valor)|$($e.Antes)" | Should Be '19.4326,-99.1332|la de fabrica del emulador'
+            @(Restore-AndroidAjustesPrueba -Adb 'adb' -Serie 'emulator-5554')[0].Ok | Should Be $true
+            ($script:Tel.Llamadas -contains 'emu geo fix -122.084 37.4219983') | Should Be $true
+            "$($script:Tel.Archivos.ContainsKey($AndroidUbicacionArchivo))|$($script:Tel.Archivos.ContainsKey($arch))" | Should Be 'False|False'
+        }
+
+        It "en un movil de verdad la ubicacion no se puede: lo dice, no la apunta y no toca el emulador" {
+            Nuevo-Telefono
+            $f = @(Set-AndroidAjustesPrueba -Adb 'adb' -Serie 'ABC123' -Cambios (Pedido @{ Ubicacion = '19.4326,-99.1332' }))
+            "$($f[0].Ok)|$($f[0].Error)" | Should Match '^False\|solo en el emulador'
+            $script:Tel.Archivos.ContainsKey($arch) | Should Be $false
+            @($script:Tel.Llamadas | Where-Object { $_ -like 'emu *' }).Count | Should Be 0
+        }
+
+        It "como se ensenan" {
+            Format-AndroidAjuste -Tipo bateria -Valores @{ bateria = 'real' } | Should Be 'la de verdad'
+            Format-AndroidAjuste -Tipo bateria -Valores @{ bateria = '5' } | Should Be '5%, sin cargador'
+            Format-AndroidAjuste -Tipo ubicacion -Valores @{ ubicacion = 'fabrica' } | Should Be 'la de fabrica del emulador'
+            Format-AndroidAjuste -Tipo ubicacion -Valores @{ ubicacion = '40.4168,-3.7038' } | Should Be '40.4168,-3.7038'
         }
     }
 

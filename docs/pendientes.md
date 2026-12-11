@@ -299,6 +299,10 @@ mutacion); falta con telefonos de verdad, uno Android 14 (`-Api 34`) y uno Andro
 - En el 8: tema, letra y animaciones si; idioma y red dicen que hace falta uno mas
   nuevo, sin tocar nada.
 - Un movil de verdad que no deje escribir en `/data/local/tmp`: no cambia nada y lo dice.
+- La bateria (`-Bateria 15`): la app ve el 15% sin cargar, y `-Restaurar` la devuelve a la
+  de verdad (`dumpsys battery reset`); en el 8 y en el 14, y en un movil por USB.
+- La ubicacion (`-Ubicacion 19.4326,-99.1332`) en el emulador: una app con mapa (o Google
+  Maps) se va ahi, y `-Restaurar` la devuelve a la de fabrica. En un movil, que lo dice.
 
 ### 15. Informe de la app para un ticket (opcion 64)
 
