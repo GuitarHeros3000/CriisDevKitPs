@@ -169,7 +169,7 @@ function Resolve-AndroidDeviceSerie {
         ofrece abrir el emulador; un movil sin autorizar no es ninguno). Lo comparten
         los comandos que actuan sobre un telefono ya abierto: el registro (63),
         quitar/limpiar la app (69), la captura (66), traer archivos / shell (70),
-        abrir un enlace (67), los ajustes (68) y el informe (64).
+        abrir un enlace (67), los ajustes (68), el informe (64) y los permisos (76).
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Adb,

@@ -61,6 +61,7 @@ $tal = [ordered]@{
     'scripts\start\Start-AndroidPull.ps1'     = 'scripts\start\Start-AndroidPull.ps1'
     'scripts\start\Start-AndroidSign.ps1'     = 'scripts\start\Start-AndroidSign.ps1'
     'scripts\start\Start-AndroidWifi.ps1'     = 'scripts\start\Start-AndroidWifi.ps1'
+    'scripts\start\Start-AndroidPermissions.ps1' = 'scripts\start\Start-AndroidPermissions.ps1'
     'scripts\setup\Setup-AndroidEnv.ps1'      = 'scripts\setup\Setup-AndroidEnv.ps1'
     'scripts\setup\Setup-JavaEnv.ps1'         = 'scripts\setup\Setup-JavaEnv.ps1'
     'bin\start\Start-AndroidApp.bat'          = 'bin\start\Start-AndroidApp.bat'
@@ -76,6 +77,7 @@ $tal = [ordered]@{
     'bin\start\Start-AndroidPull.bat'         = 'bin\start\Start-AndroidPull.bat'
     'bin\start\Start-AndroidSign.bat'         = 'bin\start\Start-AndroidSign.bat'
     'bin\start\Start-AndroidWifi.bat'         = 'bin\start\Start-AndroidWifi.bat'
+    'bin\start\Start-AndroidPermissions.bat'  = 'bin\start\Start-AndroidPermissions.bat'
 }
 
 # Lo que dicen los scripts del kit completo y en el paquete es otra cosa: un

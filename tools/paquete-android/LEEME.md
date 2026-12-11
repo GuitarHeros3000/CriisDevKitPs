@@ -42,6 +42,7 @@ Doble clic en **`Android.bat`**:
    15  Traer un archivo del telefono (o shell)
    16  Firmar una APK
    17  Conectar un movil por Wi-Fi (sin cable)
+   18  Permisos de la app (dar, quitar)
 ```
 
 **La primera vez**, opcion **1** y la carpeta del proyecto (la que tiene
@@ -115,6 +116,11 @@ un log que escribe la app...), o con `s` abre una consola dentro del telefono.
 
 **Opcion 16, firmar una APK:** firma la APK de release para poder instalarla o pasarla,
 con una clave de pruebas que el paquete crea la primera vez. No vale para Play Store.
+
+**Opcion 18, permisos de la app:** ver como estan sus permisos (camara, ubicacion,
+notificaciones...), quitarle uno (`q camara`), darselo (`d camara`) o dejarlos todos
+como recien instalada (`r`, vuelve a preguntarlos), para probar que hace la app cuando
+el usuario dice que no. Android cierra la app al quitarle un permiso: abrela otra vez.
 
 **Opcion 4, VS Code:** compila, instala y abre la app **parada**, esperando al
 depurador, y abre VS Code con el proyecto preparado para que lo **entienda**:

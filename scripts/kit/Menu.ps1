@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 61 comandos y nadie se los sabe de memoria. Esto los reune por
+    El kit tiene 62 comandos y nadie se los sabe de memoria. Esto los reune por
     grupos, en una pantalla que ademas dice QUE HAY INSTALADO, que es la
     pregunta con la que uno llega. Una letra abre su grupo; un numero va directo
     a su opcion desde cualquier pantalla; la t las ensena todas.
@@ -58,7 +58,7 @@ function Get-Grupos {
     <#
         Los grupos del menu, en el orden en que salen en la pantalla principal:
         la letra que abre cada uno, su nombre y de que va, en una linea. Las
-        opciones de un grupo llevan numeros seguidos (Android del 60 al 75, PHP
+        opciones de un grupo llevan numeros seguidos (Android del 60 al 76, PHP
         del 80 al 91...): el rango que se ensena al lado dice donde esta cada
         cosa sin abrirlo.
     #>
@@ -251,9 +251,10 @@ function Get-Opciones {
         '-Apk', (Read-Ruta -Prompt 'Ruta de la APK' -PorDefecto $(if ($hecha) { $hecha.FullName }) -Obligatoria)
     }
     $ops += Nueva 74 'ANDROID' 'APK y Gradle' 'Limpiar la cache de Gradle'              'Clear-AndroidGradle.bat'   'gradle cache'
-    # La 75 en su seccion, al final: la pantalla va por numero, y asi las que
-    # habia no cambian de numero.
-    $ops += Nueva 75 'ANDROID' 'Movil de verdad' 'Conectar un movil por Wi-Fi'          'Start-AndroidWifi.bat'     'wifi inalambrico wireless sin cable adb pair connect tcpip' { Read-OpcionWifiAndroid }
+    # Las nuevas, con el numero siguiente (las de antes no cambian de numero) y
+    # en su seccion: la pantalla del grupo las pone con las suyas.
+    $ops += Nueva 75 'ANDROID' 'El telefono'  'Conectar un movil por Wi-Fi'             'Start-AndroidWifi.bat'     'wifi inalambrico wireless sin cable adb pair connect tcpip' { Read-OpcionWifiAndroid }
+    $ops += Nueva 76 'ANDROID' 'La app'       'Permisos de la app (dar, quitar)'        'Start-AndroidPermissions.bat' 'permisos permissions camara ubicacion notificaciones grant revoke' -Telefono { Read-OpcionPermisosAndroid }
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini). Las de proyecto
@@ -388,6 +389,14 @@ function Get-MenuLineasGrupo {
     #>
     param($Grupo, $Opciones, $Estado, [switch]$SinSecciones)
     $ops = @($Opciones | Where-Object { $_.Grupo -eq $Grupo.Id } | Sort-Object Num)
+    if (-not $SinSecciones) {
+        # Cada seccion donde empieza (su numero mas bajo) y con todas las suyas
+        # juntas: una opcion nueva lleva el numero siguiente del grupo (75, 76...)
+        # sin renumerar las de antes, y sale en su seccion, no en una suelta al final.
+        $inicio = @{}
+        foreach ($o in $ops) { if (-not $inicio.ContainsKey("$($o.Seccion)")) { $inicio["$($o.Seccion)"] = $o.Num } }
+        $ops = @($ops | Sort-Object @{ Expression = { $inicio["$($_.Seccion)"] } }, Num)
+    }
     $l = @()
     if ($Grupo.Id -eq 'INSTALAR') {
         $mitad = [math]::Ceiling($ops.Count / 2)
@@ -836,6 +845,22 @@ function Read-OpcionWifiAndroid {
     '-Emparejar', (Read-Texto -Prompt 'IP y puerto que pone ahi (p. ej. 192.168.1.20:37099)' -Obligatoria)
     '-Codigo', (Read-Texto -Prompt 'Codigo de 6 cifras' -Obligatoria)
     '-Conectar', (Read-Texto -Prompt "Puerto de 'Direccion IP y puerto' (arriba en Depuracion inalambrica; no es el de vincular)" -Obligatoria)
+}
+
+function Read-OpcionPermisosAndroid {
+    <#
+        La 76. La app, la del ultimo proyecto por defecto (como en la 69), y que
+        hacer: lo que se explica y como se lee salen de lib\android\Permisos.ps1,
+        igual que en el menu del paquete.
+    #>
+    $paquete = Get-AndroidPaqueteDelProyecto
+    Write-Ayuda 'Para probar que hace la app cuando el usuario dice que no (camara, ubicacion, notificaciones...).' $(if ($paquete) { "Intro = $paquete, la del ultimo proyecto." })
+    '-Paquete', (Read-Texto -Prompt 'App' -PorDefecto $paquete -Obligatoria)
+    Write-Host ""
+    foreach ($l in @(Get-AndroidPermisosMenu)) { Write-Host $l -ForegroundColor DarkGray }
+    $el = ConvertFrom-AndroidPermisosEleccion -Texto (Read-Texto -Prompt 'Que hacer')
+    if ($el.Error) { Stop-Pregunta $el.Error }
+    $el.Argumentos
 }
 
 function Initialize-MenuCtrlC {

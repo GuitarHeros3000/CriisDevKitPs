@@ -412,6 +412,19 @@ kit lo explica como puerto o red, no como codigo). Falta, con un movil de verdad
 - En el trabajo: si la Wi-Fi de la empresa deja que se vean el PC y el movil, o hace
   falta el punto de acceso del movil (y que asi funciona).
 
+### 22. Los permisos de la app (opcion 76)
+
+Cubierto por pruebas con mutacion contra un telefono de mentira que contesta como
+Android 14 (`dumpsys package` con sus permisos por usuario, `pm grant`, `revoke` y
+`clear-permission-flags`), y el comando entero contra un adb de mentira. Falta con un
+telefono de verdad:
+
+- El emulador del kit (Android 8): que `dumpsys package` lista los permisos que concede
+  el usuario como espera el kit, y que `-Reiniciar` dice que ese Android no sabe borrar
+  el "no volver a preguntar" (si es asi).
+- Uno de Android 13 o mas: quitar la camara y ver que la app la vuelve a pedir;
+  `-Reiniciar` con uno marcado "no volver a preguntar", y que vuelve a salir el aviso.
+
 
 ## Decisiones tomadas
 
