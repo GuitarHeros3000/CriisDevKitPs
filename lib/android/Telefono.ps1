@@ -100,7 +100,8 @@ function Get-AndroidEmulators {
 function Get-AndroidUsbDevices {
     <#
         Los telefonos de verdad conectados por USB -no los emuladores-, de
-        "adb devices -l": Serie, Estado (device = listo; unauthorized = falta
+        "adb devices -l" (tambien los conectados por Wi-Fi con la 75, que salen
+        igual, con IP:puerto de serie): Serie, Estado (device = listo; unauthorized = falta
         aceptar el aviso en el telefono; offline = conectado pero sin responder)
         y Modelo. Un emulador se reconoce por su serie "emulator-NNNN" y aqui no
         cuenta.
@@ -200,12 +201,14 @@ function Resolve-AndroidDeviceSerie {
     # Con -Usb, o sin ningun emulador abierto: el movil por cable.
     $disp = @(Get-AndroidUsbDevices -Adb $Adb)
     if (-not $Usb -and -not $disp.Count) {
-        return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono: abre el emulador (opcion 65), o conecta un movil por USB con la 'Depuracion por USB' activada."; Usb = $false; Ninguno = $true }
+        return [PSCustomObject]@{ Serie = $null; Motivo = "No hay ningun telefono: abre el emulador (opcion 65), o conecta un movil por USB con la 'Depuracion por USB' activada (o por Wi-Fi: opcion 75)."; Usb = $false; Ninguno = $true }
     }
     $sel = Select-AndroidUsbDevice -Dispositivos $disp -Serie $Serie
     if ($sel.Serie -and -not $Usb) {
         $modelo = @($disp | Where-Object { $_.Serie -eq $sel.Serie })[0].Modelo
-        if (-not $Callado) { Write-Log "No hay ningun emulador abierto: uso el movil por USB $($sel.Serie)$(if ($modelo) { " ($modelo)" })." "INFO" }
+        # Uno por Wi-Fi (75) sale en la misma lista que los de cable.
+        $via = if (Test-AndroidSerieWifi -Serie $sel.Serie) { 'Wi-Fi' } else { 'USB' }
+        if (-not $Callado) { Write-Log "No hay ningun emulador abierto: uso el movil por $via $($sel.Serie)$(if ($modelo) { " ($modelo)" })." "INFO" }
     }
     return [PSCustomObject]@{ Serie = $sel.Serie; Motivo = $sel.Motivo; Usb = [bool]$sel.Serie }
 }

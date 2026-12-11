@@ -34,6 +34,7 @@ foreach ($parteAndroid in @(
     'Compilar.ps1',  # Gradle: compilar, probar, sin red
     'Proyecto.ps1',  # la app del proyecto: su APK, su paquete
     'Telefono.ps1',  # elegir el telefono, adb, capturas
+    'Wifi.ps1',      # un movil por Wi-Fi, sin cable (75)
     'Registro.ps1',  # logcat
     'Ajustes.ps1',   # los ajustes de prueba (68)
     'Informe.ps1',   # el informe para un ticket (64)

@@ -3697,4 +3697,219 @@ public static class AdbTelefono {
     }
 }
 
+Describe "Un movil por Wi-Fi, sin cable (75)" {
+
+    It "que serie es de un movil por Wi-Fi: IP:puerto o el nombre de mDNS; ni USB ni emulador" {
+        foreach ($s in '192.168.1.20:41235', 'adb-R58M123ABC-x._adb-tls-connect._tcp') { "$s=$(Test-AndroidSerieWifi -Serie $s)" | Should Be "$s=True" }
+        foreach ($s in 'emulator-5554', 'R58M123ABC', '') { "$s=$(Test-AndroidSerieWifi -Serie $s)" | Should Be "$s=False" }
+    }
+
+    It "la direccion: IP:puerto valido; con la IP de emparejar, basta el puerto" {
+        ConvertTo-AndroidWifiDireccion -Texto ' 192.168.1.20:41235 ' | Should Be '192.168.1.20:41235'
+        ConvertTo-AndroidWifiDireccion -Texto '41235' -Ip '192.168.1.20' | Should Be '192.168.1.20:41235'
+        foreach ($mal in '41235', '192.168.1.20', '192.168.1.300:5555', '192.168.1.20:70000', '192.168.1.20:0', 'movil:5555', '') {
+            "[$mal]=$(ConvertTo-AndroidWifiDireccion -Texto $mal)" | Should Be "[$mal]="
+        }
+    }
+
+    It "la IP del movil en su Wi-Fi, de lo que dice ip addr; sin Wi-Fi, ninguna" {
+        $wlan = "30: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP`r`n    inet 192.168.1.20/24 brd 192.168.1.255 scope global wlan0`r`n       valid_lft forever preferred_lft forever"
+        Get-AndroidWifiIp -Salida $wlan | Should Be '192.168.1.20'
+        Get-AndroidWifiIp -Salida 'Device "wlan0" does not exist.' | Should BeNullOrEmpty
+        Get-AndroidWifiIp -Salida '    inet 127.0.0.1/8 scope host lo' | Should BeNullOrEmpty
+    }
+
+    It "que paso, de lo que dice adb (que sale con 0 tambien cuando no conecta)" {
+        $casos = [ordered]@{
+            'Successfully paired to 192.168.1.20:37099 [guid=adb-R58M123ABC-x]' = 'emparejado'
+            'connected to 192.168.1.20:41235'                                    = 'conectado'
+            'already connected to 192.168.1.20:41235'                            = 'ya-estaba'
+            "failed to connect to '192.168.1.20:41235': No connection could be made because the target machine actively refused it. (10061)" = 'fallo'
+            'cannot connect to 192.168.1.20:5555: A connection attempt failed (10060)' = 'fallo'
+            'Failed: Wrong password or connection was dropped.'                  = 'fallo'
+            # Tal cual lo dice adb 37 en un Windows en espanol (sin las tildes,
+            # que este archivo va en ASCII), y saliendo con 0.
+            'cannot connect to 127.0.0.1:1: No se puede establecer una conexion ya que el equipo de destino denego expresamente dicha conexion. (10061)' = 'fallo'
+            "error: protocol fault (couldn't read status message): No error"    = 'fallo'
+        }
+        foreach ($k in $casos.Keys) { "$k => $(Get-AdbWifiResultado -Salida $k)" | Should Be "$k => $($casos[$k])" }
+    }
+
+    It "por que no conecta, en claro: el codigo, el puerto o la red (tambien con Windows en espanol)" {
+        Get-AndroidWifiPista -Salida 'Failed: Wrong password or connection was dropped.' | Should Match 'El codigo no vale'
+        # adb pair cuando nadie contesta en el puerto de vincular: no es el codigo.
+        Get-AndroidWifiPista -Salida "error: protocol fault (couldn't read status message): No error" | Should Match 'No llega al puerto de vincular'
+        Get-AndroidWifiPista -Salida "failed to connect to '192.168.1.20:5555': ... actively refused it. (10061)" | Should Match "no escucha en ese puerto.*no el de vincular"
+        Get-AndroidWifiPista -Salida 'cannot connect to 127.0.0.1:1: No se puede establecer una conexion ya que el equipo de destino denego expresamente dicha conexion. (10061)' | Should Match 'no escucha en ese puerto'
+        Get-AndroidWifiPista -Salida 'cannot connect to 192.168.1.20:5555: A connection attempt failed ... (10060)' | Should Match 'misma red.*punto de acceso'
+        Get-AndroidWifiPista -Salida 'algo raro' | Should BeNullOrEmpty
+    }
+
+    It "la ultima direccion: se apunta, se lee, y una que no lo es no vale" {
+        $f = Join-Path $RaizTmp 'wifi\android-wifi.txt'
+        Get-AndroidWifiUltima -Archivo $f | Should BeNullOrEmpty
+        Set-AndroidWifiUltima -Direccion '192.168.1.20:41235' -Archivo $f
+        Get-AndroidWifiUltima -Archivo $f | Should Be '192.168.1.20:41235'
+        [IO.File]::WriteAllText($f, 'basura')
+        Get-AndroidWifiUltima -Archivo $f | Should BeNullOrEmpty
+    }
+
+    It "lo que se elige en el menu (el del kit y el del paquete leen lo mismo)" {
+        ((Get-AndroidWifiMenu) -join "`n") | Should Not Match 'Volver a conectar'
+        ((Get-AndroidWifiMenu -Ultima '192.168.1.20:41235') -join "`n") | Should Match '3  Volver a conectar a 192\.168\.1\.20:41235'
+        $el = { param($t, $u) $r = ConvertFrom-AndroidWifiEleccion -Texto $t -Ultima $u; "$($r.Accion)|$($r.Argumentos -join ' ')|$($r.Error)" }
+        & $el '' $null | Should Be 'ver||'
+        & $el '1' $null | Should Be 'emparejar||'
+        & $el ' 2 ' $null | Should Be 'usb|-DesdeUsb|'
+        & $el 'D' $null | Should Be 'desconectar|-Desconectar|'
+        & $el '3' '192.168.1.20:41235' | Should Be 'ultima|-Conectar 192.168.1.20:41235|'
+        & $el '3' $null | Should Be "||'3' no es ninguna: 1, 2, d o Intro."
+        & $el 'x' '192.168.1.20:41235' | Should Be "||'x' no es ninguna: 1, 2, 3, d o Intro."
+    }
+
+    Context "sin emulador abierto, el movil por Wi-Fi como uno por USB" {
+        Mock Write-Log { }
+        Mock Get-AndroidEmulators { @() }
+        Mock Get-AndroidUsbDevices { @([PSCustomObject]@{ Serie = '192.168.1.20:41235'; Estado = 'device'; Modelo = 'Pixel 7' }) }
+
+        It "lo elige, y dice que es por Wi-Fi" {
+            $r = Resolve-AndroidDeviceSerie -Adb 'adb' -AvdHome 'C:\kit\avd'
+            "$($r.Serie)|$($r.Usb)" | Should Be '192.168.1.20:41235|True'
+            Assert-MockCalled Write-Log -Scope It -Times 1 -Exactly -ParameterFilter { $Message -eq 'No hay ningun emulador abierto: uso el movil por Wi-Fi 192.168.1.20:41235 (Pixel 7).' }
+        }
+    }
+
+    Context "el comando de verdad, con un movil de mentira" {
+        # Un adb de mentira que hace de movil por Wi-Fi: empareja con el codigo
+        # 123456, conecta al puerto de ADB_FALSO_PUERTO, recuerda lo conectado en
+        # un archivo y apunta cada llamada. Con ADB_FALSO_USB=1, ademas hay uno
+        # por cable que esta en la Wi-Fi 192.168.1.20. Como en el de traer
+        # archivos: SDK externo en un %LOCALAPPDATA% de prueba, comando entero en
+        # otro proceso.
+        $base = Join-Path $RaizTmp ('wifi-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        $sdk = Join-Path $base 'sdk'
+        foreach ($d in 'platform-tools', 'platforms') { New-Item -ItemType Directory -Path (Join-Path $sdk $d) -Force | Out-Null }
+        Add-Type -OutputAssembly (Join-Path $sdk 'platform-tools\adb.exe') -OutputType ConsoleApplication -TypeDefinition @'
+using System; using System.IO; using System.Collections.Generic;
+public static class AdbWifi {
+    public static int Main(string[] a) {
+        string est = Environment.GetEnvironmentVariable("ADB_FALSO_ESTADO");
+        File.AppendAllText(Environment.GetEnvironmentVariable("ADB_FALSO_LOG"), string.Join(" ", a) + "\r\n");
+        var con = new List<string>();
+        if (File.Exists(est)) foreach (var x in File.ReadAllLines(est)) if (x.Length > 0) con.Add(x);
+        var l = new List<string>(a);
+        string serie = null;
+        if (l.Count >= 2 && l[0] == "-s") { serie = l[1]; l.RemoveRange(0, 2); }
+        string cmd = l.Count > 0 ? l[0] : "";
+        string ok = Environment.GetEnvironmentVariable("ADB_FALSO_PUERTO");
+        if (cmd == "devices") {
+            Console.WriteLine("List of devices attached");
+            if (Environment.GetEnvironmentVariable("ADB_FALSO_USB") == "1") Console.WriteLine("R58M123ABC             device usb:1-1 product:x model:Pixel_7 device:x transport_id:1");
+            foreach (var c in con) Console.WriteLine(c + "     device product:x model:Pixel_7 device:x transport_id:2");
+            return 0;
+        }
+        if (cmd == "pair") {
+            if (l.Count >= 3 && l[2] == "123456") { Console.WriteLine("Successfully paired to " + l[1] + " [guid=adb-R58M123ABC-x]"); return 0; }
+            Console.WriteLine("Failed: Wrong password or connection was dropped."); return 1;
+        }
+        if (cmd == "connect") {
+            string d = l[1];
+            if (!d.EndsWith(":" + ok)) { Console.WriteLine("failed to connect to '" + d + "': No connection could be made because the target machine actively refused it. (10061)"); return 1; }
+            if (con.Contains(d)) { Console.WriteLine("already connected to " + d); return 0; }
+            con.Add(d); File.WriteAllLines(est, con.ToArray()); Console.WriteLine("connected to " + d); return 0;
+        }
+        if (cmd == "disconnect") {
+            if (l.Count >= 2) { con.Remove(l[1]); Console.WriteLine("disconnected " + l[1]); } else { con.Clear(); Console.WriteLine("disconnected everything"); }
+            File.WriteAllLines(est, con.ToArray()); return 0;
+        }
+        if (cmd == "tcpip") { Console.WriteLine("restarting in TCP mode port: " + l[1]); return 0; }
+        if (cmd == "shell" && serie == "R58M123ABC" && string.Join(" ", l).Contains("wlan0")) {
+            Console.WriteLine("30: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500");
+            Console.WriteLine("    inet 192.168.1.20/24 brd 192.168.1.255 scope global wlan0");
+            return 0;
+        }
+        return 1;
+    }
+}
+'@
+        $lad = Join-Path $base 'lad'
+        New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-sdk-externo.txt'), $sdk)
+        $estado = Join-Path $base 'conectados.txt'
+        $log = Join-Path $base 'llamadas.txt'
+
+        function Wifi { param([string[]]$A = @(), [string]$Puerto = '41235', [switch]$ConUsb, [switch]$Limpio)
+            if ($Limpio) { Remove-Item -LiteralPath $estado, $log, (Join-Path $lad 'CriisDevKit\android-wifi.txt') -ErrorAction SilentlyContinue }
+            $nombres = 'LOCALAPPDATA', 'ADB_FALSO_ESTADO', 'ADB_FALSO_LOG', 'ADB_FALSO_PUERTO', 'ADB_FALSO_USB'
+            $antes = @{}; foreach ($n in $nombres) { $antes[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
+            try {
+                $env:LOCALAPPDATA = $lad; $env:ADB_FALSO_ESTADO = $estado; $env:ADB_FALSO_LOG = $log; $env:ADB_FALSO_PUERTO = $Puerto
+                $env:ADB_FALSO_USB = $(if ($ConUsb) { '1' } else { '0' }); $env:CRIISDEVKIT_NOLOG = '1'
+                $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-AndroidWifi.ps1') @A 2>&1 | Out-String
+                $codigo = $LASTEXITCODE
+            }
+            finally { foreach ($n in $nombres) { [Environment]::SetEnvironmentVariable($n, $antes[$n], 'Process') } }
+            [PSCustomObject]@{ Codigo = $codigo; Salida = $o; Llamadas = @(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }) }
+        }
+
+        It "Android 11 o mas: empareja con el codigo, conecta con solo el puerto, y lo recuerda" {
+            $r = Wifi -Limpio -A @('-Emparejar', '192.168.1.20:37099', '-Codigo', '123456', '-Conectar', '41235')
+            $r.Codigo | Should Be 0
+            $r.Salida | Should Match 'Emparejado'
+            $r.Salida | Should Match 'Conectado: 192\.168\.1\.20:41235 \(Pixel 7\)'
+            ($r.Llamadas -contains 'pair 192.168.1.20:37099 123456') | Should Be $true
+            ($r.Llamadas -contains 'connect 192.168.1.20:41235') | Should Be $true
+            [IO.File]::ReadAllText((Join-Path $lad 'CriisDevKit\android-wifi.txt')) | Should Be '192.168.1.20:41235'
+            # Sin nada: lo dice conectado.
+            (Wifi).Salida | Should Match '192\.168\.1\.20:41235\s+device\s+\(Pixel 7\)'
+        }
+        It "con el codigo mal, no conecta y dice por que" {
+            $r = Wifi -Limpio -A @('-Emparejar', '192.168.1.20:37099', '-Codigo', '654321', '-Conectar', '41235')
+            $r.Codigo | Should Be 1
+            $r.Salida | Should Match 'No se pudo emparejar'
+            $r.Salida | Should Match 'El codigo no vale'
+            @($r.Llamadas | Where-Object { $_ -like 'connect *' }).Count | Should Be 0
+        }
+        It "con el puerto de vincular en vez del de conectar, lo dice" {
+            $r = Wifi -Limpio -A @('-Conectar', '192.168.1.20:37099')
+            $r.Codigo | Should Be 1
+            $r.Salida | Should Match 'No se pudo conectar con 192\.168\.1\.20:37099'
+            $r.Salida | Should Match 'no escucha en ese puerto'
+            Test-Path -LiteralPath (Join-Path $lad 'CriisDevKit\android-wifi.txt') | Should Be $false
+        }
+        It "lo que no es una direccion o falta el codigo: lo dice antes de llamar a adb" {
+            $r = Wifi -Limpio -A @('-Emparejar', 'movil', '-Codigo', '123456')
+            "$($r.Codigo)|$(@($r.Llamadas | Where-Object { $_ -like 'pair*' }).Count)" | Should Be '1|0'
+            $r.Salida | Should Match "'movil' no es una direccion IP:puerto"
+            $r = Wifi -Limpio -A @('-Emparejar', '192.168.1.20:37099')
+            $r.Codigo | Should Be 1
+            $r.Salida | Should Match 'Falta el codigo de 6 cifras'
+        }
+        It "con el cable una vez: tcpip, su IP de la Wi-Fi, y conecta" {
+            # Con otro ya conectado por Wi-Fi: el del cable es el unico que se puede
+            # pasar a Wi-Fi, no son "varios".
+            Wifi -Limpio -A @('-Conectar', '192.168.1.30:41235') | Out-Null
+            $r = Wifi -ConUsb -Puerto '5555' -A @('-DesdeUsb')
+            $r.Codigo | Should Be 0
+            ($r.Llamadas -contains '-s R58M123ABC tcpip 5555') | Should Be $true
+            ($r.Llamadas -contains 'connect 192.168.1.20:5555') | Should Be $true
+            $r.Salida | Should Match 'Ya puedes quitar el cable'
+            # Sin cable no hay a quien pasar a Wi-Fi.
+            $r = Wifi -Limpio -A @('-DesdeUsb')
+            $r.Codigo | Should Be 1
+            $r.Salida | Should Match 'No hay ningun telefono por USB'
+        }
+        It "desconectar: los que haya por Wi-Fi, y despues no queda ninguno" {
+            Wifi -Limpio -A @('-Conectar', '192.168.1.20:41235') | Out-Null
+            $r = Wifi -A @('-Desconectar')
+            $r.Codigo | Should Be 0
+            $r.Salida | Should Match 'Desconectado: 192\.168\.1\.20:41235'
+            $r = Wifi
+            $r.Salida | Should Match 'No hay ningun movil conectado por Wi-Fi'
+            # Y ofrece volver a la de la ultima vez.
+            $r.Salida | Should Match 'La ultima vez:.*-Conectar 192\.168\.1\.20:41235'
+        }
+    }
+}
+
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

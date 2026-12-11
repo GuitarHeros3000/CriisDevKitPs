@@ -398,6 +398,20 @@ contra un `php.exe` de mentira. Aqui no habia PHP instalado: falta verlo con Com
 verdad, en un proyecto con un `composer.lock` que tenga alguna dependencia vulnerable
 (p. ej. una version vieja de `symfony/http-kernel`), y en el trabajo, por el proxy.
 
+### 21. Un movil por Wi-Fi (opcion 75)
+
+Cubierto por pruebas con mutacion, y el comando entero contra un adb de mentira que
+finge el movil (emparejar con codigo, conectar, `tcpip`, su IP, desconectar). Con el
+adb 37 de verdad, contra un puerto cerrado de 127.0.0.1: `connect` sale con 0 y su
+error llega en espanol (se reconoce por el 10061), y `pair` dice "protocol fault" (el
+kit lo explica como puerto o red, no como codigo). Falta, con un movil de verdad:
+
+- Android 11 o mas: emparejar con el codigo y conectar; que despues el registro (63) o
+  la 60 con `-Usb` lo usan; y que no salta ningun aviso del firewall.
+- Un Android 10 o anterior con `-DesdeUsb`, y quitar el cable despues.
+- En el trabajo: si la Wi-Fi de la empresa deja que se vean el PC y el movil, o hace
+  falta el punto de acceso del movil (y que asi funciona).
+
 
 ## Decisiones tomadas
 

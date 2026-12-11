@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 60 comandos y nadie se los sabe de memoria. Esto los reune por
+    El kit tiene 61 comandos y nadie se los sabe de memoria. Esto los reune por
     grupos, en una pantalla que ademas dice QUE HAY INSTALADO, que es la
     pregunta con la que uno llega. Una letra abre su grupo; un numero va directo
     a su opcion desde cualquier pantalla; la t las ensena todas.
@@ -58,7 +58,7 @@ function Get-Grupos {
     <#
         Los grupos del menu, en el orden en que salen en la pantalla principal:
         la letra que abre cada uno, su nombre y de que va, en una linea. Las
-        opciones de un grupo llevan numeros seguidos (Android del 60 al 74, PHP
+        opciones de un grupo llevan numeros seguidos (Android del 60 al 75, PHP
         del 80 al 91...): el rango que se ensena al lado dice donde esta cada
         cosa sin abrirlo.
     #>
@@ -251,6 +251,9 @@ function Get-Opciones {
         '-Apk', (Read-Ruta -Prompt 'Ruta de la APK' -PorDefecto $(if ($hecha) { $hecha.FullName }) -Obligatoria)
     }
     $ops += Nueva 74 'ANDROID' 'APK y Gradle' 'Limpiar la cache de Gradle'              'Clear-AndroidGradle.bat'   'gradle cache'
+    # La 75 en su seccion, al final: la pantalla va por numero, y asi las que
+    # habia no cambian de numero.
+    $ops += Nueva 75 'ANDROID' 'Movil de verdad' 'Conectar un movil por Wi-Fi'          'Start-AndroidWifi.bat'     'wifi inalambrico wireless sin cable adb pair connect tcpip' { Read-OpcionWifiAndroid }
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini). Las de proyecto
@@ -814,6 +817,25 @@ function Read-OpcionAjustesAndroid {
     $el.Argumentos
     if ($el.PideIdioma) { '-Idioma', (Read-Texto -Prompt "Idioma (p. ej. ar, en-US, fr; 'sistema' = el del telefono)" -Obligatoria) }
     if ($el.PideUbicacion) { '-Ubicacion', (Read-Texto -Prompt "Ubicacion: latitud,longitud con punto (p. ej. 19.4326,-99.1332; 'fabrica' = la del emulador)" -Obligatoria) }
+}
+
+function Read-OpcionWifiAndroid {
+    <#
+        La 75. Lo que se puede hacer y como se lee lo elegido salen de
+        lib\android\Wifi.ps1 (Get-AndroidWifiMenu, ConvertFrom-AndroidWifiEleccion),
+        los mismos que usa el menu del paquete. Con codigo, pregunta ademas la
+        direccion de vincular, el codigo y el puerto de conectar.
+    #>
+    $ultima = Get-AndroidWifiUltima
+    Write-Ayuda 'Un movil de verdad sin cable: el PC y el movil en la misma red (si la Wi-Fi de la empresa no deja,' 'conecta el PC al punto de acceso del movil). Despues, las opciones del telefono lo usan como uno por USB.'
+    foreach ($l in @(Get-AndroidWifiMenu -Ultima $ultima)) { Write-Host $l -ForegroundColor DarkGray }
+    $el = ConvertFrom-AndroidWifiEleccion -Texto (Read-Texto -Prompt 'Elige') -Ultima $ultima
+    if ($el.Error) { Stop-Pregunta $el.Error }
+    if ($el.Accion -ne 'emparejar') { return $el.Argumentos }
+    Write-Ayuda 'En el movil: Opciones de desarrollador > Depuracion inalambrica > Vincular dispositivo con codigo.'
+    '-Emparejar', (Read-Texto -Prompt 'IP y puerto que pone ahi (p. ej. 192.168.1.20:37099)' -Obligatoria)
+    '-Codigo', (Read-Texto -Prompt 'Codigo de 6 cifras' -Obligatoria)
+    '-Conectar', (Read-Texto -Prompt "Puerto de 'Direccion IP y puerto' (arriba en Depuracion inalambrica; no es el de vincular)" -Obligatoria)
 }
 
 function Initialize-MenuCtrlC {

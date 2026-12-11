@@ -60,6 +60,7 @@ $tal = [ordered]@{
     'scripts\start\Start-AndroidLink.ps1'     = 'scripts\start\Start-AndroidLink.ps1'
     'scripts\start\Start-AndroidPull.ps1'     = 'scripts\start\Start-AndroidPull.ps1'
     'scripts\start\Start-AndroidSign.ps1'     = 'scripts\start\Start-AndroidSign.ps1'
+    'scripts\start\Start-AndroidWifi.ps1'     = 'scripts\start\Start-AndroidWifi.ps1'
     'scripts\setup\Setup-AndroidEnv.ps1'      = 'scripts\setup\Setup-AndroidEnv.ps1'
     'scripts\setup\Setup-JavaEnv.ps1'         = 'scripts\setup\Setup-JavaEnv.ps1'
     'bin\start\Start-AndroidApp.bat'          = 'bin\start\Start-AndroidApp.bat'
@@ -74,6 +75,7 @@ $tal = [ordered]@{
     'bin\start\Start-AndroidLink.bat'         = 'bin\start\Start-AndroidLink.bat'
     'bin\start\Start-AndroidPull.bat'         = 'bin\start\Start-AndroidPull.bat'
     'bin\start\Start-AndroidSign.bat'         = 'bin\start\Start-AndroidSign.bat'
+    'bin\start\Start-AndroidWifi.bat'         = 'bin\start\Start-AndroidWifi.bat'
 }
 
 # Lo que dicen los scripts del kit completo y en el paquete es otra cosa: un
@@ -95,6 +97,7 @@ $cambios = [ordered]@{
     'abre el emulador (opcion 65)'                         = 'abre el emulador (Android.bat, opcion 2)'
     'al compilar y abrir una app (opcion 60)'              = 'al compilar y abrir una app (Android.bat, opcion 1)'
     '(opcion 68, r)'                                       = '(Android.bat, opcion 12, r)'
+    '(o por Wi-Fi: opcion 75)'                             = '(o por Wi-Fi: Android.bat, opcion 17)'
 }
 
 function Read-Ast {

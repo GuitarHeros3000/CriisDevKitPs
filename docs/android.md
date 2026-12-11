@@ -725,6 +725,40 @@ arreglarlo (conectar, activar la depuracion, autorizar). Comprobada aqui la dete
 sobre un telefono real conectado; instalar y depurar van por el mismo camino que el
 emulador. Lo que requiere el equipo del trabajo es que ahi se permita usar el USB.
 
+### Por Wi-Fi, sin cable (75)
+
+Menu, opcion **75**, o `Start-AndroidWifi.bat`. Si el USB esta bloqueado en el equipo
+del trabajo, o simplemente para no tener el movil atado al cable. El PC y el movil
+tienen que estar **en la misma red**; si la Wi-Fi de la empresa no deja que los equipos
+se vean entre si (pasa a menudo), conecta el PC al **punto de acceso del movil**.
+
+```powershell
+.\bin\start\Start-AndroidWifi.bat -Emparejar 192.168.1.20:37099 -Codigo 123456 -Conectar 41235
+.\bin\start\Start-AndroidWifi.bat -Conectar 192.168.1.20:41235      ya emparejado, o la ultima vez
+.\bin\start\Start-AndroidWifi.bat -DesdeUsb                         con el cable una vez
+.\bin\start\Start-AndroidWifi.bat                                   cuales hay conectados
+.\bin\start\Start-AndroidWifi.bat -Desconectar
+```
+
+- **Android 11 o mas, sin cable.** En el movil: Opciones de desarrollador > *Depuracion
+  inalambrica* > *Vincular dispositivo con codigo*. Ahi salen una IP con su puerto y un
+  codigo de 6 cifras: son `-Emparejar` y `-Codigo`. El puerto de **conectar** es otro:
+  el de *Direccion IP y puerto*, arriba en la pantalla de Depuracion inalambrica (con
+  `-Emparejar`, basta el puerto). Emparejar se hace una vez por PC; despues basta
+  `-Conectar`, aunque ese puerto cambia cada vez que se activa la depuracion inalambrica.
+- **Cualquier Android, con el cable una vez** (`-DesdeUsb`): lo pone a escuchar por la
+  red (`adb tcpip 5555`), lee su IP de la Wi-Fi y se conecta. Despues se puede quitar el
+  cable, hasta que el movil se reinicie.
+- Recuerda la ultima direccion: el menu la ofrece como `3` para volver a conectar.
+- Si no conecta, dice por que en claro: el codigo caducado, el puerto de vincular en vez
+  del de conectar, o que no llega a la red del movil.
+
+Conectado, sale en `adb devices` como `192.168.1.20:41235` y **todas las opciones del
+telefono lo usan igual que a uno por cable**: solo, si no hay emulador abierto (y lo
+avisan: "uso el movil por Wi-Fi..."), o con `-Usb` si lo hay. Solo salen conexiones
+del PC hacia el movil: no se abre ningun puerto en el PC y no salta el firewall (adb
+sigue sin buscar telefonos por la red, `ADB_MDNS=0`).
+
 ### Por que es ligero
 
 El telefono virtual que crea el kit esta pensado para un equipo justo de recursos:

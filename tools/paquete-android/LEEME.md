@@ -41,6 +41,7 @@ Doble clic en **`Android.bat`**:
    14  Abrir un enlace en la app (deep link)
    15  Traer un archivo del telefono (o shell)
    16  Firmar una APK
+   17  Conectar un movil por Wi-Fi (sin cable)
 ```
 
 **La primera vez**, opcion **1** y la carpeta del proyecto (la que tiene
@@ -155,6 +156,14 @@ pregunta "Permitir depuracion por USB": acepta. Depende de que tu equipo deje us
 USB. Las opciones que usan el telefono ya abierto (3, 7, 8 y de la 12 a la 15), si no
 hay ningun telefono virtual abierto, usan el movil conectado sin que se lo digas, y lo
 avisan.
+
+**Sin cable (Wi-Fi), opcion 17:** el PC y el movil en la misma red (si la Wi-Fi de la
+empresa no deja que se vean, conecta el PC al punto de acceso del movil). Con Android 11
+o mas: en el movil, Opciones de desarrollador > *Depuracion inalambrica* > *Vincular
+dispositivo con codigo*, y das la IP y el puerto que pone ahi, el codigo, y el puerto
+de *Direccion IP y puerto* de esa pantalla. Con cualquier Android: el cable una vez, y
+la opcion 17 lo pasa a Wi-Fi (despues se quita, hasta que el movil se reinicie).
+Conectado, las opciones lo usan igual que si fuera por cable.
 
 ## Los avisos de la ventana negra
 

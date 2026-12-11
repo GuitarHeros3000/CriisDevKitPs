@@ -88,7 +88,7 @@ Describe "Menu: las pantallas" {
         $t = Get-MenuTexto (Get-PantallaMenu -Opciones $Ops -Grupos $Grupos -Estado $estado)
         $t | Should Match 'Instalado: python 3\.12'
         $t | Should Match '(?m)^     0  Empezar en un equipo nuevo$'
-        $t | Should Match '(?m)^     a  Android +la app.* 60-74$'
+        $t | Should Match '(?m)^     a  Android +la app.* 60-75$'
         $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-91$'
         $t | Should Match '(?m)^     i  Instalar +Python, Java, Node y 6 mas +1-9$'
         $t | Should Not Match 'Compilar y probar una app'
@@ -317,13 +317,17 @@ public static class EcoMenu { public static void Main(string[] a) {
         # equipo de quien pasa las pruebas (lo de sin telefono, mas abajo).
         Mock Test-FaltaTelefono { $false }
 
-        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid)
+        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid, [string]$UltimoWifi)
             $script:Respuestas = @($Contesta); $script:Avisos = @(); $script:BatPedido = $null; $script:Linea = $null
             Remove-Item -LiteralPath $ecoArch -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $lad -Recurse -Force -ErrorAction SilentlyContinue
             if ($UltimoAndroid) {
                 New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
                 [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-proyecto.txt'), $UltimoAndroid)
+            }
+            if ($UltimoWifi) {
+                New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-wifi.txt'), $UltimoWifi)
             }
             $op = @($Ops | Where-Object { $_.Num -eq $Num })[0]
             $antes = $env:LOCALAPPDATA
@@ -422,6 +426,13 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 73; R = @('');               E = 'CANCELA' }
             @{ N = 73; R = @('C:\r.apk');       E = '-Apk|C:\r.apk' }
             @{ N = 74 }
+            @{ N = 75; R = @('') }
+            @{ N = 75; R = @('1', '192.168.1.20:37099', '123456', '41235'); E = '-Emparejar|192.168.1.20:37099|-Codigo|123456|-Conectar|41235' }
+            @{ N = 75; R = @('1', '');          E = 'CANCELA' }
+            @{ N = 75; R = @('2');              E = '-DesdeUsb' }
+            @{ N = 75; R = @('D');              E = '-Desconectar' }
+            @{ N = 75; R = @('3');              E = 'CANCELA'; Aviso = "'3' no es ninguna: 1, 2, d o Intro" }
+            @{ N = 75; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna" }
             @{ N = 80 }
             @{ N = 81 }
             @{ N = 82; R = @('', '') }
@@ -486,6 +497,13 @@ public static class EcoMenu { public static void Main(string[] a) {
             (Opcion -Num 73 -Contesta @('') -UltimoAndroid $proy).Args | Should Be "-Apk|$release"
             Remove-Item -LiteralPath $release
             (Opcion -Num 73 -Contesta @('') -UltimoAndroid $proy).Corrio | Should Be $false
+        }
+
+        # Con una conexion de antes, la 75 la ofrece como 3 (y la dice en la lista).
+        It "la 75 ofrece volver a conectar a la ultima direccion" {
+            (Opcion -Num 75 -Contesta @('3') -UltimoWifi '192.168.1.20:41235').Args | Should Be '-Conectar|192.168.1.20:41235'
+            # Una que no es una direccion (el archivo tocado a mano) no se ofrece.
+            (Opcion -Num 75 -Contesta @('3') -UltimoWifi 'basura').Corrio | Should Be $false
         }
 
         # La r: lo de la ultima vez, sin preguntar nada (ni una respuesta mas).
