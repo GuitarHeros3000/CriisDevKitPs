@@ -2985,6 +2985,57 @@ Describe "Traducir los errores de Gradle" {
     }
 }
 
+Describe "Compilar mas rapido: cache de compilacion y modulos en paralelo" {
+
+    # Ni el gradle.properties de verdad del usuario ni su GRADLE_USER_HOME: uno
+    # de prueba, y se deja como estaba.
+    $casa = Join-Path $RaizTmp 'gradle-casa'
+    New-Item -ItemType Directory -Path $casa -Force | Out-Null
+    $antes = $env:GRADLE_USER_HOME
+    AfterEach { $env:GRADLE_USER_HOME = $antes; Remove-Item -LiteralPath (Join-Path $casa 'gradle.properties') -ErrorAction SilentlyContinue }
+
+    function NuevoProy { param([string]$Props)
+        $p = Join-Path $RaizTmp ('acel-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        if ($null -ne $Props) { [IO.File]::WriteAllText((Join-Path $p 'gradle.properties'), $Props) }
+        return $p
+    }
+    function Acel { param($P) (Get-AndroidGradleAceleracion -Proyecto $P -GradleHome $casa) -join ' ' }
+
+    It "sin nada que lo diga: las dos" {
+        Acel (NuevoProy $null) | Should Be '--build-cache --parallel'
+        Acel (NuevoProy "android.useAndroidX=true`norg.gradle.jvmargs=-Xmx2g`n") | Should Be '--build-cache --parallel'
+    }
+    It "si el gradle.properties del proyecto ya lo decide (a true o a false, con = : o espacio), se respeta" {
+        Acel (NuevoProy "org.gradle.caching=false`n") | Should Be '--parallel'
+        Acel (NuevoProy "  org.gradle.parallel = true`r`n") | Should Be '--build-cache'
+        Acel (NuevoProy "org.gradle.caching: true`norg.gradle.parallel false`n") | Should Be ''
+    }
+    It "los comentarios y las claves que solo empiezan igual no cuentan" {
+        Acel (NuevoProy "# org.gradle.caching=false`n!org.gradle.parallel=false`n") | Should Be '--build-cache --parallel'
+        Acel (NuevoProy "org.gradle.caching.debug=true`norg.gradle.parallelism=2`n") | Should Be '--build-cache --parallel'
+    }
+    It "el gradle.properties del usuario tambien manda; por defecto, el de GRADLE_USER_HOME" {
+        [IO.File]::WriteAllText((Join-Path $casa 'gradle.properties'), "org.gradle.parallel=false`n")
+        Acel (NuevoProy $null) | Should Be '--build-cache'
+        $env:GRADLE_USER_HOME = $casa
+        (Get-AndroidGradleAceleracion -Proyecto (NuevoProy $null)) -join ' ' | Should Be '--build-cache'
+    }
+
+    # Que llegue de verdad a Gradle: un gradlew falso que escupe sus argumentos.
+    It "compilar se los pasa a gradlew, despues de la tarea; y con --offline tambien" {
+        $env:GRADLE_USER_HOME = $casa
+        $p = NuevoProy "org.gradle.caching=true`n"
+        [IO.File]::WriteAllText((Join-Path $p 'gradlew.bat'), "@echo off`r`necho ARGUMENTOS: %*`r`nexit /b 0`r`n")
+        Mock Write-Host { }
+        (Invoke-AndroidBuild -Proyecto $p -Jdk 'C:\no-hace-falta' -Sdk 'C:\no-hace-falta').Salida | Should Match 'ARGUMENTOS: assembleDebug --console=plain --parallel$'
+        Remove-Item -LiteralPath (Join-Path $p 'gradle.properties')
+        (Invoke-AndroidBuild -Proyecto $p -Jdk 'C:\no-hace-falta' -Sdk 'C:\no-hace-falta' -Tarea 'testDebugUnitTest' -Offline).Salida |
+            Should Match 'ARGUMENTOS: testDebugUnitTest --console=plain --build-cache --parallel --offline$'
+    }
+    $env:GRADLE_USER_HOME = $antes
+}
+
 Describe "El modo rapido (daemon de Gradle)" {
 
     It "Get-AndroidGradleOpts: sin daemon por defecto, con daemon si se pide, y el resto igual" {

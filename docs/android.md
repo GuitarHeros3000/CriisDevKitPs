@@ -91,6 +91,20 @@ que decide que se baja.
   distintas). La nota se guarda en `%LOCALAPPDATA%\CriisDevKit\android-gradle-offline.txt`
   y la opcion 74 la borra con la cache.
 
+**Lo ya compilado no se vuelve a compilar.** Compilar (60, 61 y las pruebas, 62) va con
+la **cache de compilacion** de Gradle (`--build-cache`): lo que ya se compilo una vez
+con el mismo codigo se reutiliza aunque limpies el proyecto (`build\`) o cambies de
+rama y vuelvas. Y con los **modulos en paralelo** (`--parallel`), sin pasar del tope de
+2 procesos y 1,5 GB, asi que no gasta mas memoria. Comprobado con Gradle 5.1 y 9.9 de
+verdad: tras limpiar, la compilacion sale de la cache (`FROM-CACHE`) en vez de rehacerse.
+
+- La cache vive en `~/.gradle/caches/build-cache-1` y Gradle borra sola lo que lleva
+  7 dias sin usarse. La opcion 74 la vacia con lo demas.
+- Si el `gradle.properties` del proyecto (o el tuyo, en `~/.gradle`) ya dice algo de
+  `org.gradle.caching` u `org.gradle.parallel`, a `true` o a `false`, manda el: el kit no
+  pone la suya. Para apagar la cache en un proyecto que se lleve mal con ella:
+  `org.gradle.caching=false` en su `gradle.properties`.
+
 Desde una consola es lo mismo:
 
 ```powershell
