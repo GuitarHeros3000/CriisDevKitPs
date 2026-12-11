@@ -421,10 +421,41 @@ function Get-GradleErrorLocations {
     return @($sitios | Select-Object -Unique | Select-Object -First $Max)
 }
 
+function Get-AndroidGradleAceleracion {
+    <#
+        Lo que se le anade a gradlew al compilar para que tarde menos:
+          --build-cache  reutiliza lo ya compilado (en la cache de Gradle del
+                         usuario, que Gradle limpia sola) aunque se limpie el
+                         proyecto o se cambie de rama y se vuelva;
+          --parallel     compila los modulos a la vez. Como mucho los 2 procesos
+                         de org.gradle.workers.max (AndroidGradleOptsBase), asi
+                         que no sube el tope de memoria.
+
+        Solo los que no decida ya un gradle.properties, el del proyecto o el del
+        usuario (-GradleHome: GRADLE_USER_HOME o %USERPROFILE%\.gradle), con
+        org.gradle.caching u org.gradle.parallel, a true o a false: una opcion de
+        la linea de comandos los pisaria, y quien los apaga sabra por que. Los
+        dos existen en todos los Gradle que pide un AGP del kit (3.2 o mas).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$GradleHome)
+    if (-not $GradleHome) { $GradleHome = $(if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $env:USERPROFILE '.gradle' }) }
+    $texto = ''
+    foreach ($f in @((Join-Path $Proyecto 'gradle.properties'), (Join-Path $GradleHome 'gradle.properties'))) {
+        if (Test-Path -LiteralPath $f -PathType Leaf) { $texto += [IO.File]::ReadAllText($f) + "`n" }
+    }
+    # Un .properties admite "clave=valor", "clave: valor" y "clave valor"; las
+    # lineas que empiezan por # o ! son comentarios.
+    $a = @()
+    if ($texto -notmatch '(?m)^[ \t]*org\.gradle\.caching[ \t]*[=: \t]') { $a += '--build-cache' }
+    if ($texto -notmatch '(?m)^[ \t]*org\.gradle\.parallel[ \t]*[=: \t]') { $a += '--parallel' }
+    return $a
+}
+
 function Invoke-AndroidBuild {
     <#
         Compila con Invoke-AndroidGradle, ensenando la salida segun sale pero
-        sin el ruido de Select-GradleLine. Devuelve Ok, Codigo, Certificado (si
+        sin el ruido de Select-GradleLine, y con la cache de compilacion y los
+        modulos en paralelo (Get-AndroidGradleAceleracion). Devuelve Ok, Codigo, Certificado (si
         fallo por el certificado de la red de la empresa) y Salida (lo que se
         mostro, para traducir el error con Get-GradleErrorHint), o $null si el
         proyecto no trae gradlew.bat.
@@ -440,7 +471,7 @@ function Invoke-AndroidBuild {
 
     $estado = @{ EnTraza = $false; Avisado = $false; Certificado = $false }
     $lineas = New-Object System.Collections.Generic.List[string]
-    $argumentos = @($Tarea, '--console=plain')
+    $argumentos = @($Tarea, '--console=plain') + @(Get-AndroidGradleAceleracion -Proyecto $Proyecto)
     if ($Offline) { $argumentos += '--offline' }
     $codigo = Invoke-AndroidGradle -Proyecto $Proyecto -Jdk $Jdk -Sdk $Sdk -ConDaemon:$ConDaemon -Argumentos $argumentos -Linea {
         param($l)

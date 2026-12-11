@@ -12,7 +12,9 @@
          descarga nada, ni lee nada de internet.
       3. Compila (gradlew assembleDebug), sin el ruido que sueltan los
          proyectos antiguos y sin daemon de Gradle, que es lo que hacia saltar
-         el aviso del firewall.
+         el aviso del firewall. Con la cache de compilacion de Gradle y los
+         modulos en paralelo (--build-cache --parallel), salvo que el
+         gradle.properties del proyecto o el tuyo ya digan algo de eso.
       4. Arranca el telefono, o reutiliza el que ya este abierto, instala la
          app y la abre.
 

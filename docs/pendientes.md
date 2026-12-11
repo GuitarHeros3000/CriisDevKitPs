@@ -268,6 +268,14 @@ Probado con un gradlew.bat de mentira (con mutacion); falta con Gradle de verdad
 - Con `-Pruebas` la primera vez: las pruebas resuelven librerias que compilar no
   baja, y por eso llevan su propia nota.
 
+Y la cache de compilacion y los modulos en paralelo (`--build-cache --parallel`):
+probado con Gradle 5.1.1 (JDK 8) y 9.9.0 (JDK 21) de verdad, en un proyecto Java de dos
+modulos: los dos aceptan las opciones y, tras `clean`, la compilacion sale de la cache
+(`FROM-CACHE`). Falta con una app Android de verdad (AGP): que tras borrar `build\` la
+siguiente compilacion es claramente mas rapida, que la APK que sale se instala y
+funciona igual, y que un proyecto con `org.gradle.caching=false` en su
+`gradle.properties` compila sin cache.
+
 ### 12. Cada proyecto PHP con su linea de PHP
 
 Probado con instalaciones de mentira (con mutacion); falta con dos PHP de verdad (p. ej.
