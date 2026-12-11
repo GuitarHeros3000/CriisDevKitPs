@@ -27,12 +27,8 @@ function ConvertFrom-DumpsysPackage {
         $null si no hay ese bloque: la app no esta instalada.
     #>
     param([AllowEmptyString()][string]$Texto, [Parameter(Mandatory=$true)][string]$Paquete)
-    $t = "$Texto"
-    $i = $t.IndexOf("Package [$Paquete]")
-    if ($i -lt 0) { return $null }
-    $b = $t.Substring($i)
-    $sig = $b.IndexOf('Package [', 1)
-    if ($sig -gt 0) { $b = $b.Substring(0, $sig) }
+    $b = Get-DumpsysPaqueteBloque -Texto $Texto -Paquete $Paquete
+    if ($null -eq $b) { return $null }
     $v = @{}
     foreach ($par in @(@('Version', 'versionName=(\S+)'), @('Codigo', 'versionCode=(\d+)'), @('MinSdk', 'minSdk=(\d+)'), @('TargetSdk', 'targetSdk=(\d+)'),
                        @('Instalada', 'firstInstallTime=([^\r\n]+)'), @('Actualizada', 'lastUpdateTime=([^\r\n]+)'))) {

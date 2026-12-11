@@ -62,11 +62,15 @@ Describe "Menu: las opciones y los grupos" {
         @($Ops | Where-Object { $ids -notcontains $_.Grupo } | ForEach-Object { $_.Num }) -join ',' | Should Be ''
     }
 
-    It "las opciones de una seccion van juntas: ninguna seccion vuelve a empezar mas abajo" {
-        foreach ($g in $Grupos) {
-            $s = @($Ops | Where-Object { $_.Grupo -eq $g.Id } | Sort-Object Num | ForEach-Object { "$($_.Seccion)" })
-            $inicios = @($s[0]) + @(for ($i = 1; $i -lt $s.Count; $i++) { if ($s[$i] -ne $s[$i - 1]) { $s[$i] } })
-            "$($g.Id)=$(@($inicios | Sort-Object -Unique).Count)" | Should Be "$($g.Id)=$($inicios.Count)"
+    # Antes los numeros de una seccion tenian que ir seguidos (la pantalla iba por
+    # numero, y una seccion partida salia dos veces). Ahora una opcion nueva lleva
+    # el numero siguiente del grupo, y la pantalla la pone con las de su seccion.
+    It "en la pantalla de cada grupo, cada seccion sale una sola vez (aunque sus numeros no vayan seguidos)" {
+        foreach ($g in @($Grupos | Where-Object { $_.Id -ne 'INSTALAR' })) {
+            $t = Get-MenuTexto (Get-PantallaGrupo -Grupo $g -Opciones $Ops -Estado @{})
+            foreach ($s in @($Ops | Where-Object { $_.Grupo -eq $g.Id -and $_.Seccion } | ForEach-Object { $_.Seccion } | Sort-Object -Unique)) {
+                "$($g.Id)/$s=$([regex]::Matches($t, "(?m)^   $([regex]::Escape($s))$").Count)" | Should Be "$($g.Id)/$s=1"
+            }
         }
     }
 
@@ -88,7 +92,7 @@ Describe "Menu: las pantallas" {
         $t = Get-MenuTexto (Get-PantallaMenu -Opciones $Ops -Grupos $Grupos -Estado $estado)
         $t | Should Match 'Instalado: python 3\.12'
         $t | Should Match '(?m)^     0  Empezar en un equipo nuevo$'
-        $t | Should Match '(?m)^     a  Android +la app.* 60-75$'
+        $t | Should Match '(?m)^     a  Android +la app.* 60-76$'
         $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-91$'
         $t | Should Match '(?m)^     i  Instalar +Python, Java, Node y 6 mas +1-9$'
         $t | Should Not Match 'Compilar y probar una app'
@@ -107,6 +111,17 @@ Describe "Menu: las pantallas" {
         $t | Should Match '(?s)   La app\n    60  Compilar y probar una app.*\n\n   El telefono\n    65  Abrir el telefono.*\n\n   APK y Gradle\n.*    74  Limpiar la cache de Gradle'
         $t | Should Not Match 'Instalar PHP'
         $t | Should Match 'Intro  volver'
+    }
+
+    # Una opcion nueva lleva el numero siguiente del grupo, sin renumerar las de
+    # antes; en la pantalla, con las de su seccion y no en una suelta al final
+    # (la 75 salia en un segundo "El telefono" detras de APK y Gradle).
+    It "las nuevas, con las de su seccion aunque su numero venga despues de otra" {
+        $t = Get-MenuTexto (Get-PantallaGrupo -Grupo (Get-GrupoMenu 'ANDROID') -Opciones $Ops -Estado $estado)
+        $t | Should Match '(?s)   La app\n(    6[0-4]  [^\n]+\n)+    76  Permisos de la app[^\n]*\n\n   El telefono\n(    (6[5-9]|7[01])  [^\n]+\n)+    75  Conectar un movil por Wi-Fi\n\n   APK y Gradle\n'
+        ([regex]::Matches($t, '(?m)^   El telefono$')).Count | Should Be 1
+        # En la de todas, sin secciones, siguen por numero.
+        (Get-MenuTexto (Get-PantallaTodas -Opciones $Ops -Grupos $Grupos -Estado $estado)) | Should Match '(?s)    74  Limpiar la cache de Gradle\n    75  Conectar un movil por Wi-Fi\n    76  Permisos'
     }
 
     It "Instalar, en dos columnas y con lo instalado al lado" {
@@ -297,7 +312,7 @@ public static class EcoMenu { public static void Main(string[] a) {
     # ofrece abrirlo si no hay ninguno. Una que hable con el telefono sin
     # decirlo fallaria con "abre el emulador", como antes.
     It "las opciones que trabajan con un telefono ya abierto lo dicen en su fila (-Telefono)" {
-        @($Ops | Where-Object { $_.Telefono } | ForEach-Object { $_.Num }) -join ',' | Should Be '63,64,66,67,68,69,70'
+        @($Ops | Where-Object { $_.Telefono } | ForEach-Object { $_.Num }) -join ',' | Should Be '63,64,66,67,68,69,70,76'
         # Las que lo abren ellas no: 60-62 compilan y lo abren, y la 65 es abrirlo.
         $mal = @(foreach ($o in @($Ops | Where-Object { $_.Bat -like 'Start-Android*.bat' -and -not $_.Telefono -and $_.Num -notin @(60, 61, 62, 65) })) {
             if ((Get-Content -LiteralPath (Resolve-KitScript -Nombre ($o.Bat -replace '\.bat$', '.ps1')) -Raw) -match 'Resolve-AndroidDeviceSerie') { $o.Num }
@@ -433,6 +448,11 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 75; R = @('D');              E = '-Desconectar' }
             @{ N = 75; R = @('3');              E = 'CANCELA'; Aviso = "'3' no es ninguna: 1, 2, d o Intro" }
             @{ N = 75; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna" }
+            @{ N = 76; R = @('');               E = 'CANCELA' }
+            @{ N = 76; R = @('com.empresa.app', ''); E = '-Paquete|com.empresa.app' }
+            @{ N = 76; R = @('com.empresa.app', 'q camara ubicacion'); E = '-Paquete|com.empresa.app|-Quitar|camara,ubicacion' }
+            @{ N = 76; R = @('com.empresa.app', 'r'); E = '-Paquete|com.empresa.app|-Reiniciar' }
+            @{ N = 76; R = @('com.empresa.app', 'q'); E = 'CANCELA'; Aviso = 'Di que permiso: q camara' }
             @{ N = 80 }
             @{ N = 81 }
             @{ N = 82; R = @('', '') }

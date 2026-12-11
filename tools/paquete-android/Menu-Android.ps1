@@ -63,6 +63,7 @@ while ($true) {
     Write-Host "   15  Traer un archivo del telefono (o shell)"
     Write-Host "   16  Firmar una APK"
     Write-Host "   17  Conectar un movil por Wi-Fi (sin cable)"
+    Write-Host "   18  Permisos de la app (dar, quitar)"
     Write-Host ""
     Write-Host "    q  Salir" -ForegroundColor DarkGray
     Write-Host ""
@@ -202,6 +203,16 @@ while ($true) {
                 $con = ([string](Read-Host "   Puerto de 'Direccion IP y puerto' (arriba en Depuracion inalambrica)")).Trim()
                 if ($par -and $cod -and $con) { Invoke-PaqueteScript -Nombre 'Start-AndroidWifi.ps1' -Argumentos @('-Emparejar', $par, '-Codigo', $cod, '-Conectar', $con) }
             }
+        }
+        '18' {
+            # Lo que se explica y como se lee sale de lib\android\Permisos.ps1, como en el kit.
+            Write-Host "   El telefono tiene que estar abierto (o un movil). Para probar que hace la app cuando el usuario" -ForegroundColor DarkGray
+            Write-Host "   dice que no. Intro = la app del ultimo proyecto que compilaste." -ForegroundColor DarkGray
+            $p = ([string](Read-Host "   App (com.empresa.app)")).Trim()
+            foreach ($l in @(Get-AndroidPermisosMenu)) { Write-Host $l -ForegroundColor DarkGray }
+            $el = ConvertFrom-AndroidPermisosEleccion -Texto ([string](Read-Host "   Que hacer"))
+            if ($el.Error) { Write-Host "   $($el.Error)" -ForegroundColor Yellow }
+            else { Invoke-PaqueteScript -Nombre 'Start-AndroidPermissions.ps1' -Argumentos (@($(if ($p) { @('-Paquete', $p) })) + @($el.Argumentos)) }
         }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }

@@ -1964,8 +1964,21 @@ function Split-ShTelefono {
 # no se puede escribir en /data/local/tmp. Para el informe sabe tambien de
 # getprop, wm, dumpsys package y pidof (com.empresa.app abierta, proceso 4321).
 function Nuevo-Telefono {
-    param([switch]$SinLocale, [switch]$SinAvion, [switch]$TemaBloqueado, [switch]$SinEscribir)
+    # Con SinFlags, un pm de antes de clear-permission-flags.
+    param([switch]$SinLocale, [switch]$SinAvion, [switch]$TemaBloqueado, [switch]$SinEscribir, [switch]$SinFlags)
     $script:Tel = @{
+        # Los permisos de com.empresa.app: los que declara (INTERNET es de los que
+        # no pregunta) y como estan los que si; la camara, denegada con "no
+        # volver a preguntar".
+        Pedidos = @('android.permission.INTERNET', 'android.permission.CAMERA', 'android.permission.ACCESS_FINE_LOCATION',
+                    'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.POST_NOTIFICATIONS')
+        Permisos = [ordered]@{
+            'android.permission.POST_NOTIFICATIONS'     = @{ Concedido = $false; Flags = @('USER_SENSITIVE_WHEN_GRANTED', 'USER_SENSITIVE_WHEN_DENIED') }
+            'android.permission.ACCESS_FINE_LOCATION'   = @{ Concedido = $true;  Flags = @('USER_SET', 'USER_SENSITIVE_WHEN_GRANTED') }
+            'android.permission.CAMERA'                 = @{ Concedido = $false; Flags = @('USER_SET', 'USER_FIXED') }
+            'android.permission.ACCESS_COARSE_LOCATION' = @{ Concedido = $true;  Flags = @('USER_SET') }
+        }
+        SinFlags = [bool]$SinFlags
         Ajustes = @{ 'global/window_animation_scale' = '1.0' }
         Noche = 'no'; Avion = 'disabled'
         Apps = @{ 'com.empresa.app' = ''; 'com.otra.app' = '' }
@@ -2037,9 +2050,31 @@ function Invoke-TelefonoFalso {
             }
             $app = $t[2]
             if (-not $tel.Apps.ContainsKey($app)) { return "Activity Resolver Table:`n  Non-Data Actions:`n" }
+            # Como el de Android 14: lo que declara, los de instalacion, y por
+            # usuario los que concede el usuario (el perfil de trabajo, otro).
+            $runtime = ($tel.Permisos.Keys | ForEach-Object { "        ${_}: granted=$(([string]$tel.Permisos[$_].Concedido).ToLower()), flags=[ $($tel.Permisos[$_].Flags -join '|')]`n" }) -join ''
             return "Packages:`n  Package [$app] (5c1a2b):`n    userId=10123`n    versionCode=42 minSdk=26 targetSdk=34`n    versionName=1.4.2`n" +
-                   "    firstInstallTime=2026-12-09 09:58:11`n    lastUpdateTime=2026-12-09 10:01:00`n    install permissions:`n      android.permission.INTERNET: granted=true`n" +
+                   "    firstInstallTime=2026-12-09 09:58:11`n    lastUpdateTime=2026-12-09 10:01:00`n" +
+                   "    requested permissions:`n$(($tel.Pedidos | ForEach-Object { "      $_`n" }) -join '')" +
+                   "    install permissions:`n      android.permission.INTERNET: granted=true`n" +
+                   "    User 0: ceDataInode=8812 installed=true hidden=false suspended=false stopped=false`n      gids=[3003]`n      runtime permissions:`n$runtime" +
+                   "    User 10: ceDataInode=9900 installed=true`n      runtime permissions:`n        android.permission.CAMERA: granted=true, flags=[ USER_SET ]`n" +
                    "Hidden system packages:`n  Package [$app] (77aa):`n    versionCode=1 minSdk=21 targetSdk=21`n    versionName=0.1`n"
+        }
+        'pm' {
+            # Lo que dice PackageManagerShellCommand: nada si sale bien.
+            $app = $t[2]; $p = $t[3]
+            if (-not $tel.Apps.ContainsKey($app)) { return "Exception occurred while executing '$($t[1])':`njava.lang.IllegalArgumentException: Unknown package: $app" }
+            if ($t[1] -eq 'clear-permission-flags' -and $tel.SinFlags) { return "Unknown command: clear-permission-flags" }
+            if ($tel.Pedidos -notcontains $p) { return "Exception occurred while executing '$($t[1])':`njava.lang.SecurityException: Package $app has not requested permission $p" }
+            if (-not $tel.Permisos.Contains($p)) { return "Exception occurred while executing '$($t[1])':`njava.lang.SecurityException: Permission $p requested by $app is not a changeable permission type" }
+            if ($t[1] -eq 'grant') { $tel.Permisos[$p].Concedido = $true; return '' }
+            if ($t[1] -eq 'revoke') { $tel.Permisos[$p].Concedido = $false; return '' }
+            if ($t[1] -eq 'clear-permission-flags') {
+                $quitar = @($t[4..($t.Count - 1)] | ForEach-Object { $_.ToUpper() -replace '-', '_' })
+                $tel.Permisos[$p].Flags = @($tel.Permisos[$p].Flags | Where-Object { $quitar -notcontains $_ })
+                return ''
+            }
         }
     }
     return "/system/bin/sh: $($t[0]): inaccessible or not found"
@@ -3519,8 +3554,8 @@ Describe "Android: elegir el telefono sobre el que actuar" {
         }
     }
 
-    It "los 7 comandos que actuan sobre un telefono abierto eligen aqui, y ninguno tiene su copia" {
-        foreach ($n in 'Capture', 'Emulator', 'Link', 'Log', 'Pull', 'Report', 'Settings') {
+    It "los 8 comandos que actuan sobre un telefono abierto eligen aqui, y ninguno tiene su copia" {
+        foreach ($n in 'Capture', 'Emulator', 'Link', 'Log', 'Permissions', 'Pull', 'Report', 'Settings') {
             $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "Start-Android$n.ps1") -Raw
             # Las copias que tenian el registro y la captura: su propio "emulador del
             # kit" y su propio -Usb (el 65 si elige el USB a mano: arranca, no actua).
@@ -3908,6 +3943,192 @@ public static class AdbWifi {
             $r.Salida | Should Match 'No hay ningun movil conectado por Wi-Fi'
             # Y ofrece volver a la de la ultima vez.
             $r.Salida | Should Match 'La ultima vez:.*-Conectar 192\.168\.1\.20:41235'
+        }
+    }
+}
+
+Describe "Los permisos de la app (76)" {
+
+    $app = 'com.empresa.app'
+    function Dumpsys { Invoke-TelefonoFalso -Argumentos @('dumpsys', 'package', $app) }
+
+    It "lee lo que declara y como estan los que concede el usuario (los del primer usuario)" {
+        Nuevo-Telefono
+        $e = ConvertFrom-DumpsysPermisos -Texto (Dumpsys) -Paquete $app
+        ($e.Pedidos -join ',') | Should Be (($script:Tel.Pedidos) -join ',')
+        @($e.Runtime).Count | Should Be 4
+        $c = @($e.Runtime | Where-Object { $_.Nombre -eq 'android.permission.CAMERA' })[0]
+        # El perfil de trabajo (User 10) la tiene concedida: no cuenta.
+        "$($c.Concedido)|$($c.Flags -join '|')" | Should Be 'False|USER_SET|USER_FIXED'
+        ConvertFrom-DumpsysPermisos -Texto (Invoke-TelefonoFalso -Argumentos @('dumpsys', 'package', 'com.no.esta')) -Paquete 'com.no.esta' | Should BeNullOrEmpty
+    }
+    It "un Android antiguo, sin flags ni otros usuarios" {
+        $t = "  Package [$app] (1a):`n    requested permissions:`n      android.permission.CAMERA`n      android.permission.READ_SMS: restricted=true`n" +
+             "    User 0: installed=true`n      runtime permissions:`n        android.permission.CAMERA: granted=true`n"
+        $e = ConvertFrom-DumpsysPermisos -Texto $t -Paquete $app
+        ($e.Pedidos -join ',') | Should Be 'android.permission.CAMERA,android.permission.READ_SMS'
+        "$($e.Runtime[0].Concedido)|$(@($e.Runtime[0].Flags).Count)" | Should Be 'True|0'
+        # Uno que no lista todos los que concede el usuario: al reiniciar van
+        # tambien los que declara de los que conoce el kit (el SMS); no INTERNET.
+        $e.Pedidos += 'android.permission.INTERNET'
+        (Get-AndroidPermisosRuntime -Estado $e) -join ',' | Should Be 'android.permission.CAMERA,android.permission.READ_SMS'
+    }
+    It "el informe (64) sigue leyendo la version del mismo bloque" {
+        Nuevo-Telefono
+        (ConvertFrom-DumpsysPackage -Texto (Dumpsys) -Paquete $app).Version | Should Be '1.4.2'
+    }
+
+    It "lo pedido, en los nombres de Android: cortos del kit, el corto de Android o el entero; solo los que declara" {
+        Nuevo-Telefono
+        $d = $script:Tel.Pedidos
+        $r = Resolve-AndroidPermisos -Pedido @('camara,ubicacion', 'CAMERA') -Declarados $d
+        # La de segundo plano no la declara: de ubicacion, solo las otras dos.
+        ($r.Nombres -join ',') | Should Be 'android.permission.CAMERA,android.permission.ACCESS_FINE_LOCATION,android.permission.ACCESS_COARSE_LOCATION'
+        "$(@($r.Errores).Count)" | Should Be '0'
+        (Resolve-AndroidPermisos -Pedido @('post_notifications', 'android.permission.CAMERA') -Declarados $d).Nombres -join ',' | Should Be 'android.permission.POST_NOTIFICATIONS,android.permission.CAMERA'
+        $r = Resolve-AndroidPermisos -Pedido @('contactos', 'READ_SMS', 'a$b') -Declarados $d
+        "$(@($r.Nombres).Count)" | Should Be '0'
+        ($r.Errores -join ' | ') | Should Match "ningun permiso de contactos.*\| La app no pide READ_SMS: solo .*AndroidManifest\.xml.*\| 'a\`$b' no es un permiso"
+    }
+
+    It "como estan, en una linea cada uno: concedido o no, el nombre corto y el no volver a preguntar" {
+        Nuevo-Telefono
+        $l = @(Format-AndroidPermisosEstado -Estado (ConvertFrom-DumpsysPermisos -Texto (Dumpsys) -Paquete $app))
+        ($l -join "`n") | Should Be (@(
+            '    concedido  ACCESS_COARSE_LOCATION (ubicacion)'
+            '    concedido  ACCESS_FINE_LOCATION (ubicacion)'
+            '    denegado   CAMERA (camara)  - no vuelve a preguntar'
+            '    denegado   POST_NOTIFICATIONS (notificaciones)') -join "`n")
+    }
+
+    Context "con un telefono (de mentira)" {
+        Mock Invoke-AndroidShell { Invoke-TelefonoFalso -Argumentos $Argumentos }
+        $loc = 'android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION'
+
+        It "da y quita, y pm no dice nada cuando sale bien" {
+            Nuevo-Telefono
+            $f = @(Set-AndroidPermisos -Adb 'adb' -Serie 'emulator-5554' -Paquete $app -Dar @('android.permission.CAMERA') -Quitar $loc)
+            ($f | ForEach-Object { "$($_.Accion) $($_.Ok)" }) -join ',' | Should Be 'dar True,quitar True,quitar True'
+            ($script:Tel.Permisos.Keys | ForEach-Object { "$_=$($script:Tel.Permisos[$_].Concedido)" }) -join ',' | Should Match 'FINE_LOCATION=False.*CAMERA=True.*COARSE_LOCATION=False'
+            ($script:Tel.Llamadas -contains "pm grant $app android.permission.CAMERA") | Should Be $true
+        }
+        It "como recien instalada: todos sin conceder y sin el 'no volver a preguntar'" {
+            Nuevo-Telefono
+            $todos = @(Get-AndroidPermisosRuntime -Estado (ConvertFrom-DumpsysPermisos -Texto (Dumpsys) -Paquete $app))
+            $todos.Count | Should Be 4
+            $f = @(Set-AndroidPermisos -Adb 'adb' -Serie 'emulator-5554' -Paquete $app -Reiniciar $todos)
+            @($f | Where-Object { -not $_.Ok }).Count | Should Be 0
+            @($script:Tel.Permisos.Values | Where-Object { $_.Concedido }).Count | Should Be 0
+            @($script:Tel.Permisos.Values | Where-Object { $_.Flags -contains 'USER_FIXED' -or $_.Flags -contains 'USER_SET' }).Count | Should Be 0
+            # Lo demas de los flags (los de Android) no se toca.
+            $script:Tel.Permisos['android.permission.POST_NOTIFICATIONS'].Flags -join '|' | Should Be 'USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED'
+        }
+        It "un Android sin clear-permission-flags: los quita igual y lo dice (sin-flags)" {
+            Nuevo-Telefono -SinFlags
+            $f = @(Set-AndroidPermisos -Adb 'adb' -Serie 'emulator-5554' -Paquete $app -Reiniciar @('android.permission.CAMERA'))
+            "$($f[0].Ok)|$($f[0].Detalle)" | Should Be 'True|sin-flags'
+        }
+        It "si pm no deja, Ok en falso y lo que dijo" {
+            Nuevo-Telefono
+            $f = @(Set-AndroidPermisos -Adb 'adb' -Serie 'emulator-5554' -Paquete $app -Dar @('android.permission.INTERNET'))
+            "$($f[0].Ok)" | Should Be 'False'
+            $f[0].Detalle | Should Match 'not a changeable permission type'
+        }
+    }
+
+    It "lo que se escribe en el menu (el del kit y el del paquete leen lo mismo)" {
+        $el = { param($t) $r = ConvertFrom-AndroidPermisosEleccion -Texto $t; "$($r.Argumentos -join ' ')|$($r.Error)" }
+        & $el '' | Should Be '|'
+        & $el ' R ' | Should Be '-Reiniciar|'
+        & $el 'q camara ubicacion' | Should Be '-Quitar camara,ubicacion|'
+        & $el 'dar notificaciones, CAMERA' | Should Be '-Dar notificaciones,CAMERA|'
+        & $el 'q' | Should Be '|Di que permiso: q camara'
+        & $el 'x camara' | Should Be "|'x camara' no es ninguna: Intro, q <permisos>, d <permisos> o r."
+        ((Get-AndroidPermisosMenu) -join "`n") | Should Match 'camara, microfono, ubicacion, notificaciones'
+    }
+
+    Context "el comando de verdad, con un telefono de mentira" {
+        # Un adb de mentira con un emulador abierto y la app instalada: contesta
+        # dumpsys package como Android 14 y apunta lo que se le pide a pm. El kit
+        # lo usa como SDK externo (un %LOCALAPPDATA% de prueba), en otro proceso.
+        $base = Join-Path $RaizTmp ('perm-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        $sdk = Join-Path $base 'sdk'
+        foreach ($d in 'platform-tools', 'platforms') { New-Item -ItemType Directory -Path (Join-Path $sdk $d) -Force | Out-Null }
+        Add-Type -OutputAssembly (Join-Path $sdk 'platform-tools\adb.exe') -OutputType ConsoleApplication -TypeDefinition @'
+using System; using System.IO;
+public static class AdbPermisos {
+    public static int Main(string[] a) {
+        string todo = string.Join(" ", a);
+        File.AppendAllText(Environment.GetEnvironmentVariable("ADB_FALSO_LOG"), todo + "\r\n");
+        if (todo == "devices") { Console.WriteLine("List of devices attached"); Console.WriteLine("emulator-5554\tdevice"); return 0; }
+        if (todo.Contains(" emu avd path")) { Console.WriteLine("C:\\avd\\x.avd"); Console.WriteLine("OK"); return 0; }
+        if (todo.Contains("shell pidof")) return 1;
+        if (todo.Contains("shell dumpsys package com.empresa.app")) {
+            Console.WriteLine("  Package [com.empresa.app] (5c1a2b):");
+            Console.WriteLine("    requested permissions:");
+            Console.WriteLine("      android.permission.INTERNET");
+            Console.WriteLine("      android.permission.CAMERA");
+            Console.WriteLine("    install permissions:");
+            Console.WriteLine("      android.permission.INTERNET: granted=true");
+            Console.WriteLine("    User 0: installed=true");
+            Console.WriteLine("      runtime permissions:");
+            Console.WriteLine("        android.permission.CAMERA: granted=true, flags=[ USER_SET ]");
+            return 0;
+        }
+        if (todo.Contains("shell dumpsys package")) { Console.WriteLine("Activity Resolver Table:"); return 0; }
+        if (todo.Contains("shell pm ")) return 0;
+        return 1;
+    }
+}
+'@
+        $lad = Join-Path $base 'lad'
+        New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-sdk-externo.txt'), $sdk)
+        $log = Join-Path $base 'llamadas.txt'
+
+        function Permisos { param([string[]]$A = @())
+            Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
+            $antes = @{ L = $env:LOCALAPPDATA; G = $env:ADB_FALSO_LOG }
+            try {
+                $env:LOCALAPPDATA = $lad; $env:ADB_FALSO_LOG = $log; $env:CRIISDEVKIT_NOLOG = '1'
+                $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-AndroidPermissions.ps1') @A 2>&1 | Out-String
+                $codigo = $LASTEXITCODE
+            }
+            finally { $env:LOCALAPPDATA = $antes.L; if ($null -eq $antes.G) { Remove-Item Env:\ADB_FALSO_LOG -ErrorAction SilentlyContinue } else { $env:ADB_FALSO_LOG = $antes.G } }
+            [PSCustomObject]@{ Codigo = $codigo; Salida = $o; Pm = @(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | Where-Object { $_ -match ' shell pm ' } | ForEach-Object { $_ -replace '^.* shell ', '' } }) }
+        }
+
+        It "sin nada: como estan, y no toca nada" {
+            $r = Permisos -A @('-Paquete', 'com.empresa.app')
+            $r.Codigo | Should Be 0
+            $r.Salida | Should Match 'concedido\s+CAMERA \(camara\)'
+            $r.Pm.Count | Should Be 0
+        }
+        It "quitar con el nombre corto: pm revoke con el entero, y avisa de que Android cierra la app" {
+            $r = Permisos -A @('-Paquete', 'com.empresa.app', '-Quitar', 'camara')
+            $r.Codigo | Should Be 0
+            ($r.Pm -join ';') | Should Be 'pm revoke com.empresa.app android.permission.CAMERA'
+            $r.Salida | Should Match 'Quitado: CAMERA'
+            $r.Salida | Should Match 'Android cierra la app'
+        }
+        It "como recien instalada: revoke y clear-permission-flags de cada uno" {
+            $r = Permisos -A @('-Paquete', 'com.empresa.app', '-Reiniciar')
+            ($r.Pm -join ';') | Should Be 'pm revoke com.empresa.app android.permission.CAMERA;pm clear-permission-flags com.empresa.app android.permission.CAMERA user-set user-fixed'
+        }
+        It "uno que la app no pide: lo dice y no toca nada (ni los que si valian)" {
+            $r = Permisos -A @('-Paquete', 'com.empresa.app', '-Dar', 'camara,ubicacion')
+            $r.Codigo | Should Be 1
+            $r.Salida | Should Match 'ningun permiso de ubicacion'
+            $r.Salida | Should Match 'No se ha cambiado nada'
+            $r.Pm.Count | Should Be 0
+        }
+        It "una app que no esta, o un nombre que no es de app: lo dice" {
+            $r = Permisos -A @('-Paquete', 'com.no.esta')
+            "$($r.Codigo)" | Should Be '1'
+            $r.Salida | Should Match 'no esta instalada en emulator-5554'
+            $r = Permisos -A @('-Paquete', 'com.x;reboot')
+            "$($r.Codigo)" | Should Be '1'
+            $r.Salida | Should Match "no es el nombre de una app"
         }
     }
 }

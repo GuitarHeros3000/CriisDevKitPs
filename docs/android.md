@@ -693,6 +693,39 @@ otro clasico para probar que la app no pierde lo que tenia en pantalla, pero des
 `adb` solo se guarda el ajuste: Android no lo aplica hasta reiniciar, y en las
 versiones nuevas ni asi. Ese, a mano en las Opciones de desarrollador.
 
+### Los permisos de la app (76)
+
+Menu, opcion **76**, o `Start-AndroidPermissions.bat`. Para probar que hace la app
+cuando el usuario dice que no a la camara, a la ubicacion o a las notificaciones (o
+cuando ya los tiene), sin ir a Ajustes a mano cada vez:
+
+```powershell
+.\bin\start\Start-AndroidPermissions.bat                         como estan (la app del ultimo proyecto)
+.\bin\start\Start-AndroidPermissions.bat -Quitar camara,ubicacion
+.\bin\start\Start-AndroidPermissions.bat -Dar notificaciones
+.\bin\start\Start-AndroidPermissions.bat -Reiniciar              como recien instalada: vuelve a preguntar
+.\bin\start\Start-AndroidPermissions.bat -Paquete com.empresa.app
+```
+
+```
+Permisos de com.empresa.app en emulator-5554:
+    concedido  ACCESS_COARSE_LOCATION (ubicacion)
+    concedido  ACCESS_FINE_LOCATION (ubicacion)
+    denegado   CAMERA (camara)  - no vuelve a preguntar
+    denegado   POST_NOTIFICATIONS (notificaciones)
+```
+
+- **Nombres cortos**: camara, microfono, ubicacion, notificaciones, contactos,
+  calendario, fotos, archivos, telefono, sms y bluetooth. Cada uno vale por los de su
+  grupo que la app pida (`ubicacion` = la precisa, la aproximada y la de segundo plano).
+  Tambien el nombre de Android (`CAMERA`) o el entero (`android.permission.CAMERA`).
+- **Solo los que la app declara** en su `AndroidManifest.xml`: Android no deja tocar
+  otros. Si pides uno que no declara, lo dice y **no cambia nada**, ni los que si valian.
+- **`-Reiniciar`** los deja sin conceder y borra el "no volver a preguntar", para que la
+  app vuelva a pedirlos como la primera vez. No toca sus datos (para eso, la 69 con
+  `d`). En un Android antiguo que no sabe borrar el "no volver a preguntar", lo dice.
+- **Android cierra la app al quitarle un permiso** (si estaba abierta): es lo normal.
+  Abrela otra vez para ver como se porta.
 ### En un telefono de verdad, por USB
 
 Con `-Usb`, en vez del telefono virtual usa uno de verdad conectado por cable, con la
@@ -707,8 +740,8 @@ depurar funcionan igual; no hace falta el emulador.
 
 **Sin `-Usb`, si no hay ningun emulador abierto.** Los comandos que actuan sobre un
 telefono ya abierto -el registro (63), quitar o limpiar la app (69), la captura (66),
-traer un archivo (70), abrir un enlace (67), los ajustes (68) y el informe (64)- usan
-el movil conectado sin que se lo digas, y lo avisan en una linea:
+traer un archivo (70), abrir un enlace (67), los ajustes (68), los permisos (76) y el
+informe (64)- usan el movil conectado sin que se lo digas, y lo avisan en una linea:
 
 ```
 No hay ningun emulador abierto: uso el movil por USB R58M123ABC (Pixel 7).
