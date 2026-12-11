@@ -344,7 +344,11 @@ trabajo:
 Probado de verdad en casa con PHP 8.4: el PHP-CS-Fixer del kit (3.95.33, bajado contra
 su SHA-256) revisa, ensena el diff y arregla un proyecto con CRLF sin cambiarle los
 saltos de linea ni dejarle archivos, y guarda la copia; y un PHPCS 4.0 en `vendor\bin`
-revisa y arregla con phpcbf. Falta:
+revisa y arregla con phpcbf. La cache (en `estilo-cache`), tambien de verdad con PHP
+8.4.28 y PHP-CS-Fixer 3.95.33: un archivo mal formateado sigue saliendo en la segunda
+revision, tras arreglar no queda nada, uno que se estropea despues se ve, y al proyecto
+no le deja nada; con 300 clases de unas 250 lineas, revisar pasa de 4,6 s a 3,0 s.
+Falta:
 
 - Un proyecto Laravel de verdad con Pint en `vendor\bin` (su `--format=json` viene del
   codigo de Pint, no de haberlo ejecutado).

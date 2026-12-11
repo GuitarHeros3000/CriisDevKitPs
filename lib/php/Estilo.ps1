@@ -18,6 +18,10 @@ $PhpcsConfigs      = @('.phpcs.xml', 'phpcs.xml', '.phpcs.xml.dist', 'phpcs.xml.
 # el proyecto no este en git. Se guardan las ultimas.
 $PhpEstiloCopias    = Join-Path $env:LOCALAPPDATA 'CriisDevKit\estilo-copias'
 $PhpEstiloCopiasMax = 10
+# La cache de PHP-CS-Fixer con la configuracion del kit: que archivos ya estaban
+# bien, para no volver a mirarlos mientras no cambien. Una por proyecto, aqui y
+# no en el proyecto.
+$PhpEstiloCache     = Join-Path $env:LOCALAPPDATA 'CriisDevKit\estilo-cache'
 
 function Get-PhpEstiloPlan {
     <#
@@ -91,33 +95,60 @@ function Get-PhpFinDeLinea {
     return "`n"
 }
 
+function Get-PhpEstiloCacheArchivo {
+    <#
+        El archivo de cache de PHP-CS-Fixer de un proyecto, en -Base:
+        <carpeta>-<8 hex>.cache. El nombre de la carpeta, para reconocerlo; el
+        hash de su ruta completa (sin distinguir mayusculas), para que dos
+        proyectos que se llaman igual no compartan cache.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Base = $PhpEstiloCache)
+    $ruta = $Proyecto.TrimEnd('\', '/')
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($ruta.ToLowerInvariant())) }
+    finally { $sha.Dispose() }
+    $hash = -join ($bytes[0..3] | ForEach-Object { $_.ToString('x2') })
+    $nombre = (Split-Path -Leaf $ruta) -replace '[^A-Za-z0-9._-]', '_'
+    return (Join-Path $Base "$nombre-$hash.cache")
+}
+
 function Get-PhpCsFixerConfigTexto {
     <#
         La configuracion de PHP-CS-Fixer que pone el kit cuando el proyecto no
-        trae la suya: PSR-12, sin cache, con el salto de linea del proyecto, y
-        solo -Carpetas y -Archivos (rutas absolutas). Se escribe FUERA del
-        proyecto: sin configuracion, PHP-CS-Fixer 3.9x ofrece crear una y, sin
-        nadie que conteste, la crea EN el proyecto junto con un .gitignore.
+        trae la suya: PSR-12, con el salto de linea del proyecto, y solo
+        -Carpetas y -Archivos (rutas absolutas). Se escribe FUERA del proyecto:
+        sin configuracion, PHP-CS-Fixer 3.9x ofrece crear una y, sin nadie que
+        conteste, la crea EN el proyecto junto con un .gitignore.
+
+        Con -Cache, su cache va en ese archivo (Get-PhpEstiloCacheArchivo, fuera
+        del proyecto): la segunda vez solo mira lo que cambio. Es segura tambien
+        al revisar (--dry-run): de un archivo con algo que arreglar apunta como
+        quedaria arreglado, no como esta, asi que se vuelve a mirar. Y se
+        invalida sola si cambian las reglas, el salto de linea, PHP o
+        PHP-CS-Fixer. Sin -Cache, sin cache.
     #>
     param(
         [AllowEmptyCollection()][string[]]$Carpetas = @(),
         [AllowEmptyCollection()][string[]]$Archivos = @(),
-        [string]$FinDeLinea = "`n"
+        [string]$FinDeLinea = "`n",
+        [string]$Cache
     )
     $lit = { param($s) "'" + (("$s" -replace '\\', '/') -replace "'", "\'") + "'" }
     $finder = 'PhpCsFixer\Finder::create()'
     if (@($Carpetas).Count) { $finder += '->in([' + ((@($Carpetas) | ForEach-Object { & $lit $_ }) -join ', ') + '])' }
     if (@($Archivos).Count) { $finder += '->append([' + ((@($Archivos) | ForEach-Object { & $lit $_ }) -join ', ') + '])' }
     $fin = if ($FinDeLinea -eq "`r`n") { '"\r\n"' } else { '"\n"' }
-    return (@(
+    $cacheLineas = if ($Cache) { @('    ->setUsingCache(true)', "    ->setCacheFile($(& $lit $Cache))") } else { @('    ->setUsingCache(false)') }
+    $lineas = @(
         '<?php'
         '// Generado por CriisDevKit (Start-PhpStyle) para un proyecto sin configuracion propia.'
         'return (new PhpCsFixer\Config())'
         "    ->setRules(['@PSR12' => true])"
-        '    ->setUsingCache(false)'
+    ) + $cacheLineas + @(
         "    ->setLineEnding($fin)"
         "    ->setFinder($finder);"
-    ) -join "`r`n") + "`r`n"
+    )
+    return ($lineas -join "`r`n") + "`r`n"
 }
 
 function Get-PhpEstiloArgs {
