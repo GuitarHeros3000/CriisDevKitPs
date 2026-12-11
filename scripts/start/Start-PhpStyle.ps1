@@ -16,7 +16,9 @@
     que quede (lo que no se arregla solo).
 
     No deja nada en el proyecto: la configuracion de PSR-12 del kit va fuera, y
-    respeta el salto de linea que use el proyecto (CRLF o LF).
+    respeta el salto de linea que use el proyecto (CRLF o LF). Su cache tambien
+    va fuera (%LOCALAPPDATA%\CriisDevKit\estilo-cache): la segunda vez solo mira
+    los archivos que cambiaron.
 .PARAMETER Path
     La carpeta del proyecto. Por defecto, la actual.
 .PARAMETER Arreglar
@@ -109,7 +111,11 @@ $config = $plan.Config
 $configKit = $null
 if ($plan.Herramienta -eq 'php-cs-fixer' -and -not $plan.Config) {
     $abs = @($plan.Rutas | ForEach-Object { Join-Path $carpeta $_ })
-    $texto = Get-PhpCsFixerConfigTexto -Carpetas @($abs | Where-Object { Test-Path -LiteralPath $_ -PathType Container }) -Archivos @($abs | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }) -FinDeLinea $finDeLinea
+    # La cache, fuera del proyecto: la segunda vez solo mira lo que cambio.
+    # PHP-CS-Fixer no crea la carpeta.
+    $cache = Get-PhpEstiloCacheArchivo -Proyecto $carpeta
+    New-Item -ItemType Directory -Path (Split-Path -Parent $cache) -Force | Out-Null
+    $texto = Get-PhpCsFixerConfigTexto -Carpetas @($abs | Where-Object { Test-Path -LiteralPath $_ -PathType Container }) -Archivos @($abs | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }) -FinDeLinea $finDeLinea -Cache $cache
     $configKit = Join-Path ([IO.Path]::GetTempPath()) ('criisdevkit-estilo-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.php')
     [IO.File]::WriteAllText($configKit, $texto, (New-Object System.Text.UTF8Encoding($false)))
     $config = $configKit

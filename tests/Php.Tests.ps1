@@ -1502,6 +1502,38 @@ Describe "PHP: estilo de codigo (PHP-CS-Fixer / Pint / PHPCS, opcion 91)" {
         $l | Should Not Match 'append'
     }
 
+    It "con -Cache, la cache de PHP-CS-Fixer en ese archivo (fuera del proyecto); sin el, sin cache" {
+        $t = Get-PhpCsFixerConfigTexto -Carpetas @('C:\p\src') -Cache "C:\Users\o'brien\AppData\Local\CriisDevKit\estilo-cache\api-1a2b3c4d.cache"
+        $t | Should Match ([regex]::Escape("    ->setUsingCache(true)`r`n    ->setCacheFile('C:/Users/o\'brien/AppData/Local/CriisDevKit/estilo-cache/api-1a2b3c4d.cache')`r`n"))
+        $t | Should Not Match 'setUsingCache\(false\)'
+        # El resto, igual que sin cache.
+        $t | Should Match ([regex]::Escape("->setLineEnding(`"\n`")`r`n    ->setFinder(PhpCsFixer\Finder::create()->in(['C:/p/src']));"))
+        (Get-PhpCsFixerConfigTexto -Carpetas @('C:\p\src')) | Should Not Match 'setCacheFile'
+    }
+
+    It "el archivo de cache: uno por proyecto, reconocible, y el mismo aunque cambien las mayusculas o la barra final" {
+        $base = Join-Path $RaizTmp 'estilo-cache'
+        $a = Get-PhpEstiloCacheArchivo -Proyecto 'C:\proyectos\mi-api' -Base $base
+        Split-Path -Parent $a | Should Be $base
+        Split-Path -Leaf $a | Should Match '^mi-api-[0-9a-f]{8}\.cache$'
+        Get-PhpEstiloCacheArchivo -Proyecto 'C:\Proyectos\MI-API\' -Base $base | Should Be $a
+        # Dos proyectos que se llaman igual, en sitios distintos: cada uno la suya.
+        Get-PhpEstiloCacheArchivo -Proyecto 'D:\otros\mi-api' -Base $base | Should Not Be $a
+        # Lo que no es letra, numero, punto o guion, fuera del nombre.
+        Split-Path -Leaf (Get-PhpEstiloCacheArchivo -Proyecto 'C:\p\Mi tienda (v2)' -Base $base) | Should Match '^Mi_tienda__v2_-[0-9a-f]{8}\.cache$'
+        # Por defecto, en la carpeta del kit, que el Doctor sabe que se puede vaciar.
+        Split-Path -Parent (Get-PhpEstiloCacheArchivo -Proyecto 'C:\p\x') | Should Be (Join-Path $env:LOCALAPPDATA 'CriisDevKit\estilo-cache')
+        @($KitDatosLocales | Where-Object { $_.Nombre -eq 'estilo-cache' -and $_.Regenerable }).Count | Should Be 1
+    }
+
+    It "la 91 le da la cache a su PSR-12, con la carpeta creada antes (PHP-CS-Fixer no la crea)" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpStyle.ps1') -Raw
+        $crear = $t.IndexOf('New-Item -ItemType Directory -Path (Split-Path -Parent $cache)')
+        $usar = [regex]::Match($t, 'Get-PhpCsFixerConfigTexto [^\r\n]*-Cache \$cache\b')
+        "$($crear -gt 0) $($usar.Success) $($crear -lt $usar.Index)" | Should Be 'True True True'
+        $t | Should Match '\$cache = Get-PhpEstiloCacheArchivo -Proyecto \$carpeta'
+    }
+
     Context "como se le llama" {
         It "PHP-CS-Fixer: JSON, sin preguntar, con la configuracion; revisar es --dry-run --diff" {
             (Get-PhpEstiloArgs -Herramienta 'php-cs-fixer' -Script 'C:\h\php-cs-fixer-3.95.33.phar' -Config 'C:\t\cfg.php') -join ' ' |

@@ -301,6 +301,16 @@ Windows con CRLF daria por mal formateados todos los archivos y al arreglar mezc
 los dos. El kit mira cual usa la mayoria de los `.php` y se lo dice a PHP-CS-Fixer (a
 PHPCS, le quita la regla de LF).
 
+**La segunda vez va mas rapido.** Con la PSR-12 del kit, PHP-CS-Fixer recuerda que
+archivos ya estaban bien y no los vuelve a mirar mientras no cambien. Lo guarda fuera
+del proyecto, uno por proyecto, en `%LOCALAPPDATA%\CriisDevKit\estilo-cache`. No da
+nada por bueno que no lo este: un archivo con algo que arreglar se vuelve a revisar
+siempre, y la cache se descarta sola si cambian las reglas, el salto de linea, la
+version de PHP o la de PHP-CS-Fixer. Se puede borrar cuando quieras: es de lo que
+`Doctor-Env.bat -Fix` vacia para liberar espacio, porque se vuelve a calcular. Con la
+configuracion del propio proyecto, la cache es cosa suya (`.php-cs-fixer.cache`, si la
+usa).
+
 ## La consola del framework (artisan, bin/console)
 
 Menu, opcion **86**, o `Start-PhpConsole.bat`. El `php artisan ...` de Laravel o el
