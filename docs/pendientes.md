@@ -365,6 +365,11 @@ que falla. Falta:
   mas de 5 minutos, y que Ctrl+C lo para todo.
 - En el trabajo: un script que descarga algo, por el proxy, y que `composer install`
   (82) sigue funcionando igual con el `NO_PROXY` nuevo.
+- La Node del kit en el PATH (81, 86 y 87): probado en casa que, sin Node en el PATH,
+  `node`, `npm` y `npx` arrancan con la que pone el kit (una Node de verdad), pero sin
+  PHP del kit. Falta, en el portatil del trabajo (sin Node propia): `composer run dev`
+  de un Laravel con Vite, y un `npm install` desde el shell de PHP (81) por el proxy,
+  que necesita la CA de la empresa.
 
 ### 20. Vulnerabilidades de las dependencias (opcion 83, -Audit)
 

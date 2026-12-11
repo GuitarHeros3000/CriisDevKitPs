@@ -67,6 +67,8 @@ if ($op.ConProxy) { $proxy = Resolve-DownloadProxy -Uri ([Uri]"https://repo.pack
 $entorno = Get-PhpConsolaEntorno -ConProxy:$op.ConProxy -Proxy $proxy
 if ($op.ConProxy -and -not $entorno.Count) { Write-Host "No hay proxy de la empresa configurado: la app sale a internet directa." -ForegroundColor DarkGray }
 foreach ($k in $entorno.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $entorno[$k] }
+# Comandos del framework que lanzan npm (los instaladores de Breeze o Jetstream, p. ej.).
+$null = Add-KitNodeAlPath -Proyecto $carpeta
 
 $linea = (@('php', ($fw.Script -replace '\\', '/')) + @($op.Resto | ForEach-Object { if ("$_" -match '\s') { "`"$_`"" } else { "$_" } })) -join ' '
 Write-Host "$($fw.Framework) en $carpeta  (PHP $(Get-PhpFullVersion -Php $sel.Php))" -ForegroundColor DarkGray

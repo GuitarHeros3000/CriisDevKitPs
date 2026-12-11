@@ -361,9 +361,32 @@ ensena la lista.
   Preparar (82) y revisar (83) usan el mismo entorno.
 - Un script que llama a `php` a secas (no `@php`) usa tambien el PHP del proyecto: va
   el primero del PATH mientras dura.
+- **Con Node, si el script la necesita**: ver "Node para npm y npx" justo debajo.
 
 Los argumentos funcionan como en la consola del framework (86): las opciones del kit
 (`-Path`, `-Version`) solo al principio, lo demas para el script, y `--` para separar.
+
+### Node para npm y npx (81, 86 y 87)
+
+El `composer run dev` de Laravel lanza `npm run dev` (Vite), y los instaladores como
+Breeze o Jetstream lanzan `npm install`. Sin Node en el PATH fallan con un "npm no se
+reconoce". Por eso el shell de PHP (81), la consola del framework (86) y los scripts de
+Composer (87) ponen una **Node del kit** (la de `Setup-NodeEnv`) al principio del PATH
+mientras duran, con la CA de la empresa para npm (como el shell de Node). Lo dicen en
+una linea:
+
+```
+Node del kit en el PATH: node-22 (para npm y npx).
+```
+
+- **Cual**: la que pide el proyecto (`.nvmrc`, `.node-version` o `engines.node` de su
+  `package.json`) si esta instalada; si no pide ninguna, la mas alta. El shell (81) no
+  es de un proyecto: la mas alta.
+- **Si la que pide no esta**, pone la mas alta y avisa de como instalar la otra
+  (`Setup-NodeEnv.bat -NodeVersion 20`).
+- **Si ya tienes un `node` en el PATH** (uno tuyo), no toca nada: manda el tuyo.
+- **Si el kit no tiene ninguna Node** y el proyecto tiene `package.json`, avisa de que un
+  script que llame a npm fallara y de como instalarla.
 
 ## Depurar con Xdebug en VS Code
 

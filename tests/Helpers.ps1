@@ -54,6 +54,23 @@ function Get-FuncionesDeScript {
     return @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] } | ForEach-Object { $_.Name })
 }
 
+function New-NodeDePrueba {
+    <#
+        Una Node del kit falsa: <Workspace>\Node\node-NN\node.exe, que escribe
+        "v<Version>" y lleva esa version en su recurso de version, como el
+        node.exe de verdad (Select-KitNode la lee de ahi, sin ejecutarlo).
+        Devuelve la carpeta.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Workspace, [Parameter(Mandatory=$true)][string]$Version)
+    $d = Join-Path $Workspace ("Node\node-" + $Version.Split('.')[0])
+    New-Item -ItemType Directory -Path $d -Force | Out-Null
+    $clase = 'NodeDePrueba' + ($Version -replace '\.', '_')
+    Add-Type -OutputAssembly (Join-Path $d 'node.exe') -OutputType ConsoleApplication -TypeDefinition (
+        "[assembly: System.Reflection.AssemblyFileVersion(`"$Version.0`")]`r`n" +
+        "public static class $clase { public static void Main() { System.Console.WriteLine(`"v$Version`"); } }")
+    return $d
+}
+
 function New-PeDePrueba {
     <#
         Escribe un ejecutable PE minimo: las cabeceras, una seccion con las

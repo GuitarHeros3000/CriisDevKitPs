@@ -40,6 +40,8 @@ if (-not (Test-Path -LiteralPath $shell)) {
 }
 
 Write-Host ""
+# El shell hereda el PATH de aqui: con la Node del kit, npm y npx funcionan en el.
+$null = Add-KitNodeAlPath
 Write-Host "Abriendo shell de $($elegido.Name)..." -ForegroundColor Cyan
 Write-Host ""
 Start-Process cmd -ArgumentList "/k", """$shell"""

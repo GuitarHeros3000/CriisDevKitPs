@@ -1743,6 +1743,92 @@ Describe "PHP: los scripts de Composer (opcion 87)" {
     }
 }
 
+Describe "PHP: la Node del kit en el PATH (81, 86 y 87)" {
+
+    . (Join-Path $PSScriptRoot 'Helpers.ps1')
+    $WorkspaceRoot = Join-Path $RaizTmp 'ws-node'
+    $n20 = New-NodeDePrueba -Workspace $WorkspaceRoot -Version '20.11.1'
+    $n22 = New-NodeDePrueba -Workspace $WorkspaceRoot -Version '22.5.0'
+    # La CA de la empresa, falsa: la de verdad vive en %LOCALAPPDATA%.
+    $CorpCaPem = Join-Path $RaizTmp 'node-ca.pem'
+    [IO.File]::WriteAllText($CorpCaPem, 'CA')
+    $sistema = Join-Path $env:SystemRoot 'System32'
+    $antes = @{ Path = $env:Path; Ca = $env:NODE_EXTRA_CA_CERTS }
+    AfterEach { $env:Path = $antes.Path; $env:NODE_EXTRA_CA_CERTS = $antes.Ca }
+
+    function NuevoProyecto {
+        param([hashtable]$Archivos = @{})
+        $d = Join-Path $RaizTmp ('node-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+        foreach ($k in $Archivos.Keys) { [IO.File]::WriteAllText((Join-Path $d $k), $Archivos[$k]) }
+        return $d
+    }
+    # Lo que devuelve (la carpeta) y lo que dice, por separado.
+    function Pon {
+        param([string]$P)
+        $s = @(Add-KitNodeAlPath -Proyecto $P 6>&1)
+        [PSCustomObject]@{ Carpeta = @($s | Where-Object { $_ -is [string] })[0]; Texto = (@($s | Where-Object { $_ -isnot [string] }) | Out-String).Trim() }
+    }
+
+    It "sin node en el PATH: pone delante la que pide el proyecto, con la CA de la empresa, y lo dice" {
+        $env:Path = $sistema; $env:NODE_EXTRA_CA_CERTS = $null
+        $r = Pon (NuevoProyecto @{ '.nvmrc' = '20' })
+        $r.Carpeta | Should Be $n20
+        ($env:Path -split ';') -join '|' | Should Be "$n20|$sistema"
+        $env:NODE_EXTRA_CA_CERTS | Should Be $CorpCaPem
+        $r.Texto | Should Be 'Node del kit en el PATH: node-20 (para npm y npx).'
+        # Y lo que se lance desde aqui la encuentra.
+        (& cmd.exe /c 'node --version') | Should Be 'v20.11.1'
+    }
+    It "sin proyecto (el shell, 81): la mas alta" {
+        $env:Path = $sistema
+        (Pon '').Carpeta | Should Be $n22
+    }
+    It "con un node ya en el PATH (aunque vaya entre comillas) no toca nada: manda el del usuario" {
+        $env:Path = "$sistema;`"$n22`""
+        $r = Pon (NuevoProyecto @{ '.nvmrc' = '20' })
+        $r.Carpeta | Should BeNullOrEmpty
+        $env:Path | Should Be "$sistema;`"$n22`""
+        $r.Texto | Should Be ''
+    }
+    It "si la que pide no esta, pone la mas alta y avisa de como instalarla" {
+        $env:Path = $sistema
+        $r = Pon (NuevoProyecto @{ '.nvmrc' = '18' })
+        $r.Carpeta | Should Be $n22
+        $r.Texto | Should Match "node-22; \.nvmrc pide Node '18' y esa no esta\."
+        $r.Texto | Should Match 'Setup-NodeEnv\.bat -NodeVersion 18'
+        # La de antes ya la dejo en el PATH: sin quitarla, esta no haria nada.
+        $env:Path = $sistema
+        $r = Pon (NuevoProyecto @{ 'package.json' = '{ "engines": { "node": ">=24" } }' })
+        $r.Texto | Should Match "package\.json \(engines\) pide Node '>=24' y ninguna del kit encaja\."
+    }
+    It "no pisa una NODE_EXTRA_CA_CERTS que ya hubiera" {
+        $env:Path = $sistema; $env:NODE_EXTRA_CA_CERTS = 'C:\mia.pem'
+        Pon '' | Out-Null
+        $env:NODE_EXTRA_CA_CERTS | Should Be 'C:\mia.pem'
+    }
+    It "sin Node en el kit: con package.json lo avisa; sin el, nada; y el PATH como estaba" {
+        $WorkspaceRoot = Join-Path $RaizTmp 'ws-sin-node'
+        $env:Path = $sistema
+        $r = Pon (NuevoProyecto @{ 'package.json' = '{}' })
+        $r.Carpeta | Should BeNullOrEmpty
+        $r.Texto | Should Match 'tiene package\.json y no hay Node'
+        (Pon (NuevoProyecto @{ 'composer.json' = '{}' })).Texto | Should Be ''
+        $env:Path | Should Be $sistema
+    }
+    It "81, 86 y 87 la ponen antes de lanzar (86 y 87, la del proyecto)" {
+        foreach ($c in @(
+            @{ S = 'Start-PhpEnv.ps1';     Lanza = 'Start-Process cmd';              Llamada = 'Add-KitNodeAlPath' },
+            @{ S = 'Start-PhpConsole.ps1'; Lanza = '& $phpExe $fw.Script';           Llamada = 'Add-KitNodeAlPath -Proyecto $carpeta' },
+            @{ S = 'Start-PhpScript.ps1';  Lanza = '& $phpExe @(Get-ComposerScript'; Llamada = 'Add-KitNodeAlPath -Proyecto $carpeta' })) {
+            $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre $c.S) -Raw
+            $i = $t.IndexOf($c.Llamada)
+            "$($c.S) $($i -gt 0 -and $i -lt $t.IndexOf($c.Lanza))" | Should Be "$($c.S) True"
+        }
+    }
+    $env:Path = $antes.Path; $env:NODE_EXTRA_CA_CERTS = $antes.Ca
+}
+
 Describe "PHP: lo que comparten el analisis (90) y el estilo (91)" {
 
     Context "el .phar del kit con la version que pide el proyecto" {
