@@ -8,6 +8,28 @@
 #>
 
 
+function Get-KitProtocolosTls {
+    <#
+        Con que versiones de TLS descargar, a partir de las que tiene .NET
+        (-Actual). Common.ps1 lo aplica al cargarse.
+
+        - SystemDefault (0): las elige Windows, que en uno al dia ya da TLS 1.2 y
+          1.3. Se deja: antes se le sumaba TLS 1.2 y el resultado era SOLO TLS
+          1.2, y los servidores que ya solo hablan 1.3 (xdebug.org, la DLL de la
+          opcion 85) daban "no se puede crear un canal seguro SSL/TLS".
+        - Otra cosa (un .NET que se quedo en TLS 1.0, como hacia Windows
+          PowerShell 5.1 en equipos sin actualizar: python.org y nodejs.org ya
+          lo rechazan): lo que habia mas TLS 1.2 y, sin -SinTls13, TLS 1.3 (12288:
+          el .NET de PowerShell 5.1 no le pone nombre). Un Windows sin TLS 1.3 se
+          queja al ponerlo, y entonces Common.ps1 vuelve a pedirlo con -SinTls13.
+    #>
+    param([Parameter(Mandatory=$true)][Net.SecurityProtocolType]$Actual, [switch]$SinTls13)
+    if ([int]$Actual -eq 0) { return $Actual }
+    $p = $Actual -bor [Net.SecurityProtocolType]::Tls12
+    if (-not $SinTls13) { $p = $p -bor [Net.SecurityProtocolType]12288 }
+    return $p
+}
+
 function Get-WebErrorText {
     param([System.Management.Automation.ErrorRecord]$ErrorRecord)
 

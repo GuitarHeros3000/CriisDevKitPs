@@ -103,13 +103,7 @@ function Get-PhpEstiloCacheArchivo {
         proyectos que se llaman igual no compartan cache.
     #>
     param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Base = $PhpEstiloCache)
-    $ruta = $Proyecto.TrimEnd('\', '/')
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try { $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($ruta.ToLowerInvariant())) }
-    finally { $sha.Dispose() }
-    $hash = -join ($bytes[0..3] | ForEach-Object { $_.ToString('x2') })
-    $nombre = (Split-Path -Leaf $ruta) -replace '[^A-Za-z0-9._-]', '_'
-    return (Join-Path $Base "$nombre-$hash.cache")
+    return (Join-Path $Base ((Get-PhpNombreDeProyecto -Proyecto $Proyecto) + '.cache'))
 }
 
 function Get-PhpCsFixerConfigTexto {

@@ -39,6 +39,29 @@ function New-Destino {
     return (Join-Path $d 'archivo.zip')
 }
 
+# Lo que paso: el kit le sumaba TLS 1.2 a lo que tuviera .NET, y si era
+# SystemDefault (lo normal hoy) quedaba SOLO TLS 1.2. xdebug.org ya solo habla
+# TLS 1.3, y la 85 no podia bajar Xdebug: "no se puede crear un canal seguro".
+Describe "Las versiones de TLS de las descargas" {
+
+    It "SystemDefault se deja (Windows ya da 1.2 y 1.3); otra cosa gana 1.2 y 1.3, o solo 1.2 si se pide" {
+        "$([int](Get-KitProtocolosTls -Actual ([Net.SecurityProtocolType]0)))" | Should Be '0'
+        $tls10 = [Net.SecurityProtocolType]::Tls
+        "$([int](Get-KitProtocolosTls -Actual $tls10))" | Should Be "$(192 -bor 3072 -bor 12288)"
+        "$([int](Get-KitProtocolosTls -Actual $tls10 -SinTls13))" | Should Be "$(192 -bor 3072)"
+        "$([int](Get-KitProtocolosTls -Actual ([Net.SecurityProtocolType]::Tls12)))" | Should Be "$(3072 -bor 12288)"
+    }
+
+    It "al cargar el kit, en un proceso nuevo: SystemDefault sigue igual, y uno en TLS 1.0 sube a 1.2" {
+        $common = Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\Common.ps1'
+        $v = { param($inicio) & powershell.exe -NoProfile -NonInteractive -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]$inicio; `$env:CRIISDEVKIT_NOLOG = '1'; . '$common'; [int][Net.ServicePointManager]::SecurityProtocol" }
+        "$(& $v 0)" | Should Be '0'
+        $t = [int]"$(& $v 192)"
+        ($t -band 3072) | Should Be 3072
+        ($t -band 192) | Should Be 192
+    }
+}
+
 Describe "Invoke-Download: cortes y reanudacion" {
 
     # Sin cache: aqui se cuentan peticiones, y la cache las ahorraria.

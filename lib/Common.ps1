@@ -45,16 +45,8 @@ $WorkspaceRoot = Split-Path -Parent $DevKitRoot
 # decian ser lo mismo y ese aviso no podia funcionar.
 $KitVersion = "2.10.1"
 
-# Windows PowerShell 5.1 negocia TLS 1.0 por defecto, y python.org y nodejs.org
-# ya lo rechazan. Sin esto, las descargas fallan con un error de "conexion cerrada"
-# que no dice nada.
-try {
-    [Net.ServicePointManager]::SecurityProtocol = `
-        [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-}
-catch {
-    # .NET demasiado antiguo para TLS 1.2: seguimos con lo que haya disponible.
-}
+# Los protocolos de TLS de las descargas: ver Get-KitProtocolosTls (lib\Download.ps1),
+# que se aplica en cuanto se cargan los modulos, abajo.
 
 # --------------------------------------------------------------------------
 # Los modulos
@@ -97,4 +89,12 @@ foreach ($modulo in @(
         throw "Falta lib\$modulo. La instalacion del kit esta incompleta."
     }
     . $ruta
+}
+
+# TLS para las descargas, antes de que nadie descargue nada. Con TLS 1.3, y si
+# este Windows no lo tiene (lo dice al ponerlo), solo con 1.2.
+try { [Net.ServicePointManager]::SecurityProtocol = Get-KitProtocolosTls -Actual ([Net.ServicePointManager]::SecurityProtocol) }
+catch {
+    try { [Net.ServicePointManager]::SecurityProtocol = Get-KitProtocolosTls -Actual ([Net.ServicePointManager]::SecurityProtocol) -SinTls13 }
+    catch { }   # .NET demasiado antiguo para TLS 1.2: seguimos con lo que haya.
 }

@@ -82,6 +82,7 @@ $KitDatosLocales = @(
     [PSCustomObject]@{ Nombre = 'android-apk-badging'; Que = 'Lo leido de cada APK';      Nota = 'se vuelve a leer';                                    Regenerable = $true }
     [PSCustomObject]@{ Nombre = 'cacert-cache';        Que = 'Certificados raiz de PHP';  Nota = 'se vuelven a bajar';                                  Regenerable = $true }
     [PSCustomObject]@{ Nombre = 'estilo-cache';        Que = 'Cache del estilo de PHP';   Nota = 'se vuelve a calcular (91)';                           Regenerable = $true }
+    [PSCustomObject]@{ Nombre = 'php-cobertura';       Que = 'Informes de cobertura';     Nota = 'se rehacen al medirla otra vez (88)';                 Regenerable = $true }
     [PSCustomObject]@{ Nombre = 'android-avd';         Que = 'Telefonos virtuales';       Nota = 'tuyos, con sus apps y datos (se borran desde la 71)'; Regenerable = $false }
     [PSCustomObject]@{ Nombre = 'android-keystore';    Que = 'Clave de firma de pruebas'; Nota = 'la de las APK que firmo el kit (73)';                 Regenerable = $false }
     [PSCustomObject]@{ Nombre = 'kit-anterior';        Que = 'Version anterior del kit';  Nota = 'para volver atras';                                   Regenerable = $false }

@@ -309,6 +309,7 @@ function Get-Opciones {
     $ops += Nueva 88 'PHP' 'El codigo'        'Ejecutar las pruebas (PHPUnit/Pest)'          'Start-PhpTest.bat'    'phpunit pest tests' {
         Write-Ayuda 'La carpeta del proyecto PHP (con PHPUnit o Pest en vendor\bin).'
         Read-CarpetaPhp
+        if (Read-SiNo -Prompt 'Con cobertura (que lineas de tu codigo ejecutan las pruebas; tarda mas)?') { '-Cobertura' }
     }
     $ops += Nueva 89 'PHP' 'El codigo'        'Revisar sin ejecutar (lint + validate)'       'Start-PhpLint.bat'    'lint sintaxis validate' {
         Write-Ayuda 'La carpeta del proyecto PHP. Revisa la sintaxis (.php) y el composer.json, sin ejecutar nada.'

@@ -285,3 +285,21 @@ function Add-KitNodeAlPath {
     }
     return $n.Carpeta
 }
+
+function Get-PhpNombreDeProyecto {
+    <#
+        Un nombre para lo que el kit guarda de un proyecto fuera de el (la cache
+        del estilo, el informe de cobertura): <carpeta>-<8 hex>. El nombre de la
+        carpeta, para reconocerlo; el hash de su ruta completa (sin distinguir
+        mayusculas ni la barra final), para que dos proyectos que se llaman igual
+        no se pisen.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto)
+    $ruta = $Proyecto.TrimEnd('\', '/')
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($ruta.ToLowerInvariant())) }
+    finally { $sha.Dispose() }
+    $hash = -join ($bytes[0..3] | ForEach-Object { $_.ToString('x2') })
+    $nombre = (Split-Path -Leaf $ruta) -replace '[^A-Za-z0-9._-]', '_'
+    return "$nombre-$hash"
+}

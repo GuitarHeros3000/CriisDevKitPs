@@ -476,7 +476,8 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 86; R = @('', 'migrate --seed'); E = '--|migrate|--seed' }
             @{ N = 87; R = @('', '') }
             @{ N = 87; R = @('', 'test --filter X'); E = '--|test|--filter|X' }
-            @{ N = 88; R = @('') }
+            @{ N = 88; R = @('', '') }
+            @{ N = 88; R = @('C:\p', 's');      E = '-Path|C:\p|-Cobertura' }
             @{ N = 89; R = @('') }
             @{ N = 90; R = @('', '') }
             @{ N = 90; R = @('', '5');          E = '-Nivel|5' }
