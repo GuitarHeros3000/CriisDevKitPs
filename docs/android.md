@@ -726,6 +726,37 @@ Permisos de com.empresa.app en emulator-5554:
   `d`). En un Android antiguo que no sabe borrar el "no volver a preguntar", lo dice.
 - **Android cierra la app al quitarle un permiso** (si estaba abierta): es lo normal.
   Abrela otra vez para ver como se porta.
+### Medir la app (77)
+
+Menu, opcion **77**, o `Start-AndroidMeasure.bat`. Para saber si un cambio hizo la app
+mas lenta o mas pesada: mide, cambias, compilas (60) y vuelves a medir.
+
+```powershell
+.\bin\start\Start-AndroidMeasure.bat                    la app del ultimo proyecto, 5 arranques
+.\bin\start\Start-AndroidMeasure.bat -Veces 10 -Fluidez
+.\bin\start\Start-AndroidMeasure.bat -Paquete com.empresa.app -Usb
+```
+
+```
+Resultado:
+    Arranque en frio: 767 ms de media (mediana 760, de 740 a 800 ms)   (+133 (+17%) respecto a la anterior)
+    Memoria:          34.1 MB
+                      Java 4.5 MB, nativa 9.6 MB, graficos 3.4 MB
+    La anterior: version 1.4.1, el 2026-12-10 18:30.
+```
+
+- **Arranque en frio**: la cierra y la abre (`am start -S -W`) las veces que digas (5
+  por defecto) y da la media, la mediana y el rango. Una sola vez engana: el primer
+  arranque tras instalar, o un telefono ocupado, tardan mas.
+- **Memoria**: la que usa abierta (`dumpsys meminfo`, el PSS: lo que de verdad le toca),
+  y cuanto es de Java, nativa y de graficos.
+- **Fluidez** (`-Fluidez`): durante 15 segundos (`-Segundos`) usas la app -desplazar
+  listas, cambiar de pantalla- y dice que parte de los fotogramas fueron lentos
+  (`dumpsys gfxinfo`) y en cuanto se dibujan el 90% y el 99%.
+- **Compara con la anterior** de esa app **en ese mismo telefono** (el emulador va mas
+  lento que un movil: entre telefonos no se compara). Las medidas se guardan en
+  `%LOCALAPPDATA%\CriisDevKit\android-medidas.csv` (las 500 ultimas), que se abre con
+  Excel si quieres ver como ha ido cambiando.
 ### En un telefono de verdad, por USB
 
 Con `-Usb`, en vez del telefono virtual usa uno de verdad conectado por cable, con la
@@ -740,8 +771,8 @@ depurar funcionan igual; no hace falta el emulador.
 
 **Sin `-Usb`, si no hay ningun emulador abierto.** Los comandos que actuan sobre un
 telefono ya abierto -el registro (63), quitar o limpiar la app (69), la captura (66),
-traer un archivo (70), abrir un enlace (67), los ajustes (68), los permisos (76) y el
-informe (64)- usan el movil conectado sin que se lo digas, y lo avisan en una linea:
+traer un archivo (70), abrir un enlace (67), los ajustes (68), los permisos (76), medir la
+app (77) y el informe (64)- usan el movil conectado sin que se lo digas, y lo avisan en una linea:
 
 ```
 No hay ningun emulador abierto: uso el movil por USB R58M123ABC (Pixel 7).

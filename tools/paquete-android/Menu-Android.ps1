@@ -64,6 +64,7 @@ while ($true) {
     Write-Host "   16  Firmar una APK"
     Write-Host "   17  Conectar un movil por Wi-Fi (sin cable)"
     Write-Host "   18  Permisos de la app (dar, quitar)"
+    Write-Host "   19  Medir la app (arranque, memoria)"
     Write-Host ""
     Write-Host "    q  Salir" -ForegroundColor DarkGray
     Write-Host ""
@@ -213,6 +214,18 @@ while ($true) {
             $el = ConvertFrom-AndroidPermisosEleccion -Texto ([string](Read-Host "   Que hacer"))
             if ($el.Error) { Write-Host "   $($el.Error)" -ForegroundColor Yellow }
             else { Invoke-PaqueteScript -Nombre 'Start-AndroidPermissions.ps1' -Argumentos (@($(if ($p) { @('-Paquete', $p) })) + @($el.Argumentos)) }
+        }
+        '19' {
+            Write-Host "   El telefono tiene que estar abierto (o un movil), con la app instalada. Mide cuanto tarda en" -ForegroundColor DarkGray
+            Write-Host "   abrir (de media) y cuanta memoria usa, y lo compara con la vez anterior en ese telefono." -ForegroundColor DarkGray
+            Write-Host "   Intro = la app del ultimo proyecto que compilaste." -ForegroundColor DarkGray
+            $p = ([string](Read-Host "   App (com.empresa.app)")).Trim()
+            $a = @(); if ($p) { $a += @('-Paquete', $p) }
+            $n = ([string](Read-Host "   Cuantas veces abrirla [5]")).Trim()
+            if ($n -match '^\d+$' -and [int]$n -ge 1 -and [int]$n -le 20) { $a += @('-Veces', $n) }
+            $r = ([string](Read-Host "   Medir tambien la fluidez (usar la app 15 segundos)? [s/N]")).Trim()
+            if ($r.ToLower().StartsWith('s')) { $a += '-Fluidez' }
+            Invoke-PaqueteScript -Nombre 'Start-AndroidMeasure.ps1' -Argumentos $a
         }
         default { Write-Host "   '$op' no es una opcion." -ForegroundColor Yellow }
     }

@@ -169,7 +169,7 @@ function Resolve-AndroidDeviceSerie {
         ofrece abrir el emulador; un movil sin autorizar no es ninguno). Lo comparten
         los comandos que actuan sobre un telefono ya abierto: el registro (63),
         quitar/limpiar la app (69), la captura (66), traer archivos / shell (70),
-        abrir un enlace (67), los ajustes (68), el informe (64) y los permisos (76).
+        abrir un enlace (67), los ajustes (68), el informe (64), los permisos (76) y medir la app (77).
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Adb,
@@ -298,7 +298,8 @@ function ConvertFrom-AmStartOutput {
         'entregada' (la app ya estaba delante y le llego el intent: onNewIntent),
         'sin-app' (nadie lo abre: el intent-filter no encaja, o la app no esta) o
         'error'. Ademas Actividad (la pantalla que lo abrio), Ms (TotalTime, o
-        WaitTime si no lo hay) y Mensaje (la linea de error, si la hay).
+        WaitTime si no lo hay), Mensaje (la linea de error, si la hay) y
+        Arranque (COLD, WARM o HOT: LaunchState, de Android 10 en adelante).
 
         No se mira el codigo de salida: segun la version de Android, am termina
         con 0 aunque diga "Error: Activity not started".
@@ -309,6 +310,7 @@ function ConvertFrom-AmStartOutput {
     $ms = [regex]::Match($t, '(?m)^TotalTime:\s*(\d+)')
     if (-not $ms.Success) { $ms = [regex]::Match($t, '(?m)^WaitTime:\s*(\d+)') }
     $err = [regex]::Match($t, '(?m)^(Error:.*|.*Exception.*)$')
+    $tipo = [regex]::Match($t, '(?m)^LaunchState:\s*(\w+)')
     $estado = if ($t -match 'unable to resolve Intent') { 'sin-app' }
               elseif ($err.Success) { 'error' }
               elseif ($t -match 'intent has been delivered to currently running') { 'entregada' }
@@ -319,6 +321,7 @@ function ConvertFrom-AmStartOutput {
         Actividad = if ($act.Success) { $act.Groups[1].Value } else { $null }
         Ms        = if ($ms.Success) { [int]$ms.Groups[1].Value } else { $null }
         Mensaje   = if ($err.Success) { $err.Groups[1].Value.Trim() } else { $null }
+        Arranque  = if ($tipo.Success) { $tipo.Groups[1].Value } else { $null }
     }
 }
 

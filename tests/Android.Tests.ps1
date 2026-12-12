@@ -3554,8 +3554,8 @@ Describe "Android: elegir el telefono sobre el que actuar" {
         }
     }
 
-    It "los 8 comandos que actuan sobre un telefono abierto eligen aqui, y ninguno tiene su copia" {
-        foreach ($n in 'Capture', 'Emulator', 'Link', 'Log', 'Permissions', 'Pull', 'Report', 'Settings') {
+    It "los 9 comandos que actuan sobre un telefono abierto eligen aqui, y ninguno tiene su copia" {
+        foreach ($n in 'Capture', 'Emulator', 'Link', 'Log', 'Measure', 'Permissions', 'Pull', 'Report', 'Settings') {
             $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "Start-Android$n.ps1") -Raw
             # Las copias que tenian el registro y la captura: su propio "emulador del
             # kit" y su propio -Usb (el 65 si elige el USB a mano: arranca, no actua).
@@ -4129,6 +4129,193 @@ public static class AdbPermisos {
             $r = Permisos -A @('-Paquete', 'com.x;reboot')
             "$($r.Codigo)" | Should Be '1'
             $r.Salida | Should Match "no es el nombre de una app"
+        }
+    }
+}
+
+Describe "Medir la app (77)" {
+
+    # Lo que escriben Android 14 y Android 8, tal cual (los numeros, inventados).
+    $meminfo14 = @'
+** MEMINFO in pid 4321 [com.empresa.app] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap     9876     9800        0       12    11032    16384    12000     4384
+  Dalvik Heap     4652     4600        0       20    18236     8192     6000     2192
+        TOTAL    34905    30000     2000       52    83566    24576    18000     6576
+
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     4652                          18236
+         Native Heap:     9876                          11032
+                Code:     5432                          48976
+               Stack:      624                            632
+            Graphics:     3456                           3456
+       Private Other:     2100
+              System:     8765
+
+           TOTAL PSS:    34905            TOTAL RSS:    83566       TOTAL SWAP PSS:       52
+'@
+    $meminfo8 = " App Summary`n                       Pss(KB)`n           Java Heap:     2048`n         Native Heap:     4096`n            Graphics:     1024`n`n               TOTAL:    20480       TOTAL SWAP PSS:        0`n"
+    $gfxinfo = @'
+** Graphics info for pid 4321 [com.empresa.app] **
+
+Stats since: 123456789ns
+Total frames rendered: 1234
+Janky frames: 56 (4.54%)
+Janky frames (legacy): 60 (4.86%)
+50th percentile: 7ms
+90th percentile: 12ms
+95th percentile: 18ms
+99th percentile: 40ms
+'@
+
+    It "la pantalla de inicio, de resolve-activity; sin ella, ninguna" {
+        Get-AndroidActividadInicio -Salida "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false`r`ncom.empresa.app/.MainActivity`r`n" | Should Be 'com.empresa.app/.MainActivity'
+        Get-AndroidActividadInicio -Salida 'No activity found' | Should BeNullOrEmpty
+        Get-AndroidActividadInicio -Salida '' | Should BeNullOrEmpty
+    }
+    It "el arranque: media, mediana, la mas rapida y la mas lenta" {
+        $r = Get-AndroidArranqueResumen -Ms @(800, 760, 740, 755, 745)
+        "$($r.Veces)|$($r.Media)|$($r.Mediana)|$($r.Min)|$($r.Max)" | Should Be '5|760|755|740|800'
+        (Get-AndroidArranqueResumen -Ms @(400, 100, 300, 200)).Mediana | Should Be 250
+        (Get-AndroidArranqueResumen -Ms @(512)).Media | Should Be 512
+        # Si es o no en frio, de LaunchState (Android 10 o mas).
+        (ConvertFrom-AmStartOutput -Salida "Status: ok`nLaunchState: COLD`nActivity: com.empresa.app/.MainActivity`nTotalTime: 812`nComplete").Arranque | Should Be 'COLD'
+    }
+    It "la memoria, del resumen, en Android 14 (TOTAL PSS) y en Android 8 (TOTAL); sin proceso, nada" {
+        $m = ConvertFrom-Meminfo -Salida $meminfo14
+        "$($m.Total)|$($m.Java)|$($m.Nativa)|$($m.Graficos)" | Should Be ('{0}|{1}|{2}|{3}' -f 34.1, 4.5, 9.6, 3.4)
+        $m = ConvertFrom-Meminfo -Salida $meminfo8
+        "$($m.Total)|$($m.Java)|$($m.Nativa)|$($m.Graficos)" | Should Be ('{0}|{1}|{2}|{3}' -f 20, 2, 4, 1)
+        ConvertFrom-Meminfo -Salida 'No process found for: com.empresa.app' | Should BeNullOrEmpty
+    }
+    It "la fluidez: los fotogramas lentos (la primera linea: la legacy va despues) y los percentiles" {
+        $g = ConvertFrom-Gfxinfo -Salida $gfxinfo
+        "$($g.Frames)|$($g.Lentos)|$($g.P50)|$($g.P90)|$($g.P95)|$($g.P99)" | Should Be '1234|56|7|12|18|40'
+        $g.Porcentaje | Should Be 4.54
+        ConvertFrom-Gfxinfo -Salida 'No process found' | Should BeNullOrEmpty
+    }
+    It "como cambio respecto a la anterior" {
+        Format-AndroidMedidaCambio -Antes '800' -Ahora 920 | Should Be '+120 (+15%)'
+        Format-AndroidMedidaCambio -Antes '34.1' -Ahora 33.6 | Should Be '-0.5 (-1%)'
+        Format-AndroidMedidaCambio -Antes '760' -Ahora 760 | Should Be 'igual'
+        Format-AndroidMedidaCambio -Antes '0' -Ahora 3.2 | Should Be '+3.2'
+        Format-AndroidMedidaCambio -Antes '' -Ahora 5 | Should Be ''
+        Format-AndroidMedidaCambio -Antes $null -Ahora 5 | Should Be ''
+    }
+    It "las medidas de antes: la ultima de esa app en ese telefono, y solo las ultimas -Max" {
+        $f = Join-Path $RaizTmp 'medir\medidas.csv'
+        $m = { param($app, $modelo, $ms) [PSCustomObject]@{ Fecha = '2026-12-11 10:00'; Paquete = $app; Version = '1.0'; Modelo = $modelo; ArranqueMs = $ms; ArranqueMediana = $ms; MemoriaMb = '30.5'; LentosPct = '' } }
+        Get-AndroidMedidaAnterior -Paquete 'com.empresa.app' -Modelo 'Pixel 7' -Archivo $f | Should BeNullOrEmpty
+        Add-AndroidMedida -Medida (& $m 'com.empresa.app' 'Pixel 7' 800) -Archivo $f
+        Add-AndroidMedida -Medida (& $m 'com.empresa.app' 'sdk_gphone64' 1500) -Archivo $f
+        Add-AndroidMedida -Medida (& $m 'com.otra.app' 'Pixel 7' 300) -Archivo $f
+        (Get-AndroidMedidaAnterior -Paquete 'com.empresa.app' -Modelo 'Pixel 7' -Archivo $f).ArranqueMs | Should Be '800'
+        Add-AndroidMedida -Medida (& $m 'com.empresa.app' 'Pixel 7' 820) -Archivo $f -Max 3
+        (Get-AndroidMedidaAnterior -Paquete 'com.empresa.app' -Modelo 'Pixel 7' -Archivo $f).ArranqueMs | Should Be '820'
+        @(Import-Csv -LiteralPath $f).Count | Should Be 3
+    }
+
+    Context "el comando de verdad, con un telefono de mentira" {
+        # Un adb de mentira con el emulador abierto y la app instalada: cada
+        # "am start" tarda lo siguiente de ADB_FALSO_TIEMPOS, la memoria es
+        # ADB_FALSO_PSS (KB) y contesta gfxinfo. Como los otros: SDK externo en un
+        # %LOCALAPPDATA% de prueba (ahi van tambien las medidas), en otro proceso.
+        $base = Join-Path $RaizTmp ('medir-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        $sdk = Join-Path $base 'sdk'
+        foreach ($d in 'platform-tools', 'platforms') { New-Item -ItemType Directory -Path (Join-Path $sdk $d) -Force | Out-Null }
+        Add-Type -OutputAssembly (Join-Path $sdk 'platform-tools\adb.exe') -OutputType ConsoleApplication -TypeDefinition @'
+using System; using System.IO;
+public static class AdbMedir {
+    public static int Main(string[] a) {
+        string todo = string.Join(" ", a);
+        string log = Environment.GetEnvironmentVariable("ADB_FALSO_LOG");
+        File.AppendAllText(log, todo + "\r\n");
+        if (todo == "devices") { Console.WriteLine("List of devices attached"); Console.WriteLine("emulator-5554\tdevice"); return 0; }
+        if (todo.Contains(" emu avd path")) { Console.WriteLine("C:\\avd\\x.avd"); Console.WriteLine("OK"); return 0; }
+        if (todo.Contains("shell dumpsys package com.empresa.app")) { Console.WriteLine("  Package [com.empresa.app] (5c1a2b):"); Console.WriteLine("    versionName=1.4.2"); return 0; }
+        if (todo.Contains("shell dumpsys package")) { Console.WriteLine("Activity Resolver Table:"); return 0; }
+        if (todo.Contains("resolve-activity")) {
+            Console.WriteLine("priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false");
+            if (Environment.GetEnvironmentVariable("ADB_FALSO_SINLAUNCHER") == "1") Console.WriteLine("No activity found"); else Console.WriteLine("com.empresa.app/.MainActivity");
+            return 0;
+        }
+        if (todo.Contains("getprop ro.product.model")) { Console.WriteLine("sdk_gphone64_x86_64"); return 0; }
+        if (todo.Contains("shell am start -S -W -n com.empresa.app/.MainActivity")) {
+            string[] t = Environment.GetEnvironmentVariable("ADB_FALSO_TIEMPOS").Split(',');
+            int n = 0; foreach (var l in File.ReadAllLines(log)) if (l.Contains("am start")) n++;
+            Console.WriteLine("Stopping: com.empresa.app");
+            Console.WriteLine("Starting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.empresa.app/.MainActivity }");
+            Console.WriteLine("Status: ok"); Console.WriteLine("LaunchState: COLD"); Console.WriteLine("Activity: com.empresa.app/.MainActivity");
+            Console.WriteLine("TotalTime: " + t[(n - 1) % t.Length]); Console.WriteLine("WaitTime: 900"); Console.WriteLine("Complete");
+            return 0;
+        }
+        if (todo.Contains("shell dumpsys meminfo com.empresa.app")) {
+            Console.WriteLine(" App Summary"); Console.WriteLine("           Java Heap:     4652"); Console.WriteLine("         Native Heap:     9876"); Console.WriteLine("            Graphics:     3456");
+            Console.WriteLine("           TOTAL PSS:    " + Environment.GetEnvironmentVariable("ADB_FALSO_PSS") + "            TOTAL RSS:    83566");
+            return 0;
+        }
+        if (todo.Contains("shell dumpsys gfxinfo com.empresa.app reset")) return 0;
+        if (todo.Contains("shell dumpsys gfxinfo com.empresa.app")) { Console.WriteLine("Total frames rendered: 200"); Console.WriteLine("Janky frames: 10 (5.00%)"); Console.WriteLine("90th percentile: 14ms"); Console.WriteLine("99th percentile: 33ms"); return 0; }
+        return 1;
+    }
+}
+'@
+        $lad = Join-Path $base 'lad'
+        New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-sdk-externo.txt'), $sdk)
+        $log = Join-Path $base 'llamadas.txt'
+
+        function Medir { param([string[]]$A = @(), [string]$Tiempos = '800,760,740', [string]$Pss = '34905', [switch]$SinLauncher)
+            Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
+            $nombres = 'LOCALAPPDATA', 'ADB_FALSO_LOG', 'ADB_FALSO_TIEMPOS', 'ADB_FALSO_PSS', 'ADB_FALSO_SINLAUNCHER'
+            $antes = @{}; foreach ($n in $nombres) { $antes[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
+            try {
+                $env:LOCALAPPDATA = $lad; $env:ADB_FALSO_LOG = $log; $env:ADB_FALSO_TIEMPOS = $Tiempos; $env:ADB_FALSO_PSS = $Pss
+                $env:ADB_FALSO_SINLAUNCHER = $(if ($SinLauncher) { '1' } else { '0' }); $env:CRIISDEVKIT_NOLOG = '1'
+                $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-AndroidMeasure.ps1') @A 2>&1 | Out-String
+                $codigo = $LASTEXITCODE
+            }
+            finally { foreach ($n in $nombres) { [Environment]::SetEnvironmentVariable($n, $antes[$n], 'Process') } }
+            [PSCustomObject]@{ Codigo = $codigo; Salida = $o; Llamadas = @(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }) }
+        }
+        $csv = Join-Path $lad 'CriisDevKit\android-medidas.csv'
+
+        It "la primera vez: abre en frio las veces pedidas, da media y memoria, y la guarda" {
+            $r = Medir -A @('-Paquete', 'com.empresa.app', '-Veces', '3')
+            $r.Codigo | Should Be 0
+            @($r.Llamadas | Where-Object { $_ -like '*shell am start -S -W -n com.empresa.app/.MainActivity' }).Count | Should Be 3
+            $r.Salida | Should Match 'Arranque en frio: 767 ms de media \(mediana 760, de 740 a 800 ms\)'
+            $r.Salida | Should Match 'Memoria:\s+34[.,]1 MB'
+            $r.Salida | Should Match 'Es la primera medida'
+            $f = @(Import-Csv -LiteralPath $csv)
+            "$($f.Count)|$($f[0].Paquete)|$($f[0].Version)|$($f[0].Modelo)|$($f[0].ArranqueMs)|$($f[0].MemoriaMb)" | Should Be '1|com.empresa.app|1.4.2|sdk_gphone64_x86_64|767|34.1'
+        }
+        It "la siguiente: la compara con la anterior en ese telefono" {
+            $r = Medir -A @('-Paquete', 'com.empresa.app', '-Veces', '3') -Tiempos '900,880,920' -Pss '40960'
+            $r.Codigo | Should Be 0
+            $r.Salida | Should Match '900 ms de media.*\(\+133 \(\+17%\) respecto a la anterior\)'
+            $r.Salida | Should Match '40 MB.*\(\+5\.9 \(\+17%\) respecto a la anterior\)'
+            $r.Salida | Should Match 'La anterior: version 1\.4\.2'
+        }
+        It "con -Fluidez: reinicia los contadores, espera y dice los fotogramas lentos" {
+            $r = Medir -A @('-Paquete', 'com.empresa.app', '-Veces', '1', '-Fluidez', '-Segundos', '5')
+            $r.Codigo | Should Be 0
+            ($r.Llamadas -join "`n") | Should Match 'gfxinfo com\.empresa\.app reset'
+            $r.Salida | Should Match '5% de fotogramas lentos \(10 de 200\)'
+            (@(Import-Csv -LiteralPath $csv)[-1]).LentosPct | Should Be '5'
+        }
+        It "una app que no esta, o sin pantalla de inicio: lo dice sin abrir nada" {
+            $r = Medir -A @('-Paquete', 'com.no.esta')
+            "$($r.Codigo)" | Should Be '1'
+            $r.Salida | Should Match 'no esta instalada'
+            $r = Medir -A @('-Paquete', 'com.empresa.app') -SinLauncher
+            "$($r.Codigo)" | Should Be '1'
+            $r.Salida | Should Match 'no tiene pantalla de inicio'
+            @($r.Llamadas | Where-Object { $_ -like '*am start*' }).Count | Should Be 0
         }
     }
 }
