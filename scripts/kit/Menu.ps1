@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 63 comandos y nadie se los sabe de memoria. Esto los reune por
+    El kit tiene 64 comandos y nadie se los sabe de memoria. Esto los reune por
     grupos, en una pantalla que ademas dice QUE HAY INSTALADO, que es la
     pregunta con la que uno llega. Una letra abre su grupo; un numero va directo
     a su opcion desde cualquier pantalla; la t las ensena todas.
@@ -59,7 +59,7 @@ function Get-Grupos {
         Los grupos del menu, en el orden en que salen en la pantalla principal:
         la letra que abre cada uno, su nombre y de que va, en una linea. Las
         opciones de un grupo llevan numeros seguidos (Android del 60 al 77, PHP
-        del 80 al 91...): el rango que se ensena al lado dice donde esta cada
+        del 80 al 92...): el rango que se ensena al lado dice donde esta cada
         cosa sin abrirlo.
     #>
     $setup = @(Get-RuntimeCatalog | ForEach-Object { $_.Nombre })
@@ -324,6 +324,12 @@ function Get-Opciones {
         Write-Ayuda 'Revisa el formato (espacios, llaves, lineas en blanco...) con el formateador del proyecto,' 'o con PSR-12 si no trae ninguno. Revisar no cambia nada.'
         Read-CarpetaPhp
         if (Read-SiNo -Prompt 'Arreglarlo ademas de revisarlo? Antes guarda una copia de lo que cambie') { '-Arreglar' }
+    }
+    # Con el numero siguiente del grupo; la pantalla la pone con las de su seccion.
+    $ops += Nueva 92 'PHP' 'El proyecto'      'Ver el registro del proyecto (log)'           'Start-PhpLog.bat'     'log registro laravel.log dev.log errores tail' {
+        Write-Ayuda 'El registro del framework (laravel.log, var\log\dev.log...) en vivo, con los errores en rojo.' 'Ctrl+C para parar y volver al menu.'
+        Read-CarpetaPhp
+        if (Read-SiNo -Prompt 'Solo avisos y errores?') { '-Nivel', 'warning' }
     }
 
     return $ops

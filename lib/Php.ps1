@@ -41,7 +41,8 @@ foreach ($partePhp in @(
     'Analisis.ps1',      # analisis estatico (90)
     'Estilo.ps1',        # estilo del codigo (91)
     'Consola.ps1',       # la consola del framework (86)
-    'Scripts.ps1'        # los scripts de Composer (87)
+    'Scripts.ps1',       # los scripts de Composer (87)
+    'Registro.ps1'       # el registro del proyecto en vivo (92)
 )) {
     $rutaPhp = Join-Path $PSScriptRoot "php\$partePhp"
     if (-not (Test-Path -LiteralPath $rutaPhp)) {

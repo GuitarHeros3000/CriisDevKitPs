@@ -93,7 +93,7 @@ Describe "Menu: las pantallas" {
         $t | Should Match 'Instalado: python 3\.12'
         $t | Should Match '(?m)^     0  Empezar en un equipo nuevo$'
         $t | Should Match '(?m)^     a  Android +la app.* 60-77$'
-        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-91$'
+        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-92$'
         $t | Should Match '(?m)^     i  Instalar +Python, Java, Node y 6 mas +1-9$'
         $t | Should Not Match 'Compilar y probar una app'
         # Cabe en una consola: eran 80 lineas.
@@ -208,8 +208,9 @@ Describe "Menu: lo que se escribe" {
     }
 
     It "en una busqueda, Intro abre la unica que encontro; con varias, vuelve" {
-        $r = Eleccion '' 'BUSCAR:log'
+        $r = Eleccion '' 'BUSCAR:logcat'
         "$($r.Accion)|$($r.Opcion.Num)" | Should Be 'opcion|63'
+        (Eleccion '' 'BUSCAR:log').Accion | Should Be 'volver'
         (Eleccion '' 'BUSCAR:apk').Accion | Should Be 'volver'
     }
 }
@@ -219,7 +220,8 @@ Describe "Menu: buscar una opcion escribiendo" {
     function Buscar { param([string]$T) (@(Find-OpcionesMenu -Texto $T -Opciones $Ops -Grupos $Grupos) | ForEach-Object { $_.Num }) -join ' ' }
 
     It "por su texto, por sus palabras de busqueda o por su comando" {
-        Buscar 'registro' | Should Be '63'
+        # El de la app de Android y el del proyecto PHP.
+        Buscar 'registro' | Should Be '63 92'
         Buscar 'logcat' | Should Be '63'
         Buscar 'apk' | Should Be '60 72 73'
         Buscar 'xdebug' | Should Be '85'
@@ -248,7 +250,7 @@ Describe "Menu: buscar una opcion escribiendo" {
         $t | Should Match "CriisDevKit v.*>   buscar 'apk'"
         $t | Should Match '(?m)^    72  Inspeccionar una APK \(sin instalar\) +Android$'
         $t | Should Match 'Intro  volver'
-        Get-MenuTexto (Get-PantallaBusqueda -Texto 'log' -Opciones $Ops -Grupos $Grupos) | Should Match 'Intro  abrir la 63'
+        Get-MenuTexto (Get-PantallaBusqueda -Texto 'logcat' -Opciones $Ops -Grupos $Grupos) | Should Match 'Intro  abrir la 63'
     }
 
     It "todas las opciones se encuentran por alguna palabra de su texto" {
@@ -481,6 +483,8 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 91; R = @('', '') }
             @{ N = 91; R = @('', 's');          E = '-Arreglar' }
             @{ N = 91; R = @('', 'no') }
+            @{ N = 92; R = @('', '') }
+            @{ N = 92; R = @('C:\p', 's');      E = '-Path|C:\p|-Nivel|warning' }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })

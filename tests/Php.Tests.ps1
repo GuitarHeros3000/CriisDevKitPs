@@ -1934,6 +1934,160 @@ Describe "PHP: la Node del kit en el PATH (81, 86 y 87)" {
     $env:Path = $antes.Path; $env:NODE_EXTRA_CA_CERTS = $antes.Ca
 }
 
+Describe "PHP: el registro del proyecto en vivo (92)" {
+
+    function ProyectoLog {
+        param([string]$Consola, [hashtable]$Logs = @{})
+        $p = Join-Path $RaizTmp ('log-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path (Split-Path -Parent (Join-Path $p $Consola)) -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p $Consola), '<?php')
+        $i = 0
+        foreach ($k in $Logs.Keys | Sort-Object) {
+            $f = Join-Path $p $k
+            New-Item -ItemType Directory -Path (Split-Path -Parent $f) -Force | Out-Null
+            [IO.File]::WriteAllText($f, $Logs[$k])
+            # El orden de los nombres es el de escritura: el ultimo, el mas reciente.
+            (Get-Item -LiteralPath $f).LastWriteTimeUtc = [datetime]::UtcNow.AddMinutes(-10 + $i); $i++
+        }
+        return $p
+    }
+
+    It "el registro de cada framework: el .log escrito el ultimo; si aun no hay, el que se espera" {
+        $p = ProyectoLog 'artisan' @{ 'storage\logs\laravel-2026-12-10.log' = 'a'; 'storage\logs\laravel-2026-12-11.log' = 'b' }
+        $r = Get-PhpLogArchivo -Proyecto $p
+        "$($r.Framework)|$(Split-Path -Leaf $r.Ruta)|$($r.Existe)" | Should Be 'Laravel|laravel-2026-12-11.log|True'
+        "$(Split-Path -Leaf (Get-PhpLogArchivo -Proyecto (ProyectoLog 'bin\console' @{ 'var\log\dev.log' = 'x' })).Ruta)" | Should Be 'dev.log'
+        $r = Get-PhpLogArchivo -Proyecto (ProyectoLog 'artisan')
+        "$(Split-Path -Leaf $r.Ruta)|$($r.Existe)" | Should Be 'laravel.log|False'
+        (Split-Path -Leaf (Get-PhpLogArchivo -Proyecto (ProyectoLog 'spark')).Ruta) | Should Be ('log-' + (Get-Date).ToString('yyyy-MM-dd') + '.log')
+        $sin = Join-Path $RaizTmp 'log-sin-framework'; New-Item -ItemType Directory -Path $sin -Force | Out-Null
+        Get-PhpLogArchivo -Proyecto $sin | Should BeNullOrEmpty
+    }
+
+    It "el nivel de cada formato; la traza de una excepcion no empieza entrada" {
+        $casos = [ordered]@{
+            '[2026-12-11 10:23:45] local.ERROR: Undefined variable $x {"exception":"[object] (ErrorException(code: 0): ...'   = 'error'
+            '[2026-12-11T10:23:45.123456+01:00] request.WARNING: Deprecated: algo'                                        = 'warning'
+            '[2026-12-11 10:23:45] production.INFO: Usuario 7 entro'                                                       = 'info'
+            'CRITICAL - 2026-12-11 10:23:45 --> Error: Call to undefined function x()'                                   = 'critical'
+            '2026-12-11 10:23:45 notice: algo'                                                                             = 'notice'
+            '2026-12-11 10:23:45 [127.0.0.1][-][-][error][yii\base\ErrorException:8] Undefined index'                      = 'error'
+            '2026-12-11 10:23:45 [127.0.0.1][5][abc][trace][yii\base\Application::bootstrap] Bootstrap'                    = 'debug'
+            '[stacktrace]'                                                                                                  = ''
+            '#0 C:\proyectos\tienda\vendor\laravel\framework\src\Illuminate\Foundation\Bootstrap\HandleExceptions.php(255): x' = ''
+            '"} '                                                                                                           = ''
+        }
+        foreach ($k in $casos.Keys) { "$k => $(Get-PhpLogNivel -Linea $k)" | Should Be "$k => $($casos[$k])" }
+    }
+
+    # Una excepcion de Laravel tal cual, con su traza (3 de vendor, una del
+    # proyecto, 2 de vendor), y una linea de info detras.
+    $laravel = @(
+        '[2026-12-11 10:23:45] local.ERROR: Division by zero {"exception":"[object] (DivisionByZeroError(code: 0): Division by zero at C:\\tienda\\app\\Http\\Controllers\\Caja.php:42)'
+        '[stacktrace]'
+        '#0 C:\tienda\vendor\laravel\framework\src\Illuminate\Routing\Controller.php(54): x'
+        '#1 C:\tienda\vendor\laravel\framework\src\Illuminate\Routing\ControllerDispatcher.php(43): x'
+        '#2 C:\tienda\vendor\laravel\framework\src\Illuminate\Routing\Route.php(260): x'
+        '#3 C:\tienda\app\Http\Middleware\Caja.php(18): x'
+        '#4 C:\tienda\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): x'
+        '#5 C:/tienda/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php(119): x'
+        '"} '
+        '[2026-12-11 10:23:46] local.INFO: Pedido 42 guardado'
+    )
+    function Ver { param([string[]]$L, [string]$Min = 'debug', [switch]$Completo, $Estado = (New-PhpLogEstado))
+        @(ConvertTo-PhpLogSalida -Lineas $L -Estado $Estado -NivelMinimo $Min -Completo:$Completo) | ForEach-Object { "$($_.Color)|$($_.Texto)" } }
+
+    It "colores por nivel, y de la traza lo de vendor\ en una linea (lo del proyecto, entero)" {
+        $s = @(Ver $laravel)
+        $s[0] | Should Match '^Red\|\[2026-12-11 10:23:45\] local\.ERROR'
+        $s[1] | Should Be 'DarkRed|[stacktrace]'
+        $s[2] | Should Be 'DarkGray|        ... 3 linea(s) de vendor\'
+        $s[3] | Should Be 'DarkRed|#3 C:\tienda\app\Http\Middleware\Caja.php(18): x'
+        $s[4] | Should Be 'DarkGray|        ... 2 linea(s) de vendor\'
+        $s[5] | Should Be 'DarkRed|"} '
+        $s[6] | Should Be 'Gray|[2026-12-11 10:23:46] local.INFO: Pedido 42 guardado'
+        $s.Count | Should Be 7
+        @(Ver $laravel -Completo).Count | Should Be 10
+    }
+    It "con un nivel minimo, lo de debajo no sale, ni su traza" {
+        $s = @(Ver @('[2026-12-11 10:00:00] local.DEBUG: consulta', '  SELECT * FROM x', '[2026-12-11 10:00:01] local.WARNING: lento', '  1200 ms') -Min 'warning')
+        ($s -join ' / ') | Should Be 'Yellow|[2026-12-11 10:00:01] local.WARNING: lento / DarkGray|  1200 ms'
+        # Empezar a mirar a mitad de una entrada: sin saber su nivel, con minimo no sale.
+        @(Ver @('#7 C:\tienda\app\x.php(1): y') -Min 'warning').Count | Should Be 0
+    }
+    It "una entrada partida entre dos lecturas sigue siendo la misma" {
+        $e = New-PhpLogEstado
+        $a = @(Ver $laravel[0..3] -Estado $e)
+        $b = @(Ver $laravel[4..9] -Estado $e)
+        # El resumen de vendor se suelta al final de cada lectura, para no retener lineas.
+        ($a + $b)[0] | Should Match '^Red\|'
+        ($b | Where-Object { $_ -like 'DarkRed|#3*' }).Count | Should Be 1
+    }
+
+    It "las ultimas lineas sin leer el archivo entero, aunque pase de un trozo" {
+        $f = Join-Path $RaizTmp 'log-final\grande.log'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $f) -Force | Out-Null
+        $sb = New-Object System.Text.StringBuilder
+        for ($i = 1; $i -le 3000; $i++) { [void]$sb.Append("[2026-12-11 10:00:00] local.INFO: linea $i con relleno para que pese mas de un trozo de 64 KB`n") }
+        [IO.File]::WriteAllText($f, $sb.ToString())
+        (Get-Item -LiteralPath $f).Length | Should BeGreaterThan 200000
+        $u = @(Read-PhpLogFinal -Ruta $f -Lineas 3)
+        ($u | ForEach-Object { ($_ -split 'linea ')[1].Split(' ')[0] }) -join ',' | Should Be '2998,2999,3000'
+        # Mil lineas no caben en un trozo de 64 KB: hay que leer hacia atras mas de uno.
+        $mil = @(Read-PhpLogFinal -Ruta $f -Lineas 1000)
+        "$($mil.Count)|$(($mil[0] -split 'linea ')[1].Split(' ')[0])" | Should Be '1000|2001'
+        [IO.File]::WriteAllText($f, "uno`r`ndos`r`ntres sin salto")
+        (@(Read-PhpLogFinal -Ruta $f -Lineas 2)) -join '|' | Should Be 'dos|tres sin salto'
+        @(Read-PhpLogFinal -Ruta $f -Lineas 0).Count | Should Be 0
+    }
+
+    Context "el comando de verdad" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpLog.ps1'
+
+        It "-SinSeguir: las ultimas lineas y termina; sin framework, lo dice" {
+            $p = ProyectoLog 'artisan' @{ 'storage\logs\laravel.log' = (($laravel -join "`n") + "`n") }
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -SinSeguir 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'Registro de Laravel: .*laravel\.log'
+            $o | Should Match 'Division by zero'
+            $o | Should Match '\.\.\. 3 linea\(s\) de vendor'
+            $sin = Join-Path $RaizTmp 'log-cmd-sin'; New-Item -ItemType Directory -Path $sin -Force | Out-Null
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $sin -SinSeguir 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'no hay un framework con registro conocido'
+        }
+
+        # En otro proceso, como en el menu: se escribe en el registro mientras
+        # mira, y despues empieza el archivo de otro dia.
+        It "sigue lo que llega, y pasa solo al archivo del dia siguiente" {
+            $p = ProyectoLog 'artisan' @{ 'storage\logs\laravel-2026-12-11.log' = "[2026-12-11 09:00:00] local.INFO: de antes`n" }
+            $dia1 = Join-Path $p 'storage\logs\laravel-2026-12-11.log'
+            $salida = Join-Path $RaizTmp ('log-salida-' + [Guid]::NewGuid().ToString('N').Substring(0, 6) + '.txt')
+            $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$s`"", '-Path', "`"$p`"", '-Lineas', '0') -RedirectStandardOutput $salida -WindowStyle Hidden -PassThru
+            try {
+                Start-Sleep -Seconds 4
+                [IO.File]::AppendAllText($dia1, "[2026-12-11 23:59:58] local.ERROR: algo fallo al cerrar caja`n")
+                # Una linea que llega en dos veces (a medio escribir): sale entera.
+                [IO.File]::AppendAllText($dia1, '[2026-12-11 23:59:59] local.WARNING: partida ')
+                Start-Sleep -Seconds 2
+                [IO.File]::AppendAllText($dia1, "en dos`n")
+                Start-Sleep -Seconds 2
+                $dia2 = Join-Path $p 'storage\logs\laravel-2026-12-12.log'
+                [IO.File]::WriteAllText($dia2, "[2026-12-12 00:00:01] local.WARNING: dia nuevo`n")
+                Start-Sleep -Seconds 7
+            }
+            finally { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue; $proc.WaitForExit(5000) | Out-Null }
+            $o = [IO.File]::ReadAllText($salida)
+            $o | Should Not Match 'de antes'
+            $o | Should Match 'algo fallo al cerrar caja'
+            $o | Should Match 'local\.WARNING: partida en dos'
+            $o | Should Match 'Ahora en laravel-2026-12-12\.log'
+            $o | Should Match 'dia nuevo'
+        }
+    }
+}
+
 Describe "PHP: lo que comparten el analisis (90) y el estilo (91)" {
 
     Context "el .phar del kit con la version que pide el proyecto" {
@@ -2082,9 +2236,9 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
         Get-PhpLastProject -Archivo $arch | Should BeNullOrEmpty
     }
 
-    It "las 10 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
+    It "las 11 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
         $preguntan = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Argumentos -is [scriptblock] })
-        $preguntan.Count | Should Be 10
+        $preguntan.Count | Should Be 11
         foreach ($o in $preguntan) {
             $b = "$($o.Argumentos)"
             "$($o.Num)=$($b -match 'Read-CarpetaPhp')|$($b -match 'Read-(Texto|Ruta) -Prompt [''\x22]Carpeta del proyecto')" | Should Be "$($o.Num)=True|False"
