@@ -438,6 +438,19 @@ fluidez). Falta con un telefono de verdad:
 - Que la media de 5 arranques es estable (de una vez a otra, sin tocar nada, se parece),
   y que con `-Fluidez` se mueven los numeros al desplazar una lista.
 
+### 24. El registro del proyecto PHP en vivo (opcion 92)
+
+Cubierto por pruebas con mutacion (los formatos de Monolog, CodeIgniter 4, CakePHP y
+Yii 2; las trazas con vendor\; leer el final de un archivo de mas de un trozo), y el
+comando de verdad en otro proceso: sigue lo que se escribe y pasa solo al archivo del
+dia siguiente. Con PHP 8.4 de verdad escribiendo 200 entradas con `LOCK_EX` (lo mas
+estricto) mientras el kit miraba: PHP no fallo ninguna y el kit las vio todas, en
+orden. Falta con un proyecto de verdad:
+
+- Un Laravel con `php artisan serve` (84) o el servidor del kit: provocar un error en una
+  pagina y verlo salir en rojo con su traza resumida.
+- Un Symfony (`var\log\dev.log`) y, si hay a mano, un CodeIgniter 4.
+
 
 ## Decisiones tomadas
 

@@ -398,6 +398,32 @@ Node del kit en el PATH: node-22 (para npm y npx).
 - **Si el kit no tiene ninguna Node** y el proyecto tiene `package.json`, avisa de que un
   script que llame a npm fallara y de como instalarla.
 
+## El registro del proyecto, en vivo (92)
+
+Menu, opcion **92**, o `Start-PhpLog.bat`. Lo que la app escribe en su registro (log)
+mientras la pruebas: el error que acaba de dar una pagina, sin ir a buscar el archivo.
+
+```powershell
+.\bin\start\Start-PhpLog.bat                          el del proyecto de la carpeta actual
+.\bin\start\Start-PhpLog.bat -Path C:\proyectos\tienda -Nivel warning
+.\bin\start\Start-PhpLog.bat -Archivo C:\proyectos\tienda\storage\logs\worker.log
+.\bin\start\Start-PhpLog.bat -SinSeguir                las ultimas lineas, y termina
+```
+
+- **Cual**: el del framework, el `.log` que se escribio el ultimo de su carpeta:
+  `storage\logs` (Laravel), `var\log` (Symfony), `writable\logs` (CodeIgniter 4), `logs`
+  (CakePHP) o `runtime\logs` (Yii 2). Si todavia no hay ninguno, espera a que aparezca.
+- Ensena las ultimas 30 lineas (`-Lineas`) y **se queda mirando lo que llega**, hasta
+  Ctrl+C (en el menu, vuelve al menu).
+- **Los errores en rojo, los avisos en amarillo.** De la traza de una excepcion, las
+  lineas seguidas de `vendor\` se resumen en una ("... 14 linea(s) de vendor\"): queda
+  a la vista por donde paso tu codigo. Con `-Completo`, enteras.
+- **`-Nivel warning`** (en el menu, "solo avisos y errores"): lo de debajo no sale, ni
+  su traza. Tambien `info`, `notice` o `error`.
+- **Un archivo por dia** (el canal `daily` de Laravel, CodeIgniter): cuando empieza uno
+  nuevo, pasa a el solo y lo dice.
+- **No bloquea el archivo**: la app sigue escribiendo y se puede borrar o vaciar mientras
+  tanto (si se vacia, sigue desde el principio).
 ## Depurar con Xdebug en VS Code
 
 Menu, opcion **85**, o `Start-PhpDebug.bat`. Deja listo el depurar paso a paso:
