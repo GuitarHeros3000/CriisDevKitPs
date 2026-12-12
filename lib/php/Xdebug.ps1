@@ -129,8 +129,7 @@ function Disable-PhpXdebug {
     #>
     param([Parameter(Mandatory=$true)][string]$PhpPath)
 
-    $ini = Join-Path $PhpPath 'php.ini'
-    $conXdebug = (Test-Path -LiteralPath $ini) -and ([IO.File]::ReadAllText($ini) -match '(?im)^\s*zend_extension\s*=.*xdebug')
+    $conXdebug = Test-PhpXdebugEnIni -PhpPath $PhpPath
 
     if ($env:XDEBUG_MODE) {
         if ($conXdebug -and $env:XDEBUG_MODE -ne 'off') {
@@ -143,4 +142,67 @@ function Disable-PhpXdebug {
         Write-Host "Xdebug apagado mientras dura, para ir mas rapido. Para usarlo aqui: en una consola, set XDEBUG_MODE=debug y lanza el comando desde ella." -ForegroundColor DarkGray
     }
     return 'off'
+}
+
+function Test-PhpXdebugEnIni {
+    <# Si el php.ini de ese PHP (-PhpPath, su carpeta) carga Xdebug (un zend_extension no comentado). #>
+    param([Parameter(Mandatory=$true)][string]$PhpPath)
+    $ini = Join-Path $PhpPath 'php.ini'
+    return ((Test-Path -LiteralPath $ini) -and ([IO.File]::ReadAllText($ini) -match '(?im)^\s*zend_extension\s*=.*xdebug'))
+}
+
+function Install-PhpXdebugDll {
+    <#
+        La DLL de Xdebug de ese PHP (-PhpPath): ext\php_xdebug.dll si ya esta; si
+        no, la que xdebug.org publica para su build (linea, compilador, NTS,
+        arquitectura, del marcador .criisdevkit-origen), bajada y comprobada
+        contra su SHA-256. No toca el php.ini. Devuelve la ruta, o $null (y dice
+        por que). La usan depurar (85) y la cobertura de las pruebas (88).
+    #>
+    param([Parameter(Mandatory=$true)][string]$PhpPath)
+    $dll = Join-Path $PhpPath 'ext\php_xdebug.dll'
+    if (Test-Path -LiteralPath $dll) { return $dll }
+
+    $marcador = Join-Path $PhpPath '.criisdevkit-origen'
+    $origen = if (Test-Path -LiteralPath $marcador) { [IO.File]::ReadAllText($marcador) } else { '' }
+    $build = Get-PhpBuildTokens -Origen $origen
+    if (-not $build) {
+        Write-Log "No se pudo saber de que build es este PHP (falta o no se lee el marcador de origen)." "ERROR"
+        Write-Log "  Reinstala PHP para que lo deje:  .\bin\setup\Setup-PhpEnv.bat -Force" "WARN"
+        return $null
+    }
+    Write-Log "Buscando la Xdebug que encaja con PHP $($build.PhpLine) ($($build.Compiler), $($build.Arch), $(if ($build.ThreadSafe) { 'TS' } else { 'NTS' }))..."
+    $html = Get-WebText -Uri $XdebugDownloadPage -Quiet
+    if (-not $html) { Write-Log "No se pudo abrir $XdebugDownloadPage (red/proxy)." "ERROR"; return $null }
+    $info = Get-XdebugDllFromPage -Html $html -PhpLine $build.PhpLine -Compiler $build.Compiler -Arch $build.Arch -ThreadSafe:$build.ThreadSafe
+    if (-not $info) {
+        Write-Log "Xdebug no publica una DLL para esta build (PHP $($build.PhpLine) $($build.Compiler) $($build.Arch))." "ERROR"
+        Write-Log "  Mira el asistente:  https://xdebug.org/wizard" "WARN"
+        return $null
+    }
+    if (-not $info.Sha256) { Write-Log "Encontre $($info.FileName) pero no su SHA-256 en la pagina; no se baja sin poder verificarlo." "ERROR"; return $null }
+    Write-Log "  $($info.FileName)"
+    if (-not (Invoke-Download -Uri ($XdebugFilesBase + $info.FileName) -OutFile $dll -Sha256 $info.Sha256 -Description "Xdebug ($($info.FileName))")) {
+        Write-Log "No se pudo bajar la DLL de Xdebug." "ERROR"; return $null
+    }
+    Write-Log "Xdebug instalado en $dll (SHA-256 comprobado)." "SUCCESS"
+    return $dll
+}
+
+function Enable-PhpXdebugCobertura {
+    <#
+        Xdebug en modo cobertura para las pruebas (88 con -Cobertura): pone
+        XDEBUG_MODE=coverage en el proceso (manda sobre el php.ini y sobre un
+        XDEBUG_MODE que hubiera) y, si el php.ini no carga Xdebug, lo carga solo
+        para esa ejecucion: devuelve en Argumentos el "-d zend_extension=..."
+        que va delante del script de pruebas. Asi el php.ini no cambia y lo
+        demas sigue sin Xdebug. Si no hay DLL, la baja (Install-PhpXdebugDll).
+        Devuelve Argumentos y Error.
+    #>
+    param([Parameter(Mandatory=$true)][string]$PhpPath)
+    $env:XDEBUG_MODE = 'coverage'
+    if (Test-PhpXdebugEnIni -PhpPath $PhpPath) { return [PSCustomObject]@{ Argumentos = @(); Error = $null } }
+    $dll = Install-PhpXdebugDll -PhpPath $PhpPath
+    if (-not $dll) { return [PSCustomObject]@{ Argumentos = @(); Error = 'Sin Xdebug no se puede medir la cobertura.' } }
+    return [PSCustomObject]@{ Argumentos = @('-d', "zend_extension=$dll"); Error = $null }
 }

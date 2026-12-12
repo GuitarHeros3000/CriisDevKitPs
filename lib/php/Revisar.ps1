@@ -76,6 +76,80 @@ function Get-PhpTestSummary {
     return [PSCustomObject]@{ Parseado = $false; Total = 0; Pasan = 0; Fallos = 0 }
 }
 
+# La cobertura de las pruebas (88, -Cobertura): el informe HTML de cada
+# proyecto, fuera de el. Se rehace entero cada vez.
+$PhpCobertura = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-cobertura'
+
+function Get-PhpCoberturaCarpeta {
+    <# Donde va el informe de cobertura de un proyecto: <-Base>\<carpeta>-<8 hex>. #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Base = $PhpCobertura)
+    return (Join-Path $Base (Get-PhpNombreDeProyecto -Proyecto $Proyecto))
+}
+
+function Test-PhpUnitConFiltro {
+    <#
+        Si la configuracion de PHPUnit del proyecto dice que codigo medir: un
+        <source> (PHPUnit 10 o mas), un <coverage> con <include> (9) o un <filter>
+        (8 y antes). Sin eso, PHPUnit 10 no mide nada ("No filter is
+        configured"), y hay que decirselo con --coverage-filter.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto)
+    foreach ($n in 'phpunit.xml', 'phpunit.xml.dist', 'phpunit.dist.xml') {
+        $f = Join-Path $Proyecto $n
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { continue }
+        $x = [IO.File]::ReadAllText($f)
+        # Lo comentado no cuenta.
+        $x = [regex]::Replace($x, '(?s)<!--.*?-->', '')
+        return ($x -match '<source\b' -or $x -match '(?s)<coverage\b.*?<include\b' -or $x -match '<filter\b')
+    }
+    return $false
+}
+
+function Get-PhpCoberturaArgs {
+    <#
+        Lo que se le anade a PHPUnit o Pest para la cobertura: el informe HTML en
+        -Html, el resumen de texto en el archivo -Texto (para leerlo sin mezclarlo
+        con la salida de las pruebas) y, si el proyecto no dice que medir, cada
+        carpeta de -Filtros con --coverage-filter.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Html,
+        [Parameter(Mandatory=$true)][string]$Texto,
+        [AllowEmptyCollection()][string[]]$Filtros = @()
+    )
+    $a = @('--coverage-html', $Html, "--coverage-text=$Texto")
+    foreach ($f in $Filtros) { $a += @('--coverage-filter', $f) }
+    return $a
+}
+
+function ConvertFrom-PhpCoberturaTexto {
+    <#
+        El resumen del informe de texto de cobertura de PHPUnit (el "Summary"):
+        Lineas (porcentaje), LineasCubiertas, LineasTotal, Metodos y Clases
+        (porcentajes). $null si no lo hay.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $t = "$Texto"
+    $l = [regex]::Match($t, '(?m)^\s*Lines:\s+([\d.]+)%\s+\(\s*(\d+)\s*/\s*(\d+)\s*\)')
+    if (-not $l.Success) { return $null }
+    $pct = { param($que) $m = [regex]::Match($t, "(?m)^\s*$($que):\s+([\d.]+)%"); if ($m.Success) { [double]::Parse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) } else { $null } }
+    return [PSCustomObject]@{
+        Lineas          = [double]::Parse($l.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+        LineasCubiertas = [int]$l.Groups[2].Value
+        LineasTotal     = [int]$l.Groups[3].Value
+        Metodos         = & $pct 'Methods'
+        Clases          = & $pct 'Classes'
+    }
+}
+
+function Get-PhpCoberturaPista {
+    <# Por que no salio el informe, de lo que dijo PHPUnit; $null si no es un caso conocido. #>
+    param([AllowEmptyString()][string]$Salida)
+    if ("$Salida" -match '(?i)No code coverage driver') { return 'Xdebug no llego a cargarse en modo cobertura (No code coverage driver available).' }
+    if ("$Salida" -match '(?i)No filter is configured') { return "El proyecto no dice que codigo medir, y el kit tampoco supo (ni <source> en phpunit.xml ni carpetas en el composer.json)." }
+    if ("$Salida" -match '(?i)(unknown|unrecognized) option.*coverage') { return 'Esta version de PHPUnit o Pest no entiende las opciones de cobertura.' }
+    return $null
+}
 function Test-PhpLintExcluida {
     <#
         Si una ruta relativa de un .php queda FUERA del lint: lo de 'vendor' (los

@@ -218,8 +218,10 @@ no hay PHP ni VS Code, asi que falta verlo entero:
 .\bin\start\Start-PhpDebug.bat -Path C:\ruta\del\proyecto
 ```
 
-Que comprobar: que baja de xdebug.org la DLL que encaja con la build (linea, vs16/vs17,
-NTS, x86_64) y pasa su SHA-256; que con el `php.ini` en modo debug y la extension "PHP
+Ya comprobado (12/12/2026, al hacer la cobertura de la 88): baja de xdebug.org la DLL que
+encaja (`php_xdebug-3.5.3-8.4-nts-vs17-x86_64.dll` para PHP 8.4.28) y pasa su SHA-256,
+y PHP la carga. Para eso hubo que arreglar el TLS del kit: xdebug.org ya solo habla TLS
+1.3 y el kit forzaba 1.2. Falta: que con el `php.ini` en modo debug y la extension "PHP
 Debug" de VS Code, poner un breakpoint y F5 ("Listen for Xdebug") para en el 9003 al
 navegar contra `Start-PhpServer`. Ojo si el formato de nombres o el sitio del SHA-256
 en la pagina de xdebug.org cambian (hoy el SHA va en el `title` del enlace).
@@ -450,6 +452,16 @@ orden. Falta con un proyecto de verdad:
 - Un Laravel con `php artisan serve` (84) o el servidor del kit: provocar un error en una
   pagina y verlo salir en rojo con su traza resumida.
 - Un Symfony (`var\log\dev.log`) y, si hay a mano, un CodeIgniter 4.
+
+### 25. La cobertura de las pruebas PHP (opcion 88, -Cobertura)
+
+Probada de punta a punta con PHP 8.4.28, Xdebug 3.5.3 bajado por el kit (cargado solo
+para esa ejecucion con `-d zend_extension`) y PHPUnit 11, en un proyecto cuyo
+`phpunit.xml` no decia que medir: el kit le paso `--coverage-filter` con su `src`, el
+resumen salio bien (25% de las lineas, 1 de 4) y el informe HTML tambien. Falta:
+
+- Con Pest, y con un Laravel de verdad (su `phpunit.xml` trae `<source>`).
+- En el trabajo, la descarga de Xdebug por el proxy.
 
 
 ## Decisiones tomadas

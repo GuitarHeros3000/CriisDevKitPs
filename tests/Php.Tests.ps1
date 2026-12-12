@@ -2088,6 +2088,108 @@ Describe "PHP: el registro del proyecto en vivo (92)" {
     }
 }
 
+Describe "PHP: la cobertura de las pruebas (88, -Cobertura)" {
+
+    $antesModo = $env:XDEBUG_MODE
+    AfterEach { $env:XDEBUG_MODE = $antesModo }
+    function Proy { param([hashtable]$A = @{})
+        $p = Join-Path $RaizTmp ('cob-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        foreach ($k in $A.Keys) { [IO.File]::WriteAllText((Join-Path $p $k), $A[$k]) }
+        return $p
+    }
+
+    It "el informe va fuera del proyecto, con el mismo nombre por proyecto que la cache del estilo" {
+        $c = Get-PhpCoberturaCarpeta -Proyecto 'C:\proyectos\mi-api' -Base 'C:\base'
+        $c | Should Match '^C:\\base\\mi-api-[0-9a-f]{8}$'
+        (Split-Path -Leaf (Get-PhpEstiloCacheArchivo -Proyecto 'C:\proyectos\mi-api' -Base 'C:\b')) | Should Be ((Split-Path -Leaf $c) + '.cache')
+        Split-Path -Parent (Get-PhpCoberturaCarpeta -Proyecto 'C:\p\x') | Should Be (Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-cobertura')
+        @($KitDatosLocales | Where-Object { $_.Nombre -eq 'php-cobertura' -and $_.Regenerable }).Count | Should Be 1
+    }
+
+    It "si el phpunit.xml dice que codigo medir: <source>, <coverage> con <include> o <filter>; lo comentado no" {
+        Test-PhpUnitConFiltro -Proyecto (Proy @{ 'phpunit.xml' = '<phpunit><source><include><directory>app</directory></include></source></phpunit>' }) | Should Be $true
+        Test-PhpUnitConFiltro -Proyecto (Proy @{ 'phpunit.xml.dist' = '<phpunit><coverage processUncoveredFiles="true"><include><directory suffix=".php">src</directory></include></coverage></phpunit>' }) | Should Be $true
+        Test-PhpUnitConFiltro -Proyecto (Proy @{ 'phpunit.xml' = '<phpunit><filter><whitelist><directory>src</directory></whitelist></filter></phpunit>' }) | Should Be $true
+        Test-PhpUnitConFiltro -Proyecto (Proy @{ 'phpunit.xml' = '<phpunit><coverage><report><html outputDirectory="x"/></report></coverage></phpunit>' }) | Should Be $false
+        Test-PhpUnitConFiltro -Proyecto (Proy @{ 'phpunit.xml' = '<phpunit><!-- <source><include><directory>app</directory></include></source> --></phpunit>' }) | Should Be $false
+        Test-PhpUnitConFiltro -Proyecto (Proy) | Should Be $false
+    }
+
+    It "como se le pide a PHPUnit o Pest: el HTML, el resumen a un archivo y, si hace falta, que medir" {
+        (Get-PhpCoberturaArgs -Html 'C:\i' -Texto 'C:\i\c.txt') -join '|' | Should Be '--coverage-html|C:\i|--coverage-text=C:\i\c.txt'
+        (Get-PhpCoberturaArgs -Html 'C:\i' -Texto 'C:\i\c.txt' -Filtros @('C:\p\app', 'C:\p\src')) -join '|' |
+            Should Be '--coverage-html|C:\i|--coverage-text=C:\i\c.txt|--coverage-filter|C:\p\app|--coverage-filter|C:\p\src'
+    }
+
+    It "el resumen del informe de texto de PHPUnit (el Summary, no el de cada clase)" {
+        $t = "`r`n`r`nCode Coverage Report:`r`n  2026-12-12 10:00:00`r`n`r`n Summary:`r`n  Classes: 50.00% (1/2)`r`n  Methods: 66.67% (2/3)`r`n  Lines:   45.12% (37/82)`r`n`r`nApp\Caja`r`n  Methods: 100.00% ( 2/ 2)   Lines: 100.00% ( 10/ 10)`r`n"
+        $c = ConvertFrom-PhpCoberturaTexto -Texto $t
+        "$($c.LineasCubiertas)|$($c.LineasTotal)" | Should Be '37|82'
+        $c.Lineas | Should Be 45.12
+        $c.Metodos | Should Be 66.67
+        $c.Clases | Should Be 50
+        ConvertFrom-PhpCoberturaTexto -Texto 'OK (3 tests, 5 assertions)' | Should BeNullOrEmpty
+        # Sin el Summary, la linea de una clase no es el total.
+        ConvertFrom-PhpCoberturaTexto -Texto "App\Caja`r`n  Methods: 100.00% ( 2/ 2)   Lines: 100.00% ( 10/ 10)`r`n" | Should BeNullOrEmpty
+    }
+
+    It "por que no salio el informe" {
+        Get-PhpCoberturaPista -Salida 'Warning: No code coverage driver available' | Should Match 'Xdebug no llego a cargarse'
+        Get-PhpCoberturaPista -Salida 'Warning: No filter is configured, code coverage will not be processed' | Should Match 'no dice que codigo medir'
+        Get-PhpCoberturaPista -Salida 'OK (3 tests)' | Should BeNullOrEmpty
+    }
+
+    Context "Xdebug en modo cobertura, sin tocar el php.ini" {
+        Mock Write-Log { }
+        $script:Bajada = $null
+        Mock Install-PhpXdebugDll { $script:Bajada }
+
+        It "si el php.ini ya lo carga: solo XDEBUG_MODE=coverage (aunque hubiera otro modo puesto)" {
+            $env:XDEBUG_MODE = 'debug'
+            $php = Proy @{ 'php.ini' = "zend_extension=`"C:\x\ext\php_xdebug.dll`"`r`n" }
+            $r = Enable-PhpXdebugCobertura -PhpPath $php
+            "$(@($r.Argumentos).Count)|$($r.Error)|$env:XDEBUG_MODE" | Should Be '0||coverage'
+            Assert-MockCalled Install-PhpXdebugDll -Scope It -Times 0
+        }
+        It "si no: lo carga para esta vez (-d zend_extension), con la DLL que haya o la que baje" {
+            $php = Proy @{ 'php.ini' = "extension=mbstring`r`n" }
+            $script:Bajada = Join-Path $php 'ext\php_xdebug.dll'
+            $r = Enable-PhpXdebugCobertura -PhpPath $php
+            ($r.Argumentos -join '|') | Should Be "-d|zend_extension=$($script:Bajada)"
+            [IO.File]::ReadAllText((Join-Path $php 'php.ini')) | Should Be "extension=mbstring`r`n"
+        }
+        It "sin DLL ni forma de bajarla: lo dice" {
+            $script:Bajada = $null
+            (Enable-PhpXdebugCobertura -PhpPath (Proy)).Error | Should Match 'Sin Xdebug no se puede medir la cobertura'
+        }
+    }
+
+    Context "la DLL de Xdebug, la misma para depurar (85) y para la cobertura" {
+        Mock Write-Log { }
+        Mock Get-WebText { throw 'no tenia que ir a la red' }
+
+        It "si ya esta en ext\, esa, sin ir a la red; sin saber la build, nada" {
+            $php = Proy
+            New-Item -ItemType Directory -Path (Join-Path $php 'ext') -Force | Out-Null
+            [IO.File]::WriteAllBytes((Join-Path $php 'ext\php_xdebug.dll'), [byte[]](1))
+            Install-PhpXdebugDll -PhpPath $php | Should Be (Join-Path $php 'ext\php_xdebug.dll')
+            Install-PhpXdebugDll -PhpPath (Proy) | Should BeNullOrEmpty
+            Assert-MockCalled Get-WebText -Scope It -Times 0
+        }
+    }
+
+    It "85 y 88 usan la misma descarga, y la 88 pone la cobertura antes de lanzar las pruebas" {
+        $d = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpDebug.ps1') -Raw
+        "$($d -match 'Install-PhpXdebugDll -PhpPath')|$($d -match 'Get-XdebugDllFromPage')" | Should Be 'True|False'
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpTest.ps1') -Raw
+        $i = $t.IndexOf('Enable-PhpXdebugCobertura -PhpPath')
+        $i -gt 0 -and $i -lt $t.IndexOf('Invoke-NativeCommand -FilePath $phpExe') | Should Be $true
+        # El -d zend_extension va delante del script de pruebas, y lo de cobertura detras.
+        $t | Should Match ([regex]::Escape('-Arguments (@($conXdebug) + @($script) + @($cobArgs))'))
+    }
+}
+
 Describe "PHP: lo que comparten el analisis (90) y el estilo (91)" {
 
     Context "el .phar del kit con la version que pide el proyecto" {

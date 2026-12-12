@@ -195,6 +195,33 @@ Ademas de lo que imprime el propio runner, el kit anade una linea
 PHPUnit ni Pest, recuerda hacer antes `composer install` (opcion 82). El codigo de
 salida es el del runner: 0 si todo pasa.
 
+### La cobertura: que codigo ejecutan las pruebas
+
+Con **`-Cobertura`** (en el menu, la 88 lo pregunta) mide ademas que lineas de tu codigo
+pasan por las pruebas y cuales no. Al terminar dice el resumen y abre el informe HTML
+(en verde lo que ejecutan las pruebas, en rojo lo que no):
+
+```powershell
+.\bin\start\Start-PhpTest.bat -Cobertura
+.\bin\start\Start-PhpTest.bat -Cobertura -SinAbrir      dice donde esta el informe, sin abrirlo
+```
+
+```
+Cobertura: 45.12% de las lineas (37 de 82); metodos 66.67%, clases 50%
+  El informe (en verde lo que ejecutan las pruebas, en rojo lo que no): ...\index.html
+```
+
+- **Con Xdebug en modo cobertura**, sin tocar el `php.ini`: si no lo carga ya (la 85 lo
+  deja cargado), el kit lo carga **solo para esta ejecucion**, asi lo demas sigue sin
+  Xdebug. Si no esta, lo baja como la 85 (de xdebug.org, contra su SHA-256). Tarda mas
+  que sin cobertura: Xdebug apunta cada linea que se ejecuta.
+- **Que codigo mide**: el que diga el `phpunit.xml` (`<source>`, o `<coverage>` en
+  PHPUnit 9); si no dice nada, el de las carpetas del `composer.json` (`autoload`).
+- **El informe va fuera del proyecto** (`%LOCALAPPDATA%\CriisDevKit\php-cobertura`, uno
+  por proyecto, rehecho cada vez): no ensucia el repositorio, y `Doctor-Env.bat -Fix` lo
+  vacia al liberar espacio.
+- Probado de punta a punta con PHP 8.4, Xdebug 3.5 bajado por el kit y PHPUnit 11.
+
 ## Revisar sin ejecutar (lint + validate)
 
 Menu, opcion **89**, o `Start-PhpLint.bat`. Comprueba la salud del proyecto **sin

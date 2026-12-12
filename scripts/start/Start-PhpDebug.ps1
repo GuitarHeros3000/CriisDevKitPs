@@ -47,45 +47,13 @@ $sel = Select-KitPhp -Version $Version -Proyecto $carpeta
 if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
 $elegido = $sel.Php
 
-$origen = ''
-$marcador = Join-Path $elegido.FullName '.criisdevkit-origen'
-if (Test-Path -LiteralPath $marcador) { $origen = (Get-Content -LiteralPath $marcador -Raw) }
-$build = Get-PhpBuildTokens -Origen $origen
-if (-not $build) {
-    Write-Log "No se pudo saber de que build es $($elegido.Name) (falta o no se lee el marcador de origen)." "ERROR"
-    Write-Log "  Reinstala PHP para que lo deje:  .\bin\setup\Setup-PhpEnv.bat -Force" "WARN"
-    exit 1
-}
-Write-Log "PHP $($build.PhpLine) ($($build.Compiler), $($build.Arch), $(if ($build.ThreadSafe) { 'TS' } else { 'NTS' }))"
-
 # --------------------------------------------------------------------------
-# La DLL de Xdebug (bajada y verificada por SHA-256)
+# La DLL de Xdebug (bajada y verificada por SHA-256), la misma que usa la
+# cobertura de las pruebas (88)
 # --------------------------------------------------------------------------
-$extDir = Join-Path $elegido.FullName 'ext'
-$dll = Join-Path $extDir 'php_xdebug.dll'
-if (-not (Test-Path -LiteralPath $dll)) {
-    Write-Log "Buscando la Xdebug que encaja con este PHP..."
-    $html = Get-WebText -Uri $XdebugDownloadPage -Quiet
-    if (-not $html) { Write-Log "No se pudo abrir $XdebugDownloadPage (red/proxy)." "ERROR"; exit 1 }
-    $info = Get-XdebugDllFromPage -Html $html -PhpLine $build.PhpLine -Compiler $build.Compiler -Arch $build.Arch -ThreadSafe:$build.ThreadSafe
-    if (-not $info) {
-        Write-Log "Xdebug no publica una DLL para esta build (PHP $($build.PhpLine) $($build.Compiler) $($build.Arch))." "ERROR"
-        Write-Log "  Mira el asistente:  https://xdebug.org/wizard" "WARN"
-        exit 1
-    }
-    if (-not $info.Sha256) {
-        Write-Log "Encontre $($info.FileName) pero no su SHA-256 en la pagina; no se baja sin poder verificarlo." "ERROR"
-        exit 1
-    }
-    Write-Log "  $($info.FileName)"
-    if (-not (Invoke-Download -Uri ($XdebugFilesBase + $info.FileName) -OutFile $dll -Sha256 $info.Sha256 -Description "Xdebug ($($info.FileName))")) {
-        Write-Log "No se pudo bajar la DLL de Xdebug." "ERROR"; exit 1
-    }
-    Write-Log "Xdebug instalado en $dll (SHA-256 comprobado)." "SUCCESS"
-}
-else {
-    Write-Log "Xdebug ya estaba en $dll." "SUCCESS"
-}
+$dll = Install-PhpXdebugDll -PhpPath $elegido.FullName
+if (-not $dll) { exit 1 }
+Write-Log "Xdebug: $dll" "SUCCESS"
 
 # --------------------------------------------------------------------------
 # php.ini en modo debug
