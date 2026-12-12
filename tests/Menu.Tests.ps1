@@ -92,7 +92,7 @@ Describe "Menu: las pantallas" {
         $t = Get-MenuTexto (Get-PantallaMenu -Opciones $Ops -Grupos $Grupos -Estado $estado)
         $t | Should Match 'Instalado: python 3\.12'
         $t | Should Match '(?m)^     0  Empezar en un equipo nuevo$'
-        $t | Should Match '(?m)^     a  Android +la app.* 60-76$'
+        $t | Should Match '(?m)^     a  Android +la app.* 60-77$'
         $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-91$'
         $t | Should Match '(?m)^     i  Instalar +Python, Java, Node y 6 mas +1-9$'
         $t | Should Not Match 'Compilar y probar una app'
@@ -118,7 +118,7 @@ Describe "Menu: las pantallas" {
     # (la 75 salia en un segundo "El telefono" detras de APK y Gradle).
     It "las nuevas, con las de su seccion aunque su numero venga despues de otra" {
         $t = Get-MenuTexto (Get-PantallaGrupo -Grupo (Get-GrupoMenu 'ANDROID') -Opciones $Ops -Estado $estado)
-        $t | Should Match '(?s)   La app\n(    6[0-4]  [^\n]+\n)+    76  Permisos de la app[^\n]*\n\n   El telefono\n(    (6[5-9]|7[01])  [^\n]+\n)+    75  Conectar un movil por Wi-Fi\n\n   APK y Gradle\n'
+        $t | Should Match '(?s)   La app\n(    6[0-4]  [^\n]+\n)+    76  Permisos de la app[^\n]*\n    77  Medir la app[^\n]*\n\n   El telefono\n(    (6[5-9]|7[01])  [^\n]+\n)+    75  Conectar un movil por Wi-Fi\n\n   APK y Gradle\n'
         ([regex]::Matches($t, '(?m)^   El telefono$')).Count | Should Be 1
         # En la de todas, sin secciones, siguen por numero.
         (Get-MenuTexto (Get-PantallaTodas -Opciones $Ops -Grupos $Grupos -Estado $estado)) | Should Match '(?s)    74  Limpiar la cache de Gradle\n    75  Conectar un movil por Wi-Fi\n    76  Permisos'
@@ -312,7 +312,7 @@ public static class EcoMenu { public static void Main(string[] a) {
     # ofrece abrirlo si no hay ninguno. Una que hable con el telefono sin
     # decirlo fallaria con "abre el emulador", como antes.
     It "las opciones que trabajan con un telefono ya abierto lo dicen en su fila (-Telefono)" {
-        @($Ops | Where-Object { $_.Telefono } | ForEach-Object { $_.Num }) -join ',' | Should Be '63,64,66,67,68,69,70,76'
+        @($Ops | Where-Object { $_.Telefono } | ForEach-Object { $_.Num }) -join ',' | Should Be '63,64,66,67,68,69,70,76,77'
         # Las que lo abren ellas no: 60-62 compilan y lo abren, y la 65 es abrirlo.
         $mal = @(foreach ($o in @($Ops | Where-Object { $_.Bat -like 'Start-Android*.bat' -and -not $_.Telefono -and $_.Num -notin @(60, 61, 62, 65) })) {
             if ((Get-Content -LiteralPath (Resolve-KitScript -Nombre ($o.Bat -replace '\.bat$', '.ps1')) -Raw) -match 'Resolve-AndroidDeviceSerie') { $o.Num }
@@ -453,6 +453,10 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 76; R = @('com.empresa.app', 'q camara ubicacion'); E = '-Paquete|com.empresa.app|-Quitar|camara,ubicacion' }
             @{ N = 76; R = @('com.empresa.app', 'r'); E = '-Paquete|com.empresa.app|-Reiniciar' }
             @{ N = 76; R = @('com.empresa.app', 'q'); E = 'CANCELA'; Aviso = 'Di que permiso: q camara' }
+            @{ N = 77; R = @('');               E = 'CANCELA' }
+            @{ N = 77; R = @('com.empresa.app', '', ''); E = '-Paquete|com.empresa.app' }
+            @{ N = 77; R = @('com.empresa.app', '10', 's'); E = '-Paquete|com.empresa.app|-Veces|10|-Fluidez' }
+            @{ N = 77; R = @('com.empresa.app', '50'); E = 'CANCELA'; Aviso = 'Entre 1 y 20 veces' }
             @{ N = 80 }
             @{ N = 81 }
             @{ N = 82; R = @('', '') }

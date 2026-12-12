@@ -62,6 +62,7 @@ $tal = [ordered]@{
     'scripts\start\Start-AndroidSign.ps1'     = 'scripts\start\Start-AndroidSign.ps1'
     'scripts\start\Start-AndroidWifi.ps1'     = 'scripts\start\Start-AndroidWifi.ps1'
     'scripts\start\Start-AndroidPermissions.ps1' = 'scripts\start\Start-AndroidPermissions.ps1'
+    'scripts\start\Start-AndroidMeasure.ps1'  = 'scripts\start\Start-AndroidMeasure.ps1'
     'scripts\setup\Setup-AndroidEnv.ps1'      = 'scripts\setup\Setup-AndroidEnv.ps1'
     'scripts\setup\Setup-JavaEnv.ps1'         = 'scripts\setup\Setup-JavaEnv.ps1'
     'bin\start\Start-AndroidApp.bat'          = 'bin\start\Start-AndroidApp.bat'
@@ -78,6 +79,7 @@ $tal = [ordered]@{
     'bin\start\Start-AndroidSign.bat'         = 'bin\start\Start-AndroidSign.bat'
     'bin\start\Start-AndroidWifi.bat'         = 'bin\start\Start-AndroidWifi.bat'
     'bin\start\Start-AndroidPermissions.bat'  = 'bin\start\Start-AndroidPermissions.bat'
+    'bin\start\Start-AndroidMeasure.bat'      = 'bin\start\Start-AndroidMeasure.bat'
 }
 
 # Lo que dicen los scripts del kit completo y en el paquete es otra cosa: un
@@ -100,6 +102,7 @@ $cambios = [ordered]@{
     'al compilar y abrir una app (opcion 60)'              = 'al compilar y abrir una app (Android.bat, opcion 1)'
     '(opcion 68, r)'                                       = '(Android.bat, opcion 12, r)'
     '(o por Wi-Fi: opcion 75)'                             = '(o por Wi-Fi: Android.bat, opcion 17)'
+    'Mira su registro (opcion 63)'                         = 'Mira su registro (Android.bat, opcion 3)'
 }
 
 function Read-Ast {

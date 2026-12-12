@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 62 comandos y nadie se los sabe de memoria. Esto los reune por
+    El kit tiene 63 comandos y nadie se los sabe de memoria. Esto los reune por
     grupos, en una pantalla que ademas dice QUE HAY INSTALADO, que es la
     pregunta con la que uno llega. Una letra abre su grupo; un numero va directo
     a su opcion desde cualquier pantalla; la t las ensena todas.
@@ -58,7 +58,7 @@ function Get-Grupos {
     <#
         Los grupos del menu, en el orden en que salen en la pantalla principal:
         la letra que abre cada uno, su nombre y de que va, en una linea. Las
-        opciones de un grupo llevan numeros seguidos (Android del 60 al 76, PHP
+        opciones de un grupo llevan numeros seguidos (Android del 60 al 77, PHP
         del 80 al 91...): el rango que se ensena al lado dice donde esta cada
         cosa sin abrirlo.
     #>
@@ -255,6 +255,18 @@ function Get-Opciones {
     # en su seccion: la pantalla del grupo las pone con las suyas.
     $ops += Nueva 75 'ANDROID' 'El telefono'  'Conectar un movil por Wi-Fi'             'Start-AndroidWifi.bat'     'wifi inalambrico wireless sin cable adb pair connect tcpip' { Read-OpcionWifiAndroid }
     $ops += Nueva 76 'ANDROID' 'La app'       'Permisos de la app (dar, quitar)'        'Start-AndroidPermissions.bat' 'permisos permissions camara ubicacion notificaciones grant revoke' -Telefono { Read-OpcionPermisosAndroid }
+    $ops += Nueva 77 'ANDROID' 'La app'       'Medir la app (arranque, memoria)'        'Start-AndroidMeasure.bat'  'medir rendimiento performance arranque startup memoria meminfo fluidez jank gfxinfo' -Telefono {
+        # La del ultimo proyecto por defecto, como en la 69 y la 76.
+        $paquete = Get-AndroidPaqueteDelProyecto
+        Write-Ayuda 'Cuanto tarda en abrir (de media), cuanta memoria usa y, si quieres, si va fluida; y como era la vez anterior en este telefono.' $(if ($paquete) { "Intro = $paquete, la del ultimo proyecto." })
+        '-Paquete', (Read-Texto -Prompt 'App' -PorDefecto $paquete -Obligatoria)
+        $n = Read-Numero -Prompt 'Cuantas veces abrirla para medir el arranque [5]'
+        if ($n) {
+            if ([int]$n -lt 1 -or [int]$n -gt 20) { Stop-Pregunta 'Entre 1 y 20 veces.' }
+            '-Veces', $n
+        }
+        if (Read-SiNo -Prompt 'Medir tambien la fluidez (usar la app 15 segundos mientras mide)?') { '-Fluidez' }
+    }
 
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini). Las de proyecto

@@ -425,6 +425,19 @@ telefono de verdad:
 - Uno de Android 13 o mas: quitar la camara y ver que la app la vuelve a pedir;
   `-Reiniciar` con uno marcado "no volver a preguntar", y que vuelve a salir el aviso.
 
+### 23. Medir la app (opcion 77)
+
+Cubierto por pruebas con mutacion contra las salidas de Android 14 y de Android 8
+(`resolve-activity`, `am start -W`, `dumpsys meminfo` y `gfxinfo`), y el comando entero
+contra un adb de mentira (la primera medida, la comparacion con la anterior, la
+fluidez). Falta con un telefono de verdad:
+
+- El emulador del kit (Android 8): que `cmd package resolve-activity --brief` existe y da
+  la pantalla de inicio, que `am start -S -W` dice `TotalTime` (no tiene `LaunchState`),
+  y que el `TOTAL:` de su `meminfo` es el del resumen.
+- Que la media de 5 arranques es estable (de una vez a otra, sin tocar nada, se parece),
+  y que con `-Fluidez` se mueven los numeros al desplazar una lista.
+
 
 ## Decisiones tomadas
 

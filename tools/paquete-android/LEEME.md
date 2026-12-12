@@ -43,6 +43,7 @@ Doble clic en **`Android.bat`**:
    16  Firmar una APK
    17  Conectar un movil por Wi-Fi (sin cable)
    18  Permisos de la app (dar, quitar)
+   19  Medir la app (arranque, memoria)
 ```
 
 **La primera vez**, opcion **1** y la carpeta del proyecto (la que tiene
@@ -121,6 +122,10 @@ con una clave de pruebas que el paquete crea la primera vez. No vale para Play S
 notificaciones...), quitarle uno (`q camara`), darselo (`d camara`) o dejarlos todos
 como recien instalada (`r`, vuelve a preguntarlos), para probar que hace la app cuando
 el usuario dice que no. Android cierra la app al quitarle un permiso: abrela otra vez.
+
+**Opcion 19, medir la app:** cuanto tarda en abrir (la abre varias veces y da la media),
+cuanta memoria usa y, si quieres, cuantos fotogramas van lentos mientras la usas. Lo
+compara con la vez anterior en el mismo telefono: si un cambio la hizo mas pesada, se ve.
 
 **Opcion 4, VS Code:** compila, instala y abre la app **parada**, esperando al
 depurador, y abre VS Code con el proyecto preparado para que lo **entienda**:
