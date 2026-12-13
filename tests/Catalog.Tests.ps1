@@ -500,9 +500,10 @@ Describe "Cobertura del catalogo" {
             $txt = Get-Content (Resolve-KitScript -Nombre "$nombre.ps1") -Raw
 
             # Doctor no tiene -Runtime; se comprueba que nombre cada carpeta. Sus
-            # comprobaciones viven en lib\Doctor.ps1.
+            # comprobaciones viven en lib\Doctor.ps1 y sus partes (lib\doctor\).
             if ($nombre -eq 'Doctor-Env') {
                 $txt += Get-Content (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\Doctor.ps1') -Raw
+                foreach ($p in Get-ChildItem (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\doctor') -Filter *.ps1) { $txt += Get-Content -LiteralPath $p.FullName -Raw }
                 foreach ($e in $catalogo) {
                     $txt | Should Match ([regex]::Escape($e.Carpeta))
                 }

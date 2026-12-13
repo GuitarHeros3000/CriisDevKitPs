@@ -49,7 +49,7 @@ Describe "El paquete de Android" {
     # de una de estas, que se note aqui y se decida, no que se cuele.
     It "no lleva nada mas del kit" {
         foreach ($f in 'Menu.bat', 'Empezar.bat', 'tests', 'docs', 'tools', 'bin\kit', 'bin\env', 'bin\setup',
-                       'lib\Doctor.ps1', 'lib\KitUpdate.ps1', 'lib\VCRuntime.ps1', 'lib\Semver.ps1', 'scripts\env') {
+                       'lib\Doctor.ps1', 'lib\doctor', 'lib\KitUpdate.ps1', 'lib\VCRuntime.ps1', 'lib\Semver.ps1', 'scripts\env') {
             "$f=$(Test-Path -LiteralPath (Join-Path $p $f))" | Should Be "$f=False"
         }
         (Get-Content -LiteralPath (Join-Path $p 'lib\Common.ps1') -Raw) | Should Not Match 'VCRuntime|Semver'

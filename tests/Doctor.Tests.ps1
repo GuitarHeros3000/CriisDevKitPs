@@ -49,6 +49,43 @@ function New-DiagnosticoDeMuestra {
     Write-Check -Label "Algo roto" -Value "no arranca" -State 'fail'
 }
 
+# Era un solo archivo de 2650 lineas; ahora lib\Doctor.ps1 carga sus partes de
+# lib\doctor\, como lib\Php.ps1 y lib\Android.ps1. Una parte nueva que no este en
+# su lista no se cargaria, y una funcion en dos partes valdria la ultima.
+Describe "lib\Doctor.ps1 y sus partes" {
+
+    $cargador = Join-Path $KitRoot 'lib\Doctor.ps1'
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($cargador, [ref]$null, [ref]$null)
+    $lista = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $n.Value -like '*.ps1' }, $true) | ForEach-Object { $_.Value })
+
+    It "carga todas las partes de lib\doctor\, y ninguna que no este" {
+        $hay = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib\doctor') -Filter *.ps1 | ForEach-Object { $_.Name } | Sort-Object)
+        $hay.Count | Should BeGreaterThan 5
+        (@($lista | Sort-Object) -join ',') | Should Be ($hay -join ',')
+        # Base la primera: tiene el estado y las carpetas que leen las demas al cargarse.
+        $lista[0] | Should Be 'Base.ps1'
+    }
+    It "el cargador no define nada suyo ni deja variables sueltas" {
+        @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)).Count | Should Be 0
+        "$(Test-Path variable:parteDoctor)|$(Test-Path variable:rutaDoctor)" | Should Be 'False|False'
+    }
+    It "cada funcion, en una sola parte" {
+        $vistas = @{}
+        foreach ($p in Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib\doctor') -Filter *.ps1) {
+            $a = [System.Management.Automation.Language.Parser]::ParseFile($p.FullName, [ref]$null, [ref]$null)
+            foreach ($f in $a.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
+                if ($vistas.ContainsKey($f.Name)) { throw "$($f.Name) esta en $($vistas[$f.Name]) y en $($p.Name)" }
+                $vistas[$f.Name] = $p.Name
+            }
+        }
+        $vistas.Count | Should BeGreaterThan 40
+        # Las de las comprobaciones que llama Doctor-Env, todas cargadas.
+        foreach ($f in 'Add-Fix', 'Test-Host', 'Test-Network', 'Test-JavaInstall', 'Test-AndroidInstall', 'Test-VSCodeInstall', 'Test-LockDrift', 'Test-KitIntegrity', 'Save-DoctorReport') {
+            "$f=$([bool](Get-Command $f -CommandType Function -ErrorAction SilentlyContinue))" | Should Be "$f=True"
+        }
+    }
+}
+
 Describe "Doctor -Json" {
 
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("doctor-prueba-{0}.json" -f [guid]::NewGuid())
@@ -277,7 +314,7 @@ Describe "Lo que el kit guarda en este equipo (%LOCALAPPDATA%)" {
 
         It "el Doctor lo comprueba (despues del PATH), y la seccion del PATH ya no lo repite" {
             (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Doctor-Env.ps1') -Raw) | Should Match 'Test-PathConflicts\r?\nTest-KitDatosLocales'
-            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $KitRoot 'lib\Doctor.ps1'), [ref]$null, [ref]$null)
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $KitRoot 'lib\doctor\Entorno.ps1'), [ref]$null, [ref]$null)
             $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-UserPath' }, $true)
             $fn.Extent.Text | Should Not Match 'KitLogDir|DownloadCache|path-backups'
         }

@@ -199,14 +199,19 @@ El patron esta pensado para crecer (Java, Go, .NET, Git portable...):
 3. Usar `$WorkspaceRoot` para la carpeta destino, `Invoke-Download` para bajar,
    `Test-ZipIntegrity` antes de extraer y `Add-UserPathEntry` para el PATH.
 4. Copiar un `.bat` existente de la raiz y cambiarle el nombre del `.ps1`.
-5. Anadir una comprobacion en `lib\Doctor.ps1`, llamarla desde el cuerpo de
-   `Doctor-Env.ps1`, y el archivo a la lista `$expected` de `Test-KitIntegrity`.
+5. Anadir una comprobacion en la parte de `lib\doctor\` que le toque (`Runtimes.ps1`
+   para un runtime), llamarla desde el cuerpo de `Doctor-Env.ps1`, y el archivo a la
+   lista `$expected` de `Test-KitIntegrity` (en `lib\doctor\Entorno.ps1`).
 
-### Doctor: las comprobaciones en `lib\Doctor.ps1`
+### Doctor: las comprobaciones en `lib\Doctor.ps1` y `lib\doctor\`
 
-`Doctor-Env.ps1` es solo los parametros y el orden en que se comprueba; las casi dos
-mil lineas de comprobaciones estan en `lib\Doctor.ps1`. **No lo carga `Common.ps1`**:
-solo Doctor y sus pruebas, para que el resto de comandos no paguen lo que no usan.
+`Doctor-Env.ps1` es solo los parametros y el orden en que se comprueba; las casi tres
+mil lineas de comprobaciones estan en `lib\doctor\`, un archivo por tema (`Base`: el
+estado, `-Fix` y como se escribe cada comprobacion; `Sondas`, `Red`, `Runtimes`,
+`AndroidPhp`, `Editor`, `Instalado`, `Entorno` e `Informe`), y `lib\Doctor.ps1` solo
+los carga, como `lib\Php.ps1` y `lib\Android.ps1`. Una parte nueva va en su lista (lo
+vigila una prueba). **No lo carga `Common.ps1`**: solo Doctor y sus pruebas, para que
+el resto de comandos no paguen lo que no usan.
 
 Antes estaba todo en el script, que al terminar sale con `exit`. Para probar una
 funcion habia que sacarla con el analizador de sintaxis (`Get-TextoDeFunciones`); ahora
