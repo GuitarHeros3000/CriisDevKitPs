@@ -90,6 +90,7 @@ $KitDatosLocales = @(
     [PSCustomObject]@{ Nombre = 'informes';            Que = 'Informes para tickets';     Nota = 'los 20 ultimos de cada tipo';                         Regenerable = $false }
     [PSCustomObject]@{ Nombre = 'path-backups';        Que = 'Copias del PATH';           Nota = 'una por cada cambio';                                 Regenerable = $false }
     [PSCustomObject]@{ Nombre = 'estilo-copias';       Que = 'Copias de antes del estilo'; Nota = 'tus archivos antes de arreglarlos (91)';             Regenerable = $false }
+    [PSCustomObject]@{ Nombre = 'mariadb-datos';       Que = 'Bases de datos de MariaDB'; Nota = 'tus datos (93 y 94); no se borran nunca solos';      Regenerable = $false }
 )
 
 function Get-KitCarpetaGuardada {

@@ -3,7 +3,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 64 comandos y nadie se los sabe de memoria. Esto los reune por
+    El kit tiene 66 comandos y nadie se los sabe de memoria. Esto los reune por
     grupos, en una pantalla que ademas dice QUE HAY INSTALADO, que es la
     pregunta con la que uno llega. Una letra abre su grupo; un numero va directo
     a su opcion desde cualquier pantalla; la t las ensena todas.
@@ -59,7 +59,7 @@ function Get-Grupos {
         Los grupos del menu, en el orden en que salen en la pantalla principal:
         la letra que abre cada uno, su nombre y de que va, en una linea. Las
         opciones de un grupo llevan numeros seguidos (Android del 60 al 77, PHP
-        del 80 al 92...): el rango que se ensena al lado dice donde esta cada
+        del 80 al 94...): el rango que se ensena al lado dice donde esta cada
         cosa sin abrirlo.
     #>
     $setup = @(Get-RuntimeCatalog | ForEach-Object { $_.Nombre })
@@ -71,7 +71,7 @@ function Get-Grupos {
         [PSCustomObject]@{ Id = 'ENTORNO';  Letra = 'e'; Nombre = 'Entorno';  Resumen = 'devenv.json, llevarlo a otra maquina' }
         [PSCustomObject]@{ Id = 'OTROS';    Letra = 'o'; Nombre = 'Otros';    Resumen = 'software sin admin, Visual C++...' }
         [PSCustomObject]@{ Id = 'ANDROID';  Letra = 'a'; Nombre = 'Android';  Resumen = 'la app, el telefono, firmar una APK' }
-        [PSCustomObject]@{ Id = 'PHP';      Letra = 'p'; Nombre = 'PHP';      Resumen = 'el proyecto, pruebas, analisis, estilo' }
+        [PSCustomObject]@{ Id = 'PHP';      Letra = 'p'; Nombre = 'PHP';      Resumen = 'el proyecto, pruebas, estilo, MariaDB' }
     )
 }
 
@@ -331,6 +331,16 @@ function Get-Opciones {
         Write-Ayuda 'El registro del framework (laravel.log, var\log\dev.log...) en vivo, con los errores en rojo.' 'Ctrl+C para parar y volver al menu.'
         Read-CarpetaPhp
         if (Read-SiNo -Prompt 'Solo avisos y errores?') { '-Nivel', 'warning' }
+    }
+    $ops += Nueva 93 'PHP' 'La base de datos' 'Instalar MariaDB (sin admin)'                'Setup-MariaDB.bat'    'mariadb mysql base de datos bd sql instalar'
+    $ops += Nueva 94 'PHP' 'La base de datos' 'MariaDB: arrancar, parar, crear una base'     'Start-MariaDB.bat'    'mariadb mysql base de datos bd sql arrancar parar consola' {
+        Write-Ayuda 'Intro = arrancarla (si no lo esta) y ver como esta y que bases hay.' 'b = crear la base de un proyecto (con su usuario y lo del .env);  c = su consola;  p = pararla.'
+        $e = "$(Read-Texto -Prompt 'Que hacer')".ToLowerInvariant()
+        if (-not $e) { return }
+        if ($e -in @('p', 'parar')) { return '-Parar' }
+        if ($e -in @('c', 'consola')) { return '-Consola' }
+        if ($e -in @('b', 'base', 'crear')) { '-CrearBase'; Read-CarpetaPhp; return }
+        Stop-Pregunta "'$e' no es ninguna: Intro, b, c o p."
     }
 
     return $ops

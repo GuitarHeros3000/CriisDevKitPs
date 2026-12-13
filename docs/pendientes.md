@@ -463,6 +463,17 @@ resumen salio bien (25% de las lineas, 1 de 4) y el informe HTML tambien. Falta:
 - Con Pest, y con un Laravel de verdad (su `phpunit.xml` trae `<source>`).
 - En el trabajo, la descarga de Xdebug por el proxy.
 
+### 26. MariaDB portable (opciones 93 y 94)
+
+Probada de punta a punta en casa con los comandos de verdad (MariaDB 11.8.10 y 12.3.4 de
+mariadb.org, PHP 8.4 con PDO): instalar, preparar los datos, arrancar solo en 127.0.0.1,
+crear la base de un proyecto, conectar desde PHP, actualizar con `mariadb-upgrade`,
+cambiar la clave, negarse a abrir con una version mas vieja, parar y quitar. Falta:
+
+- Un Laravel de verdad con el `.env` que da `-CrearBase`: `php artisan migrate` (86).
+- En el portatil del trabajo: la descarga por el proxy, que el antivirus deje arrancar
+  `mariadbd.exe` desde la carpeta de trabajo, y que no salte ningun aviso del firewall.
+
 
 ## Decisiones tomadas
 

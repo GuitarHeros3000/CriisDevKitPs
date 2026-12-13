@@ -451,6 +451,53 @@ mientras la pruebas: el error que acaba de dar una pagina, sin ir a buscar el ar
   nuevo, pasa a el solo y lo dice.
 - **No bloquea el archivo**: la app sigue escribiendo y se puede borrar o vaciar mientras
   tanto (si se vacia, sigue desde el principio).
+## La base de datos: MariaDB portable (93 y 94)
+
+Menu, opcion **93** (instalarla) y **94** (arrancarla, pararla, crear la base de un
+proyecto), o `Setup-MariaDB.bat` y `Start-MariaDB.bat`. Sin admin y sin servicio de
+Windows: un MariaDB para tus proyectos que se arranca cuando lo necesitas.
+
+```powershell
+.\bin\setup\Setup-MariaDB.bat                         la LTS mas reciente
+.\bin\start\Start-MariaDB.bat                         arrancarla y ver que bases hay
+.\bin\start\Start-MariaDB.bat -CrearBase -Path C:\proyectos\tienda
+.\bin\start\Start-MariaDB.bat -Consola -Nombre tienda
+.\bin\start\Start-MariaDB.bat -Parar
+```
+
+- **Que instala**: la ultima LTS de mariadb.org (o la linea de `-Version`), contra el
+  SHA-256 que publica su API, en `MariaDB\mariadb-X.Y` de la carpeta de trabajo.
+- **Los datos, aparte**: en `%LOCALAPPDATA%\CriisDevKit\mariadb-datos`, no en la carpeta
+  de trabajo, que puede estar en OneDrive (una base de datos abierta que se sincroniza
+  se corrompe). Quitar los programas (`Setup-MariaDB.bat -Quitar`) no los toca, ni
+  `Doctor-Env.bat -Fix` al liberar espacio.
+- **Solo en 127.0.0.1**, puerto 3306 (o el siguiente libre si ya hay otro MySQL): no se
+  ve desde la red y no salta el aviso del firewall. Sigue en marcha aunque cierres la
+  consola, hasta `-Parar`.
+- **La clave de root** se genera al prepararla y se guarda en `cliente.cnf`, en la
+  carpeta de los datos: el kit nunca la pone en la linea de comandos.
+- **`-CrearBase`**: la base del proyecto (`utf8mb4`) con el nombre de su carpeta (o
+  `-Nombre`) y **un usuario solo para ella**, con una clave al azar; activa `pdo_mysql`
+  en el PHP del kit, y dice lo que va en el `.env`:
+
+```
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=tienda
+DB_USERNAME=tienda
+DB_PASSWORD=...
+```
+
+  (y el `DATABASE_URL` de Symfony). La clave no se guarda en el kit: apuntala en el
+  `.env`. Si la base ya existia, no la cambia; con `-NuevaClave`, una nueva.
+- **Actualizarla**: `Setup-MariaDB.bat -Version 12.3` (o `-Force` para la ultima de la
+  misma linea). Al arrancar con la nueva, `Start-MariaDB` pone los datos al dia
+  (`mariadb-upgrade`). Con una MariaDB mas vieja que los datos no arranca: no los
+  entenderia, y lo dice.
+- Probado de punta a punta: instalar la 11.8, crear la base de un proyecto, conectar
+  desde PHP, actualizar a la 12.3 (con su `mariadb-upgrade`), cambiar la clave, negarse
+  a abrir los datos con la 11.8, y quitarla dejando los datos.
 ## Depurar con Xdebug en VS Code
 
 Menu, opcion **85**, o `Start-PhpDebug.bat`. Deja listo el depurar paso a paso:
