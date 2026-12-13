@@ -215,7 +215,9 @@ CriisDevKitPs/
 │   ├── VSCode.ps1           Ajustes, extensiones y los JDK que conoce
 │   ├── Catalog.ps1          Catalogo, devenv.json y lockfile
 │   ├── UserPath.ps1         PATH de usuario y politica de ejecucion
-│   ├── Doctor.ps1           Las comprobaciones de Doctor (solo lo carga Doctor)
+│   ├── Doctor.ps1           Doctor: carga las partes de doctor/ (solo lo carga Doctor)
+│   ├── doctor/              Las comprobaciones: la red, los runtimes, Android y PHP,
+│   │                        VS Code, lo instalado, el PATH, el informe: una por tema
 │   ├── Project.ps1          Que pide un proyecto (solo lo carga Setup-Project)
 │   ├── KitUpdate.ps1        Actualizar el kit (solo lo carga Update-Kit)
 │   ├── Android.ps1          Android: carga las partes de android/ (lo cargan
