@@ -93,7 +93,7 @@ Describe "Menu: las pantallas" {
         $t | Should Match 'Instalado: python 3\.12'
         $t | Should Match '(?m)^     0  Empezar en un equipo nuevo$'
         $t | Should Match '(?m)^     a  Android +la app.* 60-77$'
-        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-92$'
+        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-94$'
         $t | Should Match '(?m)^     i  Instalar +Python, Java, Node y 6 mas +1-9$'
         $t | Should Not Match 'Compilar y probar una app'
         # Cabe en una consola: eran 80 lineas.
@@ -486,6 +486,12 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 91; R = @('', 'no') }
             @{ N = 92; R = @('', '') }
             @{ N = 92; R = @('C:\p', 's');      E = '-Path|C:\p|-Nivel|warning' }
+            @{ N = 93 }
+            @{ N = 94; R = @('') }
+            @{ N = 94; R = @('P');              E = '-Parar' }
+            @{ N = 94; R = @('c');              E = '-Consola' }
+            @{ N = 94; R = @('b', 'C:\p');      E = '-CrearBase|-Path|C:\p' }
+            @{ N = 94; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, b, c o p" }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })

@@ -2190,6 +2190,140 @@ Describe "PHP: la cobertura de las pruebas (88, -Cobertura)" {
     }
 }
 
+Describe "PHP: MariaDB portable (93 y 94)" {
+
+    # Como contesta la API de mariadb.org (recortado).
+    $lineas = @(
+        [PSCustomObject]@{ release_id = '13.2'; release_status = 'RC';     release_support_type = 'Rolling' }
+        [PSCustomObject]@{ release_id = '13.1'; release_status = 'Stable'; release_support_type = 'Rolling' }
+        [PSCustomObject]@{ release_id = '12.3'; release_status = 'Stable'; release_support_type = 'Long Term Support' }
+        [PSCustomObject]@{ release_id = '11.8'; release_status = 'Stable'; release_support_type = 'Long Term Support' }
+        [PSCustomObject]@{ release_id = '10.11'; release_status = 'Stable'; release_support_type = 'Long Term Support' }
+    )
+    $ultima = '{"releases":{"12.3.4":{"release_id":"12.3.4","files":[' +
+        '{"file_name":"mariadb-12.3.4-winx64-debugsymbols.zip","checksum":{"sha256sum":"aaa"}},' +
+        '{"file_name":"mariadb-12.3.4-winx64.msi","checksum":{"sha256sum":"bbb"}},' +
+        '{"file_name":"mariadb-12.3.4-winx64.zip","checksum":{"sha256sum":"178020ae"}},' +
+        '{"file_name":"mariadb-12.3.4.tar.gz","checksum":{"sha256sum":"ccc"}}]}}}'
+
+    It "la linea: la LTS estable mas alta (ni Rolling ni RC; 12.3 y no 10.11 por orden de texto), o la pedida" {
+        Select-MariaDbLinea -Lineas $lineas | Should Be '12.3'
+        Select-MariaDbLinea -Lineas $lineas -Version ' 11.8 ' | Should Be '11.8'
+        Select-MariaDbLinea -Lineas $lineas -Version '9.9' | Should BeNullOrEmpty
+        Select-MariaDbLinea -Lineas @($lineas[0], $lineas[1]) | Should BeNullOrEmpty
+        # Como texto, '10.6' va antes que '10.11': por version, no.
+        Select-MariaDbLinea -Lineas @([PSCustomObject]@{ release_id = '10.6'; release_status = 'Stable'; release_support_type = 'Long Term Support' }, $lineas[4]) | Should Be '10.11'
+    }
+    It "el zip de Windows (no el de simbolos ni el msi), por https y con su SHA-256" {
+        $z = Get-MariaDbZip -Respuesta ($ultima | ConvertFrom-Json)
+        "$($z.Version)|$($z.FileName)|$($z.Url)|$($z.Sha256)" | Should Be '12.3.4|mariadb-12.3.4-winx64.zip|https://downloads.mariadb.org/rest-api/mariadb/12.3.4/mariadb-12.3.4-winx64.zip|178020ae'
+        Get-MariaDbZip -Respuesta ($ultima.Replace('"sha256sum":"178020ae"', '"md5sum":"x"') | ConvertFrom-Json) | Should BeNullOrEmpty
+    }
+
+    It "las instaladas, de la mas nueva a la mas vieja (solo las que tienen su mariadbd), y su version" {
+        $raiz = Join-Path $RaizTmp 'maria-raiz'
+        foreach ($v in '11.8', '12.3', '10.11') {
+            $b = Join-Path $raiz "mariadb-$v\bin"; New-Item -ItemType Directory -Path $b -Force | Out-Null
+            if ($v -ne '10.11') { [IO.File]::WriteAllText((Join-Path $b 'mariadbd.exe'), 'x') }
+        }
+        $i = @(Get-MariaDbInstaladas -Raiz $raiz)
+        ($i | ForEach-Object { $_.Name }) -join ',' | Should Be 'mariadb-12.3,mariadb-11.8'
+        [IO.File]::WriteAllText((Join-Path $i[0].FullName '.criisdevkit-origen'), "downloads.mariadb.org mariadb-12.3.4-winx64.zip`r`n")
+        Get-MariaDbVersionDe -Carpeta $i[0] | Should Be '12.3.4'
+        Get-MariaDbVersionDe -Carpeta $i[1] | Should Be '11.8'
+    }
+
+    It "la version de los datos: la que apunta el kit, si no la de MariaDB; y su linea" {
+        $d = Join-Path $RaizTmp 'maria-datos-v'; New-Item -ItemType Directory -Path $d -Force | Out-Null
+        Get-MariaDbVersionDatos -Datos $d | Should BeNullOrEmpty
+        [IO.File]::WriteAllText((Join-Path $d 'mariadb_upgrade_info'), '11.8.10-MariaDB')
+        Get-MariaDbVersionDatos -Datos $d | Should Be '11.8.10'
+        Set-MariaDbVersionDatos -Version '12.3.4' -Datos $d
+        Get-MariaDbVersionDatos -Datos $d | Should Be '12.3.4'
+        Get-MariaDbLinea '12.3.4' | Should Be '12.3'
+    }
+
+    It "la clave: 24 letras y numeros sin los que se confunden, y cada vez otra" {
+        $a = New-MariaDbClave; $b = New-MariaDbClave
+        "$($a.Length)|$($a -cmatch '^[A-HJ-NP-Za-km-z2-9]+$')|$($a -ne $b)" | Should Be '24|True|True'
+    }
+
+    It "el my.ini: solo 127.0.0.1, el puerto, utf8mb4, los datos con / y el registro con nombre fijo" {
+        $t = Get-MariaDbIni -Datos 'C:\Users\x\AppData\Local\CriisDevKit\mariadb-datos' -Puerto 3307
+        foreach ($l in 'bind-address=127.0.0.1', 'port=3307', 'character-set-server=utf8mb4', 'datadir=C:/Users/x/AppData/Local/CriisDevKit/mariadb-datos', 'log-error=C:/Users/x/AppData/Local/CriisDevKit/mariadb-datos/mariadb.err') {
+            ($t -split "`r`n") -contains $l | Should Be $true
+        }
+        $t | Should Not Match '\\'
+        $d = Join-Path $RaizTmp 'maria-ini'; New-Item -ItemType Directory -Path $d -Force | Out-Null
+        Get-MariaDbPuerto -Datos $d | Should Be 3306
+        [IO.File]::WriteAllText((Join-Path $d 'my.ini'), $t)
+        Get-MariaDbPuerto -Datos $d | Should Be 3307
+        (Get-MariaDbClienteCnf -Clave 'abc' -Puerto 3307) | Should Be "[client]`r`nuser=root`r`npassword=abc`r`nhost=127.0.0.1`r`nport=3307`r`ndefault-character-set=utf8mb4`r`n"
+    }
+
+    It "el nombre de la base, de la carpeta del proyecto; y solo nombres que no rompen el SQL" {
+        ConvertTo-MariaDbNombre 'Mi Tienda-2026' | Should Be 'mi_tienda_2026'
+        ConvertTo-MariaDbNombre '2026app' | Should Be 'db_2026app'
+        ConvertTo-MariaDbNombre '---' | Should BeNullOrEmpty
+        (ConvertTo-MariaDbNombre ('a' * 40)).Length | Should Be 32
+        foreach ($n in 'tienda', 'mi_tienda_2026', '_x') { "$n=$(Test-MariaDbNombre $n)" | Should Be "$n=True" }
+        foreach ($n in "a';drop", 'Mayus', '1abc', ('a' * 33), '') { "$n=$(Test-MariaDbNombre $n)" | Should Be "$n=False" }
+    }
+
+    It "el SQL de la base: utf8mb4, el usuario desde 127.0.0.1 y localhost, permisos solo sobre ella; sin clave, el usuario no se toca" {
+        $s = Get-MariaDbSqlCrearBase -Nombre 'tienda' -Clave 'K123'
+        $s | Should Match ([regex]::Escape('CREATE DATABASE IF NOT EXISTS `tienda` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'))
+        foreach ($h in '127.0.0.1', 'localhost') {
+            $s | Should Match ([regex]::Escape("CREATE USER IF NOT EXISTS 'tienda'@'$h' IDENTIFIED BY 'K123';"))
+            $s | Should Match ([regex]::Escape("ALTER USER 'tienda'@'$h' IDENTIFIED BY 'K123';"))
+            $s | Should Match ([regex]::Escape("GRANT ALL PRIVILEGES ON ``tienda``.* TO 'tienda'@'$h';"))
+        }
+        $s | Should Not Match 'ON \*\.\*'
+        $sin = Get-MariaDbSqlCrearBase -Nombre 'tienda'
+        "$($sin -match 'CREATE USER')|$($sin -match 'ALTER USER')|$($sin -match 'GRANT ALL')" | Should Be 'False|False|True'
+        { Get-MariaDbSqlCrearBase -Nombre "x';drop" } | Should Throw
+    }
+
+    It "lo del .env: el de Laravel y el DATABASE_URL de Symfony" {
+        $e = Get-MariaDbEnv -Nombre 'tienda' -Clave 'K123' -Puerto 3307 -Version '12.3.4'
+        ($e.Laravel -join '|') | Should Be 'DB_CONNECTION=mysql|DB_HOST=127.0.0.1|DB_PORT=3307|DB_DATABASE=tienda|DB_USERNAME=tienda|DB_PASSWORD=K123'
+        $e.Symfony | Should Be 'DATABASE_URL="mysql://tienda:K123@127.0.0.1:3307/tienda?serverVersion=12.3.4-MariaDB&charset=utf8mb4"'
+    }
+
+    It "los programas de MariaDB: el archivo de cliente el PRIMERO, y el SQL por la entrada (no en la linea de comandos)" {
+        $d = Join-Path $RaizTmp 'maria-eco'; New-Item -ItemType Directory -Path $d -Force | Out-Null
+        $exe = Join-Path $d 'eco.exe'
+        Add-Type -OutputAssembly $exe -OutputType ConsoleApplication -TypeDefinition @'
+public static class EcoMaria { public static int Main(string[] a) {
+    System.Console.WriteLine("ARGS " + string.Join("|", a));
+    System.Console.WriteLine("ENTRADA " + System.Console.In.ReadToEnd());
+    return 3;
+} }
+'@
+        $r = Invoke-MariaDbPrograma -Exe $exe -Cnf 'C:\d\cliente.cnf' -Argumentos @('--batch') -Entrada "SELECT 'clave';"
+        $r.Codigo | Should Be 3
+        $r.Salida | Should Match ([regex]::Escape("ARGS --defaults-extra-file=C:\d\cliente.cnf|--batch"))
+        $r.Salida | Should Match ([regex]::Escape("ENTRADA SELECT 'clave';"))
+    }
+
+    It "pdo_mysql y mysqli en el php.ini de cada PHP del kit que no las tenga, una vez" {
+        $PhpRoot = Join-Path $RaizTmp 'maria-php'
+        $p = Join-Path $PhpRoot 'php-8.4'; New-Item -ItemType Directory -Path $p -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'php.exe'), 'x')
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), "extension=openssl`r`n;extension=pdo_mysql`r`n")
+        @(Enable-PhpPdoMysql) -join ',' | Should Be 'php-8.4'
+        $ini = [IO.File]::ReadAllText((Join-Path $p 'php.ini'))
+        "$($ini -match '(?m)^extension=pdo_mysql')|$($ini -match '(?m)^extension=mysqli')" | Should Be 'True|True'
+        @(Enable-PhpPdoMysql).Count | Should Be 0
+    }
+
+    It "los datos, fuera de la carpeta de trabajo (puede estar en OneDrive), y el Doctor no los vacia nunca" {
+        $MariaDbDatos.StartsWith($env:LOCALAPPDATA) | Should Be $true
+        $MariaDbDatos.StartsWith($WorkspaceRoot) | Should Be $false
+        @($KitDatosLocales | Where-Object { $_.Nombre -eq 'mariadb-datos' -and -not $_.Regenerable }).Count | Should Be 1
+    }
+}
+
 Describe "PHP: lo que comparten el analisis (90) y el estilo (91)" {
 
     Context "el .phar del kit con la version que pide el proyecto" {
@@ -2338,9 +2472,9 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
         Get-PhpLastProject -Archivo $arch | Should BeNullOrEmpty
     }
 
-    It "las 11 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
+    It "las 12 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
         $preguntan = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Argumentos -is [scriptblock] })
-        $preguntan.Count | Should Be 11
+        $preguntan.Count | Should Be 12
         foreach ($o in $preguntan) {
             $b = "$($o.Argumentos)"
             "$($o.Num)=$($b -match 'Read-CarpetaPhp')|$($b -match 'Read-(Texto|Ruta) -Prompt [''\x22]Carpeta del proyecto')" | Should Be "$($o.Num)=True|False"
