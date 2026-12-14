@@ -588,8 +588,10 @@ movil por USB, ver mas abajo); no arranca ni instala nada:
 .\bin\start\Start-AndroidPull.bat -Shell      abre un shell de adb en el telefono
 ```
 
-Trae el archivo (o carpeta) con `adb pull` a la carpeta que digas (por defecto, la
-actual), o con `-Shell` abre un shell interactivo en el telefono. Lo normal -`/sdcard`,
+Trae el archivo (o carpeta) con `adb pull` a la carpeta que digas (por defecto,
+`Descargas\CriisDevKit-Android`, como las capturas van a `Imagenes\CriisDevKit-Android`;
+para la carpeta actual, `-Local .`), o con `-Shell` abre un shell interactivo en el
+telefono. Antes el defecto era la carpeta actual, y desde el menu esa es la del kit. Lo normal -`/sdcard`,
 `Download`, archivos que la app deja accesibles- se trae sin mas.
 
 La **carpeta privada de tu app** (`/data/data/<paquete>/...`: su base de datos, sus

@@ -142,19 +142,25 @@ function Get-Opciones {
         if ($r) { '-Runtime', $r, '-All' } else { '-Everything' }
     }
 
+    # El devenv.json va en el proyecto, y desde el menu "la carpeta actual" es la
+    # del kit: la carpeta se pide siempre (antes la 41 y la 42 lo escribian en el kit).
     $ops += Nueva 40 'ENTORNO' $null 'Reproducir un devenv.json' 'Restore-Env.bat'   'devenv restore' {
-        $r = Read-Ruta -Prompt 'Ruta del devenv.json (vacio = carpeta actual)'
-        if ($r) { '-Path', $r }
+        '-Path', (Read-Ruta -Prompt 'Carpeta del proyecto (o la ruta de su devenv.json)' -Obligatoria)
     }
-    $ops += Nueva 41 'ENTORNO' $null 'Guardar devenv.json'       'Restore-Env.bat'   'devenv save' @('-Save')
-    $ops += Nueva 42 'ENTORNO' $null 'Fijar versiones (lock)'    'Restore-Env.bat'   'devenv lock lockfile' @('-Lock')
+    $ops += Nueva 41 'ENTORNO' $null 'Guardar devenv.json'       'Restore-Env.bat'   'devenv save' {
+        Write-Ayuda 'Escribe un devenv.json con lo que tienes instalado, en la carpeta del proyecto (va con su codigo).'
+        '-Save', '-Path', (Read-Ruta -Prompt 'Carpeta del proyecto' -Obligatoria)
+    }
+    $ops += Nueva 42 'ENTORNO' $null 'Fijar versiones (lock)'    'Restore-Env.bat'   'devenv lock lockfile' {
+        Write-Ayuda 'Escribe el devenv.lock.json (las versiones exactas) junto al devenv.json del proyecto.'
+        '-Lock', '-Path', (Read-Ruta -Prompt 'Carpeta del proyecto' -Obligatoria)
+    }
     $ops += Nueva 43 'ENTORNO' $null 'Llevar a otra maquina'     'Export-Env.bat'    'export zip offline sin internet'
     $ops += Nueva 44 'ENTORNO' $null 'Traer de otra maquina'     'Import-Env.bat'    'import zip offline sin internet' {
         '-Path', (Read-Ruta -Prompt 'Ruta del .zip' -Obligatoria)
     }
     $ops += Nueva 45 'ENTORNO' $null 'Dejar listo un proyecto'   'Setup-Project.bat' 'proyecto setup-project' {
-        $r = Read-Ruta -Prompt 'Carpeta del proyecto (vacio = la actual)'
-        if ($r) { '-Path', $r }
+        '-Path', (Read-Ruta -Prompt 'Carpeta del proyecto' -Obligatoria)
     }
 
     $ops += Nueva 50 'OTROS' $null 'Instalar software sin admin'        'Install-NoAdmin.bat'   'portable instalador msi exe programa' {
@@ -224,7 +230,7 @@ function Get-Opciones {
         $r = Read-Texto -Prompt "Ruta en el telefono (o 's' para shell)" -Obligatoria
         if ($r -in @('s', 'shell')) { return '-Shell' }
         '-Remoto', $r
-        $d = Read-Ruta -Prompt 'Carpeta del PC donde dejarlo (vacio = la actual)'
+        $d = Read-Ruta -Prompt 'Carpeta del PC donde dejarlo' -PorDefecto (Get-AndroidCarpetaTraidos)
         if ($d) { '-Local', $d }
     }
     $ops += Nueva 71 'ANDROID' 'El telefono'  'Gestionar los telefonos virtuales'       'Start-AndroidPhones.bat'   'avd emulador ram' {
@@ -809,13 +815,12 @@ function Read-CarpetaPhp {
     <#
         La carpeta del proyecto de una opcion de PHP, como argumentos (-Path ...).
         Por defecto, la de la ultima vez (Get-PhpLastProject, de lib\Php.ps1): el
-        ciclo de trabajo es volver a la opcion y darle a Intro. Sin ella, vacio es
-        la carpeta actual, y no devuelve nada.
+        ciclo de trabajo es volver a la opcion y darle a Intro. Sin ella, hay que
+        darla: vacio era "la carpeta actual", y desde el menu esa es la del kit
+        (la 85 dejaba alli un .vscode\launch.json, la 94 creaba una base con su
+        nombre).
     #>
-    $ultimo = Get-PhpLastProject
-    $r = if ($ultimo) { Read-Ruta -Prompt 'Carpeta del proyecto' -PorDefecto $ultimo }
-         else { Read-Ruta -Prompt 'Carpeta del proyecto (vacio = la actual)' }
-    if ($r) { return @('-Path', $r) }
+    return @('-Path', (Read-Ruta -Prompt 'Carpeta del proyecto' -PorDefecto (Get-PhpLastProject) -Obligatoria))
 }
 
 function Read-ProyectoAndroid {

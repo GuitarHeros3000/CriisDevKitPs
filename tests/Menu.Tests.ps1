@@ -322,6 +322,16 @@ public static class EcoMenu { public static void Main(string[] a) {
         $mal -join ',' | Should Be ''
     }
 
+    # Con doble clic en Menu.bat (o en el Android.bat del paquete) la carpeta
+    # actual es la del kit: la 41 y la 42 escribian alli el devenv.json, la 70
+    # dejaba alli lo del telefono, y sin proyecto anterior la 85 y la 94 usaban
+    # la carpeta del kit como si fuera el proyecto.
+    It "ninguna pregunta ofrece la carpeta actual (desde el menu es la del kit)" {
+        foreach ($f in @((Resolve-KitScript -Nombre 'Menu.ps1'), (Join-Path $KitRoot 'tools\paquete-android\Menu-Android.ps1'))) {
+            (Get-Content -LiteralPath $f -Raw) | Should Not Match '(?i)vacio\s*=\s*(la\s+)?(carpeta\s+)?actual'
+        }
+    }
+
     Context "con las respuestas de cada caso" {
         $script:Respuestas = @(); $script:Avisos = @(); $script:BatPedido = $null; $script:Linea = $null
         Mock Read-Host { $r = @($script:Respuestas)[0]; $script:Respuestas = @($script:Respuestas | Select-Object -Skip 1); "$r" }
@@ -386,14 +396,17 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 36; E = '-Apply' }
             @{ N = 38; R = @('');               E = '-Everything' }
             @{ N = 38; R = @('node');           E = '-Runtime|node|-All' }
-            @{ N = 40; R = @('') }
+            # Sin "vacio = la carpeta actual": desde el menu esa es la del kit.
+            @{ N = 40; R = @('');               E = 'CANCELA' }
             @{ N = 40; R = @('C:\env');         E = '-Path|C:\env' }
-            @{ N = 41; E = '-Save' }
-            @{ N = 42; E = '-Lock' }
+            @{ N = 41; R = @('');               E = 'CANCELA' }
+            @{ N = 41; R = @('"C:\mi proy"');   E = '-Save|-Path|C:\mi proy' }
+            @{ N = 42; R = @('');               E = 'CANCELA' }
+            @{ N = 42; R = @('C:\p');           E = '-Lock|-Path|C:\p' }
             @{ N = 43 }
             @{ N = 44; R = @('');               E = 'CANCELA' }
             @{ N = 44; R = @('C:\b.zip');       E = '-Path|C:\b.zip' }
-            @{ N = 45; R = @('') }
+            @{ N = 45; R = @('');               E = 'CANCELA' }
             @{ N = 45; R = @('"C:\mi proy"');   E = '-Path|C:\mi proy' }
             @{ N = 50; R = @('');               E = 'CANCELA' }
             @{ N = 50; R = @('C:\i.exe');       E = '-Path|C:\i.exe' }
@@ -432,7 +445,8 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 69; R = @('d');              E = 'CANCELA'; Aviso = 'Falta la app' }
             @{ N = 70; R = @('');               E = 'CANCELA' }
             @{ N = 70; R = @('s');              E = '-Shell' }
-            @{ N = 70; R = @('/sdcard/x.txt', ''); E = '-Remoto|/sdcard/x.txt' }
+            # Intro: a Descargas\CriisDevKit-Android (como las capturas a Imagenes), no a la carpeta del kit.
+            @{ N = 70; R = @('/sdcard/x.txt', ''); E = "-Remoto|/sdcard/x.txt|-Local|$(Get-AndroidCarpetaTraidos)" }
             @{ N = 70; R = @('/sdcard/x.txt', '"C:\d d"'); E = '-Remoto|/sdcard/x.txt|-Local|C:\d d' }
             @{ N = 71; R = @('') }
             @{ N = 71; R = @('b Pixel 6');      E = '-Borrar|Pixel 6' }
@@ -461,35 +475,43 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 77; R = @('com.empresa.app', '50'); E = 'CANCELA'; Aviso = 'Entre 1 y 20 veces' }
             @{ N = 80 }
             @{ N = 81 }
-            @{ N = 82; R = @('', '') }
+            # Las de proyecto PHP, sin uno de la ultima vez: la carpeta hay que darla
+            # (Intro no ejecuta nada). Con la de la ultima vez, en Php.Tests.
+            @{ N = 82; R = @('', '');           E = 'CANCELA' }
             @{ N = 82; R = @('', 'C:\p');       E = '-Path|C:\p' }
             @{ N = 82; R = @('Laravel', '"C:\n n"'); E = '-Nuevo|laravel|-Path|C:\n n' }
             @{ N = 82; R = @('laravel', '');    E = 'CANCELA' }
-            @{ N = 83; R = @('', '');           E = '-Audit' }
+            @{ N = 83; R = @('');               E = 'CANCELA' }
             @{ N = 83; R = @('C:\p', 'n');      E = '-Path|C:\p' }
-            @{ N = 83; R = @('C:\p', 's');      E = '-Path|C:\p|-Audit' }
-            @{ N = 84; R = @('', '') }
+            @{ N = 83; R = @('C:\p', '');       E = '-Path|C:\p|-Audit' }
+            @{ N = 84; R = @('');               E = 'CANCELA' }
+            @{ N = 84; R = @('C:\p', '');       E = '-Path|C:\p' }
             @{ N = 84; R = @('C:\p', '8080');   E = '-Path|C:\p|-Puerto|8080' }
-            @{ N = 84; R = @('', 'ocho') }
-            @{ N = 85; R = @('') }
-            @{ N = 86; R = @('', '') }
-            @{ N = 86; R = @('', 'migrate --seed'); E = '--|migrate|--seed' }
-            @{ N = 87; R = @('', '') }
-            @{ N = 87; R = @('', 'test --filter X'); E = '--|test|--filter|X' }
-            @{ N = 88; R = @('', '') }
+            @{ N = 84; R = @('C:\p', 'ocho');   E = '-Path|C:\p' }
+            @{ N = 85; R = @('');               E = 'CANCELA' }
+            @{ N = 85; R = @('C:\p');           E = '-Path|C:\p' }
+            @{ N = 86; R = @('');               E = 'CANCELA' }
+            @{ N = 86; R = @('C:\p', '');       E = '-Path|C:\p' }
+            @{ N = 86; R = @('C:\p', 'migrate --seed'); E = '-Path|C:\p|--|migrate|--seed' }
+            @{ N = 87; R = @('');               E = 'CANCELA' }
+            @{ N = 87; R = @('C:\p', 'test --filter X'); E = '-Path|C:\p|--|test|--filter|X' }
+            @{ N = 88; R = @('');               E = 'CANCELA' }
+            @{ N = 88; R = @('C:\p', '');       E = '-Path|C:\p' }
             @{ N = 88; R = @('C:\p', 's');      E = '-Path|C:\p|-Cobertura' }
-            @{ N = 89; R = @('') }
-            @{ N = 90; R = @('', '') }
-            @{ N = 90; R = @('', '5');          E = '-Nivel|5' }
-            @{ N = 91; R = @('', '') }
-            @{ N = 91; R = @('', 's');          E = '-Arreglar' }
-            @{ N = 91; R = @('', 'no') }
-            @{ N = 92; R = @('', '') }
+            @{ N = 89; R = @('');               E = 'CANCELA' }
+            @{ N = 89; R = @('C:\p');           E = '-Path|C:\p' }
+            @{ N = 90; R = @('');               E = 'CANCELA' }
+            @{ N = 90; R = @('C:\p', '5');      E = '-Path|C:\p|-Nivel|5' }
+            @{ N = 91; R = @('');               E = 'CANCELA' }
+            @{ N = 91; R = @('C:\p', 's');      E = '-Path|C:\p|-Arreglar' }
+            @{ N = 91; R = @('C:\p', 'no');     E = '-Path|C:\p' }
+            @{ N = 92; R = @('');               E = 'CANCELA' }
             @{ N = 92; R = @('C:\p', 's');      E = '-Path|C:\p|-Nivel|warning' }
             @{ N = 93 }
             @{ N = 94; R = @('') }
             @{ N = 94; R = @('P');              E = '-Parar' }
             @{ N = 94; R = @('c');              E = '-Consola' }
+            @{ N = 94; R = @('b', '');          E = 'CANCELA' }
             @{ N = 94; R = @('b', 'C:\p');      E = '-CrearBase|-Path|C:\p' }
             @{ N = 94; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, b, c o p" }
         )

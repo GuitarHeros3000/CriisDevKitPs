@@ -794,3 +794,44 @@ Describe "VCRuntime\ y Apps\ (Get-KitExtraItems y el manifiesto de archivos)" {
 
     Remove-Item -LiteralPath $raiz -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+Describe "Restore-Env: la carpeta del proyecto vale como -Path" {
+
+    # El menu (40-42) pregunta la carpeta del proyecto, no la ruta del devenv.json:
+    # desde el menu "la carpeta actual" es la del kit, y la 41 y la 42 escribian
+    # alli el devenv.json. Por consola, la ruta del archivo sigue valiendo.
+    $raiz = Join-Path ([IO.Path]::GetTempPath()) ("restore-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $proy = Join-Path $raiz 'mi proyecto'
+    New-Item -ItemType Directory -Path $proy -Force | Out-Null
+    function Restore { param([string[]]$Argumentos)
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $raiz 'lad'; $env:CRIISDEVKIT_NOLOG = '1'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Restore-Env.ps1') @Argumentos 2>&1 | Out-String
+            [PSCustomObject]@{ Codigo = $LASTEXITCODE; Salida = $o }
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+    }
+
+    It "una carpeta: su devenv.json" {
+        $r = Restore -Argumentos @('-Path', $proy)
+        "$($r.Codigo)" | Should Be '1'
+        $r.Salida | Should Match ([regex]::Escape("No existe el manifiesto: $proy\devenv.json"))
+    }
+
+    It "la ruta de un .json, tal cual" {
+        $r = Restore -Argumentos @('-Path', (Join-Path $proy 'otro.json'))
+        $r.Salida | Should Match ([regex]::Escape("No existe el manifiesto: $proy\otro.json"))
+    }
+
+    It "para escribir (-Save, -Lock), una carpeta que no existe se dice, sin dejar un archivo con su nombre" {
+        foreach ($a in '-Save', '-Lock') {
+            $r = Restore -Argumentos @($a, '-Path', (Join-Path $raiz 'no-existe'))
+            "$($r.Codigo)" | Should Be '1'
+            $r.Salida | Should Match ([regex]::Escape("No existe la carpeta: $(Join-Path $raiz 'no-existe')"))
+        }
+        Test-Path -LiteralPath (Join-Path $raiz 'no-existe') | Should Be $false
+    }
+
+    Remove-Item -LiteralPath $raiz -Recurse -Force -ErrorAction SilentlyContinue
+}
