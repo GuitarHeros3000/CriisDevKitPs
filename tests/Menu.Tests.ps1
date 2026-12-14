@@ -105,6 +105,32 @@ Describe "Menu: las pantallas" {
         Get-MenuTexto (Get-PantallaMenu -Opciones $Ops -Grupos $Grupos -Estado @{ python = $null }) | Should Match 'Instalado: nada todavia'
     }
 
+    # Con todo instalado eran unas 150 columnas en una linea, y la consola la
+    # partia a mitad de palabra.
+    It "lo instalado, en lineas de 66 columnas como mucho, alineadas y sin partir ningun nombre" {
+        $todo = @{ angular = '20'; dotnet = '8.0'; git = '2.47'; gradle = '8.14'; java = '8, 17, 21, 25'; maven = '3.9'; node = '22'
+                   python = '3.12'; vscode = '1.95'; php = '8.3, 8.4'; android = '34, 36'; mariadb = '11.8 (en marcha)' }
+        $lineas = @((Get-MenuTexto (Get-MenuLineasInstalado -Estado $todo)) -split "`n")
+        $lineas.Count | Should BeGreaterThan 2
+        @($lineas | Where-Object { $_.Length -gt 66 }).Count | Should Be 0
+        $lineas[0] | Should Match '^   Instalado: \S'
+        @($lineas | Select-Object -Skip 1 | Where-Object { $_ -notmatch '^ {14}\S' }).Count | Should Be 0
+        # Todo, en orden, y cada uno entero en su linea.
+        (@($lineas | ForEach-Object { $_.Substring(14) }) -join '   ') | Should Be ((@($todo.Keys | Sort-Object) | ForEach-Object { "$_ $($todo[$_])" }) -join '   ')
+        # Y en la pantalla principal, igual.
+        @((Get-MenuTexto (Get-PantallaMenu -Opciones $Ops -Grupos $Grupos -Estado $todo)) -split "`n" | Where-Object { $_.Length -gt 66 }).Count | Should Be 0
+    }
+
+    It "con poco instalado, una linea como antes (la del README no cambia)" {
+        Get-MenuTexto (Get-MenuLineasInstalado -Estado @{ python = '3.12'; java = $null }) | Should Be '   Instalado: python 3.12'
+    }
+
+    It "lo del catalogo y lo demas (PHP, Android, MariaDB) juntos" {
+        Mock Get-EstadoOtros { @{ php = '8.4'; mariadb = '11.8 (en marcha)' } }
+        $e = Get-EstadoRuntimes
+        "$($e.php)|$($e.mariadb)|$($e.ContainsKey('python'))" | Should Be '8.4|11.8 (en marcha)|True'
+    }
+
     It "la de un grupo: solo las suyas, por secciones, y como volver" {
         $t = Get-MenuTexto (Get-PantallaGrupo -Grupo (Get-GrupoMenu 'ANDROID') -Opciones $Ops -Estado $estado)
         $t | Should Match 'CriisDevKit v.*>   Android'
@@ -155,6 +181,46 @@ Describe "Menu: las pantallas" {
         # Sin los nombres de las secciones: junto al del grupo se confundian.
         $t | Should Not Match '(?m)^   La app$'
     }
+}
+
+Describe "Menu: PHP, Android y MariaDB en lo instalado" {
+
+    # Carpetas de mentira, como las deja el kit; sin cargar las librerias.
+    $w = Join-Path $RaizTmp ('otros-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+    $php = Join-Path $w 'Php'; $sdk = Join-Path $w 'Android\sdk'; $maria = Join-Path $w 'MariaDB'
+    function Archivo { param([string]$Ruta) New-Item -ItemType Directory -Path (Split-Path -Parent $Ruta) -Force | Out-Null; [IO.File]::WriteAllText($Ruta, 'x') }
+
+    It "sin nada, nada" {
+        @((Get-EstadoOtros -Php $php -Sdk $sdk -MariaDb $maria).Keys).Count | Should Be 0
+    }
+
+    Context "instalados" {
+        foreach ($f in 'php-8.4\php.exe', 'php-8.3\php.exe') { Archivo (Join-Path $php $f) }
+        New-Item -ItemType Directory -Path (Join-Path $php 'php-7.4') -Force | Out-Null
+        foreach ($d in 'platform-tools', 'platforms\android-36', 'platforms\android-34') { New-Item -ItemType Directory -Path (Join-Path $sdk $d) -Force | Out-Null }
+        # 10.11 y 10.6: como texto saldrian al reves.
+        foreach ($f in 'mariadb-10.11\bin\mariadbd.exe', 'mariadb-10.6\bin\mariadbd.exe') { Archivo (Join-Path $maria $f) }
+        Mock Get-Process { @([PSCustomObject]@{ Path = 'C:\xampp\mysql\bin\mariadbd.exe' }) } -ParameterFilter { $Name -eq 'mariadbd' }
+
+        It "las lineas de PHP (las que tienen php.exe), las plataformas de Android y las lineas de MariaDB, de menor a mayor" {
+            $r = Get-EstadoOtros -Php $php -Sdk $sdk -MariaDb $maria
+            "$($r.php)|$($r.android)|$($r.mariadb)" | Should Be '8.3, 8.4|34, 36|10.6, 10.11'
+        }
+
+        It "un SDK sin plataformas todavia: 'sdk'" {
+            Remove-Item -LiteralPath (Join-Path $sdk 'platforms') -Recurse -Force
+            (Get-EstadoOtros -Php $php -Sdk $sdk -MariaDb $maria).android | Should Be 'sdk'
+        }
+    }
+
+    Context "MariaDB en marcha" {
+        Mock Get-Process { @([PSCustomObject]@{ Path = (Join-Path $maria 'mariadb-10.11\bin\mariadbd.exe') }) } -ParameterFilter { $Name -eq 'mariadbd' }
+        It "la del kit en marcha lo dice (otra, como la de XAMPP, no)" {
+            (Get-EstadoOtros -Php $php -Sdk $sdk -MariaDb $maria).mariadb | Should Be '10.6, 10.11 (en marcha)'
+        }
+    }
+
+    Remove-Item -LiteralPath $w -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Describe "Menu: lo que se escribe" {
