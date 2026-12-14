@@ -310,7 +310,9 @@ Set-AndroidLastProject -Ruta $Path
 # $apkHecha y no $apk: PowerShell no distingue mayusculas, $apk ES el parametro
 # -Apk ([string]), y el archivo se convertia en texto. Sin .FullName, el
 # telefono se abria sin instalar la app recien compilada.
-$apkHecha = Get-AndroidBuiltApk -Proyecto $Path -Modulo $modulo
+# La del tipo que se compilo: si no, tras firmar la release (73) sin cambiar nada,
+# la mas reciente era la firmada y se instalaba en vez de la de depuracion.
+$apkHecha = Get-AndroidBuiltApk -Proyecto $Path -Modulo $modulo -Tipo $(if ($Release) { 'release' } else { 'debug' })
 if (-not $apkHecha) { Write-Log "Compilo, pero no encuentro la app (.apk) en $modulo\build\outputs\apk." "ERROR"; exit 1 }
 Write-Log ("Compilada en {0:N0} s: {1}" -f $sw.Elapsed.TotalSeconds, $apkHecha.FullName) "SUCCESS"
 
