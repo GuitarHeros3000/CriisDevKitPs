@@ -891,6 +891,10 @@ Borrar un telefono no toca el SDK ni la imagen de Android (esa la comparten). Re
 lo recrea sobre su misma imagen con la RAM/tamano que le des (o los que tenia) y arranca
 de cero la primera vez. Si esta abierto, hay que cerrarlo antes.
 
+En el menu se eligen **por su numero**: la 71 los ensena numerados, y `b 2` borra el 2 o
+`r 1` rehace el 1 (su nombre tambien vale). Un numero o una letra que no esta se dice
+ahi mismo, sin ejecutar nada.
+
 ## A mano, desde la consola
 
 Lo de arriba es lo recomendado. Para quien prefiera hacer cada paso:

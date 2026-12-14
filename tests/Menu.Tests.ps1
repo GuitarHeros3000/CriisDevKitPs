@@ -510,10 +510,15 @@ public static class EcoMenu { public static void Main(string[] a) {
         # La lista de apps del telefono ('l' en la 69, 76 y 77): sin telefono de verdad.
         Mock Select-AppDelTelefono { 'com.elegida.app' }
 
-        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid, [string]$UltimoWifi)
+        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid, [string]$UltimoWifi, [string[]]$Avds = @())
             $script:Respuestas = @($Contesta); $script:Avisos = @(); $script:BatPedido = $null; $script:Linea = $null
             Remove-Item -LiteralPath $ecoArch -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $lad -Recurse -Force -ErrorAction SilentlyContinue
+            # Telefonos virtuales de mentira: su .ini, que es lo que lee Get-AndroidAvds.
+            foreach ($a in $Avds) {
+                New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit\android-avd') -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $lad "CriisDevKit\android-avd\$a.ini"), "path=x")
+            }
             if ($UltimoAndroid) {
                 New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
                 [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-proyecto.txt'), $UltimoAndroid)
@@ -621,10 +626,16 @@ public static class EcoMenu { public static void Main(string[] a) {
             # Intro: a Descargas\CriisDevKit-Android (como las capturas a Imagenes), no a la carpeta del kit.
             @{ N = 70; R = @('/sdcard/x.txt', ''); E = "-Remoto|/sdcard/x.txt|-Local|$(Get-AndroidCarpetaTraidos)" }
             @{ N = 70; R = @('/sdcard/x.txt', '"C:\d d"'); E = '-Remoto|/sdcard/x.txt|-Local|C:\d d' }
+            # La 71, por su numero en la lista (o por su nombre).
             @{ N = 71; R = @('') }
-            @{ N = 71; R = @('b Pixel 6');      E = '-Borrar|Pixel 6' }
-            @{ N = 71; R = @('r Pixel', '2048'); E = '-Rehacer|Pixel|-Ram|2048' }
-            @{ N = 71; R = @('r Pixel', '');    E = '-Rehacer|Pixel' }
+            @{ N = 71; R = @('b 2');            Avds = @('kit-api26', 'kit-api34'); E = '-Borrar|kit-api34' }
+            @{ N = 71; R = @('borrar KIT-API26'); Avds = @('kit-api26', 'kit-api34'); E = '-Borrar|kit-api26' }
+            @{ N = 71; R = @('r 1', '2048');    Avds = @('kit-api26', 'kit-api34'); E = '-Rehacer|kit-api26|-Ram|2048' }
+            @{ N = 71; R = @('r kit-api34', ''); Avds = @('kit-api26', 'kit-api34'); E = '-Rehacer|kit-api34' }
+            @{ N = 71; R = @('b 3');            Avds = @('kit-api26', 'kit-api34'); E = 'CANCELA'; Aviso = "'3' no es ninguno de la lista \(del 1 al 2\)" }
+            @{ N = 71; R = @('b');              Avds = @('kit-api26');              E = 'CANCELA'; Aviso = 'Falta cual: b 1' }
+            @{ N = 71; R = @('x 1');            Avds = @('kit-api26');              E = 'CANCELA'; Aviso = "'x' no es ninguna" }
+            @{ N = 71; R = @('b 1');                                                E = 'CANCELA'; Aviso = 'no hay ningun telefono virtual' }
             @{ N = 72; R = @('');               E = 'CANCELA' }
             @{ N = 72; R = @('"C:\a b.apk"');   E = '-Apk|C:\a b.apk' }
             @{ N = 73; R = @('');               E = 'CANCELA' }
@@ -697,7 +708,7 @@ public static class EcoMenu { public static void Main(string[] a) {
             $esperado = if ($c.ContainsKey('E')) { $c.E } else { '' }
             $resp = @(if ($c.ContainsKey('R')) { $c.R })
             It "la $($c.N) con [$($resp -join '][')]: $(if ($esperado -eq 'CANCELA') { 'no ejecuta nada' } else { "'$esperado'" })" {
-                $r = Opcion -Num $c.N -Contesta $resp -Estado $(if ($c.Estado) { $c.Estado } else { @{} })
+                $r = Opcion -Num $c.N -Contesta $resp -Estado $(if ($c.Estado) { $c.Estado } else { @{} }) -Avds @($(if ($c.Avds) { $c.Avds }))
                 # Que pregunto tantas veces como respuestas hay: ni una mas ni una menos.
                 $r.Sobran | Should Be 0
                 if ($esperado -eq 'CANCELA') {
