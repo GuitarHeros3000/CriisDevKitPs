@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-AndroidEnv.ps1 - El SDK de Android, y si se pide el emulador, sin admin.
@@ -67,6 +66,7 @@
 .EXAMPLE
     .\Setup-AndroidEnv.ps1 -Emulador -Api 26
 #>
+#Requires -Version 5.1
 
 param(
     [switch]$Emulador,

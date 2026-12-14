@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-NodeEnv.ps1 - Abre un shell con la Node instalada por Setup-NodeEnv.
@@ -9,6 +8,7 @@
 .EXAMPLE
     .\Start-NodeEnv.ps1 -Version 22
 #>
+#Requires -Version 5.1
 
 param([string]$Version)
 

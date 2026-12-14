@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Update-Env.ps1 - Dice que actualizaciones hay para lo que tienes instalado.
@@ -30,6 +29,7 @@
 .EXAMPLE
     .\Update-Env.ps1 -Runtime Java -Apply
 #>
+#Requires -Version 5.1
 
 param(
     [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode')]

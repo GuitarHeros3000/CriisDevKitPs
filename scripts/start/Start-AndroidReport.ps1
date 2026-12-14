@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidReport.ps1 - Un .zip con lo que pide un ticket de la app: el
@@ -53,6 +52,7 @@
 .EXAMPLE
     .\Start-AndroidReport.ps1 -Usb -Completo
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Paquete,

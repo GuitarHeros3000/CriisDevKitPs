@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidMeasure.ps1 - Mide la app en el telefono: cuanto tarda en abrir,
@@ -38,6 +37,7 @@
 .EXAMPLE
     .\Start-AndroidMeasure.ps1 -Paquete com.empresa.app -Usb
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Paquete,

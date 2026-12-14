@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Install-VCRuntime.ps1 - El runtime de Visual C++ que pide un programa, sin admin.
@@ -36,6 +35,7 @@
 .EXAMPLE
     .\Install-VCRuntime.ps1 -Version 2015-2022 -Arch x64
 #>
+#Requires -Version 5.1
 
 param(
     [ValidateSet('2012', '2013', '2015', '2017', '2019', '2022', '2015-2022')]

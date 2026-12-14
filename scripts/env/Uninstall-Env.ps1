@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Uninstall-Env.ps1 - Retira una version instalada por el kit y limpia el PATH.
@@ -41,6 +40,7 @@
 .EXAMPLE
     .\Uninstall-Env.ps1 -Everything -WhatIf
 #>
+#Requires -Version 5.1
 
 param(
     [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode', 'VCRuntime', 'Apps', 'Php', 'MariaDB', 'Android')]

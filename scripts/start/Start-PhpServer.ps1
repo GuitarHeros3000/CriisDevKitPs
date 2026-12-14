@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpServer.ps1 - Levanta el servidor web de desarrollo de PHP (php -S)
@@ -29,6 +28,7 @@
 .EXAMPLE
     .\Start-PhpServer.ps1 -Path C:\proyectos\mi-api -Puerto 8080
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

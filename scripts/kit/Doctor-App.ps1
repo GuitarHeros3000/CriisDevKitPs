@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Doctor-App.ps1 - Por que no arranca un programa: que DLL le faltan y de donde sacarlas.
@@ -20,6 +19,7 @@
 .EXAMPLE
     .\Doctor-App.ps1 -Path "C:\SYS\BR"
 #>
+#Requires -Version 5.1
 
 param(
     [Parameter(Mandatory=$true)]

@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Import-Env.ps1 - Reproduce un entorno desde un bundle, sin internet.
@@ -23,6 +22,7 @@
 .EXAMPLE
     .\Import-Env.ps1 -Path D:\usb\mi-entorno.zip
 #>
+#Requires -Version 5.1
 
 param(
     [Parameter(Mandatory=$true)]

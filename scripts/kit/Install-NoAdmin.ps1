@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Install-NoAdmin.ps1 - Instala software en el perfil de usuario sin permisos de administrador.
@@ -26,6 +25,7 @@
 .EXAMPLE
     .\Install-NoAdmin.ps1 -Path "C:\Descargas\setup.exe" -ExtractOnly
 #>
+#Requires -Version 5.1
 
 param(
     [Parameter(Mandatory=$true)]

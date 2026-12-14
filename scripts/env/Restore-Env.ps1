@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Restore-Env.ps1 - Reproduce un entorno completo desde un devenv.json.
@@ -41,6 +40,7 @@
 .EXAMPLE
     .\Restore-Env.ps1 -Path C:\proyectos\mi-app\devenv.json
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

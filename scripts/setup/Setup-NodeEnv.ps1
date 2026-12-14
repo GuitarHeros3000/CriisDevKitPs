@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-NodeEnv.ps1 - Instala Node.js suelto, sin Angular.
@@ -25,6 +24,7 @@
 .EXAMPLE
     .\Setup-NodeEnv.ps1 -NodeVersion 22.23.2
 #>
+#Requires -Version 5.1
 
 param(
     [string]$NodeVersion,

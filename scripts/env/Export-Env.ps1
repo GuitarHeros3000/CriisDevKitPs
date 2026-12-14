@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Export-Env.ps1 - Empaqueta el entorno instalado para llevarlo a otra maquina.
@@ -32,6 +31,7 @@
 .EXAMPLE
     .\Export-Env.ps1 -Runtime Python -SkipBinaries
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Output,

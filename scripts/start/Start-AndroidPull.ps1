@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidPull.ps1 - Trae un archivo del telefono al PC (adb pull), o abre
@@ -36,6 +35,7 @@
 .EXAMPLE
     .\Start-AndroidPull.ps1 -Shell
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Remoto,

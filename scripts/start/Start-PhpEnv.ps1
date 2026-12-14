@@ -1,10 +1,10 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpEnv.ps1 - Abre el shell de PHP (y Composer) de la version instalada.
 .PARAMETER Version
     Abre esa linea concreta en vez de la mas reciente (ej: -Version 8.3).
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Version

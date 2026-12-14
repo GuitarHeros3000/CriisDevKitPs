@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Use-CorpCert.ps1 - Mete la CA de tu empresa en los JDK del kit.
@@ -36,6 +35,7 @@
 .EXAMPLE
     .\Use-CorpCert.ps1 -Remove
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Cert,

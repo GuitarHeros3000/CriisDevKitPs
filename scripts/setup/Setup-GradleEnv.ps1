@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-GradleEnv.ps1 - Instala Gradle sin permisos de administrador.
@@ -32,6 +31,7 @@
 .EXAMPLE
     .\Setup-GradleEnv.ps1 -JavaVersion 21
 #>
+#Requires -Version 5.1
 
 param(
     [string]$GradleVersion,

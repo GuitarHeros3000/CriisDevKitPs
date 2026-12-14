@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidCapture.ps1 - Una foto o un video de la pantalla del telefono, a un archivo.
@@ -32,6 +31,7 @@
 .EXAMPLE
     .\Start-AndroidCapture.ps1 -Salida C:\temp\pantalla.png
 #>
+#Requires -Version 5.1
 
 param(
     [switch]$Video,

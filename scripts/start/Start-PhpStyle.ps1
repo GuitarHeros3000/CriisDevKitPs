@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpStyle.ps1 - Revisa el estilo del codigo de un proyecto PHP (formato:
@@ -43,6 +42,7 @@
 .EXAMPLE
     .\Start-PhpStyle.ps1 -Path C:\proyectos\mi-api -Arreglar
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

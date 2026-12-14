@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-DotnetEnv.ps1 - Instala el SDK de .NET sin permisos de administrador.
@@ -27,6 +26,7 @@
 .EXAMPLE
     .\Setup-DotnetEnv.ps1 -Channel 8.0 -Force
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Channel,

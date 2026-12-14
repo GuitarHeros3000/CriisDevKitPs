@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-MariaDB.ps1 - Arranca y para la MariaDB del kit, abre su consola y crea
@@ -41,6 +40,7 @@
 .EXAMPLE
     .\Start-MariaDB.ps1 -Parar
 #>
+#Requires -Version 5.1
 
 param(
     [switch]$Parar,

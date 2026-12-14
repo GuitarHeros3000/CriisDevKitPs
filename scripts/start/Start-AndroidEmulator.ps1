@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidEmulator.ps1 - Arranca el telefono virtual y, si se le da, instala y abre la app.
@@ -54,6 +53,7 @@
 .EXAMPLE
     .\Start-AndroidEmulator.ps1 -Usb -Apk app\build\outputs\apk\debug\app-debug.apk
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Api,

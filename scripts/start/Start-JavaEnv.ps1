@@ -1,10 +1,10 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-JavaEnv.ps1 - Abre el shell del JDK mas reciente instalado.
 .PARAMETER Version
     Abre esa version concreta en vez de la mas reciente (ej: -Version 17).
 #>
+#Requires -Version 5.1
 
 param(
     [int]$Version

@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Find-Lock.ps1 - Que tiene ocupado un archivo o un puerto, sin admin.
@@ -19,6 +18,7 @@
 .EXAMPLE
     .\Find-Lock.ps1 -Puerto 5037
 #>
+#Requires -Version 5.1
 
 [CmdletBinding(DefaultParameterSetName = 'Archivo')]
 param(

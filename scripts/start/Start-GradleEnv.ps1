@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-GradleEnv.ps1 - Abre un shell con el Gradle instalado por Setup-GradleEnv.
@@ -7,6 +6,7 @@
 .EXAMPLE
     .\Start-GradleEnv.ps1
 #>
+#Requires -Version 5.1
 
 param([string]$Version)
 

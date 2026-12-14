@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Update-Kit.ps1 - Actualiza el propio kit a la ultima version publicada.
@@ -33,6 +32,7 @@
 .EXAMPLE
     .\Update-Kit.ps1 -Revertir
 #>
+#Requires -Version 5.1
 
 param(
     [switch]$Check,

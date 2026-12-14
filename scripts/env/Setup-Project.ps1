@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-Project.ps1 - Deja listo un proyecto: su Python, su .venv y sus dependencias.
@@ -35,6 +34,7 @@
 .EXAMPLE
     .\Setup-Project.ps1 -WhatIf
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

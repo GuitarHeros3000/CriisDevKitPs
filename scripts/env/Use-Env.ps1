@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Use-Env.ps1 - Hace que la version del kit responda tambien en terminales normales.
@@ -32,6 +31,7 @@
 .EXAMPLE
     .\Use-Env.ps1 -Off
 #>
+#Requires -Version 5.1
 
 param(
     [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode')]

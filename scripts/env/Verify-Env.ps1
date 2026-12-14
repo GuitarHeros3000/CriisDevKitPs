@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Verify-Env.ps1 - Comprueba que lo instalado sigue siendo lo que se instalo.
@@ -30,6 +29,7 @@
 .EXAMPLE
     .\Verify-Env.ps1 -Runtime Java -Version 21
 #>
+#Requires -Version 5.1
 
 param(
     [ValidateSet('Python', 'Java', 'Node', 'Angular', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode', 'VCRuntime', 'Apps')]

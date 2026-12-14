@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-PhpEnv.ps1 - PHP portable y Composer, sin permisos de administrador.
@@ -29,6 +28,7 @@
 .EXAMPLE
     .\Setup-PhpEnv.ps1 -PhpVersion 8.3
 #>
+#Requires -Version 5.1
 
 param(
     [string]$PhpVersion,

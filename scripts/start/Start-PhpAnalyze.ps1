@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpAnalyze.ps1 - Analisis estatico de un proyecto PHP (PHPStan, o el
@@ -44,6 +43,7 @@
 .EXAMPLE
     .\Start-PhpAnalyze.ps1 -Rutas src\Controller
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

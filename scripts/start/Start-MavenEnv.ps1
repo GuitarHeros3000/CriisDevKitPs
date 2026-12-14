@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-MavenEnv.ps1 - Abre un shell con el Maven instalado por Setup-MavenEnv.
@@ -7,6 +6,7 @@
 .EXAMPLE
     .\Start-MavenEnv.ps1
 #>
+#Requires -Version 5.1
 
 param([string]$Version)
 

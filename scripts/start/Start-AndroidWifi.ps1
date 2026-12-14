@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidWifi.ps1 - Conecta un movil de verdad por Wi-Fi, sin cable.
@@ -45,6 +44,7 @@
 .EXAMPLE
     .\Start-AndroidWifi.ps1 -Desconectar
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Conectar,

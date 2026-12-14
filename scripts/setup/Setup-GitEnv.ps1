@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-GitEnv.ps1 - Instala Git sin permisos de administrador.
@@ -25,6 +24,7 @@
 .EXAMPLE
     .\Setup-GitEnv.ps1 -GitVersion 2.55.0.5 -Force
 #>
+#Requires -Version 5.1
 
 param(
     [string]$GitVersion,

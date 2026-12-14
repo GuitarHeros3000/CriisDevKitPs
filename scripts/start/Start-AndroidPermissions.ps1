@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidPermissions.ps1 - Los permisos de la app en el telefono: ver
@@ -41,6 +40,7 @@
 .EXAMPLE
     .\Start-AndroidPermissions.ps1 -Reiniciar
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Paquete,
