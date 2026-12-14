@@ -315,15 +315,12 @@ function Enable-PhpPdoMysql {
     <#
         Activa pdo_mysql (y mysqli) en el php.ini de cada PHP del kit que no la
         tenga: Laravel y Symfony la necesitan para hablar con MariaDB. Devuelve
-        los PHP que se cambiaron.
+        los PHP que se cambiaron. Desde que Setup-PhpEnv las activa siempre, es
+        para los PHP instalados antes.
     #>
     $cambiados = @()
     foreach ($p in @(Get-InstalledPhp)) {
-        $ini = Join-Path $p.FullName 'php.ini'
-        if (-not (Test-Path -LiteralPath $ini)) { continue }
-        $antes = [IO.File]::ReadAllText($ini)
-        $texto = Enable-PhpExtension -Texto (Enable-PhpExtension -Texto $antes -Nombre 'pdo_mysql') -Nombre 'mysqli'
-        if ($texto -ne $antes) { [IO.File]::WriteAllText($ini, $texto, (New-Object System.Text.UTF8Encoding($false))); $cambiados += $p.Name }
+        if (@(Update-PhpIniExtensiones -PhpPath $p.FullName -Nombres @('pdo_mysql', 'mysqli')).Count) { $cambiados += $p.Name }
     }
     return $cambiados
 }

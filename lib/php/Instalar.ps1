@@ -84,10 +84,14 @@ function Get-ComposerRelease {
 
 function Set-PhpIniDirective {
     <#
-        Pone una directiva en el texto de un php.ini: si ya esta (comentada o
-        no) se reescribe esa linea; si no, se anade al final. Devuelve el texto
-        nuevo. El valor se mete tal cual (si lleva espacios, el llamador lo
-        entrecomilla).
+        Pone una directiva en el texto de un php.ini: si ya esta se reescribe esa
+        linea (la activa, o si no la primera comentada); si no, se anade al
+        final. Devuelve el texto nuevo. El valor se mete tal cual (si lleva
+        espacios, el llamador lo entrecomilla).
+
+        UNA linea: [regex]::Replace(texto, patron, evaluador, 1) no es "una vez",
+        el 1 de esa forma son las opciones (IgnoreCase), y cambiaba todas. El
+        php.ini de PHP trae extension_dir comentada dos veces.
     #>
     param(
         [Parameter(Mandatory=$true)][AllowEmptyString()][string]$Texto,
@@ -95,11 +99,12 @@ function Set-PhpIniDirective {
         [Parameter(Mandatory=$true)][string]$Valor
     )
     # [^\r\n]* y sin $: coge el contenido de la linea pero deja su CRLF, para no
-    # dejar el archivo con finales de linea mezclados.
-    $patron = '(?m)^[ \t]*;?[ \t]*' + [regex]::Escape($Clave) + '[ \t]*=[^\r\n]*'
+    # dejar el archivo con finales de linea mezclados. La activa primero: si se
+    # cambiara una comentada de antes, la activa de despues seguiria mandando.
     $nueva = "$Clave=$Valor"
-    if ([regex]::IsMatch($Texto, $patron)) {
-        return [regex]::Replace($Texto, $patron, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $nueva }, 1)
+    foreach ($patron in @(('(?m)^[ \t]*' + [regex]::Escape($Clave) + '[ \t]*=[^\r\n]*'), ('(?m)^[ \t]*;[ \t]*' + [regex]::Escape($Clave) + '[ \t]*=[^\r\n]*'))) {
+        $r = [regex]$patron
+        if ($r.IsMatch($Texto)) { return $r.Replace($Texto, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $nueva }, 1) }
     }
     $sep = if ($Texto -and -not $Texto.EndsWith("`n")) { "`r`n" } else { '' }
     return $Texto + $sep + $nueva + "`r`n"
@@ -110,21 +115,76 @@ function Enable-PhpExtension {
         Descomenta una extension en el texto de un php.ini: ';extension=curl' ->
         'extension=curl'. Si no estaba, la anade. Devuelve el texto nuevo. Si ya
         estaba activa, lo deja igual.
+
+        UNA linea, y la de la lista (';extension=mysqli', pegada al ;) antes que
+        un ejemplo de la ayuda (';   extension=mysqli'). El php.ini de PHP trae
+        mysqli en los dos sitios, y [regex]::Replace(..., 1) -donde el 1 son las
+        opciones, no "una vez"- descomentaba los dos: PHP avisaba en cada
+        arranque "Module mysqli is already loaded". Si ya esta activa en varias
+        lineas (asi la dejaba el kit hasta la 2.11.0), se deja la ultima.
     #>
     param(
         [Parameter(Mandatory=$true)][AllowEmptyString()][string]$Texto,
         [Parameter(Mandatory=$true)][string]$Nombre
     )
     # El lookahead (?=\r?\n|$) acota la linea sin comerse su CRLF.
-    $patron = '(?m)^[ \t]*;[ \t]*extension[ \t]*=[ \t]*' + [regex]::Escape($Nombre) + '[ \t]*(?=\r?\n|$)'
+    $n = [regex]::Escape($Nombre)
     $activa = "extension=$Nombre"
-    if ([regex]::IsMatch($Texto, $patron)) {
-        return [regex]::Replace($Texto, $patron, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $activa }, 1)
+    $yaActivas = [regex]::Matches($Texto, '(?m)^[ \t]*extension[ \t]*=[ \t]*' + $n + '[ \t]*(?=\r?\n|$)')
+    if ($yaActivas.Count -eq 1) { return $Texto }
+    if ($yaActivas.Count -gt 1) {
+        # Se comentan todas menos la ultima, de atras adelante para que no se
+        # muevan las posiciones de las que faltan.
+        for ($i = $yaActivas.Count - 2; $i -ge 0; $i--) { $Texto = $Texto.Insert($yaActivas[$i].Index, ';') }
+        return $Texto
     }
-    # Ya activa?
-    if ([regex]::IsMatch($Texto, '(?m)^[ \t]*extension[ \t]*=[ \t]*' + [regex]::Escape($Nombre) + '[ \t]*(?=\r?\n|$)')) { return $Texto }
+    foreach ($patron in @(('(?m)^;extension=' + $n + '[ \t]*(?=\r?\n|$)'), ('(?m)^[ \t]*;[ \t]*extension[ \t]*=[ \t]*' + $n + '[ \t]*(?=\r?\n|$)'))) {
+        $r = [regex]$patron
+        if ($r.IsMatch($Texto)) { return $r.Replace($Texto, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $activa }, 1) }
+    }
     $sep = if ($Texto -and -not $Texto.EndsWith("`n")) { "`r`n" } else { '' }
     return $Texto + $sep + $activa + "`r`n"
+}
+
+function Get-PhpIniExtensionesRepetidas {
+    <#
+        Las extensiones activas en mas de una linea de un php.ini: PHP avisa en
+        cada arranque "Module X is already loaded", y ese aviso sale en todo lo
+        que se ejecute con el. Asi dejaba mysqli el kit hasta la 2.11.0.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    return @([regex]::Matches("$Texto", '(?m)^[ \t]*extension[ \t]*=[ \t]*(\w+)[ \t]*(?=\r?\n|$)') |
+        ForEach-Object { $_.Groups[1].Value } | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+}
+
+function Update-PhpIniExtensiones {
+    <#
+        Activa en el php.ini de -PhpPath las extensiones de -Nombres (por defecto,
+        las del kit: $PhpExtensiones y $PhpExtensionesBd) que no lo esten. Solo las
+        que tienen su DLL en ext\: una que falta haria que PHP avisara al arrancar,
+        en cada comando. Y deja en una linea las que esten activas en varias.
+        Escribe solo si cambia algo. Devuelve las que cambio.
+
+        Para un php.ini nuevo (Setup-PhpEnv) y para uno de antes: asi un PHP ya
+        instalado se pone al dia al volver a pasar por la 80 o con el Doctor -Fix.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$PhpPath,
+        [string[]]$Nombres = @($PhpExtensiones + $PhpExtensionesBd)
+    )
+    $ini = Join-Path $PhpPath 'php.ini'
+    if (-not (Test-Path -LiteralPath $ini)) { return @() }
+    $antes = [IO.File]::ReadAllText($ini)
+    $texto = $antes
+    $puestas = @()
+    foreach ($n in @(Get-PhpIniExtensionesRepetidas -Texto $texto)) { $texto = Enable-PhpExtension -Texto $texto -Nombre $n; $puestas += $n }
+    foreach ($n in $Nombres) {
+        if (-not (Test-Path -LiteralPath (Join-Path $PhpPath "ext\php_$n.dll"))) { continue }
+        $t = Enable-PhpExtension -Texto $texto -Nombre $n
+        if ($t -ne $texto) { $puestas += $n; $texto = $t }
+    }
+    if ($texto -ne $antes) { [IO.File]::WriteAllText($ini, $texto, (New-Object System.Text.UTF8Encoding($false))) }
+    return $puestas
 }
 
 function Get-PhpCafile {

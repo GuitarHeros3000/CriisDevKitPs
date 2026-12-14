@@ -171,11 +171,17 @@ $iniBase = Join-Path $destino 'php.ini-production'
 if (-not (Test-Path -LiteralPath $iniDestino)) {
     $texto = if (Test-Path -LiteralPath $iniBase) { [IO.File]::ReadAllText($iniBase) } else { '' }
     $texto = Set-PhpIniDirective -Texto $texto -Clave 'extension_dir' -Valor ('"' + (Join-Path $destino 'ext') + '"')
-    foreach ($ext in $PhpExtensiones) { $texto = Enable-PhpExtension -Texto $texto -Nombre $ext }
     $texto = Set-PhpIniDirective -Texto $texto -Clave 'openssl.cafile' -Valor ('"' + $cafile + '"')
     $texto = Set-PhpIniDirective -Texto $texto -Clave 'curl.cainfo' -Valor ('"' + $cafile + '"')
     [IO.File]::WriteAllText($iniDestino, $texto, (New-Object System.Text.UTF8Encoding($false)))
-    Write-Log "php.ini preparado (extensiones y CA)." "SUCCESS"
+    [void](Update-PhpIniExtensiones -PhpPath $destino)
+    Write-Log "php.ini preparado (extensiones, las de las bases de datos y CA)." "SUCCESS"
+}
+else {
+    # Uno de antes: se le ponen las extensiones que el kit activa ahora y no tenia
+    # (las de las bases de datos llegaron despues). Lo demas no se toca.
+    $puestas = @(Update-PhpIniExtensiones -PhpPath $destino)
+    if ($puestas.Count) { Write-Log "php.ini: activadas $($puestas -join ', ')." "SUCCESS" }
 }
 
 # --------------------------------------------------------------------------
