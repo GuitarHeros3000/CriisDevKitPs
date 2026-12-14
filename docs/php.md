@@ -60,8 +60,13 @@ evalua bien.
 Se elige la version **NTS** (sin hilos), que es la de linea de comandos, de 64 bits. En
 una maquina ARM se usa la x64 emulada (PHP no publica build nativa para Windows ARM,
 como Git). El `php.ini` sale del `php.ini-production` que trae PHP, con las extensiones
-que Composer necesita activadas (openssl, curl, mbstring, fileinfo, zip) y el
-`extension_dir` puesto.
+que Composer necesita activadas (openssl, curl, mbstring, fileinfo, zip), las de las
+**bases de datos** (pdo_sqlite, sqlite3, pdo_mysql, mysqli) y el `extension_dir` puesto.
+Sin las de las bases de datos, un proyecto da "could not find driver": Laravel 11 y
+posteriores usan SQLite por defecto, y con MariaDB (93 y 94) hacen falta pdo_mysql y
+mysqli. Un PHP instalado antes se pone al dia **volviendo a pasar por la 80** (activa las
+que falten sin reinstalar ni tocar lo demas del `php.ini`), o con el Diagnostico y
+reparar (31).
 
 ## La CA de la empresa
 
@@ -119,8 +124,12 @@ sitio (no toca nada, solo lee):
 Por cada linea de PHP instalada dice:
 
 - la **version** que arranca (`php -r echo PHP_VERSION`);
-- las **extensiones** que pide Composer (openssl, curl, mbstring, fileinfo, zip): si
-  falta alguna, avisa y recuerda rehacer el `php.ini` con `Setup-PhpEnv.bat -Force`;
+- las **extensiones** que pide Composer (openssl, curl, mbstring, fileinfo, zip) y las
+  de las **bases de datos** (pdo_sqlite, sqlite3, pdo_mysql, mysqli): si falta alguna,
+  avisa, y con `-Fix` (opcion 31) las activa en su `php.ini`;
+- si el `php.ini` tiene alguna extension **activada dos veces** (asi quedaba `mysqli`
+  tras crear una base con la 94 en la 2.11.0): PHP avisa "already loaded" en cada
+  arranque; `-Fix` la deja en una;
 - si la **CA de la empresa** esta en el bundle de PHP -solo cuando el kit tiene una CA
   guardada-, porque sin ella Composer falla con "SSL certificate problem";
 - la **version de Composer** (o que no esta, y se baja con `Setup-PhpEnv`).
@@ -139,8 +148,9 @@ Menu, opcion **83**, o desde una consola:
 
 Lee el `composer.json` del proyecto, saca las extensiones que declara (las claves
 `ext-*` de `require` y `require-dev`) y las compara con las que trae activas el PHP
-del kit. Si falta alguna, la nombra y recuerda como rehacer el `php.ini`
-(`Setup-PhpEnv.bat -Force`). Asi se ve **antes** de un `composer install`, en vez de
+del kit. Si falta alguna, la nombra y dice como ponerla: si es de las que activa el kit,
+volviendo a pasar por la 80 (`Setup-PhpEnv.bat`); si no, a mano en el `php.ini` que
+nombra. Asi se ve **antes** de un `composer install`, en vez de
 descubrirlo con un error a medio camino. No toca nada: solo lee.
 
 Tambien comprueba la **version de PHP** que pide el proyecto (la clave `"php"`, p. ej.
@@ -479,7 +489,8 @@ Windows: un MariaDB para tus proyectos que se arranca cuando lo necesitas.
   carpeta de los datos: el kit nunca la pone en la linea de comandos.
 - **`-CrearBase`**: la base del proyecto (`utf8mb4`) con el nombre de su carpeta (o
   `-Nombre`) y **un usuario solo para ella**, con una clave al azar; activa `pdo_mysql`
-  en el PHP del kit, y dice lo que va en el `.env`:
+  en el PHP del kit si no la tenia (uno instalado con una version anterior del kit), y
+  dice lo que va en el `.env`:
 
 ```
 DB_CONNECTION=mysql
@@ -566,6 +577,10 @@ URL (`-SinNavegador` para no abrirlo).
   del trabajo, guardala con la opcion de la CA de la empresa y vuelve a pasar por la 80.
 - **"openssl extension is required":** el `php.ini` no se cargo; comprueba que abres el
   shell del kit (que lo pone), o reinstala con la opcion 80.
+- **"could not find driver":** a ese PHP le faltan las extensiones de las bases de
+  datos. Vuelve a pasar por la 80, o Diagnostico y reparar (31).
+- **"Module mysqli is already loaded" en cada comando:** el `php.ini` la tiene activada
+  dos veces. Diagnostico y reparar (31), o vuelve a pasar por la 80.
 - **No descarga (proxy):** el kit usa el proxy que tengas configurado; si pide usuario y
   clave, ponlo en `HTTPS_PROXY` antes de instalar.
 

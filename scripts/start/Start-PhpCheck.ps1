@@ -120,8 +120,8 @@ else {
         $problemas += $faltan.Count
         Write-Host ("Faltan {0}: {1}" -f $faltan.Count, (($faltan | Sort-Object) -join ', ')) -ForegroundColor Red
         Write-Host "Composer fallara (o fallara en tiempo de ejecucion) sin ellas." -ForegroundColor Yellow
-        Write-Host "Si son de las que trae el kit, rehaz el php.ini reinstalando:" -ForegroundColor Gray
-        Write-Host "  .\bin\setup\Setup-PhpEnv.bat -Force" -ForegroundColor White
+        Write-Host "Si son de las que activa el kit, vuelve a pasar por la 80 (pone al dia el php.ini sin reinstalar):" -ForegroundColor Gray
+        Write-Host "  .\bin\setup\Setup-PhpEnv.bat" -ForegroundColor White
         Write-Host "Si no, activala a mano en el php.ini de:" -ForegroundColor Gray
         Write-Host "  $($elegido.FullName)" -ForegroundColor Gray
     }

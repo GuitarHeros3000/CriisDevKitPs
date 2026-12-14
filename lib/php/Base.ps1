@@ -48,3 +48,12 @@ $PhpLineaPorDefecto = '8.4'
 # y tipos de archivo. Fuente unica: las activa Setup-PhpEnv y las comprueba el
 # Doctor (Test-PhpInstall).
 $PhpExtensiones = @('openssl', 'curl', 'mbstring', 'fileinfo', 'zip')
+
+# Las de las bases de datos. En Windows vienen en ext\ pero apagadas, y sin ellas
+# un proyecto da "could not find driver": Laravel 11 y posteriores usan SQLite por
+# defecto (pdo_sqlite), CodeIgniter 4 tira de mysqli o sqlite3, y con la MariaDB
+# del kit (93 y 94) hacen falta pdo_mysql y mysqli. Antes solo se encendian
+# pdo_mysql y mysqli al crear una base (94), y no llegaban a un PHP instalado
+# despues ni a uno reinstalado con -Force. Las activa Setup-PhpEnv y las
+# comprueba el Doctor, como las de arriba.
+$PhpExtensionesBd = @('pdo_sqlite', 'sqlite3', 'pdo_mysql', 'mysqli')

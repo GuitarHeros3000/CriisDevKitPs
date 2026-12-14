@@ -83,6 +83,151 @@ Describe "PHP: php.ini" {
         # Una que ya estaba activa se deja igual (no se duplica).
         (Enable-PhpExtension -Texto $ini -Nombre 'mbstring') | Should Be $ini
     }
+
+    # Como el php.ini de PHP: mysqli sale en un ejemplo de la ayuda y en la
+    # lista, y extension_dir comentada dos veces. [regex]::Replace(..., 1) (el 1
+    # son las opciones, no "una vez") cambiaba todas: mysqli quedaba dos veces y
+    # PHP avisaba en cada arranque "Module mysqli is already loaded".
+    $oficial = "; For example:`r`n;`r`n;   extension=mysqli`r`n;`r`n;extension_dir = `"./`"`r`n; On windows:`r`n;extension_dir = `"ext`"`r`n;extension=curl`r`n;extension=mysqli`r`n;extension=openssl`r`n"
+
+    It "una extension: UNA linea, la de la lista y no el ejemplo de la ayuda" {
+        $r = Enable-PhpExtension -Texto $oficial -Nombre 'mysqli'
+        ([regex]::Matches($r, '(?m)^extension=mysqli\r?$')).Count | Should Be 1
+        $r | Should Match '(?m)^;   extension=mysqli\r?$'
+        $r | Should Match ';extension=curl\r\nextension=mysqli\r\n;extension=openssl'
+    }
+
+    It "una directiva: UNA linea; la activa si la hay, y si no la primera comentada" {
+        $r = Set-PhpIniDirective -Texto $oficial -Clave 'extension_dir' -Valor '"C:\php\ext"'
+        ([regex]::Matches($r, '(?m)^extension_dir=')).Count | Should Be 1
+        $r | Should Match '(?m)^extension_dir="C:\\php\\ext"\r\n; On windows:\r\n;extension_dir = "ext"'
+        # Con una comentada antes y la activa despues, cambia la activa (es la que manda).
+        $r2 = Set-PhpIniDirective -Texto ";memory_limit=64M`r`nmemory_limit=128M`r`n" -Clave 'memory_limit' -Valor '512M'
+        $r2 | Should Be ";memory_limit=64M`r`nmemory_limit=512M`r`n"
+    }
+
+    It "activa en varias lineas (asi quedaba hasta la 2.11.0): se queda la ultima" {
+        $doble = "extension=mysqli`r`nextension=curl`r`n  extension=mysqli`r`n"
+        Get-PhpIniExtensionesRepetidas -Texto $doble | Should Be 'mysqli'
+        $r = Enable-PhpExtension -Texto $doble -Nombre 'mysqli'
+        $r | Should Be ";extension=mysqli`r`nextension=curl`r`n  extension=mysqli`r`n"
+        @(Get-PhpIniExtensionesRepetidas -Texto $r).Count | Should Be 0
+        (Enable-PhpExtension -Texto $r -Nombre 'mysqli') | Should Be $r
+    }
+
+    # Un PHP de mentira: su php.ini y, en ext\, las DLL que se le digan.
+    function Nuevo-PhpConExt { param([string]$Nombre, [string]$Ini, [string[]]$Dll)
+        $p = Join-Path $RaizTmp $Nombre
+        New-Item -ItemType Directory -Path (Join-Path $p 'ext') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), $Ini)
+        foreach ($d in $Dll) { [IO.File]::WriteAllText((Join-Path $p "ext\php_$d.dll"), 'x') }
+        return $p
+    }
+
+    It "las de las bases de datos estan en la lista del kit (sin ellas: could not find driver)" {
+        ($PhpExtensionesBd -join ' ') | Should Be 'pdo_sqlite sqlite3 pdo_mysql mysqli'
+    }
+
+    It "activa las del kit que falten y cuya DLL este en ext\, una vez, sin tocar las demas" {
+        $todas = @($PhpExtensiones + $PhpExtensionesBd)
+        # sqlite3 sin su DLL: activarla haria que PHP avisara al arrancar.
+        $p = Nuevo-PhpConExt 'ini-ext' "extension=curl`r`n;extension=pdo_sqlite`r`n;extension=gd`r`n" @($todas | Where-Object { $_ -ne 'sqlite3' })
+        (@(Update-PhpIniExtensiones -PhpPath $p) -join ',') | Should Be 'openssl,mbstring,fileinfo,zip,pdo_sqlite,pdo_mysql,mysqli'
+        $ini = [IO.File]::ReadAllText((Join-Path $p 'php.ini'))
+        foreach ($n in 'curl', 'pdo_sqlite', 'pdo_mysql', 'mysqli') { $ini | Should Match "(?m)^extension=$n\r?$" }
+        $ini | Should Not Match 'extension=sqlite3'
+        $ini | Should Match '(?m)^;extension=gd\r?$'
+        # La segunda vez no hay nada que activar, y el archivo queda igual.
+        @(Update-PhpIniExtensiones -PhpPath $p).Count | Should Be 0
+        [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Be $ini
+    }
+
+    It "y deja en una linea las que esten repetidas, aunque no sean del kit" {
+        $p = Nuevo-PhpConExt 'ini-ext-dobles' "extension=gd`r`nextension=mysqli`r`nextension=gd`r`nextension=mysqli`r`n" @('mysqli', 'gd')
+        (@(Update-PhpIniExtensiones -PhpPath $p -Nombres 'mysqli') -join ',') | Should Be 'gd,mysqli'
+        @(Get-PhpIniExtensionesRepetidas -Texto ([IO.File]::ReadAllText((Join-Path $p 'php.ini')))).Count | Should Be 0
+    }
+
+    It "solo las que se le piden (-Nombres), y sin php.ini nada" {
+        $p = Nuevo-PhpConExt 'ini-ext-nombres' "extension=curl`r`n" @('pdo_mysql', 'mysqli', 'pdo_sqlite')
+        (@(Update-PhpIniExtensiones -PhpPath $p -Nombres 'pdo_mysql', 'mysqli') -join ',') | Should Be 'pdo_mysql,mysqli'
+        [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Not Match 'sqlite'
+        @(Update-PhpIniExtensiones -PhpPath (Join-Path $RaizTmp 'no-hay-php')).Count | Should Be 0
+    }
+
+    It "Setup-PhpEnv las activa en un php.ini nuevo y pone al dia uno de antes" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Setup-PhpEnv.ps1') -Raw
+        $t | Should Match "\[IO\.File\]::WriteAllText\(\`$iniDestino[^\r\n]*\r?\n\s*\[void\]\(Update-PhpIniExtensiones -PhpPath \`$destino\)"
+        $t | Should Match "else \{[^}]*\`$puestas = @\(Update-PhpIniExtensiones -PhpPath \`$destino\)"
+        $t | Should Not Match 'foreach \(\$ext in \$PhpExtensiones\)'
+    }
+}
+
+Describe "PHP: el Doctor, las extensiones que faltan y -Fix" {
+
+    . (Join-Path $KitRoot "lib\Doctor.ps1")
+    function Reset-Doctor { $script:JsonSections = @(); $script:ReportLines = @(); $script:Problems = 0; $script:Warnings = 0; $script:Fixes = @() }
+    function Check { param([string]$Etiqueta) @(@($script:JsonSections | Where-Object { $_.titulo -eq 'PHP' })[0].comprobaciones | Where-Object { $_.etiqueta.Trim() -eq $Etiqueta })[0] }
+
+    $p = Join-Path $RaizTmp 'doctor-php\php-8.4'
+    New-Item -ItemType Directory -Path (Join-Path $p 'ext') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $p 'php.exe'), 'x')
+    [IO.File]::WriteAllText((Join-Path $p 'php.ini'), "extension=curl`r`nextension=openssl`r`nextension=mbstring`r`nextension=fileinfo`r`nextension=zip`r`n;extension=pdo_mysql`r`n")
+    foreach ($d in @($PhpExtensiones + $PhpExtensionesBd)) { [IO.File]::WriteAllText((Join-Path $p "ext\php_$d.dll"), 'x') }
+    # Hermetico: sin la CA de la empresa del equipo, y "php -m" segun lo que diga su php.ini.
+    $CorpCaFile = Join-Path $RaizTmp 'doctor-php\no-hay-ca.cer'
+    Mock Write-Host { }
+    Mock Get-InstalledPhp { @(Get-Item -LiteralPath $p) }
+    Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = '8.4.28'; ExitCode = 0 } } -ParameterFilter { $Arguments -contains '-r' }
+    Mock Invoke-NativeCommand {
+        $activas = @([regex]::Matches([IO.File]::ReadAllText((Join-Path (Split-Path -Parent $FilePath) 'php.ini')), '(?m)^extension=(\w+)') | ForEach-Object { $_.Groups[1].Value })
+        [PSCustomObject]@{ Output = "[PHP Modules]`r`nCore`r`nPDO`r`n$($activas -join "`r`n")`r`n"; ExitCode = 0 }
+    } -ParameterFilter { $Arguments -contains '-m' }
+
+    It "sin las de las bases de datos: lo dice, y -Fix las activa en su php.ini" {
+        Reset-Doctor
+        Test-PhpInstall
+        (Check 'extensiones').estado | Should Be 'ok'
+        (Check 'bases de datos').estado | Should Be 'warn'
+        (Check 'bases de datos').valor | Should Be 'faltan: pdo_sqlite, sqlite3, pdo_mysql, mysqli'
+        ((Check 'bases de datos').detalles -join ' ') | Should Match 'could not find driver'
+        $script:Fixes.Count | Should Be 1
+        $script:Fixes[0].Description | Should Be 'poner al dia el php.ini de php-8.4: pdo_sqlite, sqlite3, pdo_mysql, mysqli'
+        $f = $script:Fixes[0]; $a = $f.Arguments
+        & $f.Action @a
+
+        Reset-Doctor
+        Test-PhpInstall
+        (Check 'bases de datos').estado | Should Be 'ok'
+        $script:Fixes.Count | Should Be 0
+    }
+
+    It "sin una de las que pide Composer, tambien se arregla con -Fix (y no reinstalando con -Force)" {
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), "extension=curl`r`nextension=openssl`r`nextension=mbstring`r`nextension=fileinfo`r`n" + (($PhpExtensionesBd | ForEach-Object { "extension=$_" }) -join "`r`n") + "`r`n")
+        Reset-Doctor
+        Test-PhpInstall
+        (Check 'extensiones').valor | Should Be 'faltan: zip'
+        ((Check 'extensiones').detalles -join ' ') | Should Not Match '-Force'
+        $script:Fixes[0].Description | Should Be 'poner al dia el php.ini de php-8.4: zip'
+    }
+
+    It "mysqli activada dos veces: la version se lee igual (el aviso sale delante), lo dice, y -Fix la deja en una" {
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), "extension=mysqli`r`n" + ((@($PhpExtensiones + $PhpExtensionesBd) | ForEach-Object { "extension=$_" }) -join "`r`n") + "`r`n")
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = "PHP Warning:  Module `"mysqli`" is already loaded in Unknown on line 0`n8.4.28"; ExitCode = 0 } } -ParameterFilter { $Arguments -contains '-r' }
+        Reset-Doctor
+        Test-PhpInstall
+        (Check 'php-8.4').valor | Should Be 'PHP 8.4.28'
+        (Check 'php.ini').estado | Should Be 'warn'
+        (Check 'php.ini').valor | Should Be 'activadas dos veces: mysqli'
+        (Check 'bases de datos').estado | Should Be 'ok'
+        $script:Fixes[0].Description | Should Be 'poner al dia el php.ini de php-8.4: mysqli'
+        $f = $script:Fixes[0]; $a = $f.Arguments
+        & $f.Action @a
+        Reset-Doctor
+        Test-PhpInstall
+        Check 'php.ini' | Should BeNullOrEmpty
+        $script:Fixes.Count | Should Be 0
+    }
 }
 
 Describe "PHP: la CA de la empresa en el bundle" {
@@ -2308,12 +2453,13 @@ public static class EcoMaria { public static int Main(string[] a) {
 
     It "pdo_mysql y mysqli en el php.ini de cada PHP del kit que no las tenga, una vez" {
         $PhpRoot = Join-Path $RaizTmp 'maria-php'
-        $p = Join-Path $PhpRoot 'php-8.4'; New-Item -ItemType Directory -Path $p -Force | Out-Null
+        $p = Join-Path $PhpRoot 'php-8.4'; New-Item -ItemType Directory -Path (Join-Path $p 'ext') -Force | Out-Null
         [IO.File]::WriteAllText((Join-Path $p 'php.exe'), 'x')
         [IO.File]::WriteAllText((Join-Path $p 'php.ini'), "extension=openssl`r`n;extension=pdo_mysql`r`n")
+        foreach ($d in 'pdo_mysql', 'mysqli', 'pdo_sqlite') { [IO.File]::WriteAllText((Join-Path $p "ext\php_$d.dll"), 'x') }
         @(Enable-PhpPdoMysql) -join ',' | Should Be 'php-8.4'
         $ini = [IO.File]::ReadAllText((Join-Path $p 'php.ini'))
-        "$($ini -match '(?m)^extension=pdo_mysql')|$($ini -match '(?m)^extension=mysqli')" | Should Be 'True|True'
+        "$($ini -match '(?m)^extension=pdo_mysql')|$($ini -match '(?m)^extension=mysqli')|$($ini -match 'sqlite')" | Should Be 'True|True|False'
         @(Enable-PhpPdoMysql).Count | Should Be 0
     }
 

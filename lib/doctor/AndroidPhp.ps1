@@ -23,17 +23,39 @@ function Test-PhpInstall {
 
     foreach ($p in $phps) {
         $exe = Join-Path $p.FullName 'php.exe'
-        $v = (Invoke-NativeCommand -FilePath $exe -Arguments @('-r', 'echo PHP_VERSION;') -Quiet).Output.Trim()
+        # La version, de su linea: si PHP avisa al arrancar, el aviso sale delante.
+        $v = @("$((Invoke-NativeCommand -FilePath $exe -Arguments @('-r', 'echo PHP_VERSION;') -Quiet).Output)" -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\d+\.\d+\.\d+' })[0]
         if (-not $v) { Write-Check $p.Name "no arranca" 'fail'; continue }
         Write-Check $p.Name "PHP $v" 'ok'
 
+        $ini = Join-Path $p.FullName 'php.ini'
+        $repetidas = @(if (Test-Path -LiteralPath $ini) { Get-PhpIniExtensionesRepetidas -Texto ([IO.File]::ReadAllText($ini)) })
+        if ($repetidas.Count) {
+            Write-Check "  php.ini" ("activadas dos veces: " + ($repetidas -join ', ')) 'warn'
+            Write-Detail "PHP avisa en cada arranque ('already loaded'), y el aviso sale en todo lo que ejecutes."
+        }
+
+        # Las que Composer necesita y las de las bases de datos (sin ellas, "could
+        # not find driver"). Se activan en su php.ini con -Fix: es local, y
+        # reinstalar con -Force (lo que se decia antes) borraba tambien Xdebug.
         $activas = Get-PhpInstalledExtensions -Salida ([string](Invoke-NativeCommand -FilePath $exe -Arguments @('-m') -Quiet).Output)
         $faltan = Get-PhpMissingExtensions -Activas $activas -Necesita $PhpExtensiones
+        $faltanBd = Get-PhpMissingExtensions -Activas $activas -Necesita $PhpExtensionesBd
         if ($faltan.Count) {
             Write-Check "  extensiones" ("faltan: " + ($faltan -join ', ')) 'warn'
-            Write-Detail "Composer las necesita. Rehaz el php.ini reinstalando:  .\bin\setup\Setup-PhpEnv.bat -Force"
+            Write-Detail "Composer las necesita."
         }
         else { Write-Check "  extensiones" ($PhpExtensiones -join ', ') 'ok' }
+        if ($faltanBd.Count) {
+            Write-Check "  bases de datos" ("faltan: " + ($faltanBd -join ', ')) 'warn'
+            Write-Detail "Sin ellas, tu proyecto da 'could not find driver' (Laravel usa SQLite por defecto; MariaDB, pdo_mysql)."
+        }
+        else { Write-Check "  bases de datos" ($PhpExtensionesBd -join ', ') 'ok' }
+        if ($faltan.Count -or $faltanBd.Count -or $repetidas.Count) {
+            Add-Fix -Description "poner al dia el php.ini de $($p.Name): $((@($faltan) + @($faltanBd) + @($repetidas) | Select-Object -Unique) -join ', ')" `
+                    -Arguments @{ PhpPath = $p.FullName } `
+                    -Action { param($PhpPath) Update-PhpIniExtensiones -PhpPath $PhpPath | Out-Null }
+        }
 
         # La CA de la empresa en el bundle de PHP, solo si hay una guardada (igual
         # que en la seccion de Android: sin CA no se sabe si la red intercepta).
