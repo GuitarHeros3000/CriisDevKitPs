@@ -487,7 +487,9 @@ Windows: un MariaDB para tus proyectos que se arranca cuando lo necesitas.
   -Everything`) pregunta por ellos aparte, y con MariaDB en marcha ni pregunta.
 - **Solo en 127.0.0.1**, puerto 3306 (o el siguiente libre si ya hay otro MySQL): no se
   ve desde la red y no salta el aviso del firewall. Sigue en marcha aunque cierres la
-  consola, hasta `-Parar`.
+  consola, hasta `-Parar`. Para que no se olvide: la pantalla principal del menu la
+  ensena como `mariadb 11.8 (en marcha)`, y al salir del menu con la `q` lo dice y
+  pregunta si pararla (con "no" por defecto).
 - **La clave de root** se genera al prepararla y se guarda en `cliente.cnf`, en la
   carpeta de los datos: el kit nunca la pone en la linea de comandos.
 - **`-CrearBase`**: la base del proyecto (`utf8mb4`) con el nombre de su carpeta (o
