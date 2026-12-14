@@ -507,6 +507,8 @@ public static class EcoMenu { public static void Main(string[] a) {
         # Como si hubiera telefono: que no dependa de lo que este conectado al
         # equipo de quien pasa las pruebas (lo de sin telefono, mas abajo).
         Mock Test-FaltaTelefono { $false }
+        # La lista de apps del telefono ('l' en la 69, 76 y 77): sin telefono de verdad.
+        Mock Select-AppDelTelefono { 'com.elegida.app' }
 
         function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid, [string]$UltimoWifi)
             $script:Respuestas = @($Contesta); $script:Avisos = @(); $script:BatPedido = $null; $script:Linea = $null
@@ -611,6 +613,9 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 69; R = @('com.a.b');        E = '-Desinstalar|-Paquete|com.a.b' }
             @{ N = 69; R = @('d com.a.b');      E = '-Limpiar|-Paquete|com.a.b' }
             @{ N = 69; R = @('d');              E = 'CANCELA'; Aviso = 'Falta la app' }
+            # 'l': de la lista de las instaladas en el telefono.
+            @{ N = 69; R = @('l');              E = '-Desinstalar|-Paquete|com.elegida.app' }
+            @{ N = 69; R = @('d l');            E = '-Limpiar|-Paquete|com.elegida.app' }
             @{ N = 70; R = @('');               E = 'CANCELA' }
             @{ N = 70; R = @('s');              E = '-Shell' }
             # Intro: a Descargas\CriisDevKit-Android (como las capturas a Imagenes), no a la carpeta del kit.
@@ -637,10 +642,12 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 76; R = @('com.empresa.app', 'q camara ubicacion'); E = '-Paquete|com.empresa.app|-Quitar|camara,ubicacion' }
             @{ N = 76; R = @('com.empresa.app', 'r'); E = '-Paquete|com.empresa.app|-Reiniciar' }
             @{ N = 76; R = @('com.empresa.app', 'q'); E = 'CANCELA'; Aviso = 'Di que permiso: q camara' }
+            @{ N = 76; R = @('l', '');          E = '-Paquete|com.elegida.app' }
             @{ N = 77; R = @('');               E = 'CANCELA' }
             @{ N = 77; R = @('com.empresa.app', '', ''); E = '-Paquete|com.empresa.app' }
             @{ N = 77; R = @('com.empresa.app', '10', 's'); E = '-Paquete|com.empresa.app|-Veces|10|-Fluidez' }
             @{ N = 77; R = @('com.empresa.app', '50'); E = 'CANCELA'; Aviso = 'Entre 1 y 20 veces' }
+            @{ N = 77; R = @('LISTA', '', '');  E = '-Paquete|com.elegida.app' }
             @{ N = 80 }
             @{ N = 81 }
             # Las de proyecto PHP, sin uno de la ultima vez: la carpeta hay que darla
@@ -924,6 +931,77 @@ Describe "Menu: la 69 propone la app del ultimo proyecto" {
         Pregunta69 'd' | Should Be '-Limpiar|-Paquete|com.ultimo.app'
         Pregunta69 'd com.otra.app' | Should Be '-Limpiar|-Paquete|com.otra.app'
         Pregunta69 'com.otra.app' | Should Be '-Desinstalar|-Paquete|com.otra.app'
+    }
+}
+
+Describe "Menu: la app de una lista del telefono (69, 76 y 77)" {
+
+    # Las funciones de adb se fingen: aqui no hay telefono. lib\Android.ps1, para
+    # tener que fingir (y Get-AndroidAppsDelUsuario de verdad, mas abajo).
+    . (Join-Path $KitRoot 'lib\Android.ps1')
+    $adbFalso = Join-Path $RaizTmp ('adb-' + [Guid]::NewGuid().ToString('N').Substring(0, 6) + '\adb.exe')
+    New-Item -ItemType Directory -Path (Split-Path -Parent $adbFalso) -Force | Out-Null
+    [IO.File]::WriteAllText($adbFalso, 'x')
+    $script:Respuestas = @(); $script:Mdns = 'sin mirar'
+    Mock Read-Host { $r = @($script:Respuestas)[0]; $script:Respuestas = @($script:Respuestas | Select-Object -Skip 1); "$r" }
+    Mock Write-Host { }
+    Mock Get-AndroidAdbPath { $adbFalso }
+    function Elegir { param([string[]]$Contesta) $script:Respuestas = $Contesta; Select-AppDelTelefono }
+
+    # Las tres preguntan la app igual (Codigo 4): antes, cada una a su manera.
+    It "la 69, la 76 y la 77 la preguntan con Read-PaqueteAndroid, y ninguna por su cuenta" {
+        $textos = @(
+            "$(@($Ops | Where-Object { $_.Num -eq 69 })[0].Argumentos)"
+            "$(@($Ops | Where-Object { $_.Num -eq 77 })[0].Argumentos)"
+            (Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @('Read-OpcionPermisosAndroid')))
+        foreach ($t in $textos) { "$($t -match 'Read-PaqueteAndroid')|$($t -match "Read-Texto -Prompt 'App'")" | Should Be 'True|False' }
+    }
+
+    Context "con apps en el telefono" {
+        Mock Resolve-AndroidDeviceSerie { $script:Mdns = "$env:ADB_MDNS"; [PSCustomObject]@{ Serie = 'emulator-5554'; Motivo = $null } }
+        Mock Get-AndroidAppsDelUsuario { @('com.a.uno', 'com.b.dos') }
+
+        It "se elige por su numero, del telefono que usara el comando, y sin el aviso del cortafuegos (ADB_MDNS=0, y como estaba)" {
+            $antes = $env:ADB_MDNS; $env:ADB_MDNS = 'mio'
+            try {
+                Elegir '2' | Should Be 'com.b.dos'
+                "$($script:Mdns)|$env:ADB_MDNS" | Should Be '0|mio'
+            }
+            finally { if ($null -eq $antes) { Remove-Item Env:\ADB_MDNS -ErrorAction SilentlyContinue } else { $env:ADB_MDNS = $antes } }
+            Assert-MockCalled Get-AndroidAppsDelUsuario -Scope It -ParameterFilter { $Serie -eq 'emulator-5554' -and $Adb -eq $adbFalso }
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -eq '     2  com.b.dos' }
+        }
+
+        It "Intro, o un numero que no esta: no se ejecuta nada" {
+            { Elegir '' } | Should Throw
+            { Elegir '9' } | Should Throw
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match "'9' no es ninguna de la lista" }
+        }
+    }
+
+    Context "sin telefono, o sin apps" {
+        It "lo dice, y no se ejecuta nada" {
+            Mock Resolve-AndroidDeviceSerie { [PSCustomObject]@{ Serie = $null; Motivo = 'No hay ningun telefono abierto.' } }
+            { Elegir '1' } | Should Throw
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match 'No hay ningun telefono abierto' }
+            Mock Resolve-AndroidDeviceSerie { [PSCustomObject]@{ Serie = 'emulator-5554'; Motivo = $null } }
+            Mock Get-AndroidAppsDelUsuario { @() }
+            { Elegir '1' } | Should Throw
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match 'no hay ninguna app instalada aparte de las del sistema' }
+        }
+    }
+
+    It "las apps del usuario: lo que dice pm list packages -3, por orden y sin repetir" {
+        (Get-AndroidAppsDelUsuario -Salida "package:com.b.dos`r`npackage:com.a.uno`r`n`r`nWARNING: linker: algo`r`npackage:com.a.uno`r`n") -join ' ' | Should Be 'com.a.uno com.b.dos'
+        @(Get-AndroidAppsDelUsuario -Salida '').Count | Should Be 0
+    }
+
+    Context "lo que se le pide al telefono" {
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = 'package:com.a.uno'; ExitCode = 0 } }
+        It "pm list packages -3: solo las que no son del sistema, del telefono elegido" {
+            (Get-AndroidAppsDelUsuario -Adb 'C:\sdk\adb.exe' -Serie 'emulator-5554') -join ' ' | Should Be 'com.a.uno'
+            Assert-MockCalled Invoke-NativeCommand -Times 1 -Exactly -ParameterFilter { $FilePath -eq 'C:\sdk\adb.exe' -and ($Arguments -join ' ') -eq '-s emulator-5554 shell pm list packages -3' }
+        }
     }
 }
 

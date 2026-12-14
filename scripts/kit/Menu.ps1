@@ -265,13 +265,13 @@ function Get-Opciones {
     }
     $ops += Nueva 68 'ANDROID' 'El telefono'  'Ajustes del telefono para probar'        'Start-AndroidSettings.bat' 'tema oscuro dark idioma letra avion animaciones red' -Telefono { Read-OpcionAjustesAndroid }
     $ops += Nueva 69 'ANDROID' 'El telefono'  'Quitar la app o borrar sus datos'        'Start-AndroidEmulator.bat' 'desinstalar uninstall borrar datos clear' -Telefono {
-        # La del ultimo proyecto por defecto, como en la 60: Intro y listo.
+        # La del ultimo proyecto por defecto, como en la 60: Intro y listo. O de
+        # la lista del telefono: 'l' (quitarla) o 'd l' (solo sus datos).
         $paquete = Get-AndroidPaqueteDelProyecto
-        Write-Ayuda 'El nombre de la app es su paquete (com.empresa.app).' "Pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla)." $(if ($paquete) { "Intro = quitar $paquete; 'd' sola = solo borrar sus datos." })
-        $r = Read-Texto -Prompt "App que quitar (o 'd' y la app para solo borrar datos)" -PorDefecto $paquete -Obligatoria
+        $r = Read-PaqueteAndroid -PorDefecto $paquete -Prompt "App que quitar (o 'd' y la app para solo borrar datos)" -Ayuda @('El nombre de la app es su paquete (com.empresa.app).', "Pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla): 'd' sola, los de la del ultimo proyecto.")
         $t = @($r -split '\s+', 2)
         if ($t[0] -in @('d', 'datos', 'limpiar')) {
-            $p = if ($t.Count -ge 2) { $t[1].Trim() } else { $paquete }
+            $p = if ($t.Count -ge 2) { Resolve-PaqueteElegido -Texto $t[1].Trim() } else { $paquete }
             if (-not $p) { Stop-Pregunta "Falta la app: d com.empresa.app" }
             return @('-Limpiar', '-Paquete', $p)
         }
@@ -315,9 +315,7 @@ function Get-Opciones {
     $ops += Nueva 76 'ANDROID' 'La app'       'Permisos de la app (dar, quitar)'        'Start-AndroidPermissions.bat' 'permisos permissions camara ubicacion notificaciones grant revoke' -Telefono { Read-OpcionPermisosAndroid }
     $ops += Nueva 77 'ANDROID' 'La app'       'Medir la app (arranque, memoria)'        'Start-AndroidMeasure.bat'  'medir rendimiento performance arranque startup memoria meminfo fluidez jank gfxinfo' -Telefono {
         # La del ultimo proyecto por defecto, como en la 69 y la 76.
-        $paquete = Get-AndroidPaqueteDelProyecto
-        Write-Ayuda 'Cuanto tarda en abrir (de media), cuanta memoria usa y, si quieres, si va fluida; y como era la vez anterior en este telefono.' $(if ($paquete) { "Intro = $paquete, la del ultimo proyecto." })
-        '-Paquete', (Read-Texto -Prompt 'App' -PorDefecto $paquete -Obligatoria)
+        '-Paquete', (Read-PaqueteAndroid -Ayuda 'Cuanto tarda en abrir (de media), cuanta memoria usa y, si quieres, si va fluida; y como era la vez anterior en este telefono.')
         $n = Read-Numero -Prompt 'Cuantas veces abrirla para medir el arranque [5]'
         if ($n) {
             if ([int]$n -lt 1 -or [int]$n -gt 20) { Stop-Pregunta 'Entre 1 y 20 veces.' }
@@ -1080,14 +1078,74 @@ function Read-OpcionPermisosAndroid {
         hacer: lo que se explica y como se lee salen de lib\android\Permisos.ps1,
         igual que en el menu del paquete.
     #>
-    $paquete = Get-AndroidPaqueteDelProyecto
-    Write-Ayuda 'Para probar que hace la app cuando el usuario dice que no (camara, ubicacion, notificaciones...).' $(if ($paquete) { "Intro = $paquete, la del ultimo proyecto." })
-    '-Paquete', (Read-Texto -Prompt 'App' -PorDefecto $paquete -Obligatoria)
+    '-Paquete', (Read-PaqueteAndroid -Ayuda 'Para probar que hace la app cuando el usuario dice que no (camara, ubicacion, notificaciones...).')
     Write-Host ""
     foreach ($l in @(Get-AndroidPermisosMenu)) { Write-Host $l -ForegroundColor DarkGray }
     $el = ConvertFrom-AndroidPermisosEleccion -Texto (Read-Texto -Prompt 'Que hacer')
     if ($el.Error) { Stop-Pregunta $el.Error }
     $el.Argumentos
+}
+
+function Read-PaqueteAndroid {
+    <#
+        La app (su paquete: com.empresa.app) de la 69, la 76 y la 77: la del
+        ultimo proyecto por defecto (Intro), escrita, o 'l' para elegirla de una
+        lista de las instaladas en el telefono (Select-AppDelTelefono): sin
+        proyecto anterior habia que saberse el paquete de memoria. Las tres lo
+        hacian cada una a su manera. -Ayuda, lo que se explica antes; vacio no
+        ejecuta nada. Devuelve lo que se contesto, con la 'l' ya resuelta.
+    #>
+    param([string]$Prompt = 'App', [string[]]$Ayuda = @(), [string]$PorDefecto = (Get-AndroidPaqueteDelProyecto))
+    Write-Ayuda -Lineas (@($Ayuda) + @($(if ($PorDefecto) { "Intro = $PorDefecto, la del ultimo proyecto." })) + @("'l' = elegirla de una lista de las instaladas en el telefono."))
+    return (Resolve-PaqueteElegido -Texto (Read-Texto -Prompt $Prompt -PorDefecto $PorDefecto -Obligatoria))
+}
+
+function Resolve-PaqueteElegido {
+    <# Lo que se contesto como app: 'l' (o 'lista') es elegirla de la lista del telefono; lo demas, tal cual. #>
+    param([AllowEmptyString()][string]$Texto)
+    if ("$Texto".Trim() -in @('l', 'lista')) { return (Select-AppDelTelefono) }
+    return $Texto
+}
+
+function Select-AppDelTelefono {
+    <#
+        Una de las apps instaladas en el telefono que no son del sistema
+        (Get-AndroidAppsDelUsuario), de una lista numerada. Del mismo telefono que
+        usara el comando (Resolve-AndroidDeviceSerie, sin -Usb). Sin adb, sin
+        telefono, sin ninguna app, o con Intro o un numero que no esta, la opcion
+        no se ejecuta (Stop-Pregunta, con el porque).
+    #>
+    $adb = Get-AndroidAdbPath
+    if (-not (Test-Path -LiteralPath $adb)) { Stop-Pregunta 'Sin adb no se puede mirar el telefono: instala Android con la 60.' }
+    $apps = @(Invoke-AdbSinMdns {
+        $sel = Resolve-AndroidDeviceSerie -Adb $adb -Callado
+        if (-not $sel.Serie) { Stop-Pregunta "$($sel.Motivo)" }
+        Get-AndroidAppsDelUsuario -Adb $adb -Serie $sel.Serie
+    })
+    if (-not $apps.Count) { Stop-Pregunta 'En el telefono no hay ninguna app instalada aparte de las del sistema.' }
+    Write-Host ""
+    for ($i = 0; $i -lt $apps.Count; $i++) { Write-Host ("    {0,2}  {1}" -f ($i + 1), $apps[$i]) }
+    $s = Read-Texto -Prompt 'Cual' -Obligatoria
+    $idx = 0
+    if (-not [int]::TryParse($s, [ref]$idx) -or $idx -lt 1 -or $idx -gt $apps.Count) { Stop-Pregunta "'$s' no es ninguna de la lista." }
+    return $apps[$idx - 1]
+}
+
+function Invoke-AdbSinMdns {
+    <#
+        Ejecuta -Bloque con ADB_MDNS=0, y la deja como estaba: si ese adb arranca
+        el servidor, sin eso abriria un puerto y saltaria el aviso del cortafuegos
+        de Windows. Solo esa variable: las demas del entorno de Android no son
+        cosa del menu. Lo usan mirar si hay telefono y la lista de apps.
+    #>
+    param([Parameter(Mandatory=$true)][scriptblock]$Bloque)
+    $antes = $env:ADB_MDNS
+    $env:ADB_MDNS = '0'
+    try { & $Bloque }
+    finally {
+        if ($null -eq $antes) { Remove-Item -LiteralPath Env:\ADB_MDNS -ErrorAction SilentlyContinue }
+        else { $env:ADB_MDNS = $antes }
+    }
 }
 
 function Initialize-MenuCtrlC {
@@ -1188,20 +1246,13 @@ function Test-FaltaTelefono {
         no es "ninguno": eso lo explica el comando. Sin adb (Android sin
         instalar) no se sabe, y no se pregunta: el comando lo dira.
 
-        Con ADB_MDNS=0, como los comandos: si este "adb devices" arranca el
-        servidor de adb, sin eso abriria un puerto y saltaria el aviso del
-        cortafuegos de Windows. Solo esa variable, y se deja como estaba: las
-        demas del entorno de Android (JAVA_HOME...) no son cosa del menu.
+        Con ADB_MDNS=0, como los comandos (Invoke-AdbSinMdns): si este "adb
+        devices" arranca el servidor de adb, sin eso abriria un puerto y
+        saltaria el aviso del cortafuegos de Windows.
     #>
     $adb = Get-AndroidAdbPath
     if (-not (Test-Path -LiteralPath $adb)) { return $false }
-    $antes = $env:ADB_MDNS
-    $env:ADB_MDNS = '0'
-    try { return [bool](Resolve-AndroidDeviceSerie -Adb $adb -Callado).Ninguno }
-    finally {
-        if ($null -eq $antes) { Remove-Item -LiteralPath Env:\ADB_MDNS -ErrorAction SilentlyContinue }
-        else { $env:ADB_MDNS = $antes }
-    }
+    return [bool](Invoke-AdbSinMdns { (Resolve-AndroidDeviceSerie -Adb $adb -Callado).Ninguno })
 }
 
 function Invoke-KitBat {

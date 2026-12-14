@@ -730,6 +730,13 @@ Permisos de com.empresa.app en emulator-5554:
   `d`). En un Android antiguo que no sabe borrar el "no volver a preguntar", lo dice.
 - **Android cierra la app al quitarle un permiso** (si estaba abierta): es lo normal.
   Abrela otra vez para ver como se porta.
+
+**La app, en el menu (69, 76 y 77)**: Intro es la del ultimo proyecto que compilaste;
+se puede escribir su paquete (`com.empresa.app`), o `l` para **elegirla de una lista**
+de las instaladas en el telefono (las tuyas, no las del sistema: `pm list packages
+-3`), por numero. Sirve sin proyecto, o para una que te pasaron como APK. En la 69, `d l`
+borra los datos de una de la lista.
+
 ### Medir la app (77)
 
 Menu, opcion **77**, o `Start-AndroidMeasure.bat`. Para saber si un cambio hizo la app
