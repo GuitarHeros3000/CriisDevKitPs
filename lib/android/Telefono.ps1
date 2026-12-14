@@ -6,6 +6,25 @@
     Parte de lib\Android.ps1, que es quien la carga (ver alli el orden).
 #>
 
+function Get-AndroidCarpetaTraidos {
+    <#
+        Donde deja lo que trae del telefono (Start-AndroidPull, 70) si no se le
+        dice: Descargas\CriisDevKit-Android, en la carpeta Descargas de verdad
+        (aunque se haya movido a otro disco). Como las capturas (66), que van a
+        Imagenes\CriisDevKit-Android. Antes era la carpeta actual, y desde el
+        menu esa es la del kit.
+    #>
+    $d = $null
+    try {
+        $d = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -Name '{374DE290-123F-4565-9164-39C4925E467B}' -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}'
+    }
+    catch { }
+    $d = if ($d) { [Environment]::ExpandEnvironmentVariables($d) } else { Join-Path $env:USERPROFILE 'Downloads' }
+    # [IO.Path]::Combine y no Join-Path: Join-Path falla si la unidad (D:) no
+    # esta, y esto solo arma la ruta (la carpeta se crea al traer).
+    return ([IO.Path]::Combine($d, 'CriisDevKit-Android'))
+}
+
 function Get-AndroidCaptureFile {
     <#
         La ruta donde guardar una captura del telefono. -Salida puede ser:

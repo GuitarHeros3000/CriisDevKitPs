@@ -20,7 +20,8 @@
     Con -Save hace lo contrario: mira lo que ya tienes instalado y escribe el
     devenv.json. Es la forma comoda de empezar.
 .PARAMETER Path
-    Ruta del devenv.json. Por defecto, devenv.json en la carpeta actual.
+    Ruta del devenv.json, o la carpeta del proyecto que lo tiene (o donde
+    escribirlo, con -Save y -Lock). Por defecto, devenv.json en la carpeta actual.
 .PARAMETER Save
     En vez de instalar, escribe un devenv.json con lo que hay instalado ahora.
 .PARAMETER Lock
@@ -62,6 +63,14 @@ $ProgressPreference = "SilentlyContinue"
 
 if ([string]::IsNullOrWhiteSpace($Path)) {
     $Path = Join-Path (Get-Location).Path "devenv.json"
+}
+# La carpeta del proyecto vale igual: es lo que pregunta el menu (40-42). Lo
+# que no acaba en .json es una carpeta, aunque no exista (para decirlo bien).
+$Path = $Path.Trim().Trim('"')
+if ((Test-Path -LiteralPath $Path -PathType Container) -or $Path -notmatch '(?i)\.json$') { $Path = Join-Path $Path "devenv.json" }
+if (($Save -or $Lock) -and -not (Test-Path -LiteralPath (Split-Path -Parent $Path) -PathType Container)) {
+    Write-Log "No existe la carpeta: $(Split-Path -Parent $Path)" "ERROR"
+    exit 1
 }
 
 Write-Host ""

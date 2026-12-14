@@ -2656,10 +2656,11 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
             try { $env:LOCALAPPDATA = $lad; @(Invoke-Opcion -Op $op -Estado @{}) -join "`n" } finally { $env:LOCALAPPDATA = $antes }
         }
 
-        It "sin ultima vez: vacio es la actual (sin -Path) y no se apunta nada" {
+        # Antes, vacio era "la carpeta actual", y desde el menu esa es la del kit.
+        It "sin ultima vez: hay que darla (Intro no ejecuta nada) y no se apunta nada" {
             $o = Opcion 88 @('')
-            $script:Preguntas[0] | Should Be '   Carpeta del proyecto (vacio = la actual)'
-            $o | Should Match '^ARGS\s*$'
+            $script:Preguntas[0] | Should Be '   Carpeta del proyecto'
+            $o | Should Not Match 'ARGS'
             Test-Path -LiteralPath $apuntada | Should Be $false
         }
 

@@ -17,7 +17,9 @@
     La ruta del archivo o carpeta EN EL TELEFONO (p. ej. /sdcard/Download/x.txt,
     o /data/data/com.empresa.app/databases/app.db).
 .PARAMETER Local
-    La carpeta del PC donde dejarlo. Por defecto, la carpeta actual.
+    La carpeta del PC donde dejarlo. Por defecto, Descargas\CriisDevKit-Android
+    (como las capturas, que van a Imagenes\CriisDevKit-Android). Para la carpeta
+    actual: -Local .
 .PARAMETER Shell
     En vez de traer un archivo, abre un shell interactivo de adb en el telefono.
 .PARAMETER Usb
@@ -78,7 +80,8 @@ if ($Shell) {
 # --------------------------------------------------------------------------
 # Traer el archivo (adb pull)
 # --------------------------------------------------------------------------
-$destino = if ([string]::IsNullOrWhiteSpace($Local)) { (Get-Location).Path } else { $Local.Trim().Trim('"') }
+# Sin -Local, no la carpeta actual: desde el menu (y desde el paquete) es la del kit.
+$destino = if ([string]::IsNullOrWhiteSpace($Local)) { Get-AndroidCarpetaTraidos } else { $Local.Trim().Trim('"') }
 if (-not (Test-Path -LiteralPath $destino)) {
     try { New-Item -ItemType Directory -Path $destino -Force | Out-Null }
     catch { Write-Log "No se pudo crear la carpeta de destino: $destino" "ERROR"; exit 1 }

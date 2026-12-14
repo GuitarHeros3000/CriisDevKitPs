@@ -651,6 +651,28 @@ Describe "Lo demas" {
         Get-AndroidCaptureFile -Salida 'D:\tickets\bug.mp4' -Video -Ahora $t | Should Be 'D:\tickets\bug.mp4'
     }
 
+    # Antes, sin -Local, la carpeta actual: desde el menu o el paquete, la del kit.
+    # En su Context: un Mock de Get-ItemProperty no debe llegar a las demas.
+    Context "lo que se trae del telefono" {
+        It "va a Descargas\CriisDevKit-Android (la de verdad), no a la carpeta actual" {
+            $d = Get-AndroidCarpetaTraidos
+            $d | Should Match '\\CriisDevKit-Android$'
+            $d.StartsWith($DevKitRoot, [StringComparison]::OrdinalIgnoreCase) | Should Be $false
+            (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidPull.ps1') -Raw) |
+                Should Match '\$destino = if \(\[string\]::IsNullOrWhiteSpace\(\$Local\)\) \{ Get-AndroidCarpetaTraidos \}'
+        }
+        It "la Descargas del registro (puede estar en otro disco)" {
+            Mock Get-ItemProperty { [PSCustomObject]@{ '{374DE290-123F-4565-9164-39C4925E467B}' = 'D:\Bajadas' } }
+            Get-AndroidCarpetaTraidos | Should Be 'D:\Bajadas\CriisDevKit-Android'
+        }
+    }
+    Context "lo que se trae del telefono, sin la Descargas en el registro" {
+        Mock Get-ItemProperty { throw 'sin la clave' }
+        It "la del perfil" {
+            Get-AndroidCarpetaTraidos | Should Be (Join-Path $env:USERPROFILE 'Downloads\CriisDevKit-Android')
+        }
+    }
+
     It "screenrecord: recorta a 180 s (y minimo 1), y graba al archivo del telefono" {
         $a = Get-AndroidScreenrecordArgs -DevicePath '/sdcard/x.mp4' -Segundos 20
         $a -join ' ' | Should Be 'shell screenrecord --time-limit 20 --bit-rate 4000000 /sdcard/x.mp4'

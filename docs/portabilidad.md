@@ -131,6 +131,11 @@ Tambien desde el menu, opcion **45**.
 .\bin\env\Restore-Env.bat           Instala todo lo que pide el manifiesto
 ```
 
+Sin `-Path`, en la carpeta actual; con `-Path`, la carpeta del proyecto o la ruta del
+archivo. En el menu (40, 41 y 42) se pregunta siempre la carpeta del proyecto: desde el
+menu "la carpeta actual" es la del kit, y antes la 41 y la 42 dejaban alli el
+`devenv.json` y su lock en vez de en tu proyecto.
+
 Un `devenv.json` describe que necesita un proyecto:
 
 ```json

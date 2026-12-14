@@ -176,7 +176,7 @@ while ($true) {
             if ($r -in @('s', 'shell')) { Invoke-PaqueteScript -Nombre 'Start-AndroidPull.ps1' -Argumentos @('-Shell') }
             elseif ($r) {
                 $a = @('-Remoto', $r)
-                $d = ([string](Read-Host "   Carpeta del PC donde dejarlo (vacio = la actual)")).Trim().Trim('"')
+                $d = ([string](Read-Host "   Carpeta del PC donde dejarlo [$(Get-AndroidCarpetaTraidos)]")).Trim().Trim('"')
                 if ($d) { $a += @('-Local', $d) }
                 Invoke-PaqueteScript -Nombre 'Start-AndroidPull.ps1' -Argumentos $a
             }
