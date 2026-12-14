@@ -424,11 +424,15 @@ estar en el catalogo y no por acordarse de tocar este comando. Sustituye a ejecu
 nueve veces para dejar limpia una maquina. Incluye `VCRuntime\` y `Apps\`.
 
 Al final ensena lo que el kit guarda en `%LOCALAPPDATA%\CriisDevKit` (lo mismo que el
-Diagnostico) y hace **dos preguntas, las dos con "no" por defecto**:
+Diagnostico) y pregunta, **siempre con "no" por defecto**:
 
 1. Borrar la cache, el registro, los informes y lo demas.
-2. Borrar los telefonos virtuales, aparte: son lo que mas ocupa y llevan tus apps y sus
-   datos.
+2. Y despues, **una por una**, lo que es tuyo: los telefonos virtuales (lo que mas ocupa,
+   con tus apps y sus datos), las copias de tus archivos de antes de arreglar el estilo
+   (91) y tus bases de datos de MariaDB (93 y 94). Lo tuyo **nunca** va en "lo demas".
+
+Con MariaDB en marcha, de sus bases ni se pregunta: un servidor en marcha deja borrar
+unos archivos y otros no, y las bases quedarian a medias. Se dice como pararla (94, `p`).
 
 Se quedan **siempre** la clave con la que el kit firma las APK de prueba (una app
 firmada con ella no se puede actualizar con otra; si no la quieres, se borra a mano),

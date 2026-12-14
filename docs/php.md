@@ -470,7 +470,8 @@ Windows: un MariaDB para tus proyectos que se arranca cuando lo necesitas.
 - **Los datos, aparte**: en `%LOCALAPPDATA%\CriisDevKit\mariadb-datos`, no en la carpeta
   de trabajo, que puede estar en OneDrive (una base de datos abierta que se sincroniza
   se corrompe). Quitar los programas (`Setup-MariaDB.bat -Quitar`) no los toca, ni
-  `Doctor-Env.bat -Fix` al liberar espacio.
+  `Doctor-Env.bat -Fix` al liberar espacio. Desinstalar todo (`Uninstall-Env.bat
+  -Everything`) pregunta por ellos aparte, y con MariaDB en marcha ni pregunta.
 - **Solo en 127.0.0.1**, puerto 3306 (o el siguiente libre si ya hay otro MySQL): no se
   ve desde la red y no salta el aviso del firewall. Sigue en marcha aunque cierres la
   consola, hasta `-Parar`.

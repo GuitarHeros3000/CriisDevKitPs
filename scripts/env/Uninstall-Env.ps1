@@ -210,11 +210,14 @@ function Get-FolderSize {
 function Invoke-DatosLocales {
     <#
         Solo con -Everything, al final: lo que el kit guarda en
-        %LOCALAPPDATA%\CriisDevKit, y dos preguntas, las dos con NO por defecto:
-        borrar lo demas, y borrar los telefonos virtuales (aparte: son lo que mas
-        ocupa y llevan las apps y sus datos). Se queda siempre la clave de firma
-        y las copias del PATH ($KitDatosSeQuedan), y los archivos de Use-Env
-        mientras cmd los llame.
+        %LOCALAPPDATA%\CriisDevKit, y unas preguntas, todas con NO por defecto:
+        borrar lo demas, y luego, una por una, lo que es tuyo (las filas con
+        Aparte de $KitDatosLocales: los telefonos virtuales, las bases de datos
+        de MariaDB, las copias de antes del estilo). Lo tuyo nunca va en "lo
+        demas": las bases de MariaDB se borraban al contestar si a "la cache, el
+        registro, los informes y lo demas". Con MariaDB en marcha, de sus bases
+        ni se pregunta. Se queda siempre la clave de firma y las copias del PATH
+        ($KitDatosSeQuedan), y los archivos de Use-Env mientras cmd los llame.
 
         Con -SoloMirar (-WhatIf) o -SinPreguntar (-Force) no se borra nada:
         -Force es para no confirmar lo de siempre, y esto no se borra sin
@@ -226,10 +229,10 @@ function Invoke-DatosLocales {
     $useEnv = Test-KitUseEnvEnCmd -Base $Base
     $quedan = @($KitDatosSeQuedan) + $(if ($useEnv) { $KitDatosUseEnv })
     [long]$bQuedan = (@($quedan | ForEach-Object { Join-Path $Base $_ } | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-KitTamano -Ruta $_ }) | Measure-Object -Sum).Sum
-    $avd = @($filas | Where-Object { $_.Nombre -eq 'android-avd' })[0]
-    [long]$bAvd = $(if ($avd) { $avd.Bytes } else { 0 })
+    $tuyas = @($filas | Where-Object { $_.Aparte -and $_.Bytes -gt 0 })
+    [long]$bTuyas = (@($tuyas | ForEach-Object { $_.Bytes }) | Measure-Object -Sum).Sum
     [long]$total = (@($filas | ForEach-Object { $_.Bytes }) | Measure-Object -Sum).Sum
-    [long]$bResto = [math]::Max(0, $total - $bAvd - $bQuedan)
+    [long]$bResto = [math]::Max(0, $total - $bTuyas - $bQuedan)
 
     Write-Host ""
     Write-Host "Ademas, el kit guarda $(Format-KitTamano $total) en %LOCALAPPDATA%\CriisDevKit:" -ForegroundColor Yellow
@@ -248,14 +251,23 @@ function Invoke-DatosLocales {
     }
 
     $resto = $bResto -gt 0 -and ("$(Read-Host "Borrar la cache, el registro, los informes y lo demas ($(Format-KitTamano $bResto))? [s/N]")".Trim() -match '^(s|si)$')
-    $tel = $bAvd -gt 0 -and ("$(Read-Host "Borrar tambien los telefonos virtuales ($(Format-KitTamano $bAvd), con sus apps y sus datos)? [s/N]")".Trim() -match '^(s|si)$')
-    if (-not $resto -and -not $tel) { Write-Host "No se ha borrado nada de %LOCALAPPDATA%\CriisDevKit." -ForegroundColor Gray; return }
+    # Lo tuyo, una por una y aparte: nunca va en "lo demas".
+    $aparte = @()
+    foreach ($f in $tuyas) {
+        if ($f.Nombre -eq 'mariadb-datos' -and @(Get-KitMariaDbEnMarcha -Datos $f.Ruta).Count) {
+            Write-Host "MariaDB esta en marcha: sus bases de datos no se tocan. Parala (opcion 94, 'p') y vuelve a pasar por aqui si quieres borrarlas." -ForegroundColor Yellow
+            continue
+        }
+        if ("$(Read-Host "Borrar tambien $($f.Aparte -f (Format-KitTamano $f.Bytes))? [s/N]")".Trim() -match '^(s|si)$') { $aparte += $f.Nombre }
+    }
+    if (-not $resto -and -not $aparte.Count) { Write-Host "No se ha borrado nada de %LOCALAPPDATA%\CriisDevKit." -ForegroundColor Gray; return }
 
-    $r = Remove-KitDatosLocales -Base $Base -Resto:$resto -Telefonos:$tel -UseEnvEnCmd:$useEnv
+    $r = Remove-KitDatosLocales -Base $Base -Resto:$resto -Aparte $aparte -UseEnvEnCmd:$useEnv
     Write-Log "Liberados $(Format-KitTamano $r.Liberados) de %LOCALAPPDATA%\CriisDevKit" "SUCCESS"
     if (@($r.NoSePudo).Count) {
         Write-Log "  No se pudo borrar (en uso): $(@($r.NoSePudo) -join ', ')" "WARN"
         if (@($r.NoSePudo) -contains 'android-avd') { Write-Log "  Cierra el telefono virtual y vuelve a pasar por aqui." "WARN" }
+        if (@($r.NoSePudo) -contains 'mariadb-datos') { Write-Log "  Para MariaDB (opcion 94, 'p') y vuelve a pasar por aqui." "WARN" }
     }
     if (Test-Path -LiteralPath (Join-Path $Base 'android-keystore')) {
         Write-Host "  La clave de firma de pruebas sigue en %LOCALAPPDATA%\CriisDevKit\android-keystore: si ya no la quieres, borrala a mano." -ForegroundColor Gray
