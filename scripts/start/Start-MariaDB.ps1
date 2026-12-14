@@ -20,11 +20,20 @@
     Abre la consola de MariaDB (mariadb), como root o en la base de -Nombre.
 .PARAMETER CrearBase
     Crea la base de datos de un proyecto y su usuario.
+.PARAMETER Exportar
+    Copia la base de un proyecto a un .sql (sus tablas con sus datos), para
+    guardarla o pasarla: en Descargas\CriisDevKit-MariaDB, o en -Archivo.
+.PARAMETER Importar
+    Carga ese .sql en la base de un proyecto (un volcado que te pasan, o una
+    copia de -Exportar). La base tiene que existir (-CrearBase). Si ya tiene
+    tablas, antes guarda una copia de como estaba, por si acaso.
+.PARAMETER Archivo
+    Con -Exportar, donde dejar el .sql.
 .PARAMETER Nombre
     El nombre de la base (y de su usuario): letras, numeros y _. Por defecto, el
     de la carpeta del proyecto (-Path, o la actual).
 .PARAMETER Path
-    Con -CrearBase, la carpeta del proyecto.
+    Con -CrearBase, -Exportar o -Importar, la carpeta del proyecto.
 .PARAMETER NuevaClave
     Con -CrearBase, si el usuario ya existia, le pone una clave nueva (y la dice).
     Sin esto, la que tenia se queda.
@@ -39,6 +48,10 @@
     .\Start-MariaDB.ps1 -Consola -Nombre tienda
 .EXAMPLE
     .\Start-MariaDB.ps1 -Parar
+.EXAMPLE
+    .\Start-MariaDB.ps1 -Exportar -Path C:\proyectos\tienda
+.EXAMPLE
+    .\Start-MariaDB.ps1 -Importar D:\volcado.sql -Path C:\proyectos\tienda
 #>
 #Requires -Version 5.1
 
@@ -46,6 +59,9 @@ param(
     [switch]$Parar,
     [switch]$Consola,
     [switch]$CrearBase,
+    [switch]$Exportar,
+    [string]$Importar,
+    [string]$Archivo,
     [string]$Nombre,
     [string]$Path,
     [switch]$NuevaClave,
@@ -81,6 +97,30 @@ $puerto = Get-MariaDbPuerto
 $deLosProgramas = Get-MariaDbVersionDe -Carpeta $elegida
 $viva = Test-MariaDbViva -Bin $bin -Cnf $cnf
 $sql = { param([string]$S, [string[]]$A = @()) Invoke-MariaDbPrograma -Exe (Join-Path $bin 'mariadb.exe') -Cnf $cnf -Argumentos (@('--batch', '--skip-column-names') + $A) -Entrada $S }
+
+function Resolve-Base {
+    <#
+        La base de -Nombre o, sin el, la del proyecto (el nombre de su carpeta,
+        -Path o la actual), comprobada para ir dentro del SQL. $null si no vale,
+        dicho ya. La usan crear, exportar e importar.
+    #>
+    $b = $Nombre
+    if (-not $b) {
+        $carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { return $null }
+        $b = ConvertTo-MariaDbNombre -Texto (Split-Path -Leaf $carpeta)
+        if (-not $b) { Write-Log "No sale un nombre de la carpeta $($carpeta): dalo con -Nombre." "ERROR"; return $null }
+    }
+    if (-not (Test-MariaDbNombre -Nombre $b)) { Write-Log "'$b' no vale como nombre: minusculas, numeros y _ (hasta 32), sin empezar por numero." "ERROR"; return $null }
+    return $b
+}
+
+function Get-Cuenta {
+    <# Un numero que devuelve una consulta (cuantas bases, cuantas tablas); $null si no contesto. #>
+    param([string]$Consulta)
+    $r = & $sql $Consulta
+    if ($r.Codigo -ne 0) { Write-Log "No se pudo consultar MariaDB: $($r.Salida)" "ERROR"; return $null }
+    return [int]("$($r.Salida)".Trim())
+}
 
 # --------------------------------------------------------------------------
 # Parar
@@ -139,13 +179,7 @@ if ($Consola) {
 # Crear la base de un proyecto
 # --------------------------------------------------------------------------
 if ($CrearBase) {
-    $base = $Nombre
-    if (-not $base) {
-        $carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
-        $base = ConvertTo-MariaDbNombre -Texto (Split-Path -Leaf $carpeta)
-        if (-not $base) { Write-Log "No sale un nombre de la carpeta $($carpeta): dalo con -Nombre." "ERROR"; exit 1 }
-    }
-    if (-not (Test-MariaDbNombre -Nombre $base)) { Write-Log "'$base' no vale como nombre: minusculas, numeros y _ (hasta 32), sin empezar por numero." "ERROR"; exit 1 }
+    $base = Resolve-Base; if (-not $base) { exit 1 }
 
     $existe = & $sql "SELECT COUNT(*) FROM mysql.user WHERE User = '$base';"
     if ($existe.Codigo -ne 0) { Write-Log "No se pudo consultar MariaDB: $($existe.Salida)" "ERROR"; exit 1 }
@@ -177,6 +211,56 @@ if ($CrearBase) {
 }
 
 # --------------------------------------------------------------------------
+# Exportar e importar la base de un proyecto (un .sql)
+# --------------------------------------------------------------------------
+if ($Exportar -or $Importar) {
+    $base = Resolve-Base; if (-not $base) { exit 1 }
+    $hay = Get-Cuenta "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '$base';"
+    if ($null -eq $hay) { exit 1 }
+    if (-not $hay) {
+        Write-Log "No hay ninguna base $base. Creala primero (con su usuario y lo del .env):  .\bin\start\Start-MariaDB.bat -CrearBase -Nombre $base" "ERROR"
+        exit 1
+    }
+}
+
+if ($Exportar) {
+    $destino = if ($Archivo) { $Archivo.Trim().Trim('"') } else { Get-MariaDbCopiaArchivo -Base $base }
+    Write-Log "Copiando la base $base a un .sql (mariadb-dump)..."
+    $r = Export-MariaDbBase -Bin $bin -Cnf $cnf -Base $base -Archivo $destino
+    if ($r.Codigo -ne 0) { Write-Log "No se pudo copiar: $(Get-MariaDbError -Salida $r.Salida)" "ERROR"; exit 1 }
+    Write-Log "Copiada: $destino  ($(Format-KitTamano (Get-Item -LiteralPath $destino).Length))" "SUCCESS"
+    Write-Host "  Para cargarla en otra base, o en otro equipo:  .\bin\start\Start-MariaDB.bat -Importar `"$destino`" -Nombre <base>" -ForegroundColor DarkGray
+    exit 0
+}
+
+if ($Importar) {
+    $origen = $Importar.Trim().Trim('"')
+    if (-not (Test-Path -LiteralPath $origen -PathType Leaf)) { Write-Log "No existe el archivo: $origen" "ERROR"; exit 1 }
+    # Si ya tiene tablas, una copia de como estaba antes: un volcado suele traer
+    # DROP TABLE, y lo que reemplaza no tiene vuelta atras sin ella.
+    $tablas = Get-Cuenta "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '$base';"
+    if ($null -eq $tablas) { exit 1 }
+    if ($tablas) {
+        $copia = Get-MariaDbCopiaArchivo -Base $base -Que 'antes-de-importar' -Carpeta $MariaDbCopias
+        Write-Log "La base $base tiene $tablas tabla(s): primero una copia de como esta..."
+        $r = Export-MariaDbBase -Bin $bin -Cnf $cnf -Base $base -Archivo $copia
+        if ($r.Codigo -ne 0) { Write-Log "No se pudo hacer la copia, y sin ella no se carga nada: $(Get-MariaDbError -Salida $r.Salida)" "ERROR"; exit 1 }
+        Write-Log "  Copia: $copia" "SUCCESS"
+        [void](Remove-KitArchivosViejos -Carpeta $MariaDbCopias -Patron ('^' + [regex]::Escape($base) + '-antes-de-importar-.*\.sql$') -Dejar $MariaDbCopiasGuardar)
+    }
+    Write-Log "Cargando $origen ($(Format-KitTamano (Get-Item -LiteralPath $origen).Length)) en la base $base..."
+    $r = Invoke-MariaDbPrograma -Exe (Join-Path $bin 'mariadb.exe') -Cnf $cnf -Argumentos @('--batch', $base) -ArchivoEntrada $origen
+    if ($r.Codigo -ne 0) {
+        Write-Log "No se cargo entero: $(Get-MariaDbError -Salida $r.Salida)" "ERROR"
+        if ($tablas) { Write-Log "  Para dejarla como estaba:  .\bin\start\Start-MariaDB.bat -Importar `"$copia`" -Nombre $base" "INFO" }
+        exit 1
+    }
+    $despues = Get-Cuenta "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '$base';"
+    Write-Log "Cargado en $($base): ahora tiene $despues tabla(s)." "SUCCESS"
+    exit 0
+}
+
+# --------------------------------------------------------------------------
 # Como esta
 # --------------------------------------------------------------------------
 $bases = & $sql "SHOW DATABASES;"
@@ -187,4 +271,5 @@ Write-Host "  Datos: $MariaDbDatos" -ForegroundColor Gray
 Write-Host "  Bases: $(if ($propias.Count) { $propias -join ', ' } else { 'ninguna todavia' })" -ForegroundColor Gray
 Write-Host ""
 Write-Host "  La base de un proyecto:  -CrearBase -Path C:\ruta\proyecto     La consola:  -Consola     Pararla:  -Parar" -ForegroundColor DarkGray
+Write-Host "  Copiarla a un .sql:  -Exportar -Path C:\ruta\proyecto     Cargar un .sql:  -Importar archivo.sql -Path C:\ruta\proyecto" -ForegroundColor DarkGray
 exit 0

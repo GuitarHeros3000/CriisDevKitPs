@@ -363,6 +363,65 @@ Describe "PHP: Xdebug, apagarlo sin quitarlo (Start-PhpDebug -Apagar)" {
     }
 }
 
+Describe "PHP: MariaDB, exportar e importar la base de un proyecto (94)" {
+
+    $w = Join-Path $RaizTmp ('maria-sql-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+    New-Item -ItemType Directory -Path $w -Force | Out-Null
+
+    It "la copia: con el nombre de la base y la fecha; la de antes de importar, con los datos del kit (no en Descargas)" {
+        $t = [datetime]'2026-12-14T17:11:03'
+        Get-MariaDbCopiaArchivo -Base 'tienda' -Ahora $t -Carpeta 'C:\x' | Should Be 'C:\x\tienda-20261214-171103.sql'
+        Get-MariaDbCopiaArchivo -Base 'tienda' -Que 'antes-de-importar' -Ahora $t -Carpeta 'C:\x' | Should Be 'C:\x\tienda-antes-de-importar-20261214-171103.sql'
+        (Split-Path -Parent (Get-MariaDbCopiaArchivo -Base 'tienda')) | Should Be ([IO.Path]::Combine((Get-KitCarpetaDescargas), 'CriisDevKit-MariaDB'))
+        $MariaDbCopias.StartsWith($env:LOCALAPPDATA) | Should Be $true
+        @($KitDatosLocales | Where-Object { $_.Nombre -eq 'mariadb-copias' -and $_.Aparte -and -not $_.Regenerable }).Count | Should Be 1
+    }
+
+    Context "exportar: mariadb-dump" {
+        Mock Invoke-MariaDbPrograma { [PSCustomObject]@{ Codigo = 0; Salida = '' } }
+        It "la base entera y coherente, directa al archivo, sin CREATE DATABASE (se carga en la que se quiera)" {
+            $f = Join-Path $w 'sub\tienda.sql'
+            [void](Export-MariaDbBase -Bin 'C:\m\bin' -Cnf 'C:\d\cliente.cnf' -Base 'tienda' -Archivo $f)
+            Test-Path -LiteralPath (Join-Path $w 'sub') | Should Be $true
+            Assert-MockCalled Invoke-MariaDbPrograma -Times 1 -Exactly -ParameterFilter {
+                $Exe -eq 'C:\m\bin\mariadb-dump.exe' -and $Cnf -eq 'C:\d\cliente.cnf' -and
+                ($Argumentos -join ' ') -eq "--single-transaction --routines --events --triggers --default-character-set=utf8mb4 --result-file=$f tienda" }
+        }
+    }
+
+    It "importar: el .sql entero por la entrada, sin el BOM del Bloc de notas (y sin tocar lo demas)" {
+        $exe = Join-Path $w 'bytes.exe'
+        Add-Type -OutputAssembly $exe -OutputType ConsoleApplication -TypeDefinition @'
+public static class Bytes { public static void Main() {
+    var ms = new System.IO.MemoryStream(); System.Console.OpenStandardInput().CopyTo(ms); var b = ms.ToArray();
+    System.Console.Write(b.Length + ":" + (b.Length > 0 ? b[0].ToString("X2") : "-"));
+} }
+'@
+        $conBom = Join-Path $w 'con-bom.sql'; [IO.File]::WriteAllText($conBom, "SELECT 'Pena';", (New-Object Text.UTF8Encoding($true)))
+        $sinBom = Join-Path $w 'sin-bom.sql'; [IO.File]::WriteAllText($sinBom, "SELECT 'Pena';", (New-Object Text.UTF8Encoding($false)))
+        "$((Invoke-MariaDbPrograma -Exe $exe -Cnf 'C:\d\cliente.cnf' -ArchivoEntrada $conBom).Salida)|$((Invoke-MariaDbPrograma -Exe $exe -Cnf 'C:\d\cliente.cnf' -ArchivoEntrada $sinBom).Salida)" | Should Be '14:53|14:53'
+        # Y uno grande (mas de lo que cabe en el buffer de la salida) llega entero.
+        $grande = Join-Path $w 'grande.sql'; [IO.File]::WriteAllText($grande, ("INSERT INTO t VALUES (1);`n" * 40000))
+        (Invoke-MariaDbPrograma -Exe $exe -Cnf 'C:\d\cliente.cnf' -ArchivoEntrada $grande).Salida | Should Be "$((Get-Item $grande).Length):49"
+    }
+
+    It "del error, lo que importa: sus lineas ERROR, no el marco de guiones con la sentencia" {
+        Get-MariaDbError -Salida "--------------`r`nINSERT INTO no_existe VALUES (1)`r`n--------------`r`n`r`nERROR 1146 (42S02) at line 1: Table 'tienda.no_existe' doesn't exist" |
+            Should Be "ERROR 1146 (42S02) at line 1: Table 'tienda.no_existe' doesn't exist"
+        Get-MariaDbError -Salida "  algo raro  " | Should Be 'algo raro'
+    }
+
+    It "Start-MariaDB: crear, exportar e importar sacan la base igual; importar copia antes (si hay tablas) y dice como volver" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-MariaDB.ps1') -Raw
+        ([regex]::Matches($t, '\$base = Resolve-Base; if \(-not \$base\) \{ exit 1 \}')).Count | Should Be 2
+        $t | Should Match '(?s)if \(\$tablas\) \{\s*\$copia = Get-MariaDbCopiaArchivo -Base \$base -Que ''antes-de-importar'' -Carpeta \$MariaDbCopias.*Export-MariaDbBase.*exit 1 \}.*Remove-KitArchivosViejos -Carpeta \$MariaDbCopias.*-ArchivoEntrada \$origen'
+        $t | Should Match 'Para dejarla como estaba:  \.\\bin\\start\\Start-MariaDB\.bat -Importar `"\$copia`" -Nombre \$base'
+        $t | Should Match 'No hay ninguna base \$base\. Creala primero'
+    }
+
+    Remove-Item -LiteralPath $w -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Describe "PHP: el Doctor de MariaDB" {
 
     . (Join-Path $KitRoot "lib\Doctor.ps1")

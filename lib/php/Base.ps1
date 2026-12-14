@@ -11,6 +11,11 @@ $PhpRoot              = Join-Path $WorkspaceRoot 'Php'
 # PHP entero desinstalar (Uninstall-Env) y la pantalla del menu.
 $MariaDbRoot          = Join-Path $WorkspaceRoot 'MariaDB'
 $MariaDbDatos         = Join-Path $env:LOCALAPPDATA 'CriisDevKit\mariadb-datos'
+# La copia que se hace sola antes de importar un .sql en una base con tablas: con
+# los datos del kit (como las copias del estilo), no en Descargas, que es para lo
+# que uno exporta a mano. Se quedan las ultimas de cada base.
+$MariaDbCopias        = Join-Path $env:LOCALAPPDATA 'CriisDevKit\mariadb-copias'
+$MariaDbCopiasGuardar = 10
 # COMPOSER_HOME (config, auth) y COMPOSER_CACHE_DIR (los paquetes ya bajados)
 # viven dentro del kit y los comparten TODAS las lineas de PHP y TODOS los
 # proyectos: lo que Composer baja en un proyecto se reaprovecha en los demas. La

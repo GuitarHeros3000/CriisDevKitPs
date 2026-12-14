@@ -27,15 +27,9 @@ function Get-AndroidCarpetaTraidos {
         Imagenes\CriisDevKit-Android. Antes era la carpeta actual, y desde el
         menu esa es la del kit.
     #>
-    $d = $null
-    try {
-        $d = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -Name '{374DE290-123F-4565-9164-39C4925E467B}' -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}'
-    }
-    catch { }
-    $d = if ($d) { [Environment]::ExpandEnvironmentVariables($d) } else { Join-Path $env:USERPROFILE 'Downloads' }
     # [IO.Path]::Combine y no Join-Path: Join-Path falla si la unidad (D:) no
     # esta, y esto solo arma la ruta (la carpeta se crea al traer).
-    return ([IO.Path]::Combine($d, 'CriisDevKit-Android'))
+    return ([IO.Path]::Combine((Get-KitCarpetaDescargas), 'CriisDevKit-Android'))
 }
 
 function Get-AndroidCaptureFile {

@@ -488,6 +488,8 @@ Windows: un MariaDB para tus proyectos que se arranca cuando lo necesitas.
 .\bin\start\Start-MariaDB.bat                         arrancarla y ver que bases hay
 .\bin\start\Start-MariaDB.bat -CrearBase -Path C:\proyectos\tienda
 .\bin\start\Start-MariaDB.bat -Consola -Nombre tienda
+.\bin\start\Start-MariaDB.bat -Exportar -Path C:\proyectos\tienda          copiarla a un .sql
+.\bin\start\Start-MariaDB.bat -Importar D:\volcado.sql -Path C:\proyectos\tienda
 .\bin\start\Start-MariaDB.bat -Parar
 ```
 
@@ -521,6 +523,20 @@ DB_PASSWORD=...
 
   (y el `DATABASE_URL` de Symfony). La clave no se guarda en el kit: apuntala en el
   `.env`. Si la base ya existia, no la cambia; con `-NuevaClave`, una nueva.
+- **`-Exportar`** (en el menu, la 94 con `e`): copia la base de un proyecto a un `.sql`
+  (`mariadb-dump`: sus tablas con sus datos, vistas, rutinas y eventos, de una vez y sin
+  parar nada), en `Descargas\CriisDevKit-MariaDB` o en `-Archivo`. Sin `CREATE
+  DATABASE`: se carga en la base que se quiera, aqui o en otro equipo.
+- **`-Importar archivo.sql`** (la 94 con `i`): carga un `.sql` en la base de un proyecto
+  -un volcado que te pasan, o una copia de `-Exportar`-. La base tiene que existir
+  (`-CrearBase`). **Si ya tiene tablas, antes guarda una copia de como estaba** (un
+  volcado suele traer `DROP TABLE`), en `%LOCALAPPDATA%\CriisDevKit\mariadb-copias`
+  (las 10 ultimas de cada base); si el `.sql` falla a medias, dice el error de MariaDB y
+  el comando para dejarla como estaba. Un `.sql` guardado con el Bloc de notas (con BOM)
+  vale igual. Si el `.sql` trae su propio `USE otra_base`, se carga en esa.
+- Probado con MariaDB 11.8 de verdad: exportar con tildes y enes, estropear los datos,
+  importar la copia (vuelven, y queda la de antes), un `.sql` con BOM, uno con un error
+  y una base que no existe.
 - **Actualizarla**: `Setup-MariaDB.bat -Version 12.3` (o `-Force` para la ultima de la
   misma linea). Al arrancar con la nueva, `Start-MariaDB` pone los datos al dia
   (`mariadb-upgrade`). Con una MariaDB mas vieja que los datos no arranca: no los
