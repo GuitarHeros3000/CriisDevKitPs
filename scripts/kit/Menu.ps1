@@ -1025,6 +1025,24 @@ public static class CriisDevKitMenuCtrlC {
     [CriisDevKitMenuCtrlC]::Instalar()
 }
 
+function Invoke-AvisoMariaDbAlSalir {
+    <#
+        Al salir con la q: si la MariaDB del kit sigue en marcha, decirlo y
+        ofrecer pararla. Arranca en segundo plano (94) y sigue aunque se cierre
+        la ventana, gastando memoria, y no se veia en ningun sitio. Con NO por
+        defecto: esta pensada para seguir en marcha, y esto avisa, no la para
+        por sorpresa. Pararla es lo mismo que la 94 con 'p'.
+    #>
+    if ("$((Get-EstadoOtros).mariadb)" -notlike '*(en marcha)') { return }
+    Write-Host ""
+    Write-Host "   MariaDB sigue en marcha: lo sigue aunque cierres esta ventana." -ForegroundColor Yellow
+    if (-not (Read-SiNo -Prompt 'La paro?')) {
+        Write-Host "   Se queda en marcha. Para pararla despues: opcion 94, 'p'." -ForegroundColor DarkGray
+        return
+    }
+    Invoke-KitBat -Nombre 'Start-MariaDB.bat' -Argumentos @('-Parar')
+}
+
 function Close-MenuBat {
     <#
         Al salir del menu, si alguna vez se paro un comando con Ctrl+C: Windows
@@ -1240,7 +1258,7 @@ while ($true) {
 
     # Con if y no con switch: dentro de un switch, continue y break son del
     # switch, no de este bucle.
-    if ($e.Accion -eq 'salir') { Write-Host ""; break }
+    if ($e.Accion -eq 'salir') { Invoke-AvisoMariaDbAlSalir; Write-Host ""; break }
     if ($e.Accion -eq 'volver') { $vista = ''; continue }
     if ($e.Accion -eq 'todas') { $vista = 'TODAS'; continue }
     if ($e.Accion -eq 'grupo') { $vista = $e.Grupo.Id; continue }

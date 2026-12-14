@@ -223,6 +223,52 @@ Describe "Menu: PHP, Android y MariaDB en lo instalado" {
     Remove-Item -LiteralPath $w -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+Describe "Menu: al salir, si MariaDB sigue en marcha" {
+
+    # Arranca en segundo plano y sigue aunque se cierre la ventana: al salir se
+    # dice, y se ofrece pararla (con NO por defecto: no se para por sorpresa).
+    Mock Write-Host { }
+
+    Context "en marcha, y se contesta que si" {
+        Mock Get-EstadoOtros { @{ mariadb = '11.8 (en marcha)' } }
+        Mock Read-Host { 's' }
+        Mock Invoke-KitBat { }
+        It "la para como la 94 con 'p'" {
+            Invoke-AvisoMariaDbAlSalir
+            Assert-MockCalled Read-Host -Times 1 -Exactly -ParameterFilter { "$Prompt" -match 'La paro\? \[s/N\]$' }
+            Assert-MockCalled Invoke-KitBat -Times 1 -Exactly -ParameterFilter { $Nombre -eq 'Start-MariaDB.bat' -and ($Argumentos -join ' ') -eq '-Parar' }
+        }
+    }
+
+    Context "en marcha, e Intro" {
+        Mock Get-EstadoOtros { @{ mariadb = '11.8 (en marcha)' } }
+        Mock Read-Host { '' }
+        Mock Invoke-KitBat { }
+        It "se queda, y dice como pararla despues" {
+            Invoke-AvisoMariaDbAlSalir
+            Assert-MockCalled Invoke-KitBat -Times 0 -Exactly
+            Assert-MockCalled Write-Host -ParameterFilter { "$Object" -match "Se queda en marcha\. Para pararla despues: opcion 94, 'p'" }
+        }
+    }
+
+    Context "parada, o sin MariaDB" {
+        Mock Read-Host { 's' }
+        Mock Invoke-KitBat { }
+        It "ni se pregunta" {
+            Mock Get-EstadoOtros { @{ mariadb = '11.8' } }
+            Invoke-AvisoMariaDbAlSalir
+            Mock Get-EstadoOtros { @{ php = '8.4' } }
+            Invoke-AvisoMariaDbAlSalir
+            Assert-MockCalled Read-Host -Times 0 -Exactly
+            Assert-MockCalled Invoke-KitBat -Times 0 -Exactly
+        }
+    }
+
+    It "salir con la q lo mira antes de cerrar" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Menu.ps1') -Raw) | Should Match "if \(\`$e\.Accion -eq 'salir'\) \{ Invoke-AvisoMariaDbAlSalir; Write-Host `"`"; break \}"
+    }
+}
+
 Describe "Menu: lo que se escribe" {
 
     function Eleccion { param([string]$T, [string]$V = '') Resolve-EleccionMenu -Texto $T -Vista $V -Opciones $Ops -Grupos $Grupos }
