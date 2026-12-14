@@ -5,9 +5,9 @@ softwares_locked/
 
 # Carpetas hermanas que crea el kit. Normalmente viven un nivel por encima, pero
 # se ignoran tambien aqui por si alguien clona el repo dentro del workspace.
-# Son las nueve del catalogo mas Apps\ y VCRuntime\: la lista se quedo en cuatro
-# cuando el kit paso de cuatro runtimes a nueve, y las seis nuevas aparecian sin
-# seguimiento.
+# Son las nueve del catalogo mas Apps\, VCRuntime\, Android\, Php\ y MariaDB\: la
+# lista se quedo en cuatro cuando el kit paso de cuatro runtimes a nueve, y otra
+# vez sin MariaDB\ en la 2.11.0. Una prueba (Catalog.Tests) las vigila todas.
 /Angular/
 /Python/
 /Java/
@@ -21,6 +21,7 @@ softwares_locked/
 /VCRuntime/
 /Android/
 /Php/
+/MariaDB/
 
 # El espejo interno de la empresa (lib\Proxy.ps1 lo lee de la raiz del kit):
 # lleva URLs internas, y puede que credenciales. El que se sube es el .ejemplo.

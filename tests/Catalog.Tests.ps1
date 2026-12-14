@@ -462,6 +462,19 @@ Describe "Cobertura del catalogo" {
         }
     }
 
+    # Y las que no son del catalogo, sacadas de donde las define el kit: con
+    # MariaDB\ (2.11.0) volvio a pasar, porque la prueba de arriba solo miraba
+    # el catalogo.
+    It "y tambien las demas carpetas que crea el kit: Apps, VCRuntime, Android, Php y MariaDB" {
+        $raiz = Split-Path -Parent $PSScriptRoot
+        . (Join-Path $raiz 'lib\php\Base.ps1')
+        . (Join-Path $raiz 'lib\android\Base.ps1')
+        $gitignore = @(Get-Content -LiteralPath (Join-Path $raiz ".gitignore") | ForEach-Object { $_.Trim() })
+        $carpetas = @($KitExtraFolders) + @($PhpRoot, $MariaDbRoot, $AndroidRoot | ForEach-Object { Split-Path -Leaf $_ })
+        ($carpetas -join ' ') | Should Be 'VCRuntime Apps Php MariaDB Android'
+        @($carpetas | Where-Object { $gitignore -notcontains "/$_/" }) -join ' ' | Should Be ''
+    }
+
     # Get-RuntimeFolderName y Patron son las dos mitades de lo mismo: uno compone
     # el nombre de la carpeta y el otro lo reconoce. Si dejan de encajar, el kit
     # instala en un sitio y busca en otro.
