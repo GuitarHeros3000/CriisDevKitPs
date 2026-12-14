@@ -593,4 +593,6 @@ URL (`-SinNavegador` para no abrirlo).
 .\bin\setup\Setup-PhpEnv.bat -Quitar
 ```
 
-Borra la carpeta `Php` y quita sus rutas del PATH.
+Borra la carpeta `Php` y quita sus rutas del PATH. Es lo mismo que la opcion 38 con
+`php` (o `Uninstall-Env.bat -Runtime Php`); desinstalar todo (`-Everything`) tambien lo
+quita, y los programas de MariaDB, y pregunta aparte por tus bases.

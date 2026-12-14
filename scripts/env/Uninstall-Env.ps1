@@ -13,7 +13,9 @@
     Siempre pide confirmacion y siempre deja una copia del PATH previo.
 .PARAMETER Runtime
     Cualquiera del catalogo, o VCRuntime (las DLL de Visual C++ que guarda el
-    kit) o Apps (lo que Install-NoAdmin dejo en modo portable).
+    kit) o Apps (lo que Install-NoAdmin dejo en modo portable). O Php, MariaDB
+    (los programas; tus bases se quedan) o Android (el SDK y los telefonos
+    virtuales): esos se quitan con su propio Setup (-Quitar), que pregunta.
 .PARAMETER Version
     Version a retirar (ej: 20 para Angular, 3.12 para Python, 2012 para
     VCRuntime). Con Apps, el nombre de la carpeta de la app.
@@ -22,8 +24,9 @@
 .PARAMETER All
     Retira TODO lo que el kit instalo de ese runtime, incluidas todas las Node.
 .PARAMETER Everything
-    Retira TODO lo que el kit instalo, de TODOS los runtimes. Sustituye a tener
-    que ejecutar el comando una vez por cada uno. Al final ensena lo que el kit
+    Retira TODO lo que el kit instalo, de TODOS los runtimes, y tambien PHP,
+    MariaDB (los programas) y el SDK de Android. Sustituye a tener que ejecutar
+    el comando una vez por cada uno. Al final ensena lo que el kit
     guarda en %LOCALAPPDATA%\CriisDevKit y pregunta si se borra (por defecto,
     no): lo demas por un lado y los telefonos virtuales por otro. La clave de
     firma de pruebas y las copias del PATH se quedan siempre.
@@ -40,7 +43,7 @@
 #>
 
 param(
-    [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode', 'VCRuntime', 'Apps')]
+    [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode', 'VCRuntime', 'Apps', 'Php', 'MariaDB', 'Android')]
     [string]$Runtime,
 
     [string]$Version,
@@ -60,6 +63,10 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
+# Donde viven PHP, MariaDB y Android ($PhpRoot, $MariaDbRoot, $AndroidRoot): solo
+# las bases de sus librerias, no las librerias enteras.
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\php\Base.ps1")
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\android\Base.ps1")
 
 # -Runtime deja de ser obligatorio para que quepa -Everything, asi que se
 # comprueba a mano: sin uno de los dos no hay nada que hacer.
@@ -134,6 +141,27 @@ function Get-ItemsDe {
         }
     }
     return $items
+}
+
+function Get-KitComponentes {
+    <#
+        Lo que el kit instala fuera del catalogo y sabe quitar con su propio
+        Setup (-Quitar): PHP, MariaDB y el SDK de Android. Cada uno sabe lo suyo
+        (parar MariaDB, ANDROID_HOME y el adb del emulador, las rutas del PATH),
+        y aqui no se repite. Sus datos no: los telefonos virtuales y las bases de
+        MariaDB son tuyos, y desinstalar todo los pregunta aparte, al final (por
+        eso Android va con -DejarTelefonos). La 38 decia "Vacio = TODO" y estos
+        tres se quedaban.
+
+        Instalado: si su carpeta esta. Todo: los argumentos de desinstalar todo,
+        en una tabla (@('-Quitar') pasado con @ llegaria como texto, no como
+        parametro: comprobado).
+    #>
+    return @(
+        [PSCustomObject]@{ Nombre = 'Php';     Que = 'PHP y Composer'; Carpeta = $PhpRoot;     Script = 'Setup-PhpEnv.ps1';     Todo = @{ Quitar = $true; Force = $true } }
+        [PSCustomObject]@{ Nombre = 'MariaDB'; Que = 'MariaDB (los programas; tus bases se preguntan aparte)'; Carpeta = $MariaDbRoot; Script = 'Setup-MariaDB.ps1'; Todo = @{ Quitar = $true; Force = $true } }
+        [PSCustomObject]@{ Nombre = 'Android'; Que = 'el SDK de Android (los telefonos se preguntan aparte)';  Carpeta = $AndroidRoot; Script = 'Setup-AndroidEnv.ps1'; Todo = @{ Quitar = $true; Force = $true; DejarTelefonos = $true } }
+    ) | ForEach-Object { $_ | Add-Member -NotePropertyName Instalado -NotePropertyValue (Test-Path -LiteralPath $_.Carpeta) -PassThru }
 }
 
 function Remove-CarpetasMadreVacias {
@@ -284,13 +312,30 @@ Write-Host "  Uninstall-Env - $titulo" -ForegroundColor Cyan
 Write-Host "============================================" -ForegroundColor Cyan
 Write-Host ""
 
+# PHP, MariaDB y Android, uno solo: con su propio Setup (-Quitar), que dice lo
+# que quita y pregunta. -WhatIf no se le pasa (su -Quitar no lo mira): se dice aqui.
+$componente = @(Get-KitComponentes | Where-Object { $_.Nombre -eq $Runtime })[0]
+if ($componente) {
+    if ($WhatIf) {
+        if ($componente.Instalado) { Write-Host "Se quitaria $($componente.Que): $($componente.Carpeta)  ($(Get-FolderSize -Path $componente.Carpeta))" -ForegroundColor Yellow }
+        else { Write-Log "No hay nada que quitar: $($componente.Carpeta) no existe." "WARN" }
+        Write-Host "-WhatIf: no se ha tocado nada." -ForegroundColor Cyan
+        exit 0
+    }
+    $global:LASTEXITCODE = 0
+    & (Resolve-KitScript -Nombre $componente.Script) -Quitar -Force:$Force
+    exit $LASTEXITCODE
+}
+
 if (-not (Test-Path $RuntimeRoot)) {
     Write-Log "No hay nada instalado: $RuntimeRoot no existe." "WARN"
     exit 0
 }
 
 $installed = @(Get-InstalledItems)
-if ($installed.Count -eq 0) {
+# Con -Everything, tambien PHP, MariaDB y el SDK de Android, si estan.
+$componentes = if ($Everything) { @(Get-KitComponentes | Where-Object { $_.Instalado }) } else { @() }
+if ($installed.Count -eq 0 -and $componentes.Count -eq 0) {
     Write-Log "No se encontro nada instalado por el kit en $RuntimeRoot" "WARN"
     # Aunque no quede nada que desinstalar, puede haber carpetas de runtime
     # vacias de una limpieza anterior. Se barren igual.
@@ -355,7 +400,8 @@ else {
 # --- Entradas de PATH afectadas ---
 $pathEntries = @(Split-UserPath -Value (Get-RawUserPath))
 $affected = @()
-foreach ($t in $targets) {
+# Las de PHP, MariaDB y Android salen en el resumen, pero las quita su Setup.
+foreach ($t in @(@($targets) + @($componentes | ForEach-Object { [PSCustomObject]@{ Path = $_.Carpeta } }))) {
     $tp = $t.Path.TrimEnd('\')
     foreach ($e in $pathEntries) {
         $expanded = [Environment]::ExpandEnvironmentVariables($e).TrimEnd('\')
@@ -371,6 +417,10 @@ Write-Host ""
 foreach ($t in $targets) {
     Write-Host ("  [carpeta] {0,-34} {1,10}" -f $t.Name, (Get-FolderSize -Path $t.Path)) -ForegroundColor White
     Write-Host ("            {0}" -f $t.Path) -ForegroundColor DarkGray
+}
+foreach ($c in $componentes) {
+    Write-Host ("  [carpeta] {0,-34} {1,10}" -f (Split-Path -Leaf $c.Carpeta), (Get-FolderSize -Path $c.Carpeta)) -ForegroundColor White
+    Write-Host ("            {0}: {1}" -f $c.Que, $c.Carpeta) -ForegroundColor DarkGray
 }
 if ($affected.Count -gt 0) {
     Write-Host ""
@@ -435,7 +485,8 @@ if ($affected.Count -gt 0) {
     foreach ($t in $targets) {
         $removed += Remove-UserPathEntry -UnderFolder $t.Path
     }
-    Write-Log "Entradas de PATH retiradas: $removed" "SUCCESS"
+    # Las de PHP, MariaDB y Android las quita su Setup, despues.
+    if ($removed -gt 0) { Write-Log "Entradas de PATH retiradas: $removed" "SUCCESS" }
 }
 
 # --- Carpetas ---
@@ -505,6 +556,16 @@ if ($Runtime -eq 'Java') {
 # contiene el kit y los proyectos del usuario. Borrarla "por estar vacia" seria
 # catastrofico, y que hoy no lo este es suerte, no diseno.
 Remove-CarpetasMadreVacias
+
+# PHP, MariaDB y el SDK de Android, con su propio Setup (ya se confirmo arriba).
+foreach ($c in $componentes) {
+    Write-Host ""
+    Write-Log "Quitando $($c.Que)..."
+    $global:LASTEXITCODE = 0
+    $a = $c.Todo
+    & (Resolve-KitScript -Nombre $c.Script) @a
+    if ($LASTEXITCODE -ne 0) { $failed += (Split-Path -Leaf $c.Carpeta) }
+}
 
 # Con -Everything, por ultimo, lo que el kit guarda en %LOCALAPPDATA% (preguntando).
 if ($Everything) { Invoke-DatosLocales -SinPreguntar:$Force }

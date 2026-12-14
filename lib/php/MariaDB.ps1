@@ -17,8 +17,8 @@
     Parte de lib\Php.ps1, que es quien la carga (ver alli el orden).
 #>
 
-$MariaDbRoot   = Join-Path $WorkspaceRoot 'MariaDB'
-$MariaDbDatos  = Join-Path $env:LOCALAPPDATA 'CriisDevKit\mariadb-datos'
+# $MariaDbRoot y $MariaDbDatos, en lib\php\Base.ps1: los leen sin cargar PHP entero
+# desinstalar (Uninstall-Env) y la pantalla del menu.
 $MariaDbApi    = 'https://downloads.mariadb.org/rest-api/mariadb/'
 $MariaDbPuertoPorDefecto = 3306
 

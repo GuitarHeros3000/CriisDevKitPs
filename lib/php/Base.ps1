@@ -6,6 +6,11 @@
 #>
 
 $PhpRoot              = Join-Path $WorkspaceRoot 'Php'
+# MariaDB (93 y 94): los programas en la carpeta de trabajo, como PHP; los datos
+# en %LOCALAPPDATA% (ver lib\php\MariaDB.ps1). Aqui y no alli: los leen sin cargar
+# PHP entero desinstalar (Uninstall-Env) y la pantalla del menu.
+$MariaDbRoot          = Join-Path $WorkspaceRoot 'MariaDB'
+$MariaDbDatos         = Join-Path $env:LOCALAPPDATA 'CriisDevKit\mariadb-datos'
 # COMPOSER_HOME (config, auth) y COMPOSER_CACHE_DIR (los paquetes ya bajados)
 # viven dentro del kit y los comparten TODAS las lineas de PHP y TODOS los
 # proyectos: lo que Composer baja en un proyecto se reaprovecha en los demas. La

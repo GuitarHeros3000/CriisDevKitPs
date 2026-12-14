@@ -219,6 +219,95 @@ Describe "Desinstalar todo: las preguntas" {
     }
 }
 
+Describe "Desinstalar: PHP, MariaDB y Android (con su propio -Quitar)" {
+
+    # La 38 decia "Vacio = TODO" y estos tres se quedaban: no son del catalogo.
+    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Uninstall-Env.ps1' -Nombres @('Get-KitComponentes'))))
+    $ws = Join-Path $RaizTmp ('ws-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+    $PhpRoot = Join-Path $ws 'Php'; $MariaDbRoot = Join-Path $ws 'MariaDB'; $AndroidRoot = Join-Path $ws 'Android'
+
+    It "son esos tres; Android deja los telefonos (se preguntan aparte, al final)" {
+        $c = @(Get-KitComponentes)
+        ($c | ForEach-Object { $_.Nombre }) -join ' ' | Should Be 'Php MariaDB Android'
+        @($c | Where-Object { $_.Todo.Quitar -and $_.Todo.Force }).Count | Should Be 3
+        @($c | Where-Object { $_.Todo.DejarTelefonos } | ForEach-Object { $_.Nombre }) -join ' ' | Should Be 'Android'
+    }
+
+    It "lo que se le pasa a cada uno son parametros de verdad de su Setup, y -Runtime los admite" {
+        $valores = @((Get-Command -Name (Resolve-KitScript -Nombre 'Uninstall-Env.ps1')).Parameters['Runtime'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] })[0].ValidValues
+        foreach ($c in @(Get-KitComponentes)) {
+            $p = (Get-Command -Name (Resolve-KitScript -Nombre $c.Script)).Parameters
+            foreach ($k in $c.Todo.Keys) { "$($c.Script) -$k : $($p.ContainsKey($k))" | Should Be "$($c.Script) -$k : True" }
+            ($valores -contains $c.Nombre) | Should Be $true
+        }
+    }
+
+    It "instalado, si esta su carpeta" {
+        New-Item -ItemType Directory -Path $PhpRoot -Force | Out-Null
+        (@(Get-KitComponentes | Where-Object { $_.Instalado } | ForEach-Object { $_.Nombre }) -join ' ') | Should Be 'Php'
+    }
+
+    It "Setup-AndroidEnv -Quitar -DejarTelefonos no borra los telefonos" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Setup-AndroidEnv.ps1') -Raw) |
+            Should Match '\$borrar = @\(\$AndroidRoot\)\r?\n\s*if \(-not \$DejarTelefonos\) \{ \$borrar \+= \$AndroidAvdHome \}'
+    }
+
+    # De punta a punta, con una copia del kit (lib y scripts) en una carpeta de
+    # trabajo temporal y PHP y MariaDB de mentira. Sin Android: su -Quitar toca el
+    # ajuste del emulador en el registro del usuario, que es el de verdad.
+    Context "de verdad, en una carpeta de trabajo temporal" {
+        $ws2 = Join-Path $RaizTmp ('ws2-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+        $kit = Join-Path $ws2 'kit'
+        New-Item -ItemType Directory -Path $kit -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $KitRoot 'lib'), (Join-Path $KitRoot 'scripts') -Destination $kit -Recurse
+        $lad = Join-Path $ws2 'lad'
+        function Preparar {
+            foreach ($f in 'Php\php-8.4\php.exe', 'MariaDB\mariadb-11.8\bin\mariadbd.exe') {
+                New-Item -ItemType Directory -Path (Split-Path -Parent (Join-Path $ws2 $f)) -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $ws2 $f), 'x')
+            }
+            New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit\mariadb-datos\tienda') -Force | Out-Null
+        }
+        function Desinstalar { param([string[]]$Argumentos)
+            $antes = $env:LOCALAPPDATA
+            try {
+                $env:LOCALAPPDATA = $lad; $env:CRIISDEVKIT_NOLOG = '1'
+                $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $kit 'scripts\env\Uninstall-Env.ps1') @Argumentos 2>&1 | Out-String
+                [PSCustomObject]@{ Codigo = $LASTEXITCODE; Salida = $o }
+            }
+            finally { $env:LOCALAPPDATA = $antes }
+        }
+
+        It "-WhatIf: los dice, y no toca nada" {
+            Preparar
+            $r = Desinstalar @('-Everything', '-WhatIf')
+            $r.Salida | Should Match ([regex]::Escape("PHP y Composer: $ws2\Php"))
+            $r.Salida | Should Match ([regex]::Escape("MariaDB (los programas; tus bases se preguntan aparte): $ws2\MariaDB"))
+            "$(Test-Path (Join-Path $ws2 'Php'))|$(Test-Path (Join-Path $ws2 'MariaDB'))" | Should Be 'True|True'
+            (Desinstalar @('-Runtime', 'Php', '-WhatIf')).Salida | Should Match ([regex]::Escape("Se quitaria PHP y Composer: $ws2\Php"))
+            Test-Path (Join-Path $ws2 'Php') | Should Be $true
+        }
+
+        It "todo: tambien PHP y MariaDB; las bases de MariaDB se quedan (con -Force no se pregunta por ellas)" {
+            Preparar
+            $r = Desinstalar @('-Everything', '-Force')
+            "$($r.Codigo)" | Should Be '0'
+            $r.Salida | Should Match 'Quitando PHP y Composer'
+            $r.Salida | Should Match 'Quitando MariaDB'
+            "$(Test-Path (Join-Path $ws2 'Php'))|$(Test-Path (Join-Path $ws2 'MariaDB'))" | Should Be 'False|False'
+            Test-Path (Join-Path $lad 'CriisDevKit\mariadb-datos\tienda') | Should Be $true
+        }
+
+        It "uno solo: con su propio Setup" {
+            Preparar
+            $r = Desinstalar @('-Runtime', 'MariaDB', '-Force')
+            "$($r.Codigo)" | Should Be '0'
+            "$(Test-Path (Join-Path $ws2 'Php'))|$(Test-Path (Join-Path $ws2 'MariaDB'))" | Should Be 'True|False'
+            Test-Path (Join-Path $lad 'CriisDevKit\mariadb-datos\tienda') | Should Be $true
+        }
+    }
+}
+
 Describe "Desinstalar todo: cuando se pregunta" {
 
     $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Uninstall-Env.ps1') -Raw
@@ -227,7 +316,8 @@ Describe "Desinstalar todo: cuando se pregunta" {
         ([regex]::Matches($t, '(?m)^\s*if \(\$Everything\) \{ Invoke-DatosLocales')).Count | Should Be 3
         $t | Should Match 'if \(\$Everything\) \{ Invoke-DatosLocales -SoloMirar:\$WhatIf -SinPreguntar:\$Force \}\r?\n\s*exit 0'
         $t | Should Match 'if \(\$WhatIf\) \{\r?\n\s*if \(\$Everything\) \{ Invoke-DatosLocales -SoloMirar \}'
-        $t | Should Match 'Remove-CarpetasMadreVacias\r?\n\r?\n.*\r?\nif \(\$Everything\) \{ Invoke-DatosLocales -SinPreguntar:\$Force \}'
+        # Despues de quitar PHP, MariaDB y Android: MariaDB ya esta parada cuando se pregunta por sus bases.
+        $t | Should Match 'Remove-CarpetasMadreVacias\r?\n\r?\n[^\r\n]*\r?\nforeach \(\$c in \$componentes\) \{[\s\S]*?\r?\n\}\r?\n\r?\n[^\r\n]*\r?\nif \(\$Everything\) \{ Invoke-DatosLocales -SinPreguntar:\$Force \}'
     }
 
     It "y si se cancela la desinstalacion, tampoco" {

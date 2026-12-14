@@ -395,7 +395,11 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 35 }
             @{ N = 36; E = '-Apply' }
             @{ N = 38; R = @('');               E = '-Everything' }
-            @{ N = 38; R = @('node');           E = '-Runtime|node|-All' }
+            @{ N = 38; R = @('node');           E = '-Runtime|Node|-All' }
+            # Tambien PHP, MariaDB y Android (con su propio -Quitar), y una errata no se ejecuta.
+            @{ N = 38; R = @('PHP');            E = '-Runtime|Php|-All' }
+            @{ N = 38; R = @('android');        E = '-Runtime|Android|-All' }
+            @{ N = 38; R = @('mysql');          E = 'CANCELA'; Aviso = "'mysql' no es ninguno" }
             # Sin "vacio = la carpeta actual": desde el menu esa es la del kit.
             @{ N = 40; R = @('');               E = 'CANCELA' }
             @{ N = 40; R = @('C:\env');         E = '-Path|C:\env' }
