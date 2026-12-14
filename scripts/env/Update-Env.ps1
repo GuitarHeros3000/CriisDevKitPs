@@ -12,14 +12,17 @@
     Sale con codigo 1 si hay alguna actualizacion disponible, para poder
     encadenarlo ("avisame si hay algo nuevo"). Codigo 0 si esta todo al dia.
 .PARAMETER Runtime
-    Comprueba solo uno: Angular, Python, Java o Node.
+    Comprueba solo uno: cualquiera del catalogo (Angular, Python, Java, Node...),
+    o Php (PHP y su Composer) o MariaDB.
 .PARAMETER Apply
     Ejecuta las actualizaciones en vez de solo listarlas. Son EXACTAMENTE los
     mismos comandos que se imprimen sin este parametro, uno detras de otro.
 
     Pide confirmacion, y no por formalidad: actualizar implica -Force, que
     reinstala desde cero, y en Python eso se lleva por delante los paquetes pip
-    de esa version. Se avisa antes y nombrando cual.
+    de esa version. Se avisa antes y nombrando cual. PHP no: se actualiza con
+    -Actualizar, que conserva su php.ini, Xdebug y la CA; y MariaDB no toca tus
+    bases.
 .PARAMETER Force
     Con -Apply, no pide confirmacion. Mismo significado que en Doctor.
 .EXAMPLE
@@ -32,7 +35,7 @@
 #Requires -Version 5.1
 
 param(
-    [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode')]
+    [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode', 'Php', 'MariaDB')]
     [string]$Runtime,
 
     [switch]$Apply,
@@ -43,6 +46,8 @@ param(
 $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
+# PHP, Composer y MariaDB, que no son del catalogo (ver su cabecera: no los carga Common).
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
 $AngularRoot = Get-RuntimeRoot angular
 $PythonRoot  = Get-RuntimeRoot python
@@ -356,6 +361,49 @@ function Test-AngularUpdates {
     }
 }
 
+function Test-PhpUpdates {
+    <#
+        Cada linea de PHP contra el ultimo parche de SU linea (saltar de linea es
+        otra cosa, como en Node), y su Composer contra el ultimo estable. Las dos
+        se actualizan con lo mismo: Setup-PhpEnv -Actualizar, que conserva el
+        php.ini (Xdebug, las extensiones) y la CA. Con -Force se perdian.
+    #>
+    $phps = @(Get-InstalledPhp)
+    if (-not $phps.Count) { return }
+    $composer = $null
+    if (@($phps | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'composer.phar') }).Count) {
+        Write-Host "  consultando getcomposer.org..." -ForegroundColor DarkGray
+        $composer = Get-ComposerRelease
+    }
+    foreach ($p in $phps) {
+        $linea = $p.Name -replace '^php-', ''
+        Write-Host "  consultando windows.php.net ($linea)..." -ForegroundColor DarkGray
+        $rel = Get-PhpRelease -Linea $linea
+        $cmd = ".\bin\setup\Setup-PhpEnv.bat -PhpVersion $linea -Actualizar"
+        Add-Fila -Que "PHP $linea" -Instalado (Get-PhpFullVersion -Php $p) -Disponible $(if ($rel) { $rel.Version } else { $null }) -Comando $cmd
+        $cv = Get-ComposerVersion -PhpPath $p.FullName
+        if ($cv) { Add-Fila -Que "Composer (PHP $linea)" -Instalado $cv -Disponible $(if ($composer) { $composer.Version } else { $null }) -Comando $cmd }
+    }
+}
+
+function Test-MariaDbUpdates {
+    <#
+        Cada linea de MariaDB contra el ultimo parche de SU linea (cambiar de
+        linea pide mariadb-upgrade: es otra decision). Setup-MariaDB -Force la
+        para si esta en marcha y cambia los programas; tus bases no se tocan.
+    #>
+    $todas = @(Get-MariaDbInstaladas)
+    if (-not $todas.Count) { return }
+    foreach ($m in $todas) {
+        $linea = $m.Name -replace '^mariadb-', ''
+        Write-Host "  consultando mariadb.org ($linea)..." -ForegroundColor DarkGray
+        $r = Invoke-JsonApi -Uri "$MariaDbApi$linea/latest/"
+        $zip = if ($r) { Get-MariaDbZip -Respuesta $r } else { $null }
+        Add-Fila -Que "MariaDB $linea" -Instalado (Get-MariaDbVersionDe -Carpeta $m) -Disponible $(if ($zip) { $zip.Version } else { $null }) `
+                 -Comando ".\bin\setup\Setup-MariaDB.bat -Version $linea -Force"
+    }
+}
+
 # --------------------------------------------------------------------------
 
 Write-Host ""
@@ -383,6 +431,8 @@ if (Test-RuntimeSelected -Name 'Gradle'  -Selected $Runtime) {
 if (Test-RuntimeSelected -Name 'Dotnet'  -Selected $Runtime) { Test-DotnetUpdates }
 if (Test-RuntimeSelected -Name 'VSCode'  -Selected $Runtime) { Test-VSCodeUpdates }
 if (Test-RuntimeSelected -Name 'Angular' -Selected $Runtime) { Test-AngularUpdates }
+if (Test-RuntimeSelected -Name 'Php'     -Selected $Runtime) { Test-PhpUpdates }
+if (Test-RuntimeSelected -Name 'MariaDB' -Selected $Runtime) { Test-MariaDbUpdates }
 
 Write-Host ""
 
@@ -432,9 +482,13 @@ Write-Host ""
 $conPip = @($actualizables | Where-Object { $_.Que -like 'Python *' })
 
 if (-not $Apply) {
-    Write-Host "Ojo: -Force reinstala desde cero. En Python eso borra los paquetes pip" -ForegroundColor DarkGray
-    Write-Host "de esa version; anotalos antes con  pip freeze > requirements.txt" -ForegroundColor DarkGray
-    Write-Host ""
+    # Solo si hay algun Python: PHP se actualiza conservando su php.ini, y
+    # MariaDB sin tocar tus bases.
+    if ($conPip.Count -gt 0) {
+        Write-Host "Ojo: -Force reinstala desde cero. En Python eso borra los paquetes pip" -ForegroundColor DarkGray
+        Write-Host "de esa version; anotalos antes con  pip freeze > requirements.txt" -ForegroundColor DarkGray
+        Write-Host ""
+    }
     Write-Host "Para aplicarlas:  .\bin\env\Update-Env.bat -Apply" -ForegroundColor Cyan
     Write-Host ""
 
@@ -488,7 +542,14 @@ $hechas = 0
 $fallidas = @()
 
 try {
+    # Una orden ya ejecutada no se repite: PHP y su Composer se actualizan con la
+    # misma (Setup-PhpEnv -Actualizar).
+    $hechos = @{}
     foreach ($f in $actualizables) {
+        if ($hechos.ContainsKey($f.Comando)) {
+            if ($hechos[$f.Comando]) { $hechas++ } else { $fallidas += $f }
+            continue
+        }
         Write-Host ""
         Write-Host "============================================" -ForegroundColor Cyan
         Write-Host "  $($f.Que): $($f.Instalado) -> $($f.Disponible)" -ForegroundColor Cyan
@@ -497,6 +558,7 @@ try {
         Write-Host ""
 
         & $f.Bat @($f.Argumentos)
+        $hechos[$f.Comando] = ($LASTEXITCODE -eq 0)
 
         if ($LASTEXITCODE -eq 0) {
             $hechas++

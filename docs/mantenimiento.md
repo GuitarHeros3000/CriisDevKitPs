@@ -93,6 +93,26 @@ encadenarlo.
 Distingue la Node suelta de la que Angular instala para si mismo, porque son
 instalaciones independientes: la de Angular la elige su CLI y no se toca a mano.
 
+Mira tambien **PHP** (cada linea contra el ultimo parche de la suya), su **Composer** y
+**MariaDB** (`-Runtime Php`, `-Runtime MariaDB`):
+
+```
+  PHP 8.4             8.4.27          8.4.28          actualizable
+  Composer (PHP 8.4)  2.11.4          2.11.4          al dia
+  MariaDB 11.8        11.8.9          11.8.10         actualizable
+
+Para actualizar:
+  PHP 8.4                  .\bin\setup\Setup-PhpEnv.bat -PhpVersion 8.4 -Actualizar
+  MariaDB 11.8             .\bin\setup\Setup-MariaDB.bat -Version 11.8 -Force
+```
+
+PHP no se reinstala con `-Force`, que borraba la carpeta con tu `php.ini` (Xdebug, las
+extensiones, tus cambios): `-Actualizar` prepara el nuevo aparte, le pasa tu `php.ini`,
+la DLL de Xdebug, Composer y la CA, y solo al final lo cambia por el de antes; si algo
+usa el de antes (el servidor en marcha), no cambia nada y lo dice. Pone tambien Composer
+al dia. MariaDB `-Force` la para si esta en marcha y cambia los programas: tus bases no
+se tocan.
+
 ### -Apply: aplicarlas
 
 ```powershell
@@ -111,7 +131,9 @@ Tres decisiones que se notan cuando algo va mal:
 - **El aviso de pip sale antes de confirmar, y nombra las versiones afectadas.**
   Actualizar implica `-Force`, que reinstala desde cero, y en Python eso borra sus
   paquetes. Enterrado al final de la lista no lo leia nadie, y eso no tiene vuelta
-  atras. Antes: `pip freeze > requirements.txt`.
+  atras. Antes: `pip freeze > requirements.txt`. Solo sale si hay algun Python.
+- **Una orden que ya se ejecuto no se repite**: PHP y su Composer se ponen al dia con
+  la misma (`-Actualizar`), y va una vez.
 - **Si un comando no se resuelve, no se aplica nada.** Ni siquiera los que si. Dejar
   una tanda a medias deja el entorno en un estado que nadie pidio y que no se ve.
 - **Pero si uno FALLA al ejecutarse, se sigue con el resto.** Que no se pueda bajar

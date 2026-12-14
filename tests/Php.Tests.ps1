@@ -264,6 +264,77 @@ Describe "PHP: el Doctor, las extensiones que faltan y -Fix" {
     }
 }
 
+Describe "PHP: actualizar al ultimo parche sin perder el php.ini (Setup-PhpEnv -Actualizar)" {
+
+    # Con -Force la carpeta se borraba entera: el php.ini (Xdebug, las
+    # extensiones, tus cambios), la DLL de Xdebug, Composer y la CA.
+    $w = Join-Path $RaizTmp ('actualizar-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+    function PhpDeMentira { param([string]$Carpeta, [string]$Marca)
+        foreach ($f in 'php.exe', 'php.ini-production', 'ext\php_curl.dll') { New-Item -ItemType Directory -Path (Split-Path -Parent (Join-Path $Carpeta $f)) -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $Carpeta $f), $Marca) }
+    }
+
+    It "lleva del de antes al nuevo lo tuyo: el php.ini, la DLL de Xdebug, Composer y la CA; y nada mas" {
+        $viejo = Join-Path $w 'copiar\php-8.4'; $nuevo = Join-Path $w 'copiar\php-8.4.nuevo'
+        PhpDeMentira $viejo 'viejo'; PhpDeMentira $nuevo 'nuevo'
+        foreach ($f in 'php.ini', 'ext\php_xdebug.dll', 'composer.phar', 'composer.bat', 'extras\ssl\cacert.pem') { New-Item -ItemType Directory -Path (Split-Path -Parent (Join-Path $viejo $f)) -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $viejo $f), "mio $f") }
+        (@(Copy-PhpLoTuyo -De $viejo -A $nuevo) | Sort-Object) -join ',' | Should Be 'composer.bat,composer.phar,ext\php_xdebug.dll,extras\ssl\cacert.pem,php.ini'
+        [IO.File]::ReadAllText((Join-Path $nuevo 'php.ini')) | Should Be 'mio php.ini'
+        [IO.File]::ReadAllText((Join-Path $nuevo 'ext\php_xdebug.dll')) | Should Be 'mio ext\php_xdebug.dll'
+        # Lo de PHP es el nuevo.
+        [IO.File]::ReadAllText((Join-Path $nuevo 'php.exe')) | Should Be 'nuevo'
+        [IO.File]::ReadAllText((Join-Path $nuevo 'ext\php_curl.dll')) | Should Be 'nuevo'
+    }
+
+    It "cambia el nuevo por el de antes, con el mismo nombre (las rutas del php.ini siguen valiendo)" {
+        $viejo = Join-Path $w 'cambiar\php-8.4'; $nuevo = Join-Path $w 'cambiar\php-8.4.nuevo'
+        PhpDeMentira $viejo 'viejo'; PhpDeMentira $nuevo 'nuevo'
+        Switch-PhpCarpeta -Destino $viejo -Nueva $nuevo | Should Be $true
+        [IO.File]::ReadAllText((Join-Path $viejo 'php.exe')) | Should Be 'nuevo'
+        (@(Get-ChildItem -LiteralPath (Join-Path $w 'cambiar') | ForEach-Object { $_.Name }) -join ',') | Should Be 'php-8.4'
+    }
+
+    It "si algo usa el de antes (el servidor en marcha), no cambia nada: el de antes sigue entero y el nuevo se va" {
+        $viejo = Join-Path $w 'en-uso\php-8.4'; $nuevo = Join-Path $w 'en-uso\php-8.4.nuevo'
+        PhpDeMentira $viejo 'viejo'; PhpDeMentira $nuevo 'nuevo'
+        $abierto = [IO.File]::Open((Join-Path $viejo 'php.exe'), 'Open', 'Read', 'Read')
+        try { Switch-PhpCarpeta -Destino $viejo -Nueva $nuevo | Should Be $false }
+        finally { $abierto.Dispose() }
+        [IO.File]::ReadAllText((Join-Path $viejo 'php.exe')) | Should Be 'viejo'
+        (@(Get-ChildItem -LiteralPath (Join-Path $w 'en-uso') | ForEach-Object { $_.Name }) -join ',') | Should Be 'php-8.4'
+    }
+
+    It "si el que no se deja mover es el nuevo, el de antes vuelve a su sitio: nunca sin PHP" {
+        $viejo = Join-Path $w 'nuevo-en-uso\php-8.4'; $nuevo = Join-Path $w 'nuevo-en-uso\php-8.4.nuevo'
+        PhpDeMentira $viejo 'viejo'; PhpDeMentira $nuevo 'nuevo'
+        $abierto = [IO.File]::Open((Join-Path $nuevo 'php.exe'), 'Open', 'Read', 'Read')
+        try { Switch-PhpCarpeta -Destino $viejo -Nueva $nuevo | Should Be $false }
+        finally { $abierto.Dispose() }
+        [IO.File]::ReadAllText((Join-Path $viejo 'php.exe')) | Should Be 'viejo'
+        Test-Path -LiteralPath "$viejo.viejo" | Should Be $false
+    }
+
+    Context "la version de Composer" {
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = "Composer version 2.11.3 2026-11-20 10:00:00`nPHP version 8.4.28"; ExitCode = 0 } }
+        It "la de su composer.phar, o nada si no lo tiene" {
+            $p = Join-Path $w 'composer\php-8.4'; New-Item -ItemType Directory -Path $p -Force | Out-Null
+            Get-ComposerVersion -PhpPath $p | Should BeNullOrEmpty
+            [IO.File]::WriteAllText((Join-Path $p 'composer.phar'), 'x')
+            Get-ComposerVersion -PhpPath $p | Should Be '2.11.3'
+        }
+    }
+
+    It "Setup-PhpEnv -Actualizar: el nuevo aparte, lo tuyo dentro, y solo al final se cambian; y lo propone en vez de -Force" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Setup-PhpEnv.ps1') -Raw
+        $t | Should Match '\[switch\]\$Actualizar'
+        $t | Should Match '(?s)elseif \(\$Actualizar\) \{.*Expand-PhpBuild -En \$nueva.*Copy-PhpLoTuyo -De \$destino -A \$nueva.*Switch-PhpCarpeta -Destino \$destino -Nueva \$nueva'
+        $t | Should Match 'Para actualizarlo \(conserva tu php\.ini y Xdebug\):  \.\\bin\\setup\\Setup-PhpEnv\.bat -PhpVersion \$linea -Actualizar'
+        # Y Composer, si el que hay es de antes.
+        $t | Should Match 'if \(-not \(Test-Path -LiteralPath \$phar\) -or \$Force -or \$composerViejo\)'
+    }
+
+    Remove-Item -LiteralPath $w -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Describe "PHP: Xdebug, apagarlo sin quitarlo (Start-PhpDebug -Apagar)" {
 
     $base = "extension=curl`r`nzend_extension=opcache`r`n"

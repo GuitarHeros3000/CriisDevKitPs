@@ -232,10 +232,14 @@ Describe "La documentacion no contradice al codigo" {
     # no lo toma por ayuda. Tampoco si una linea del bloque empieza por punto y
     # letra (".php", "._pth"): la lee como una palabra clave que no existe y
     # descarta el bloque entero. La ayuda del menu (?77) es esta misma.
-    It "todo comando tiene una ayuda que Get-Help sabe leer" {
+    # Y que se lee sin errores: un "$linea:" en un texto (PowerShell lo toma por un
+    # ambito) rompio Setup-PhpEnv entero, y solo lo noto una prueba que lo usaba.
+    It "todo comando se lee sin errores y tiene una ayuda que Get-Help sabe leer" {
         $mal = @()
         foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts'), (Join-Path $KitRoot 'tools') -Filter *.ps1 -File -Recurse)) {
-            $ast = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$null)
+            $tok = $null; $err = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tok, [ref]$err)
+            if (@($err).Count) { $mal += "$($f.Name) (linea $($err[0].Extent.StartLineNumber): $($err[0].Message))"; continue }
             $h = $ast.GetHelpContent()
             if (-not $h -or -not "$($h.Synopsis)".Trim()) { $mal += $f.Name }
             elseif ("$($ast.ScriptRequirements.RequiredPSVersion)" -ne '5.1') { $mal += "$($f.Name) (sin su #Requires -Version 5.1)" }
