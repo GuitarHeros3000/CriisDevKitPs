@@ -226,13 +226,17 @@ function Invoke-MariaDbPrograma {
         Un programa de MariaDB (mariadb, mariadb-admin, mariadb-upgrade) con el
         archivo de cliente delante (tiene que ir el primero) y, si se da, -Entrada
         por su entrada estandar: el SQL va por ahi y no en la linea de comandos.
-        Devuelve Codigo y Salida (con lo de errores detras).
+        O -ArchivoEntrada: un .sql entero (importar, 94), a trozos y sin cargarlo
+        en memoria, y sin el BOM con que lo deja algun editor de Windows (el
+        cliente lo tomaria por SQL). Devuelve Codigo y Salida (con lo de errores
+        detras).
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Exe,
         [Parameter(Mandatory=$true)][string]$Cnf,
         [string[]]$Argumentos = @(),
-        [string]$Entrada
+        [string]$Entrada,
+        [string]$ArchivoEntrada
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Exe
@@ -253,17 +257,81 @@ function Invoke-MariaDbPrograma {
     try { $p = [System.Diagnostics.Process]::Start($psi) }
     catch { return [PSCustomObject]@{ Codigo = -1; Salida = $_.Exception.Message } }
     finally { if ($antes) { try { [Console]::InputEncoding = $antes } catch { } } }
+    # Lo que diga, leido desde ya: si se llenara su salida mientras se le
+    # escribe un .sql grande, se quedarian los dos esperando.
+    $err = $p.StandardError.ReadToEndAsync()
+    $out = $p.StandardOutput.ReadToEndAsync()
     # Y los bytes, en UTF-8 sin BOM, por debajo del StreamWriter.
     if ($Entrada) {
         $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($Entrada)
         $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
         $p.StandardInput.BaseStream.Flush()
     }
-    $p.StandardInput.Close()
-    $err = $p.StandardError.ReadToEndAsync()
-    $out = $p.StandardOutput.ReadToEnd()
+    if ($ArchivoEntrada) {
+        $fs = [IO.File]::OpenRead($ArchivoEntrada)
+        try {
+            $bom = New-Object byte[] 3
+            $leidos = $fs.Read($bom, 0, 3)
+            if (-not ($leidos -eq 3 -and $bom[0] -eq 0xEF -and $bom[1] -eq 0xBB -and $bom[2] -eq 0xBF)) { $p.StandardInput.BaseStream.Write($bom, 0, $leidos) }
+            try { $fs.CopyTo($p.StandardInput.BaseStream) } catch { }
+            try { $p.StandardInput.BaseStream.Flush() } catch { }
+        }
+        finally { $fs.Dispose() }
+    }
+    try { $p.StandardInput.Close() } catch { }
     $p.WaitForExit()
-    return [PSCustomObject]@{ Codigo = $p.ExitCode; Salida = ($out + $err.Result).Trim() }
+    return [PSCustomObject]@{ Codigo = $p.ExitCode; Salida = ($out.Result + $err.Result).Trim() }
+}
+
+function Get-MariaDbError {
+    <#
+        De lo que dijo un programa de MariaDB al fallar, lo que importa: sus
+        lineas ERROR (el cliente las pone tras un marco de guiones con la
+        sentencia, y lo primero que se leia era "--------------"). Sin ninguna,
+        todo.
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    $e = @("$Salida" -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^ERROR\b' })
+    if ($e.Count) { return ($e -join ' / ') }
+    return "$Salida".Trim()
+}
+
+function Get-MariaDbCopiaArchivo {
+    <#
+        Donde va la copia de una base: con el nombre de la base y la fecha (y
+        -Que, si se da). Por defecto en Descargas\CriisDevKit-MariaDB, que es para
+        lo que uno exporta a mano (como lo que se trae del telefono); la que se
+        hace sola antes de importar va en -Carpeta $MariaDbCopias. -Ahora, para
+        las pruebas.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Base,
+        [string]$Que,
+        [datetime]$Ahora = (Get-Date),
+        [string]$Carpeta = ([IO.Path]::Combine((Get-KitCarpetaDescargas), 'CriisDevKit-MariaDB'))
+    )
+    $nombre = (@($Base, $Que, $Ahora.ToString('yyyyMMdd-HHmmss')) | Where-Object { $_ }) -join '-'
+    return ([IO.Path]::Combine($Carpeta, "$nombre.sql"))
+}
+
+function Export-MariaDbBase {
+    <#
+        Copia una base entera a un .sql (mariadb-dump): sus tablas con sus datos,
+        sus vistas, rutinas, eventos y disparadores, de una vez y coherente
+        (--single-transaction: no se para el servidor ni se bloquean las tablas).
+        Sin CREATE DATABASE: el .sql se carga en la base que se quiera. Directo al
+        archivo (--result-file), no por la salida. Devuelve Codigo y Salida.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Bin,
+        [Parameter(Mandatory=$true)][string]$Cnf,
+        [Parameter(Mandatory=$true)][string]$Base,
+        [Parameter(Mandatory=$true)][string]$Archivo
+    )
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    return (Invoke-MariaDbPrograma -Exe (Join-Path $Bin 'mariadb-dump.exe') -Cnf $Cnf -Argumentos @(
+        '--single-transaction', '--routines', '--events', '--triggers', '--default-character-set=utf8mb4',
+        "--result-file=$Archivo", $Base))
 }
 
 function Test-MariaDbViva {

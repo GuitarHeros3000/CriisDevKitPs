@@ -42,6 +42,22 @@ function Find-KitTool {
     return $null
 }
 
+function Get-KitCarpetaDescargas {
+    <#
+        La carpeta Descargas de verdad, aunque se haya movido a otro disco (el
+        registro del usuario la dice); sin ella, la del perfil. Ahi deja el kit
+        lo que se lleva uno a mano: lo que trae del telefono (70) y las copias de
+        una base de MariaDB (94), cada uno en su CriisDevKit-<algo>.
+    #>
+    $d = $null
+    try {
+        $d = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -Name '{374DE290-123F-4565-9164-39C4925E467B}' -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}'
+    }
+    catch { }
+    if ($d) { return [Environment]::ExpandEnvironmentVariables($d) }
+    return (Join-Path $env:USERPROFILE 'Downloads')
+}
+
 function Test-RuntimeSelected {
     <#
         Ayuda a los scripts que aceptan un -Runtime opcional: sin valor, todos

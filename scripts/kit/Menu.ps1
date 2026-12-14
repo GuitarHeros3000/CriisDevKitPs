@@ -395,13 +395,15 @@ function Get-Opciones {
     }
     $ops += Nueva 93 'PHP' 'La base de datos' 'Instalar MariaDB (sin admin)'                'Setup-MariaDB.bat'    'mariadb mysql base de datos bd sql instalar'
     $ops += Nueva 94 'PHP' 'La base de datos' 'MariaDB: arrancar, parar, crear una base'     'Start-MariaDB.bat'    'mariadb mysql base de datos bd sql arrancar parar consola' {
-        Write-Ayuda 'Intro = arrancarla (si no lo esta) y ver como esta y que bases hay.' 'b = crear la base de un proyecto (con su usuario y lo del .env);  c = su consola;  p = pararla.'
+        Write-Ayuda 'Intro = arrancarla (si no lo esta) y ver como esta y que bases hay.' 'b = crear la base de un proyecto (con su usuario y lo del .env);  c = su consola;  p = pararla.' 'e = copiar la base de un proyecto a un .sql;  i = cargar un .sql en ella (antes guarda una copia).'
         $e = "$(Read-Texto -Prompt 'Que hacer')".ToLowerInvariant()
         if (-not $e) { return }
         if ($e -in @('p', 'parar')) { return '-Parar' }
         if ($e -in @('c', 'consola')) { return '-Consola' }
         if ($e -in @('b', 'base', 'crear')) { '-CrearBase'; Read-CarpetaPhp; return }
-        Stop-Pregunta "'$e' no es ninguna: Intro, b, c o p."
+        if ($e -in @('e', 'exportar')) { '-Exportar'; Read-CarpetaPhp; return }
+        if ($e -in @('i', 'importar')) { '-Importar', (Read-Ruta -Prompt 'El .sql que cargar' -Obligatoria); Read-CarpetaPhp; return }
+        Stop-Pregunta "'$e' no es ninguna: Intro, b, c, e, i o p."
     }
 
     return $ops

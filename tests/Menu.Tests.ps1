@@ -699,7 +699,10 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 94; R = @('c');              E = '-Consola' }
             @{ N = 94; R = @('b', '');          E = 'CANCELA' }
             @{ N = 94; R = @('b', 'C:\p');      E = '-CrearBase|-Path|C:\p' }
-            @{ N = 94; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, b, c o p" }
+            @{ N = 94; R = @('e', 'C:\p');      E = '-Exportar|-Path|C:\p' }
+            @{ N = 94; R = @('I', '"C:\d d\v.sql"', 'C:\p'); E = '-Importar|C:\d d\v.sql|-Path|C:\p' }
+            @{ N = 94; R = @('i', '');          E = 'CANCELA' }
+            @{ N = 94; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, b, c, e, i o p" }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })
