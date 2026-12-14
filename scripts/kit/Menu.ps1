@@ -286,15 +286,20 @@ function Get-Opciones {
         if ($d) { '-Local', $d }
     }
     $ops += Nueva 71 'ANDROID' 'El telefono'  'Gestionar los telefonos virtuales'       'Start-AndroidPhones.bat'   'avd emulador ram' {
-        Write-Ayuda 'Intro = ver la lista. Para borrar uno: b <nombre>. Para rehacerlo con otra RAM: r <nombre>.'
+        # Por su numero en la lista (o por su nombre): escribir "kit-api34" exacto
+        # era facil de errar, y el error salia despues, en el comando.
+        $avds = @(Get-AndroidAvds)
+        if ($avds.Count) { Write-Host ""; for ($i = 0; $i -lt $avds.Count; $i++) { Write-Host ("    {0,2}  {1}" -f ($i + 1), $avds[$i]) } }
+        Write-Ayuda 'Intro = verlos con su RAM, su pantalla y su Android.' 'b y su numero = borrarlo;  r y su numero = rehacerlo con otra RAM (vale tambien su nombre).'
         $t = @("$(Read-Texto -Prompt 'Opcion')" -split '\s+', 2)
-        if ($t.Count -lt 2) { return }
-        if ($t[0] -in @('b', 'borrar')) { '-Borrar', $t[1].Trim() }
-        elseif ($t[0] -in @('r', 'rehacer')) {
-            '-Rehacer', $t[1].Trim()
-            $ram = Read-Numero -Prompt 'RAM en MB [la que tenga]'
-            if ($ram) { '-Ram', $ram }
-        }
+        if (-not $t[0]) { return }
+        if ($t[0] -notin @('b', 'borrar', 'r', 'rehacer')) { Stop-Pregunta "'$($t[0])' no es ninguna: Intro, b y su numero, o r y su numero." }
+        if ($t.Count -lt 2) { Stop-Pregunta "Falta cual: $($t[0]) 1" }
+        $avd = Resolve-TelefonoVirtual -Texto $t[1].Trim() -Lista $avds
+        if ($t[0] -in @('b', 'borrar')) { return @('-Borrar', $avd) }
+        '-Rehacer', $avd
+        $ram = Read-Numero -Prompt 'RAM en MB [la que tenga]'
+        if ($ram) { '-Ram', $ram }
     }
     $ops += Nueva 72 'ANDROID' 'APK y Gradle' 'Inspeccionar una APK (sin instalar)'     'Start-AndroidApkInfo.bat'  'aapt manifest permisos version' {
         # Por defecto, la ultima que se compilo del ultimo proyecto.
@@ -1129,6 +1134,21 @@ function Select-AppDelTelefono {
     $idx = 0
     if (-not [int]::TryParse($s, [ref]$idx) -or $idx -lt 1 -or $idx -gt $apps.Count) { Stop-Pregunta "'$s' no es ninguna de la lista." }
     return $apps[$idx - 1]
+}
+
+function Resolve-TelefonoVirtual {
+    <#
+        Cual de -Lista (los telefonos virtuales) dice -Texto: su numero en la
+        lista (1, 2...) o su nombre, sin distinguir mayusculas. Devuelve el nombre
+        como esta. Si no es ninguno, la opcion no se ejecuta (Stop-Pregunta, con
+        cuantos hay).
+    #>
+    param([AllowEmptyString()][string]$Texto, [AllowEmptyCollection()][string[]]$Lista = @())
+    $n = 0
+    if ([int]::TryParse($Texto, [ref]$n) -and $n -ge 1 -and $n -le $Lista.Count) { return $Lista[$n - 1] }
+    $m = @($Lista | Where-Object { $_ -eq $Texto })[0]
+    if ($m) { return $m }
+    Stop-Pregunta "'$Texto' no es ninguno de la lista$(if ($Lista.Count) { " (del 1 al $($Lista.Count))." } else { ': no hay ningun telefono virtual.' })"
 }
 
 function Invoke-AdbSinMdns {
