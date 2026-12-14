@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-MavenEnv.ps1 - Instala Apache Maven sin permisos de administrador.
@@ -33,6 +32,7 @@
 .EXAMPLE
     .\Setup-MavenEnv.ps1 -JavaVersion 21
 #>
+#Requires -Version 5.1
 
 param(
     [string]$MavenVersion,

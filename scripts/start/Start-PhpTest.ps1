@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpTest.ps1 - Ejecuta las pruebas de un proyecto PHP (PHPUnit o Pest) y
@@ -26,6 +25,7 @@
 .EXAMPLE
     .\Start-PhpTest.ps1 -Cobertura
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

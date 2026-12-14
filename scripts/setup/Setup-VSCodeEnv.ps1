@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-VSCodeEnv.ps1 - Instala Visual Studio Code sin permisos de administrador.
@@ -24,6 +23,7 @@
 .EXAMPLE
     .\Setup-VSCodeEnv.ps1 -Force -KeepData
 #>
+#Requires -Version 5.1
 
 param(
     # Version concreta (ej: 1.135.0). Si se omite, la ultima estable. Existe

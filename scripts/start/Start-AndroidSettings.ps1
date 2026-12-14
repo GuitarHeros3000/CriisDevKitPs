@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidSettings.ps1 - Cambia ajustes del telefono para probar la app
@@ -62,6 +61,7 @@
 .EXAMPLE
     .\Start-AndroidSettings.ps1 -Restaurar
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Tema,

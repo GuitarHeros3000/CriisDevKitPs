@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-VSCodeEnv.ps1 - Abre el VS Code portable instalado por Setup-VSCodeEnv.
@@ -16,6 +15,7 @@
 .EXAMPLE
     .\Start-VSCodeEnv.ps1 -Path C:\proyectos\mi-app
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Version,

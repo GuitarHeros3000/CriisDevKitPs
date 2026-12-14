@@ -269,6 +269,48 @@ Describe "Menu: al salir, si MariaDB sigue en marcha" {
     }
 }
 
+Describe "Menu: la ayuda de una opcion (?77)" {
+
+    It "la saca del comando: su resumen, su descripcion, lo que admite y como se escribe en una consola" {
+        $a = Get-AyudaComando -Bat 'Start-AndroidMeasure.bat'
+        $a.Resumen[0] | Should Match '^Mide la app en el telefono'
+        ($a.Descripcion -join ' ') | Should Match 'Arranque en frio'
+        ($a.Parametros -join ' ') | Should Be '-Paquete -Veces -Fluidez -Segundos -Usb -Serie'
+        $a.Ruta | Should Be '.\bin\start\Start-AndroidMeasure.bat'
+        Get-AyudaComando -Bat 'No-Existe.bat' | Should BeNullOrEmpty
+    }
+
+    # Si un comando perdiera su ayuda (como pasaba a TODOS con el #Requires delante
+    # del bloque), la opcion se quedaria sin ella sin que nadie lo notara.
+    It "toda opcion que lanza un comando tiene su ayuda" {
+        @($Ops | Where-Object { $_.Bat -and -not (Get-AyudaComando -Bat $_.Bat) } | ForEach-Object { $_.Num }) -join ',' | Should Be ''
+    }
+
+    It "la pantalla: la opcion, la ayuda, por consola (con sus argumentos fijos), lo que admite y como ejecutarla" {
+        $t = Get-MenuTexto (Get-PantallaAyuda -Op @($Ops | Where-Object { $_.Num -eq 31 })[0] -Grupos $Grupos)
+        $t | Should Match 'CriisDevKit v.*\?   que hace la 31'
+        $t | Should Match '(?m)^    31  Diagnostico y reparar   \(Mantener, Ver como esta\)$'
+        $t | Should Match '(?m)^   Por consola:  \.\\bin\\kit\\Doctor-Env\.bat -Fix$'
+        $t | Should Match '(?m)^   Admite:  -SkipNetwork '
+        @($t -split "`n" | Where-Object { $_ -match '^(   Admite:  | {12}-)' -and $_.Length -gt 66 }).Count | Should Be 0
+        $t | Should Match '(?m)^     Intro  volver          31  ejecutarla$'
+        # La 20 elige su comando al entrar: se dice asi.
+        Get-MenuTexto (Get-PantallaAyuda -Op @($Ops | Where-Object { $_.Num -eq 20 })[0] -Grupos $Grupos) | Should Match 'Abre la consola de uno de los runtimes instalados'
+    }
+
+    It "la ? sola: todo lo que se puede escribir" {
+        $t = Get-MenuTexto (Get-PantallaAyudaMenu)
+        foreach ($k in '?60', 'log, apk', ' r ', ' t ', ' q ') { $t | Should Match ([regex]::Escape($k)) }
+        # Y la principal la ofrece.
+        Get-MenuTexto (Get-PantallaMenu -Opciones $Ops -Grupos $Grupos -Estado @{}) | Should Match '(?m)^     t  Todas las opciones     \?  Ayuda     q  Salir$'
+    }
+
+    It "despues de la ayuda, su numero la ejecuta; lo demas vuelve" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Menu.ps1') -Raw) |
+            Should Match "if \(`"\`$\(Read-Host '   Opcion'\)`"\.Trim\(\) -ne `"\`$\(\`$e\.Opcion\.Num\)`"\) \{ continue \}\r?\n\s*\`$e = \[PSCustomObject\]@\{ Accion = 'opcion'; Opcion = \`$e\.Opcion \}"
+    }
+}
+
 Describe "Menu: lo que se escribe" {
 
     function Eleccion { param([string]$T, [string]$V = '') Resolve-EleccionMenu -Texto $T -Vista $V -Opciones $Ops -Grupos $Grupos }
@@ -292,6 +334,16 @@ Describe "Menu: lo que se escribe" {
         (Eleccion '07').Opcion.Num | Should Be 7
     }
 
+    It "?77 (o ? 77, o 77?) dice que hace una opcion, desde cualquier pantalla; ? sola, como se usa" {
+        foreach ($t in '?77', '? 77', '77?', ' ?077 ') {
+            $r = Eleccion $t 'PHP'
+            "[$t] $($r.Accion)|$($r.Opcion.Num)" | Should Be "[$t] ayuda|77"
+        }
+        "$((Eleccion '?').Accion)|$((Eleccion 'ayuda' 'ANDROID').Accion)" | Should Be 'ayudamenu|ayudamenu'
+        (Eleccion '?99').Mensaje | Should Be 'No hay opcion 99.'
+        (Eleccion '?37').Mensaje | Should Match '^La 37 .*ya no esta en el menu'
+    }
+
     It "r repite la ultima, desde cualquier pantalla" {
         "$((Eleccion 'r').Accion)|$((Eleccion ' R ' 'ANDROID').Accion)|$((Eleccion 'repetir' 'BUSCAR:log').Accion)" | Should Be 'repetir|repetir|repetir'
     }
@@ -307,7 +359,7 @@ Describe "Menu: lo que se escribe" {
         $r = Eleccion '037'
         "$($r.Accion)|$($r.Mensaje)" | Should Match '^error\|La 37 .*ya no esta en el menu.*Update-Kit\.bat$'
         (Eleccion '999999999999999999999').Accion | Should Be 'error'
-        (Eleccion ' x ').Mensaje | Should Be "'x' no es una opcion: una letra abre su grupo, un numero va a su opcion, y una palabra la busca."
+        (Eleccion ' x ').Mensaje | Should Be "'x' no es una opcion: una letra abre su grupo, un numero va a su opcion, y una palabra la busca (? = ayuda)."
         (Eleccion ' xyz ').Mensaje | Should Be "Nada con 'xyz'. Prueba con otra palabra (log, apk, proxy...), o con la t para verlas todas."
     }
 

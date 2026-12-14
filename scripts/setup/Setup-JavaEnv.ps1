@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-JavaEnv.ps1 - Instala un JDK sin permisos de administrador.
@@ -28,6 +27,7 @@
 .EXAMPLE
     .\Setup-JavaEnv.ps1 -JavaVersion 21 -SetJavaHome
 #>
+#Requires -Version 5.1
 
 param(
     # Admite la linea ("21") o el release exacto ("jdk-21.0.5+11"). Es un

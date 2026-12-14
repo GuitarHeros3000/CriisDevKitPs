@@ -1,10 +1,10 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AngularEnv.ps1 - Abre el shell de la version de Angular mas reciente instalada.
 .PARAMETER Version
     Abre esa version concreta en vez de la mas reciente (ej: -Version 18).
 #>
+#Requires -Version 5.1
 
 param(
     [int]$Version

@@ -1,8 +1,7 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Start-PhpLint.ps1 - Revisa un proyecto PHP SIN ejecutarlo: sintaxis de los
-    .php (php -l) y el composer.json (composer validate).
+    Start-PhpLint.ps1 - Revisa un proyecto PHP SIN ejecutarlo: la sintaxis de
+    sus archivos .php (php -l) y el composer.json (composer validate).
 .DESCRIPTION
     Pasa "php -l" a cada .php del proyecto (menos lo de vendor y node_modules, que
     es de terceros) para cazar errores de sintaxis, y valida el composer.json con
@@ -24,6 +23,7 @@
 .EXAMPLE
     .\Start-PhpLint.ps1 -Paralelo
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

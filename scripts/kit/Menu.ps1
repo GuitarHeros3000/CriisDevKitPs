@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
@@ -24,6 +23,7 @@
 .EXAMPLE
     .\Menu.ps1
 #>
+#Requires -Version 5.1
 
 param([switch]$Once)
 
@@ -533,18 +533,27 @@ function Get-MenuLineasInstalado {
     $puestos = @($Estado.Keys | Where-Object { $Estado[$_] } | Sort-Object)
     if ($puestos.Count -eq 0) { return @(New-MenuLinea '   Instalado: nada todavia' 'DarkGray') }
     $pre = '   Instalado: '
-    $l = @(); $linea = @()
-    foreach ($k in $puestos) {
-        $t = "$k $($Estado[$k])"
-        $largo = $pre.Length + (@($linea + $t) -join '   ').Length
-        if ($linea.Count -and $largo -gt $Ancho) {
-            $l += New-MenuLinea $(if ($l.Count) { ' ' * $pre.Length } else { $pre }) 'DarkGray' ($linea -join '   ') 'Green'
-            $linea = @()
-        }
-        $linea += $t
-    }
-    $l += New-MenuLinea $(if ($l.Count) { ' ' * $pre.Length } else { $pre }) 'DarkGray' ($linea -join '   ') 'Green'
+    $trozos = @(Split-MenuElementos -Elementos @($puestos | ForEach-Object { "$_ $($Estado[$_])" }) -Prefijo $pre.Length -Separador '   ' -Ancho $Ancho)
+    $l = @()
+    for ($i = 0; $i -lt $trozos.Count; $i++) { $l += New-MenuLinea $(if ($i) { ' ' * $pre.Length } else { $pre }) 'DarkGray' $trozos[$i] 'Green' }
     return $l
+}
+
+function Split-MenuElementos {
+    <#
+        Reparte -Elementos en lineas de -Ancho columnas como mucho, contando un
+        prefijo de -Prefijo columnas, con -Separador entre ellos; ninguno se parte
+        (uno mas largo que la linea va solo en la suya). Devuelve el texto de cada
+        linea, sin el prefijo. Lo usan lo instalado y la ayuda de una opcion.
+    #>
+    param([string[]]$Elementos, [int]$Prefijo, [string]$Separador, [int]$Ancho = 66)
+    $lineas = @(); $linea = @()
+    foreach ($e in $Elementos) {
+        if ($linea.Count -and ($Prefijo + (@($linea + $e) -join $Separador).Length) -gt $Ancho) { $lineas += ($linea -join $Separador); $linea = @() }
+        $linea += $e
+    }
+    if ($linea.Count) { $lineas += ($linea -join $Separador) }
+    return $lineas
 }
 
 function Get-MenuLineaProyectos {
@@ -611,7 +620,7 @@ function Get-PantallaMenu {
     }
     $l += New-MenuLinea ''
     $l += @(Get-MenuLineaRepetir -Ultima $Ultima)
-    $l += New-MenuLinea '     t  Todas las opciones          q  Salir' 'DarkGray'
+    $l += New-MenuLinea '     t  Todas las opciones     ?  Ayuda     q  Salir' 'DarkGray'
     $l += New-MenuLinea ''
     return $l
 }
@@ -645,6 +654,94 @@ function Get-PantallaTodas {
     $l += New-MenuLinea ''
     $l += @(Get-MenuLineaRepetir -Ultima $Ultima)
     $l += New-MenuLinea '     Intro  volver          q  salir' 'DarkGray'
+    $l += New-MenuLinea ''
+    return $l
+}
+
+function Get-AyudaComando {
+    <#
+        La ayuda de un comando del kit, de su propio .ps1: Resumen (la .SYNOPSIS
+        sin el "Nombre.ps1 - " del principio), Descripcion, Parametros y Ruta (su
+        .bat, como se escribe en una consola desde la carpeta del kit). Para la
+        ayuda de una opcion (?77). $null si no la tiene.
+
+        Con el analizador de PowerShell y no con Get-Help: tarda la decima parte
+        (unos 45 ms) y no intenta ir a internet. Lee lo mismo que Get-Help.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Bat)
+    $ps1 = Resolve-KitScript -Nombre ($Bat -replace '\.bat$', '.ps1')
+    if (-not $ps1) { return $null }
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($ps1, [ref]$null, [ref]$null)
+    $h = $ast.GetHelpContent()
+    if (-not $h -or -not "$($h.Synopsis)".Trim()) { return $null }
+    $cmd = Resolve-KitCommand -Nombre $Bat
+    return [PSCustomObject]@{
+        Resumen     = @((("$($h.Synopsis)".Trim()) -replace '^\S+\.ps1\s+-\s+', '') -split "`r?`n" | ForEach-Object { $_.TrimEnd() })
+        Descripcion = @("$($h.Description)".TrimEnd() -split "`r?`n" | ForEach-Object { $_.TrimEnd() })
+        Parametros  = @($ast.ParamBlock.Parameters | ForEach-Object { '-' + $_.Name.VariablePath.UserPath })
+        Ruta        = $(if ($cmd) { '.\' + $cmd.Substring($DevKitRoot.TrimEnd('\').Length).TrimStart('\') } else { $Bat })
+    }
+}
+
+function Get-PantallaAyuda {
+    <#
+        Que hace una opcion, sin ejecutarla (?77): su ayuda, la del comando que
+        lanza (la misma que da Get-Help), y como se escribe en una consola. Son
+        66 comandos y el texto de una linea no siempre basta para saber si es la
+        que se busca. Despues, escribir su numero la ejecuta.
+    #>
+    param($Op, $Grupos)
+    $g = @($Grupos | Where-Object { $_.Id -eq $Op.Grupo })[0]
+    $donde = @(@($(if ($g) { $g.Nombre }), $Op.Seccion) | Where-Object { $_ }) -join ', '
+    $l = @(Get-MenuCabecera -Titulo "?   que hace la $($Op.Num)")
+    $l += New-MenuLinea ''
+    $l += New-MenuLinea ("    {0,2}  {1}" -f $Op.Num, $Op.Texto) 'Cyan' $(if ($donde) { "   ($donde)" }) 'DarkGray'
+    $l += New-MenuLinea ''
+    if (-not $Op.Bat) {
+        # La 20: el comando sale de lo que se elige al entrar.
+        $l += New-MenuLinea '   Abre la consola de uno de los runtimes instalados (lo eliges al entrar),' ''
+        $l += New-MenuLinea '   con su PATH y sus variables: su Start-<Runtime>Env.bat.' ''
+    }
+    else {
+        $a = Get-AyudaComando -Bat $Op.Bat
+        if ($a) {
+            foreach ($t in $a.Resumen) { $l += New-MenuLinea "   $t" 'White' }
+            if (@($a.Descripcion | Where-Object { $_ }).Count) {
+                $l += New-MenuLinea ''
+                foreach ($t in $a.Descripcion) { $l += New-MenuLinea "   $t" '' }
+            }
+            $l += New-MenuLinea ''
+        }
+        $fijos = if ($Op.Argumentos -is [array]) { ' ' + ($Op.Argumentos -join ' ') } else { '' }
+        $l += New-MenuLinea '   Por consola:  ' 'DarkGray' "$(if ($a) { $a.Ruta } else { $Op.Bat })$fijos" ''
+        # Los parametros, en lineas de 66 columnas como mucho (Doctor tiene once).
+        $pre = '   Admite:  '
+        $trozos = @(Split-MenuElementos -Elementos @($(if ($a) { $a.Parametros })) -Prefijo $pre.Length -Separador ' ')
+        for ($i = 0; $i -lt $trozos.Count; $i++) { $l += New-MenuLinea $(if ($i) { ' ' * $pre.Length } else { $pre }) 'DarkGray' $trozos[$i] '' }
+    }
+    $l += New-MenuLinea ''
+    $l += New-MenuLinea "     Intro  volver          $($Op.Num)  ejecutarla" 'DarkGray'
+    $l += New-MenuLinea ''
+    return $l
+}
+
+function Get-PantallaAyudaMenu {
+    <# Como se usa el menu (la ?): lo que se puede escribir en cada pantalla. #>
+    $l = @(Get-MenuCabecera -Titulo '?   como se usa')
+    $l += New-MenuLinea ''
+    $teclas = [ordered]@{
+        'a, i, p...' = 'la letra de un grupo: lo abre'
+        '60'         = 'un numero: va a esa opcion, desde cualquier pantalla'
+        'log, apk'   = 'una palabra: busca entre las opciones'
+        '?60'        = 'que hace la 60, sin ejecutarla'
+        'r'          = 'repite la ultima, con las mismas respuestas'
+        't'          = 'todas las opciones'
+        'Intro'      = 'vuelve atras'
+        'q'          = 'sale'
+    }
+    foreach ($k in $teclas.Keys) { $l += New-MenuLinea ('     {0,-12}' -f $k) 'Cyan' $teclas[$k] '' }
+    $l += New-MenuLinea ''
+    $l += New-MenuLinea '     Intro  volver' 'DarkGray'
     $l += New-MenuLinea ''
     return $l
 }
@@ -720,6 +817,8 @@ function Resolve-EleccionMenu {
           grupo   su letra o su nombre (android), desde cualquier pantalla
           todas   t
           repetir r: la ultima opcion, con las mismas respuestas
+          ayudamenu  ? (o ayuda): como se usa el menu
+          ayuda   ?77, ? 77 o 77?: que hace esa opcion, sin ejecutarla
           opcion  su numero, desde cualquier pantalla: quien se lo sabe no
                   tiene que pasar por el grupo. E Intro en una busqueda que
                   encontro una sola
@@ -740,6 +839,15 @@ function Resolve-EleccionMenu {
     elseif ($t -in @('q', 'salir', 'exit')) { $r.Accion = 'salir' }
     elseif ($t -in @('t', 'todas')) { $r.Accion = 'todas' }
     elseif ($t -in @('r', 'repetir')) { $r.Accion = 'repetir' }
+    elseif ($t -in @('?', 'ayuda')) { $r.Accion = 'ayudamenu' }
+    elseif ($t -match '^\?\s*(\d+)$' -or $t -match '^(\d+)\s*\?$') {
+        $num = $Matches[1].TrimStart('0'); if (-not $num) { $num = '0' }
+        $o = @($Opciones | Where-Object { [string]$_.Num -eq $num })[0]
+        $retirada = (Get-OpcionesRetiradas)[$num]
+        if ($o) { $r.Accion = 'ayuda'; $r.Opcion = $o }
+        elseif ($retirada) { $r.Mensaje = $retirada }
+        else { $r.Mensaje = "No hay opcion $num." }
+    }
     elseif ($g = @($Grupos | Where-Object { $_.Letra -eq $t -or (ConvertTo-MenuBusqueda $_.Nombre) -eq (ConvertTo-MenuBusqueda $t) })[0]) { $r.Accion = 'grupo'; $r.Grupo = $g }
     elseif ($t -match '^\d+$') {
         # Como texto y sin ceros delante: "07" es la 7, y un numero larguisimo
@@ -752,7 +860,7 @@ function Resolve-EleccionMenu {
         else { $r.Mensaje = "No hay opcion $num." }
     }
     # Una letra suelta que no es de un grupo: buscarla encontraria casi todo.
-    elseif ($t.Length -lt 2) { $r.Mensaje = "'$t' no es una opcion: una letra abre su grupo, un numero va a su opcion, y una palabra la busca." }
+    elseif ($t.Length -lt 2) { $r.Mensaje = "'$t' no es una opcion: una letra abre su grupo, un numero va a su opcion, y una palabra la busca (? = ayuda)." }
     elseif (@(Find-OpcionesMenu -Texto $t -Opciones $Opciones -Grupos $Grupos).Count) { $r.Accion = 'buscar'; $r.Busqueda = $t }
     else { $r.Mensaje = "Nada con '$t'. Prueba con otra palabra (log, apk, proxy...), o con la t para verlas todas." }
     return [PSCustomObject]$r
@@ -1269,6 +1377,19 @@ while ($true) {
         Write-Host "   $($e.Mensaje)" -ForegroundColor Yellow
         Start-Sleep -Seconds 2
         continue
+    }
+    if ($e.Accion -eq 'ayudamenu') {
+        Clear-Host; Write-Host ""
+        Write-MenuLineas -Lineas (Get-PantallaAyudaMenu)
+        Read-Host "   Pulsa Intro para volver" | Out-Null
+        continue
+    }
+    # La ayuda de una opcion (?77): despues, su numero la ejecuta; lo demas vuelve.
+    if ($e.Accion -eq 'ayuda') {
+        Clear-Host; Write-Host ""
+        Write-MenuLineas -Lineas (Get-PantallaAyuda -Op $e.Opcion -Grupos $grupos)
+        if ("$(Read-Host '   Opcion')".Trim() -ne "$($e.Opcion.Num)") { continue }
+        $e = [PSCustomObject]@{ Accion = 'opcion'; Opcion = $e.Opcion }
     }
 
     if ($e.Accion -eq 'repetir') {

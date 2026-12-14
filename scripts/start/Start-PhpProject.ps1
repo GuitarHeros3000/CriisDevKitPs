@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpProject.ps1 - Prepara un proyecto PHP con Composer: instala sus
@@ -26,6 +25,7 @@
 .EXAMPLE
     .\Start-PhpProject.ps1 -Nuevo laravel -Path C:\proyectos\blog
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

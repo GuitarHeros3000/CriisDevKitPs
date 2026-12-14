@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Empezar.ps1 - Poner en marcha el kit en un equipo nuevo, en orden.
@@ -28,6 +27,7 @@
 .EXAMPLE
     .\Empezar.ps1 -Path C:\proyectos\mi-app\devenv.json
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

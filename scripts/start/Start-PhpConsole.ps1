@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpConsole.ps1 - La consola del framework de un proyecto PHP (php
@@ -28,6 +27,7 @@
 .EXAMPLE
     .\Start-PhpConsole.ps1 -Path C:\proyectos\tienda make:controller FacturaController
 #>
+#Requires -Version 5.1
 
 # Sin param() a proposito: PowerShell acepta abreviaturas y se quedaria el -v del
 # framework como -Version. Las opciones del kit las lee Split-PhpConsolaArgs.

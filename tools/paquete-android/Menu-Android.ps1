@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Menu-Android.ps1 - El menu del paquete de Android de CriisDevKit.
@@ -15,6 +14,7 @@
     Vive en tools\paquete-android del kit, y Build-PaqueteAndroid lo pone en
     scripts\kit\ del paquete: de ahi que suba dos carpetas para llegar a lib.
 #>
+#Requires -Version 5.1
 
 $ErrorActionPreference = "Stop"
 

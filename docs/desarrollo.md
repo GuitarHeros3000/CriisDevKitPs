@@ -190,6 +190,14 @@ toda opcion cuyo comando busca el telefono (`Resolve-AndroidDeviceSerie`).
 mentira, y comprueba con que argumentos se llama, cuantas preguntas hace y cuando no
 ejecuta nada. Una opcion nueva tiene que salir alli en algun caso.
 
+La ayuda de una opcion (`?84` en el menu) es la del comando que lanza: su bloque
+`.SYNOPSIS` / `.DESCRIPTION` / `.PARAMETER`, la misma que da `Get-Help`. Para que
+PowerShell la reconozca, el comando **empieza por ese bloque** y el `#Requires -Version
+5.1` va **detras**: delante, `Get-Help` no veia la de ningun comando. Y ninguna linea del
+bloque puede empezar por punto y letra (`.php`, `._pth`): la toma por una palabra
+clave que no existe y descarta el bloque entero. Una prueba de `Documentacion.Tests.ps1`
+lo vigila en todos.
+
 ## Anadir un runtime nuevo
 
 El patron esta pensado para crecer (Java, Go, .NET, Git portable...):

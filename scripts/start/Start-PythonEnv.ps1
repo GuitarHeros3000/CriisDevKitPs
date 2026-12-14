@@ -1,10 +1,10 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PythonEnv.ps1 - Abre el shell de la version de Python mas reciente instalada.
 .PARAMETER Version
     Abre esa version concreta en vez de la mas reciente (ej: -Version 3.11).
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Version

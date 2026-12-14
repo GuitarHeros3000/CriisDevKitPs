@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Build-PaqueteAndroid.ps1 - Arma el zip de Android para repartir, con solo lo que hace falta.
@@ -34,6 +33,7 @@
 .EXAMPLE
     .\tools\Build-PaqueteAndroid.ps1
 #>
+#Requires -Version 5.1
 
 param([string]$Destino, [switch]$SinZip, [switch]$ConComentarios)
 

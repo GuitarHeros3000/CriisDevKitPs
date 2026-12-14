@@ -49,7 +49,7 @@ lo que propondra Intro en sus opciones, para no compilar el que no era.
      a  Android   la app, el telefono, firmar una APK     60-77
      p  PHP       el proyecto, pruebas, estilo, MariaDB   80-94
 
-     t  Todas las opciones          q  Salir
+     t  Todas las opciones     ?  Ayuda     q  Salir
 ```
 
 Una letra abre su grupo, y dentro Intro vuelve. **Un numero va directo a su opcion
@@ -60,6 +60,11 @@ que pasar por el grupo. Los numeros van seguidos dentro de cada grupo (Android d
 La `r` **repite la ultima opcion con las mismas respuestas**: compilar, mirar el
 registro, volver a compilar... sin contestar otra vez. Las pantallas la ofrecen en cuanto
 hay algo que repetir.
+
+**`?77` dice que hace una opcion sin ejecutarla** (tambien `? 77` o `77?`): la ayuda de
+su comando, como se escribe en una consola y lo que admite. Despues, escribir su numero
+la ejecuta. La `?` sola recuerda todo lo que se puede escribir. Es la misma ayuda que
+da `Get-Help` por consola (`Get-Help .\scripts\start\Start-AndroidApp.ps1 -Full`).
 
 Y si no sabes donde esta algo, **escribe lo que buscas**: `log`, `apk`, `proxy`,
 `xdebug`, `firmar apk`... Sin tildes ni mayusculas, y vale el principio de una palabra

@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpLog.ps1 - El registro (log) del proyecto PHP, en vivo, mientras
@@ -37,6 +36,7 @@
 .EXAMPLE
     .\Start-PhpLog.ps1 -Archivo C:\proyectos\tienda\storage\logs\worker.log
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

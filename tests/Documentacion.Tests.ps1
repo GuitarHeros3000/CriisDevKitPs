@@ -226,4 +226,20 @@ Describe "La documentacion no contradice al codigo" {
         if ($mal.Count -gt 0) { throw ("Cuenta de comandos desfasada:`n  " + ($mal -join "`n  ")) }
         $mal.Count | Should Be 0
     }
+
+    # Cada comando lleva su ayuda (.SYNOPSIS, .DESCRIPTION...), y Get-Help no veia
+    # NINGUNA: con "#Requires" en la primera linea, delante del bloque, PowerShell
+    # no lo toma por ayuda. Tampoco si una linea del bloque empieza por punto y
+    # letra (".php", "._pth"): la lee como una palabra clave que no existe y
+    # descarta el bloque entero. La ayuda del menu (?77) es esta misma.
+    It "todo comando tiene una ayuda que Get-Help sabe leer" {
+        $mal = @()
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts'), (Join-Path $KitRoot 'tools') -Filter *.ps1 -File -Recurse)) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$null)
+            $h = $ast.GetHelpContent()
+            if (-not $h -or -not "$($h.Synopsis)".Trim()) { $mal += $f.Name }
+            elseif ("$($ast.ScriptRequirements.RequiredPSVersion)" -ne '5.1') { $mal += "$($f.Name) (sin su #Requires -Version 5.1)" }
+        }
+        $mal -join ', ' | Should Be ''
+    }
 }

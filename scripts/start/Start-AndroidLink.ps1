@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidLink.ps1 - Abre un enlace (deep link) o lanza un intent en el
@@ -43,6 +42,7 @@
 .EXAMPLE
     .\Start-AndroidLink.ps1 -Accion com.empresa.app.SINCRONIZAR -Extras modo=total
 #>
+#Requires -Version 5.1
 
 param(
     [Parameter(Position = 0)]

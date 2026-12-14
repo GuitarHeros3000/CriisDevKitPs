@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-DotnetEnv.ps1 - Abre un shell con el SDK de .NET instalado por Setup-DotnetEnv.
@@ -7,6 +6,7 @@
 .EXAMPLE
     .\Start-DotnetEnv.ps1
 #>
+#Requires -Version 5.1
 
 param([string]$Version)
 

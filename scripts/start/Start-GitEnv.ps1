@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-GitEnv.ps1 - Abre un shell con el Git instalado por Setup-GitEnv.
@@ -11,6 +10,7 @@
 .EXAMPLE
     .\Start-GitEnv.ps1 -Bash
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Version,

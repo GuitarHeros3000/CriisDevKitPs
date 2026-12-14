@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Run-Tests.ps1 - Ejecuta las pruebas del kit con Pester.
@@ -31,6 +30,7 @@
 .EXAMPLE
     .\Run-Tests.ps1 -Paralelo
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Name,

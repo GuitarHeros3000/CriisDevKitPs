@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-MariaDB.ps1 - Instala MariaDB portable, sin admin y sin servicio, y deja
@@ -31,6 +30,7 @@
 .EXAMPLE
     .\Setup-MariaDB.ps1 -Quitar
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Version,

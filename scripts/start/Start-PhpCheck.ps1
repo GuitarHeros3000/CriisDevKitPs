@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpCheck.ps1 - Revisa que el PHP del kit tenga las extensiones que pide
@@ -28,6 +27,7 @@
 .EXAMPLE
     .\Start-PhpCheck.ps1 -Path C:\proyectos\mi-api -Audit -Outdated
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

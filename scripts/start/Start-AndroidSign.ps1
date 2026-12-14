@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidSign.ps1 - Firma una APK con un keystore (crea uno de pruebas si
@@ -34,6 +33,7 @@
 .EXAMPLE
     .\Start-AndroidSign.ps1
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Apk,

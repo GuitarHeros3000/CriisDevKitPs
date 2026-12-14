@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-PythonEnv.ps1 - Configura entorno Python sin permisos de administrador
@@ -30,6 +29,7 @@
 .EXAMPLE
     .\Setup-PythonEnv.ps1 -PythonVersion 3.12 -Force
 #>
+#Requires -Version 5.1
 
 param(
     [Parameter(Mandatory=$false)]

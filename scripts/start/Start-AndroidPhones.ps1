@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidPhones.ps1 - Ver, borrar o rehacer los telefonos virtuales del kit.
@@ -29,6 +28,7 @@
 .EXAMPLE
     .\Start-AndroidPhones.ps1 -Rehacer kit-api34 -Ram 2048
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Borrar,

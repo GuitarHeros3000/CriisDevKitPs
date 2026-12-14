@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidLog.ps1 - Lo que escribe tu app en el telefono, en directo y sin el resto de Android.
@@ -44,6 +43,7 @@
 .EXAMPLE
     .\Start-AndroidLog.ps1 -Etiqueta MiActivity -Archivo C:\temp\registro.txt
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

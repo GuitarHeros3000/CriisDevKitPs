@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidApkInfo.ps1 - Lo que es una APK, sin instalarla.
@@ -18,6 +17,7 @@
 .EXAMPLE
     .\Start-AndroidApkInfo.ps1
 #>
+#Requires -Version 5.1
 
 param(
     [Parameter(Position = 0)]

@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Use-VSCodeJava.ps1 - Que VS Code conozca los JDK del kit.
@@ -53,6 +52,7 @@
 .EXAMPLE
     .\Use-VSCodeJava.ps1 -Remove -Global
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Default,

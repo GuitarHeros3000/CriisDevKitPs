@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpScript.ps1 - Los scripts del composer.json de un proyecto PHP: los
@@ -25,6 +24,7 @@
 .EXAMPLE
     .\Start-PhpScript.ps1 -Path C:\proyectos\tienda test --filter=Factura
 #>
+#Requires -Version 5.1
 
 # Sin param() a proposito, como Start-PhpConsole: PowerShell acepta abreviaturas y
 # se quedaria un -v del script como -Version.

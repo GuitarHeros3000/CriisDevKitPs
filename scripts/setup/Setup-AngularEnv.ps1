@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Setup-AngularEnv.ps1 - Configura entorno Angular sin permisos de administrador
@@ -19,6 +18,7 @@
 .EXAMPLE
     .\Setup-AngularEnv.ps1 -AngularVersion 22 -NodeVersion 24.19.0
 #>
+#Requires -Version 5.1
 
 param(
     [Parameter(Mandatory=$false)]

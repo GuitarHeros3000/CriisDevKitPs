@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Clear-AndroidGradle.ps1 - Limpia la cache de Gradle cuando una compilacion se queda rara.
@@ -22,6 +21,7 @@
 .EXAMPLE
     .\Clear-AndroidGradle.ps1 -ConGradle
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Proyecto,

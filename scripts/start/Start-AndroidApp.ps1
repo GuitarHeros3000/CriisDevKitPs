@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-AndroidApp.ps1 - Compila una app de Android y la abre en el telefono virtual.
@@ -73,6 +72,7 @@
 .EXAMPLE
     .\Start-AndroidApp.ps1
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,

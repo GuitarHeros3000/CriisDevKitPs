@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Start-PhpDebug.ps1 - Deja listo depurar PHP paso a paso con Xdebug en VS Code.
@@ -18,6 +17,7 @@
 .EXAMPLE
     .\Start-PhpDebug.ps1 -Path C:\proyectos\mi-api
 #>
+#Requires -Version 5.1
 
 param(
     [string]$Path,
