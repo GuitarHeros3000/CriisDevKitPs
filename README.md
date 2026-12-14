@@ -27,7 +27,9 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 
 El kit tiene 66 comandos y nadie se los sabe de memoria. `Menu.bat` los reune por
 grupos, en una pantalla que ademas responde la pregunta con la que uno llega: **que hay
-instalado**. Debajo, en cuanto los hay, el **ultimo proyecto** de Android y el de PHP:
+instalado** (los runtimes, y tambien PHP, Android y MariaDB, con un "en marcha" si
+MariaDB lo esta: sigue aunque cierres la consola). Si no cabe en una linea, sigue en las
+de debajo. Debajo, en cuanto los hay, el **ultimo proyecto** de Android y el de PHP:
 lo que propondra Intro en sus opciones, para no compilar el que no era.
 
 ```

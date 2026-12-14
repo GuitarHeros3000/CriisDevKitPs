@@ -39,7 +39,9 @@ function Get-EstadoRuntimes {
     <#
         Devuelve una tabla clave -> version instalada (o $null). Se lee del
         disco en cada vuelta al menu, para que despues de instalar algo se vea
-        reflejado sin tener que salir y volver a entrar.
+        reflejado sin tener que salir y volver a entrar. Con PHP, Android y
+        MariaDB (Get-EstadoOtros), que no salen del catalogo: antes la pantalla
+        no decia si estaban.
     #>
     $estado = @{}
     foreach ($e in (Get-RuntimeCatalog)) {
@@ -47,7 +49,49 @@ function Get-EstadoRuntimes {
         if ($lineas.Count -eq 0) { $estado[$e.Clave] = $null; continue }
         $estado[$e.Clave] = ($lineas | Sort-Object) -join ', '
     }
+    $otros = Get-EstadoOtros
+    foreach ($k in $otros.Keys) { $estado[$k] = $otros[$k] }
     return $estado
+}
+
+function Get-EstadoOtros {
+    <#
+        Lo instalado de PHP (sus lineas), del SDK de Android (sus plataformas) y
+        de MariaDB (sus lineas, y si esta en marcha: sigue aunque se cierre la
+        consola, y aqui se ve). Solo lo que hay: php = '8.4', android = '34',
+        mariadb = '11.8 (en marcha)'.
+
+        Sin cargar sus librerias: solo sus bases, que dicen donde viven (como
+        Get-UltimosProyectos). Lo de MariaDB, por Get-Process y la carpeta del
+        programa, y no por CIM (Get-KitMariaDbEnMarcha): CIM tarda mas de un
+        segundo, y esto se pinta en cada vuelta. -Php, -Sdk y -MariaDb, para las
+        pruebas.
+    #>
+    param([string]$Php, [string]$Sdk, [string]$MariaDb)
+    . (Join-Path $DevKitRoot 'lib\android\Base.ps1')
+    . (Join-Path $DevKitRoot 'lib\php\Base.ps1')
+    if (-not $Php) { $Php = $PhpRoot }
+    if (-not $Sdk) { $Sdk = $AndroidSdk }
+    if (-not $MariaDb) { $MariaDb = $MariaDbRoot }
+    $porVersion = { try { [version]($_ -replace '^(\d+)$', '$1.0') } catch { [version]'0.0' } }
+
+    $r = @{}
+    $p = @(Get-ChildItem -LiteralPath $Php -Directory -Filter 'php-*' -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'php.exe') } | ForEach-Object { $_.Name -replace '^php-', '' })
+    if ($p.Count) { $r['php'] = (@($p | Sort-Object $porVersion) -join ', ') }
+
+    if (Test-Path -LiteralPath (Join-Path $Sdk 'platform-tools')) {
+        $a = @(Get-ChildItem -LiteralPath (Join-Path $Sdk 'platforms') -Directory -Filter 'android-*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name -replace '^android-', '' })
+        $r['android'] = if ($a.Count) { (@($a | Sort-Object $porVersion) -join ', ') } else { 'sdk' }
+    }
+
+    $m = @(Get-ChildItem -LiteralPath $MariaDb -Directory -Filter 'mariadb-*' -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\mariadbd.exe') } | ForEach-Object { $_.Name -replace '^mariadb-', '' })
+    if ($m.Count) {
+        $enMarcha = @(Get-Process -Name mariadbd -ErrorAction SilentlyContinue | Where-Object { "$($_.Path)".StartsWith($MariaDb.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+        $r['mariadb'] = (@($m | Sort-Object $porVersion) -join ', ') + $(if ($enMarcha) { ' (en marcha)' })
+    }
+    return $r
 }
 
 # --------------------------------------------------------------------------
@@ -478,6 +522,31 @@ function Get-UltimosProyectos {
     }
 }
 
+function Get-MenuLineasInstalado {
+    <#
+        Lo instalado, en las lineas que haga falta para no pasar de -Ancho
+        columnas: las de debajo, alineadas con la primera. En una sola, con los
+        nueve runtimes, PHP, Android y MariaDB, eran unas 150 columnas, y la
+        consola la partia a mitad de palabra. Un nombre no se parte nunca.
+    #>
+    param($Estado, [int]$Ancho = 66)
+    $puestos = @($Estado.Keys | Where-Object { $Estado[$_] } | Sort-Object)
+    if ($puestos.Count -eq 0) { return @(New-MenuLinea '   Instalado: nada todavia' 'DarkGray') }
+    $pre = '   Instalado: '
+    $l = @(); $linea = @()
+    foreach ($k in $puestos) {
+        $t = "$k $($Estado[$k])"
+        $largo = $pre.Length + (@($linea + $t) -join '   ').Length
+        if ($linea.Count -and $largo -gt $Ancho) {
+            $l += New-MenuLinea $(if ($l.Count) { ' ' * $pre.Length } else { $pre }) 'DarkGray' ($linea -join '   ') 'Green'
+            $linea = @()
+        }
+        $linea += $t
+    }
+    $l += New-MenuLinea $(if ($l.Count) { ' ' * $pre.Length } else { $pre }) 'DarkGray' ($linea -join '   ') 'Green'
+    return $l
+}
+
 function Get-MenuLineaProyectos {
     <#
         La linea de los ultimos proyectos, debajo de lo instalado: el nombre de
@@ -523,10 +592,8 @@ function Get-PantallaMenu {
     # Lo instalado, arriba del todo: es la pregunta con la que uno llega. Y
     # debajo, los proyectos de la ultima vez: lo que usara Intro en la 60 o en
     # las de PHP, para no compilar el que no era.
-    $puestos = @($Estado.Keys | Where-Object { $Estado[$_] } | Sort-Object)
     $l += New-MenuLinea ''
-    if ($puestos.Count -eq 0) { $l += New-MenuLinea '   Instalado: nada todavia' 'DarkGray' }
-    else { $l += New-MenuLinea '   Instalado: ' 'DarkGray' (($puestos | ForEach-Object { "$_ $($Estado[$_])" }) -join '   ') 'Green' }
+    $l += @(Get-MenuLineasInstalado -Estado $Estado)
     $l += @(Get-MenuLineaProyectos -Proyectos $Proyectos)
 
     # El arranque guiado, antes que nada: en un equipo nuevo es lo unico que

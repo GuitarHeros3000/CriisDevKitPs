@@ -160,6 +160,9 @@ function Get-KitMariaDbEnMarcha {
     #>
     param([string]$Datos = (Join-Path $KitDatosDir 'mariadb-datos'))
     $ini = Join-Path $Datos 'my.ini'
+    # La linea de un proceso solo la da CIM, que tarda mas de un segundo: se
+    # pregunta solo si hay algun mariadbd (Get-Process, unos 70 ms).
+    if (-not (Get-Process -Name mariadbd -ErrorAction SilentlyContinue)) { return @() }
     return @(Get-CimInstance -ClassName Win32_Process -Filter "Name='mariadbd.exe'" -ErrorAction SilentlyContinue |
         Where-Object { "$($_.CommandLine)".IndexOf($ini, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
         ForEach-Object { [int]$_.ProcessId })
