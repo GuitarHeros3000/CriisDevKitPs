@@ -6,6 +6,19 @@
     Parte de lib\Android.ps1, que es quien la carga (ver alli el orden).
 #>
 
+function Get-AndroidAppsDelUsuario {
+    <#
+        Las apps instaladas en el telefono que no son del sistema (pm list
+        packages -3), por orden: para elegir una de una lista sin escribir su
+        paquete (menu, 69, 76 y 77). -Salida, la de pm, para las pruebas.
+    #>
+    param([string]$Adb, [string]$Serie, [AllowEmptyString()][string]$Salida)
+    if (-not $PSBoundParameters.ContainsKey('Salida')) {
+        $Salida = [string](Invoke-NativeCommand -FilePath $Adb -Arguments @('-s', $Serie, 'shell', 'pm', 'list', 'packages', '-3') -Quiet).Output
+    }
+    return @("$Salida" -split "`r?`n" | ForEach-Object { if ($_.Trim() -match '^package:(\S+)$') { $Matches[1] } } | Sort-Object -Unique)
+}
+
 function Get-AndroidCarpetaTraidos {
     <#
         Donde deja lo que trae del telefono (Start-AndroidPull, 70) si no se le

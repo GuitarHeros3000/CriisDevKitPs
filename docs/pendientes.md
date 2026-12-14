@@ -177,6 +177,10 @@ falta:
   arranque y sigue con la opcion. Cubierto por pruebas con mutacion (la comprobacion
   con `ADB_MDNS=0`, el orden, la n y un emulador que no abre), pero aqui no hay SDK:
   falta verlo de verdad, y que no salte el aviso del cortafuegos.
+- **Elegir la app de una lista (69, 76 y 77, con `l`).** Cubierto por pruebas con mutacion
+  con un telefono fingido (`pm list packages -3`, el numero, sin telefono, sin apps), pero
+  no se ha visto con uno de verdad: falta comprobar en el emulador y en un movil que la
+  lista trae las apps instaladas y no las del sistema.
 - **Traer la base de datos de la app (70).** `/data/data/<paquete>/databases/app.db` con
   `run-as`: probado contra un adb de mentira que se porta como el telefono (byte a byte,
   `-wal` y `-shm`, rutas con espacios), pero no con un telefono de verdad: falta ver en el
