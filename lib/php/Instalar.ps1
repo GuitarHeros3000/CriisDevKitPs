@@ -82,6 +82,68 @@ function Get-ComposerRelease {
     return [PSCustomObject]@{ Version = $c.Version; Url = $c.Url; Sha256 = $sha }
 }
 
+function Get-ComposerVersion {
+    <# La version del composer.phar de un PHP del kit (-PhpPath, su carpeta), preguntandole a el; $null si no esta o no contesta. #>
+    param([Parameter(Mandatory=$true)][string]$PhpPath)
+    $phar = Join-Path $PhpPath 'composer.phar'
+    if (-not (Test-Path -LiteralPath $phar)) { return $null }
+    $cv = [string](Invoke-NativeCommand -FilePath (Join-Path $PhpPath 'php.exe') -Arguments @($phar, '--version', '--no-ansi') -Quiet).Output
+    $m = [regex]::Match($cv, '(?i)Composer(?:\s+version)?\s+(\d[^\s,]*)')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $null
+}
+
+function Copy-PhpLoTuyo {
+    <#
+        Al actualizar un PHP a su ultimo parche (Setup-PhpEnv -Actualizar), lo que
+        hay que llevar del de antes (-De) al nuevo (-A): su php.ini (Xdebug, las
+        extensiones, tus cambios), la DLL de Xdebug, Composer y el bundle de CA
+        (con la de la empresa). Con -Force se reinstala desde cero y todo eso se
+        perdia. Las rutas del php.ini son las de la carpeta del PHP, que no
+        cambia de nombre (Switch-PhpCarpeta). Devuelve lo que copio.
+    #>
+    param([Parameter(Mandatory=$true)][string]$De, [Parameter(Mandatory=$true)][string]$A)
+    $copiados = @()
+    $lista = @('php.ini', 'composer.phar', 'composer.bat', 'extras\ssl\cacert.pem') +
+             @(Get-ChildItem -LiteralPath (Join-Path $De 'ext') -Filter 'php_xdebug*.dll' -File -ErrorAction SilentlyContinue | ForEach-Object { "ext\$($_.Name)" })
+    foreach ($r in $lista) {
+        $origen = Join-Path $De $r
+        if (-not (Test-Path -LiteralPath $origen)) { continue }
+        $destino = Join-Path $A $r
+        New-Item -ItemType Directory -Path (Split-Path -Parent $destino) -Force | Out-Null
+        Copy-Item -LiteralPath $origen -Destination $destino -Force
+        $copiados += $r
+    }
+    return $copiados
+}
+
+function Switch-PhpCarpeta {
+    <#
+        Pone la carpeta -Nueva en el sitio de -Destino (la del PHP de antes): la
+        vieja se aparta, la nueva toma su nombre y la vieja se borra. Si algo usa
+        el PHP de antes (el servidor, una consola en esa carpeta), no se deja
+        apartar: se borra la nueva y el de antes se queda entero. Devuelve si se
+        cambio.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Destino, [Parameter(Mandatory=$true)][string]$Nueva)
+    $vieja = "$Destino.viejo"
+    if (Test-Path -LiteralPath $vieja) { Remove-Item -LiteralPath $vieja -Recurse -Force -ErrorAction SilentlyContinue }
+    try { Rename-Item -LiteralPath $Destino -NewName (Split-Path -Leaf $vieja) -ErrorAction Stop }
+    catch {
+        Remove-Item -LiteralPath $Nueva -Recurse -Force -ErrorAction SilentlyContinue
+        return $false
+    }
+    try { Rename-Item -LiteralPath $Nueva -NewName (Split-Path -Leaf $Destino) -ErrorAction Stop }
+    catch {
+        # Nunca sin PHP: el de antes vuelve a su sitio.
+        Rename-Item -LiteralPath $vieja -NewName (Split-Path -Leaf $Destino) -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $Nueva -Recurse -Force -ErrorAction SilentlyContinue
+        return $false
+    }
+    Remove-Item -LiteralPath $vieja -Recurse -Force -ErrorAction SilentlyContinue
+    return $true
+}
+
 function Set-PhpIniDirective {
     <#
         Pone una directiva en el texto de un php.ini: si ya esta se reescribe esa

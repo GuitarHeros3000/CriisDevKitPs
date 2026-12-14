@@ -97,9 +97,8 @@ function Test-PhpInstall {
 
         $phar = Join-Path $p.FullName 'composer.phar'
         if (Test-Path -LiteralPath $phar) {
-            $cv = [string](Invoke-NativeCommand -FilePath $exe -Arguments @($phar, '--version', '--no-ansi') -Quiet).Output
-            $m = [regex]::Match($cv, '(?i)Composer(?:\s+version)?\s+([\d][^\s,]*)')
-            Write-Check "  Composer" $(if ($m.Success) { $m.Groups[1].Value } else { 'presente' }) 'ok'
+            $cv = Get-ComposerVersion -PhpPath $p.FullName
+            Write-Check "  Composer" $(if ($cv) { $cv } else { 'presente' }) 'ok'
         }
         else { Write-Check "  Composer" "no esta (se baja con Setup-PhpEnv)" 'warn' }
     }

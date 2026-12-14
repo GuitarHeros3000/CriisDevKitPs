@@ -134,4 +134,78 @@ Describe "Update-Env -Apply" {
         $txt | Should Match 'pausePrevio'
         $txt | Should Match 'finally'
     }
+
+    # PHP y su Composer se actualizan con la misma orden: una vez basta.
+    It "una orden que ya se ejecuto no se repite (y cuenta como la primera)" {
+        $txt = Get-Content -LiteralPath (Resolve-KitScript -Nombre "Update-Env.ps1") -Raw
+        $txt | Should Match '(?s)if \(\$hechos\.ContainsKey\(\$f\.Comando\)\) \{\s*if \(\$hechos\[\$f\.Comando\]\) \{ \$hechas\+\+ \} else \{ \$fallidas \+= \$f \}\s*continue'
+        $txt | Should Match '& \$f\.Bat @\(\$f\.Argumentos\)\r?\n\s*\$hechos\[\$f\.Comando\] = \(\$LASTEXITCODE -eq 0\)'
+    }
+}
+
+Describe "Update-Env: PHP, Composer y MariaDB" {
+
+    . (Join-Path $KitRoot "lib\Php.ps1")
+    . ([scriptblock]::Create((Get-TextoDeFunciones -Script "Update-Env.ps1" -Nombres @('Test-PhpUpdates', 'Test-MariaDbUpdates'))))
+    Mock Write-Host { }
+
+    Context "PHP 8.4 con su Composer, y PHP 8.3 sin el" {
+        Mock Get-InstalledPhp { @([PSCustomObject]@{ Name = 'php-8.4'; FullName = 'C:\w\Php\php-8.4' }, [PSCustomObject]@{ Name = 'php-8.3'; FullName = 'C:\w\Php\php-8.3' }) }
+        Mock Test-Path { $true } -ParameterFilter { "$LiteralPath" -eq 'C:\w\Php\php-8.4\composer.phar' }
+        Mock Get-PhpFullVersion { if ($Php.Name -eq 'php-8.4') { '8.4.28' } else { '8.3.30' } }
+        Mock Get-PhpRelease { [PSCustomObject]@{ Version = $(if ($Linea -eq '8.4') { '8.4.30' } else { '8.3.30' }) } }
+        Mock Get-ComposerRelease { [PSCustomObject]@{ Version = '2.11.3' } }
+        Mock Get-ComposerVersion { if ($PhpPath -eq 'C:\w\Php\php-8.4') { '2.11.1' } else { $null } }
+
+        It "cada PHP contra el ultimo parche de su linea, y su Composer; los dos con -Actualizar (que conserva el php.ini)" {
+            Reset-Filas
+            Test-PhpUpdates
+            ($script:Filas | ForEach-Object { "$($_.Que)=$($_.Instalado)>$($_.Disponible):$($_.Estado)" }) -join ' | ' |
+                Should Be 'PHP 8.4=8.4.28>8.4.30:actualizable | Composer (PHP 8.4)=2.11.1>2.11.3:actualizable | PHP 8.3=8.3.30>8.3.30:al dia'
+            @($script:Filas | Where-Object { $_.Comando -notmatch '^\.\\bin\\setup\\Setup-PhpEnv\.bat -PhpVersion 8\.[34] -Actualizar$' }).Count | Should Be 0
+            (Split-Path -Leaf $script:Filas[0].Bat) | Should Be 'Setup-PhpEnv.bat'
+        }
+    }
+
+    Context "sin red" {
+        Mock Get-InstalledPhp { @([PSCustomObject]@{ Name = 'php-8.4'; FullName = 'C:\w\Php\php-8.4' }) }
+        Mock Get-PhpFullVersion { '8.4.28' }
+        Mock Get-PhpRelease { $null }
+        Mock Get-ComposerVersion { $null }
+        It "desconocido, y no se aplicaria" {
+            Reset-Filas
+            Test-PhpUpdates
+            "$($script:Filas[0].Estado)|$script:SinRed" | Should Be 'desconocido|True'
+        }
+    }
+
+    Context "MariaDB" {
+        Mock Get-MariaDbInstaladas { @([PSCustomObject]@{ Name = 'mariadb-11.8'; FullName = 'C:\w\MariaDB\mariadb-11.8' }) }
+        Mock Get-MariaDbVersionDe { '11.8.10' }
+        Mock Invoke-JsonApi { [PSCustomObject]@{ releases = 'x' } } -ParameterFilter { $Uri -eq "$($MariaDbApi)11.8/latest/" }
+        Mock Get-MariaDbZip { [PSCustomObject]@{ Version = '11.8.11' } }
+        It "contra el ultimo parche de su linea; con -Force (la para si hace falta; tus bases no se tocan)" {
+            Reset-Filas
+            Test-MariaDbUpdates
+            $f = $script:Filas[0]
+            "$($f.Que)=$($f.Instalado)>$($f.Disponible):$($f.Estado)|$($f.Comando)" | Should Be 'MariaDB 11.8=11.8.10>11.8.11:actualizable|.\bin\setup\Setup-MariaDB.bat -Version 11.8 -Force'
+        }
+    }
+
+    Context "sin nada instalado" {
+        Mock Get-InstalledPhp { @() }
+        Mock Get-MariaDbInstaladas { @() }
+        It "ni filas ni consultas" {
+            Reset-Filas
+            Test-PhpUpdates; Test-MariaDbUpdates
+            $script:Filas.Count | Should Be 0
+        }
+    }
+
+    It "Update-Env los mira (y -Runtime admite Php y MariaDB)" {
+        $txt = Get-Content -LiteralPath (Resolve-KitScript -Nombre "Update-Env.ps1") -Raw
+        $txt | Should Match "Test-RuntimeSelected -Name 'Php'\s+-Selected \`$Runtime\) \{ Test-PhpUpdates \}"
+        $txt | Should Match "Test-RuntimeSelected -Name 'MariaDB' -Selected \`$Runtime\) \{ Test-MariaDbUpdates \}"
+        $txt | Should Match "ValidateSet\([^)]*'Php', 'MariaDB'\)"
+    }
 }

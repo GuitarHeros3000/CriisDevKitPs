@@ -293,6 +293,13 @@ Probado con instalaciones de mentira (con mutacion); falta con dos PHP de verdad
 - Que una instalacion de PHP anterior al marcador de origen (sin `.criisdevkit-origen`)
   saca bien su version completa preguntandole a php.
 
+Y **actualizar PHP sin perder el `php.ini`** (`Setup-PhpEnv -Actualizar`, lo que propone
+`Update-Env`): cubierto por pruebas con mutacion (que lleva, cambiar las carpetas, y que
+con el de antes en uso no cambia nada), y `Update-Env` comprobado contra windows.php.net,
+getcomposer.org y mariadb.org de verdad (lee bien las versiones y propone `-Actualizar`).
+Falta aplicarlo de verdad cuando salga un parche nuevo de PHP: que el nuevo arranca con
+el `php.ini` de antes, Xdebug sigue (la 85 no hace falta) y Composer queda al dia.
+
 ### 13. Abrir un enlace en la app (opcion 67)
 
 El paso por Windows se probo con un .exe de verdad y el shell del telefono con un

@@ -17,6 +17,11 @@
     ultimo parche por el indice.
 .PARAMETER Force
     Reinstala aunque ya este esa linea (borra la carpeta: se pierde lo que hubiera).
+.PARAMETER Actualizar
+    Pone esa linea en su ultimo parche (8.4.28 -> 8.4.30) y Composer en el
+    ultimo, CONSERVANDO tu php.ini (Xdebug, las extensiones, tus cambios), la DLL
+    de Xdebug y la CA. El nuevo se prepara aparte y solo cambia por el de antes
+    al final: si algo falla, el de antes sigue. Es lo que usa Update-Env.
 .PARAMETER WhatIf
     Dice que haria, sin tocar nada (resuelve la version por red, solo lectura).
 .PARAMETER Quitar
@@ -27,12 +32,15 @@
     .\Setup-PhpEnv.ps1
 .EXAMPLE
     .\Setup-PhpEnv.ps1 -PhpVersion 8.3
+.EXAMPLE
+    .\Setup-PhpEnv.ps1 -PhpVersion 8.4 -Actualizar
 #>
 #Requires -Version 5.1
 
 param(
     [string]$PhpVersion,
     [switch]$Force,
+    [switch]$Actualizar,
     [switch]$WhatIf,
     [switch]$Quitar,
     [switch]$SinResumen
@@ -90,7 +98,8 @@ if ($WhatIf) {
     Write-Host ("  [descarga] {0}" -f $rel.Url) -ForegroundColor DarkGray
     Write-Host ("  [sha-256]  {0}" -f $rel.Sha256) -ForegroundColor DarkGray
     Write-Host ("  [carpeta]  {0}" -f $destino)
-    if ((Test-Path $phpExe) -and -not $Force) { Write-Host "             ya hay un PHP $linea; sin -Force no se tocaria" -ForegroundColor Yellow }
+    if ((Test-Path $phpExe) -and $Actualizar) { Write-Host "             ya hay un PHP $($linea): se cambiaria por este conservando su php.ini, Xdebug y la CA" -ForegroundColor Yellow }
+    elseif ((Test-Path $phpExe) -and -not $Force) { Write-Host "             ya hay un PHP $linea; sin -Force (o -Actualizar) no se tocaria" -ForegroundColor Yellow }
     Write-Host ("  [CA]       openssl.cafile y curl.cainfo -> extras\ssl\cacert.pem (+ CA de la empresa si la hay)")
     Write-Host ("  [shell]    php$($linea -replace '\.', '')-shell.bat")
     Write-Host ""
@@ -101,6 +110,23 @@ if ($WhatIf) {
 # --------------------------------------------------------------------------
 # PHP
 # --------------------------------------------------------------------------
+function Expand-PhpBuild {
+    <# Baja el zip de la build elegida ($rel), lo comprueba y lo deja en -En con sus marcadores. Devuelve si pudo. #>
+    param([Parameter(Mandatory=$true)][string]$En)
+    New-Item -ItemType Directory -Path $PhpRoot -Force | Out-Null
+    $zip = Join-Path $PhpRoot $rel.FileName
+    Write-Log "Descargando PHP $($rel.Version)..."
+    if (-not (Invoke-Download -Uri $rel.Url -OutFile $zip -Sha256 $rel.Sha256 -Description "PHP $($rel.Version) (windows.php.net)")) { return $false }
+    Write-Log "Extrayendo..."
+    try { Expand-ZipArchive -Path $zip -Destino $En }
+    catch { Write-Log "No se pudo extraer: $($_.Exception.Message)" "ERROR"; return $false }
+    finally { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
+    if (-not (Test-Path -LiteralPath (Join-Path $En 'php.exe'))) { Write-Log "Tras extraer no hay php.exe en $En." "ERROR"; return $false }
+    Set-Content -LiteralPath (Join-Path $En $ShaMarker) -Value $rel.Sha256 -Encoding ASCII
+    Set-Content -LiteralPath (Join-Path $En $OrigenMarker) -Value "windows.php.net $($rel.FileName)" -Encoding ASCII
+    return $true
+}
+
 if (Test-Path -LiteralPath $phpExe) {
     $v = (Invoke-NativeCommand -FilePath $phpExe -Arguments @('-r', 'echo PHP_VERSION;') -Quiet).Output.Trim()
     if ($Force) {
@@ -108,24 +134,28 @@ if (Test-Path -LiteralPath $phpExe) {
         Remove-Item -LiteralPath $destino -Recurse -Force
     }
     elseif ($v -eq $rel.Version) { Write-Log "PHP $v ya esta instalado y al dia." "SUCCESS" }
+    elseif ($Actualizar) {
+        # El nuevo, aparte; lo tuyo del de antes, dentro; y solo al final se
+        # cambian. Si la descarga falla, o algo usa el de antes, este sigue.
+        Write-Log "Actualizando PHP $v a $($rel.Version), con tu php.ini, Xdebug y la CA..."
+        $nueva = "$destino.nuevo"
+        if (Test-Path -LiteralPath $nueva) { Remove-Item -LiteralPath $nueva -Recurse -Force }
+        if (-not (Expand-PhpBuild -En $nueva)) { Remove-Item -LiteralPath $nueva -Recurse -Force -ErrorAction SilentlyContinue; exit 1 }
+        $llevados = @(Copy-PhpLoTuyo -De $destino -A $nueva)
+        if (-not (Switch-PhpCarpeta -Destino $destino -Nueva $nueva)) {
+            Write-Log "Algo esta usando el PHP de antes (el servidor, una consola en $carpeta, VS Code...): cierralo y repite. No se ha cambiado nada." "ERROR"
+            exit 1
+        }
+        Write-Log "PHP $($rel.Version) en $destino. Del de antes se quedan: $($llevados -join ', ')." "SUCCESS"
+    }
     else {
         Write-Log "Ya hay PHP $v en $carpeta (disponible: $($rel.Version))." "WARN"
-        Write-Log "  Para actualizarlo:  .\bin\setup\Setup-PhpEnv.bat -PhpVersion $linea -Force" "WARN"
+        Write-Log "  Para actualizarlo (conserva tu php.ini y Xdebug):  .\bin\setup\Setup-PhpEnv.bat -PhpVersion $linea -Actualizar" "WARN"
     }
 }
 
 if (-not (Test-Path -LiteralPath $phpExe)) {
-    New-Item -ItemType Directory -Path $PhpRoot -Force | Out-Null
-    $zip = Join-Path $PhpRoot $rel.FileName
-    Write-Log "Descargando PHP $($rel.Version)..."
-    if (-not (Invoke-Download -Uri $rel.Url -OutFile $zip -Sha256 $rel.Sha256 -Description "PHP $($rel.Version) (windows.php.net)")) { exit 1 }
-    Write-Log "Extrayendo..."
-    try { Expand-ZipArchive -Path $zip -Destino $destino }
-    catch { Write-Log "No se pudo extraer: $($_.Exception.Message)" "ERROR"; exit 1 }
-    finally { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
-    if (-not (Test-Path -LiteralPath $phpExe)) { Write-Log "Tras extraer no hay php.exe en $destino." "ERROR"; exit 1 }
-    Set-Content -LiteralPath (Join-Path $destino $ShaMarker) -Value $rel.Sha256 -Encoding ASCII
-    Set-Content -LiteralPath (Join-Path $destino $OrigenMarker) -Value "windows.php.net $($rel.FileName)" -Encoding ASCII
+    if (-not (Expand-PhpBuild -En $destino)) { exit 1 }
     Write-Log "PHP instalado en $destino (SHA-256 comprobado)." "SUCCESS"
 }
 
@@ -188,9 +218,19 @@ else {
 # Composer
 # --------------------------------------------------------------------------
 $phar = Join-Path $destino 'composer.phar'
-if (-not (Test-Path -LiteralPath $phar) -or $Force) {
-    Write-Log "Buscando Composer..."
+# Con -Actualizar, el ultimo si el que hay es de antes (Invoke-Download lo baja
+# a un .part y solo lo cambia entero y comprobado).
+$comp = $null
+$composerViejo = $false
+if ($Actualizar -and (Test-Path -LiteralPath $phar)) {
     $comp = Get-ComposerRelease
+    $tiene = Get-ComposerVersion -PhpPath $destino
+    if ($comp -and $tiene -ne $comp.Version) { $composerViejo = $true; Write-Log "Composer $tiene; hay uno nuevo ($($comp.Version))." }
+    elseif ($comp) { Write-Log "Composer $tiene ya esta al dia." "SUCCESS" }
+}
+if (-not (Test-Path -LiteralPath $phar) -or $Force -or $composerViejo) {
+    Write-Log "Buscando Composer..."
+    if (-not $comp) { $comp = Get-ComposerRelease }
     if ($comp) {
         Write-Log "  Composer $($comp.Version); descargando..."
         if (Invoke-Download -Uri $comp.Url -OutFile $phar -Sha256 $comp.Sha256 -Description "Composer $($comp.Version)") {
