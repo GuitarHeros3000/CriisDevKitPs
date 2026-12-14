@@ -45,7 +45,9 @@ La carpeta del proyecto es la que tiene `gradlew.bat`. Con eso, el kit:
    avisos (deprecaciones de API, de Kotlin o de Gradle), al terminar los resume
    -cuantos y cuales- para que no se pierdan entre la salida.
 4. **Abre la app en el telefono**: lo arranca, o usa el que ya este abierto, la
-   instala y la abre.
+   instala y la abre. Instala siempre la de **depuracion** que compilo Gradle
+   (`apk\debug\`, o `apk\<sabor>\debug\`), aunque haya una release mas reciente: tras
+   firmar una release (73) y volver a la 60 sin cambios, antes instalaba la firmada.
 
 Las siguientes veces la carpeta ya sale por defecto: **Intro**, y en menos de un
 minuto la version nueva esta abierta en el telefono, que se queda abierto entre una

@@ -66,15 +66,25 @@ function Sync-AndroidCorpCa {
 
 function Get-AndroidBuiltApk {
     <#
-        La APK de depuracion mas reciente de un modulo, o $null. La mas
-        reciente y no "la de despues de compilar": si nada cambio, Gradle no la
-        reescribe, y sigue siendo la buena. Con -Filtro, solo las que encajan
+        La APK compilada mas reciente de un modulo, o $null. La mas reciente y
+        no "la de despues de compilar": si nada cambio, Gradle no la reescribe,
+        y sigue siendo la buena. Con -Filtro, solo las que encajan
         (*-unsigned.apk: las de release sin firmar).
+
+        Con -Tipo (debug o release), solo la que compilo Gradle de ese tipo: la
+        de su carpeta (apk\debug\, o apk\<sabor>\debug\ con product flavors) o,
+        en los proyectos de AGP 2 (todas en apk\), la que lo lleva en el nombre
+        (app-debug.apk). Nunca la que firmo el kit despues (-signed.apk). Paso:
+        tras firmar la release (73) y volver a la 60 sin cambios, la mas
+        reciente era la firmada, y la 60 instalaba la release en vez de la de
+        depuracion.
     #>
-    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Modulo, [string]$Filtro = '*.apk')
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Modulo, [string]$Filtro = '*.apk', [ValidateSet('', 'debug', 'release')][string]$Tipo = '')
     $base = if ($Modulo) { Join-Path $Proyecto $Modulo } else { $Proyecto }
     return @(Get-ChildItem -LiteralPath (Join-Path $base 'build\outputs\apk') -Recurse -Filter $Filtro -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -notmatch '\\androidTest\\' } | Sort-Object LastWriteTime -Descending)[0]
+        Where-Object { $_.FullName -notmatch '\\androidTest\\' } |
+        Where-Object { -not $Tipo -or (($_.Directory.Name -eq $Tipo -or $_.BaseName -match "-$Tipo(-|$)") -and $_.BaseName -notmatch '-signed$') } |
+        Sort-Object LastWriteTime -Descending)[0]
 }
 
 function Test-AndroidApkRuta {
@@ -171,16 +181,17 @@ function Get-AndroidApkDelProyecto {
         La APK compilada mas reciente de la app de un proyecto (sin -Path, el
         ultimo de Start-AndroidApp), o $null si aun no hay. Con -SinFirmar, la
         mas reciente de las que salen sin firmar (la release, "...-unsigned.apk"):
-        la que se firma con Start-AndroidSign. Es lo que proponen, sin tener
+        la que se firma con Start-AndroidSign. Con -Tipo, la de ese tipo que
+        compilo Gradle (ver Get-AndroidBuiltApk). Es lo que proponen, sin tener
         que escribir la ruta, inspeccionar una APK (72) y firmarla (73).
         Necesita lib\Project.ps1 cargado.
     #>
-    param([string]$Path, [switch]$SinFirmar)
+    param([string]$Path, [switch]$SinFirmar, [ValidateSet('', 'debug', 'release')][string]$Tipo = '')
     if (-not $Path) { $Path = Get-AndroidLastProject }
     if (-not $Path) { return $null }
     $info = Get-AndroidProjectInfo -Ruta $Path
     if (-not $info) { return $null }
-    return (Get-AndroidBuiltApk -Proyecto $Path -Modulo (Split-Path -Parent $info.Fuente) -Filtro $(if ($SinFirmar) { '*-unsigned.apk' } else { '*.apk' }))
+    return (Get-AndroidBuiltApk -Proyecto $Path -Modulo (Split-Path -Parent $info.Fuente) -Tipo $Tipo -Filtro $(if ($SinFirmar) { '*-unsigned.apk' } else { '*.apk' }))
 }
 
 function Get-AndroidPaqueteDelProyecto {
@@ -190,9 +201,14 @@ function Get-AndroidPaqueteDelProyecto {
         -Path, el ultimo proyecto de Start-AndroidApp. Lo usan ver el registro
         (63), abrir un enlace (67), el idioma de los ajustes (68) y quitar la app
         (69). Necesita lib\Project.ps1 cargado.
+
+        De la de depuracion, que es la que instala la 60: con applicationIdSuffix
+        (".debug") la release se llama distinto, y la firmada (73) solia ser la
+        mas reciente. Sin una de depuracion, de la que haya.
     #>
     param([string]$Path, [string]$Sdk = $AndroidSdk)
-    $apk = Get-AndroidApkDelProyecto -Path $Path
+    $apk = Get-AndroidApkDelProyecto -Path $Path -Tipo debug
+    if (-not $apk) { $apk = Get-AndroidApkDelProyecto -Path $Path }
     if (-not $apk) { return $null }
     $datos = Get-AndroidApkInfo -Apk $apk.FullName -Sdk $Sdk
     if ($datos) { return $datos.Paquete }

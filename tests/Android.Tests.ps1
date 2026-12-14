@@ -1181,6 +1181,40 @@ Describe "Start-AndroidApp: que falta y donde quedo la app" {
         (Get-AndroidBuiltApk -Proyecto (Join-Path $RaizTmp 'proy-rel') -Modulo 'app').Name | Should Be 'app-release-unsigned.apk'
     }
 
+    # Paso: tras firmar la release (73) y volver a la 60 sin cambios, Gradle no
+    # reescribe la de depuracion, la mas reciente era la firmada y la 60 la
+    # instalaba en vez de la de depuracion.
+    It "con -Tipo, la que compilo Gradle de ese tipo aunque haya otra mas nueva, y nunca la firmada por el kit" {
+        $mod = Join-Path $RaizTmp 'proy-tipo\app\build\outputs\apk'
+        $hace = @{ 'debug\app-debug.apk' = -30; 'release\app-release-unsigned.apk' = -10; 'release\app-release-signed.apk' = -9 }
+        foreach ($f in $hace.Keys) {
+            New-Item -ItemType Directory -Path (Split-Path (Join-Path $mod $f)) -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $mod $f), 'x'); (Get-Item (Join-Path $mod $f)).LastWriteTime = (Get-Date).AddMinutes($hace[$f])
+        }
+        $p = Join-Path $RaizTmp 'proy-tipo'
+        "$((Get-AndroidBuiltApk -Proyecto $p -Modulo 'app' -Tipo debug).Name)|$((Get-AndroidBuiltApk -Proyecto $p -Modulo 'app' -Tipo release).Name)|$((Get-AndroidBuiltApk -Proyecto $p -Modulo 'app').Name)" |
+            Should Be 'app-debug.apk|app-release-unsigned.apk|app-release-signed.apk'
+    }
+
+    It "con -Tipo, tambien con sabores (apk\<sabor>\debug, aunque su nombre sea otro) y en los proyectos de AGP 2 (todas en apk\, por el nombre)" {
+        $sab = Join-Path $RaizTmp 'proy-sabor\app\build\outputs\apk'
+        # Un nombre propio (outputFileName en el build.gradle): se reconoce por su carpeta.
+        foreach ($f in 'dev\debug\tienda-1.2.apk', 'dev\release\app-dev-release-unsigned.apk') { New-Item -ItemType Directory -Path (Split-Path (Join-Path $sab $f)) -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $sab $f), 'x') }
+        (Get-Item (Join-Path $sab 'dev\debug\tienda-1.2.apk')).LastWriteTime = (Get-Date).AddMinutes(-5)
+        (Get-AndroidBuiltApk -Proyecto (Join-Path $RaizTmp 'proy-sabor') -Modulo 'app' -Tipo debug).Name | Should Be 'tienda-1.2.apk'
+        $agp2 = Join-Path $RaizTmp 'proy-agp2\app\build\outputs\apk'
+        New-Item -ItemType Directory -Path $agp2 -Force | Out-Null
+        foreach ($f in 'app-debug.apk', 'app-release-unsigned.apk') { [IO.File]::WriteAllText((Join-Path $agp2 $f), 'x') }
+        (Get-Item (Join-Path $agp2 'app-debug.apk')).LastWriteTime = (Get-Date).AddMinutes(-5)
+        "$((Get-AndroidBuiltApk -Proyecto (Join-Path $RaizTmp 'proy-agp2') -Modulo 'app' -Tipo debug).Name)|$((Get-AndroidBuiltApk -Proyecto (Join-Path $RaizTmp 'proy-agp2') -Modulo 'app' -Tipo release).Name)" |
+            Should Be 'app-debug.apk|app-release-unsigned.apk'
+    }
+
+    It "la 60 instala la del tipo que compilo: la de depuracion, o la release con -Release" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidApp.ps1') -Raw) |
+            Should Match "\`$apkHecha = Get-AndroidBuiltApk -Proyecto \`$Path -Modulo \`$modulo -Tipo \`$\(if \(\`$Release\) \{ 'release' \} else \{ 'debug' \}\)"
+    }
+
     It "se acuerda del proyecto, y olvida uno que ya no existe" {
         $f = Join-Path $RaizTmp 'ultimo.txt'
         Set-AndroidLastProject -Ruta $RaizTmp -Archivo $f
@@ -1849,9 +1883,20 @@ public static class AdbFalso { public static void Main(string[] a) { foreach (va
         Mock Get-AndroidProjectInfo { [PSCustomObject]@{ Fuente = 'C:\proyectos\app\app\build.gradle' } }
         Mock Get-AndroidBuiltApk { [PSCustomObject]@{ FullName = 'C:\proyectos\app\app\build\outputs\apk\debug\app-debug.apk' } }
         Mock Get-AndroidApkInfo { [PSCustomObject]@{ Paquete = 'com.empresa.app' } }
-        It "sale de la APK compilada del ultimo proyecto (el modulo, del build.gradle)" {
+        It "sale de la APK de depuracion del ultimo proyecto (la que instala la 60; el modulo, del build.gradle)" {
             Get-AndroidPaqueteDelProyecto | Should Be 'com.empresa.app'
-            Assert-MockCalled Get-AndroidBuiltApk -Scope It -ParameterFilter { $Proyecto -eq 'C:\proyectos\app' -and $Modulo -eq 'C:\proyectos\app\app' }
+            Assert-MockCalled Get-AndroidBuiltApk -Scope It -Times 1 -Exactly -ParameterFilter { $Proyecto -eq 'C:\proyectos\app' -and $Modulo -eq 'C:\proyectos\app\app' -and $Tipo -eq 'debug' }
+        }
+    }
+
+    Context "el paquete, si solo hay una release" {
+        Mock Get-AndroidLastProject { 'C:\proyectos\app' }
+        Mock Get-AndroidProjectInfo { [PSCustomObject]@{ Fuente = 'C:\proyectos\app\app\build.gradle' } }
+        Mock Get-AndroidBuiltApk { $null } -ParameterFilter { $Tipo -eq 'debug' }
+        Mock Get-AndroidBuiltApk { [PSCustomObject]@{ FullName = 'C:\proyectos\app\app\build\outputs\apk\release\app-release-unsigned.apk' } } -ParameterFilter { -not $Tipo }
+        Mock Get-AndroidApkInfo { [PSCustomObject]@{ Paquete = "de $(Split-Path -Leaf $Apk)" } }
+        It "de la que haya" {
+            Get-AndroidPaqueteDelProyecto | Should Be 'de app-release-unsigned.apk'
         }
     }
 
@@ -1915,8 +1960,8 @@ public static class AdbFalso { public static void Main(string[] a) { foreach (va
         Mock Get-AndroidApkInfo { throw 'no deberia leerse' }
         It "nulo, sin intentar leer una APK que no hay" {
             Get-AndroidPaqueteDelProyecto | Should BeNullOrEmpty
-            # Que de verdad llego hasta buscar la APK (y no se quedo antes).
-            Assert-MockCalled Get-AndroidBuiltApk -Scope It -Times 1 -Exactly
+            # Que de verdad llego hasta buscar la APK (la de depuracion y despues cualquiera).
+            Assert-MockCalled Get-AndroidBuiltApk -Scope It -Times 2 -Exactly
         }
     }
 
