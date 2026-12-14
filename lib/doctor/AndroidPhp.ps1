@@ -24,15 +24,43 @@ function Test-PhpInstall {
     foreach ($p in $phps) {
         $exe = Join-Path $p.FullName 'php.exe'
         # La version, de su linea: si PHP avisa al arrancar, el aviso sale delante.
-        $v = @("$((Invoke-NativeCommand -FilePath $exe -Arguments @('-r', 'echo PHP_VERSION;') -Quiet).Output)" -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\d+\.\d+\.\d+' })[0]
+        # Lo demas que diga es eso: avisos que salen en todo lo que se ejecute.
+        $arranque = @("$((Invoke-NativeCommand -FilePath $exe -Arguments @('-r', 'echo PHP_VERSION;') -Quiet).Output)" -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        $v = @($arranque | Where-Object { $_ -match '^\d+\.\d+\.\d+' })[0]
         if (-not $v) { Write-Check $p.Name "no arranca" 'fail'; continue }
         Write-Check $p.Name "PHP $v" 'ok'
 
         $ini = Join-Path $p.FullName 'php.ini'
-        $repetidas = @(if (Test-Path -LiteralPath $ini) { Get-PhpIniExtensionesRepetidas -Texto ([IO.File]::ReadAllText($ini)) })
+        $textoIni = if (Test-Path -LiteralPath $ini) { [IO.File]::ReadAllText($ini) } else { '' }
+        $conXdebug = Test-PhpXdebugEnIni -PhpPath $p.FullName
+        $modo = if ($conXdebug) { Get-PhpXdebugModo -Texto $textoIni } else { $null }
+        # Con Xdebug en modo debug, cada php avisa de que no encontro a VS Code
+        # ("[Step Debug] Time-out connecting..."): eso lo explica la linea de
+        # Xdebug (mas abajo), no es otro problema.
+        $avisos = @($arranque | Where-Object { $_ -notmatch '^\d+\.\d+\.\d+' } | Where-Object { -not ($modo -match 'debug' -and $_ -match '\[Step Debug\]') })
+        if ($avisos.Count) {
+            Write-Check "  al arrancar" "avisa: $($avisos[0])" 'warn'
+            Write-Detail "Sale en cada comando de PHP. Lo dice su php.ini:  $ini"
+        }
+
+        $repetidas = @(Get-PhpIniExtensionesRepetidas -Texto $textoIni)
         if ($repetidas.Count) {
             Write-Check "  php.ini" ("activadas dos veces: " + ($repetidas -join ', ')) 'warn'
             Write-Detail "PHP avisa en cada arranque ('already loaded'), y el aviso sale en todo lo que ejecutes."
+        }
+
+        # Xdebug en modo debug (lo deja asi la 85): cada php intenta conectar con
+        # VS Code al arrancar y va mas lento. Es lo que se quiere mientras se
+        # depura; despues, se apaga. Info y no aviso, y sin -Fix: apagarlo por
+        # sorpresa estorbaria a quien esta depurando.
+        if ($conXdebug) {
+            if ($modo -eq 'off') { Write-Check "  Xdebug" "instalado, apagado (la 85 lo enciende)" 'ok' }
+            elseif ($modo -match 'debug') {
+                Write-Check "  Xdebug" "en modo $modo (depurar, la 85)" 'info'
+                Write-Detail "Cada php (el servidor, composer, artisan) intenta conectar con VS Code, va mas lento y, si no esta escuchando, avisa 'Time-out connecting to debugging client'. Las pruebas, el lint, el analisis y el estilo (88-91) lo apagan solos."
+                Write-Detail "Cuando acabes de depurar:  .\bin\start\Start-PhpDebug.bat -Apagar -Version $(($p.Name -replace '^php-', ''))"
+            }
+            else { Write-Check "  Xdebug" "cargado (modo $(if ($modo) { $modo } else { 'por defecto, develop' }))" 'ok' }
         }
 
         # Las que Composer necesita y las de las bases de datos (sin ellas, "could
@@ -75,6 +103,59 @@ function Test-PhpInstall {
         }
         else { Write-Check "  Composer" "no esta (se baja con Setup-PhpEnv)" 'warn' }
     }
+}
+
+function Test-MariaDbInstall {
+    <#
+        La seccion de MariaDB (93 y 94): que esta instalado, si tiene sus datos y
+        de que version son, si esta en marcha y, si no, si otro programa le
+        quita el puerto. Arranca en segundo plano y sigue aunque se cierre la
+        consola, asi que verlo aqui sirve. Sin MariaDB (ni programas ni datos)
+        no sale: es opcional. Como PHP, necesita lib\Php.ps1 (lo carga
+        Doctor-Env); sin ella no dice nada.
+    #>
+    if (-not (Get-Command Get-MariaDbInstaladas -ErrorAction SilentlyContinue)) { return }
+    $todas = @(Get-MariaDbInstaladas)
+    $conDatos = Test-Path -LiteralPath (Join-Path $MariaDbDatos 'mysql')
+    if (-not $todas.Count -and -not $conDatos) { return }
+    Write-Section "MariaDB"
+
+    foreach ($m in $todas) { Write-Check $m.Name "MariaDB $(Get-MariaDbVersionDe -Carpeta $m)" 'ok' }
+    if (-not $todas.Count) {
+        Write-Check "Programas" "no estan (tus datos si)" 'warn'
+        Write-Detail "Para usar tus bases:  .\bin\setup\Setup-MariaDB.bat"
+    }
+
+    if (-not $conDatos) {
+        Write-Check "Datos" "sin preparar" 'warn'
+        Write-Detail "Se preparan con:  .\bin\setup\Setup-MariaDB.bat"
+        return
+    }
+    $deLosDatos = Get-MariaDbVersionDatos
+    Write-Check "Datos" "$(if ($deLosDatos) { "de la $deLosDatos, " })en $MariaDbDatos" 'ok'
+    if ($todas.Count -and $deLosDatos) {
+        $programas = Get-MariaDbVersionDe -Carpeta $todas[0]
+        $lineaDatos = [version](Get-MariaDbLinea $deLosDatos)
+        $lineaProgramas = [version](Get-MariaDbLinea $programas)
+        if ($lineaDatos -gt $lineaProgramas) {
+            Write-Check "  version" "los datos son de la $(Get-MariaDbLinea $deLosDatos) y la instalada es la $(Get-MariaDbLinea $programas): no arrancaria" 'fail'
+            Write-Detail "Instala la de los datos:  .\bin\setup\Setup-MariaDB.bat -Version $(Get-MariaDbLinea $deLosDatos)"
+        }
+        elseif ($lineaDatos -lt $lineaProgramas) {
+            Write-Check "  version" "los datos son de la $(Get-MariaDbLinea $deLosDatos): se ponen al dia (mariadb-upgrade) al arrancarla" 'info'
+        }
+    }
+
+    $puerto = Get-MariaDbPuerto
+    if (@(Get-KitMariaDbEnMarcha).Count) {
+        Write-Check "En marcha" "si, en 127.0.0.1:$puerto" 'ok'
+        Write-Detail "Sigue aunque cierres la consola. Pararla:  .\bin\start\Start-MariaDB.bat -Parar"
+    }
+    elseif (Test-PuertoOcupado -Puerto $puerto) {
+        Write-Check "En marcha" "no, y el puerto $puerto lo usa otro programa: no podria arrancar" 'warn'
+        Write-Detail "Suele ser otro MySQL o MariaDB (XAMPP...). Cierralo, o mira quien es:  .\bin\kit\Find-Lock.bat -Puerto $puerto"
+    }
+    else { Write-Check "En marcha" "no (se arranca con la 94)" 'info' }
 }
 
 function Test-AndroidInstall {

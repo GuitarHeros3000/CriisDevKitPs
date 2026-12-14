@@ -126,7 +126,13 @@ sitio (no toca nada, solo lee):
 
 Por cada linea de PHP instalada dice:
 
-- la **version** que arranca (`php -r echo PHP_VERSION`);
+- la **version** que arranca (`php -r echo PHP_VERSION`), y si PHP **avisa al
+  arrancar** (una DLL que no esta, una extension repetida...): ese aviso sale en todo lo
+  que ejecutes;
+- si **Xdebug** esta en modo depuracion (como lo deja la 85): cada `php` intenta
+  conectar con VS Code y va mas lento. Es lo que se quiere mientras depuras; despues,
+  `Start-PhpDebug.bat -Apagar` (ver mas abajo). No se apaga con `-Fix`: apagarlo por
+  sorpresa estorbaria a quien esta depurando;
 - las **extensiones** que pide Composer (openssl, curl, mbstring, fileinfo, zip) y las
   de las **bases de datos** (pdo_sqlite, sqlite3, pdo_mysql, mysqli): si falta alguna,
   avisa, y con `-Fix` (opcion 31) las activa en su `php.ini`;
@@ -138,6 +144,13 @@ Por cada linea de PHP instalada dice:
 - la **version de Composer** (o que no esta, y se baja con `Setup-PhpEnv`).
 
 Si no hay ninguna linea instalada, lo dice y recuerda el `Setup-PhpEnv.bat`.
+
+Y, si hay MariaDB (93 y 94), una seccion **MariaDB**: la version instalada, sus datos
+(donde estan y de que version son: si son de una mas nueva que la instalada no
+arrancaria, y lo dice en rojo con lo que hay que instalar; si son de una mas vieja, que
+se pondran al dia al arrancarla), si esta **en marcha** (y como pararla) y, si no, si
+otro programa ocupa su puerto (otro MySQL, XAMPP...) y no podria arrancar. Sin MariaDB,
+esa seccion no sale.
 
 ## Revisar un proyecto antes de empezar
 
@@ -555,6 +568,17 @@ desde ella; si `XDEBUG_MODE` ya esta puesto, el kit no lo toca:
 set XDEBUG_MODE=debug
 .\bin\start\Start-PhpTest.bat -Path C:\proyectos\mi-api
 ```
+
+**Cuando acabes de depurar**, apagalo sin quitarlo (el `Doctor` te lo recuerda):
+
+```powershell
+.\bin\start\Start-PhpDebug.bat -Apagar -Version 8.4
+```
+
+Deja `xdebug.mode=off` en el `php.ini` de ese PHP: la DLL sigue, y el servidor, la
+consola y Composer vuelven a ir a su velocidad, sin el aviso "Time-out connecting to
+debugging client" en cada `php`. Volver a pasar por la 85 lo enciende otra vez.
+Comprobado con PHP 8.4.28 y Xdebug 3.5.3.
 
 ## Servidor web de desarrollo
 

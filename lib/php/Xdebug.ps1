@@ -144,6 +144,32 @@ function Disable-PhpXdebug {
     return 'off'
 }
 
+function Get-PhpXdebugModo {
+    <#
+        El xdebug.mode del php.ini (el texto, -Texto): debug despues de la 85,
+        off si se apago (Start-PhpDebug -Apagar). $null si no lo dice. Lo mira el
+        Doctor: en debug, cada php intenta conectar con VS Code al arrancar y va
+        mas lento.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $m = [regex]::Matches("$Texto", '(?im)^\s*xdebug\.mode\s*=\s*([^\s;]+)')
+    if ($m.Count) { return $m[$m.Count - 1].Groups[1].Value }
+    return $null
+}
+
+function Set-PhpXdebugModo {
+    <#
+        Cambia el xdebug.mode del bloque del kit en el texto de un php.ini (el de
+        Add-PhpXdebugConfig) y devuelve el texto. Sin el bloque, lo deja igual.
+        Para apagar Xdebug sin quitarlo (Start-PhpDebug -Apagar): la DLL sigue, y
+        la 85 lo vuelve a poner en debug.
+    #>
+    param([AllowEmptyString()][string]$Texto, [Parameter(Mandatory=$true)][ValidateSet('debug', 'off')][string]$Modo)
+    $patron = '(?s)(; --- criisdevkit:xdebug ---.*?)xdebug\.mode=[^\r\n]*(.*?; --- /criisdevkit:xdebug ---)'
+    if ("$Texto" -notmatch $patron) { return $Texto }
+    return ([regex]$patron).Replace("$Texto", [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Groups[1].Value + "xdebug.mode=$Modo" + $m.Groups[2].Value }, 1)
+}
+
 function Test-PhpXdebugEnIni {
     <# Si el php.ini de ese PHP (-PhpPath, su carpeta) carga Xdebug (un zend_extension no comentado). #>
     param([Parameter(Mandatory=$true)][string]$PhpPath)
