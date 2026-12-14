@@ -120,6 +120,7 @@ Test-BuildToolInstall -Titulo "Gradle" -Root $GradleRoot -Prefijo 'gradle' `
 Test-DotnetInstall
 Test-AndroidInstall
 Test-PhpInstall
+Test-MariaDbInstall
 Test-VSCodeInstall
 Test-VSCodeJavaRuntimes
 Test-DebugTooling

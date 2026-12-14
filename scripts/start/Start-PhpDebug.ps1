@@ -12,16 +12,24 @@
 .PARAMETER Version
     Usa esa linea de PHP (ej: -Version 8.3). Sin ella, la mas alta instalada que
     encaje con el composer.json del proyecto (o la mas reciente si no pide nada).
+.PARAMETER Apagar
+    Cuando acabes de depurar: apaga Xdebug en el php.ini de ese PHP
+    (xdebug.mode=off), sin quitarlo. En modo debug, cada php (el servidor,
+    composer, artisan) intenta conectar con VS Code al arrancar y va mas lento.
+    Volver a ejecutar esto sin -Apagar lo enciende otra vez.
 .EXAMPLE
     .\Start-PhpDebug.ps1
 .EXAMPLE
     .\Start-PhpDebug.ps1 -Path C:\proyectos\mi-api
+.EXAMPLE
+    .\Start-PhpDebug.ps1 -Apagar -Version 8.4
 #>
 #Requires -Version 5.1
 
 param(
     [string]$Path,
-    [string]$Version
+    [string]$Version,
+    [switch]$Apagar
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,6 +54,24 @@ $carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
 $sel = Select-KitPhp -Version $Version -Proyecto $carpeta
 if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
 $elegido = $sel.Php
+
+# --------------------------------------------------------------------------
+# -Apagar: Xdebug sigue, pero sin hacer nada (y sin frenar cada php)
+# --------------------------------------------------------------------------
+if ($Apagar) {
+    $ini = Join-Path $elegido.FullName 'php.ini'
+    $texto = if (Test-Path -LiteralPath $ini) { [IO.File]::ReadAllText($ini) } else { '' }
+    if (-not (Test-PhpXdebugEnIni -PhpPath $elegido.FullName)) { Write-Log "Este PHP no carga Xdebug en su php.ini: no hay nada que apagar." "SUCCESS"; exit 0 }
+    $nuevo = Set-PhpXdebugModo -Texto $texto -Modo off
+    if ($nuevo -eq $texto) {
+        if ((Get-PhpXdebugModo -Texto $texto) -eq 'off') { Write-Log "Xdebug ya estaba apagado en $ini." "SUCCESS"; exit 0 }
+        Write-Log "Xdebug no lo puso el kit en este php.ini (sin su bloque): apagalo a mano con xdebug.mode=off en $ini" "WARN"
+        exit 1
+    }
+    [IO.File]::WriteAllText($ini, $nuevo, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "Xdebug apagado en $ini (xdebug.mode=off): sigue instalado. Para depurar otra vez, la 85." "SUCCESS"
+    exit 0
+}
 
 # --------------------------------------------------------------------------
 # La DLL de Xdebug (bajada y verificada por SHA-256), la misma que usa la

@@ -228,6 +228,151 @@ Describe "PHP: el Doctor, las extensiones que faltan y -Fix" {
         Check 'php.ini' | Should BeNullOrEmpty
         $script:Fixes.Count | Should Be 0
     }
+
+    It "si PHP avisa al arrancar por otra cosa (una DLL que no esta), lo dice" {
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), (($PhpExtensiones + $PhpExtensionesBd | ForEach-Object { "extension=$_" }) -join "`r`n") + "`r`n")
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = "PHP Warning:  PHP Startup: Unable to load dynamic library 'php_redis.dll'`n8.4.28"; ExitCode = 0 } } -ParameterFilter { $Arguments -contains '-r' }
+        Reset-Doctor
+        Test-PhpInstall
+        (Check 'al arrancar').estado | Should Be 'warn'
+        (Check 'al arrancar').valor | Should Be "avisa: PHP Warning:  PHP Startup: Unable to load dynamic library 'php_redis.dll'"
+        (Check 'php-8.4').valor | Should Be 'PHP 8.4.28'
+    }
+
+    It "Xdebug en modo debug (la 85): lo dice, y como apagarlo; apagado, en verde; sin Xdebug, nada" {
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = '8.4.28'; ExitCode = 0 } } -ParameterFilter { $Arguments -contains '-r' }
+        $base = (($PhpExtensiones + $PhpExtensionesBd | ForEach-Object { "extension=$_" }) -join "`r`n") + "`r`n"
+        Reset-Doctor
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), $base); Test-PhpInstall
+        Check 'Xdebug' | Should BeNullOrEmpty
+        $conXdebug = Add-PhpXdebugConfig -Texto $base -DllPath (Join-Path $p 'ext\php_xdebug.dll')
+        # Como el PHP de verdad en modo debug: avisa en cada arranque de que no
+        # encontro a VS Code. Eso lo explica la linea de Xdebug, no es otro aviso.
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = "Xdebug: [Step Debug] Time-out connecting to debugging client, waited: 200 ms. Tried: localhost:9003.`n8.4.28"; ExitCode = 0 } } -ParameterFilter { $Arguments -contains '-r' }
+        Reset-Doctor
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), $conXdebug); Test-PhpInstall
+        (Check 'Xdebug').estado | Should Be 'info'
+        (Check 'Xdebug').valor | Should Be 'en modo debug (depurar, la 85)'
+        ((Check 'Xdebug').detalles -join ' ') | Should Match ([regex]::Escape('Start-PhpDebug.bat -Apagar -Version 8.4'))
+        ((Check 'Xdebug').detalles -join ' ') | Should Match 'Time-out connecting to debugging client'
+        Check 'al arrancar' | Should BeNullOrEmpty
+        $script:Fixes.Count | Should Be 0
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = '8.4.28'; ExitCode = 0 } } -ParameterFilter { $Arguments -contains '-r' }
+        Reset-Doctor
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), (Set-PhpXdebugModo -Texto $conXdebug -Modo off)); Test-PhpInstall
+        "$((Check 'Xdebug').estado)|$((Check 'Xdebug').valor)" | Should Be 'ok|instalado, apagado (la 85 lo enciende)'
+    }
+}
+
+Describe "PHP: Xdebug, apagarlo sin quitarlo (Start-PhpDebug -Apagar)" {
+
+    $base = "extension=curl`r`nzend_extension=opcache`r`n"
+    $con = Add-PhpXdebugConfig -Texto $base -DllPath 'C:\php\ext\php_xdebug.dll'
+
+    It "el modo del php.ini: debug tras la 85; off tras apagarlo, con la DLL y lo demas igual; y otra vez debug" {
+        Get-PhpXdebugModo -Texto $con | Should Be 'debug'
+        $off = Set-PhpXdebugModo -Texto $con -Modo off
+        Get-PhpXdebugModo -Texto $off | Should Be 'off'
+        $off | Should Be ($con -replace 'xdebug\.mode=debug', 'xdebug.mode=off')
+        Set-PhpXdebugModo -Texto $off -Modo debug | Should Be $con
+        Get-PhpXdebugModo -Texto $base | Should BeNullOrEmpty
+        # Como PHP: manda la ultima (la del bloque, que va al final).
+        Get-PhpXdebugModo -Texto ("xdebug.mode=develop`r`n" + $off) | Should Be 'off'
+    }
+
+    It "sin el bloque del kit no se toca nada (Xdebug puesto a mano)" {
+        $aMano = "zend_extension=xdebug`r`nxdebug.mode=debug`r`n"
+        Set-PhpXdebugModo -Texto $aMano -Modo off | Should Be $aMano
+    }
+
+    It "Start-PhpDebug -Apagar: lo apaga con eso en el php.ini del PHP elegido, y sale sin tocar el launch.json" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpDebug.ps1') -Raw
+        $t | Should Match '\[switch\]\$Apagar'
+        $t | Should Match '(?s)if \(\$Apagar\) \{.*Set-PhpXdebugModo -Texto \$texto -Modo off.*WriteAllText\(\$ini, \$nuevo.*exit 0\r?\n\}\r?\n[\s\S]*Install-PhpXdebugDll'
+    }
+}
+
+Describe "PHP: el Doctor de MariaDB" {
+
+    . (Join-Path $KitRoot "lib\Doctor.ps1")
+    function Reset-Doctor { $script:JsonSections = @(); $script:ReportLines = @(); $script:Problems = 0; $script:Warnings = 0; $script:Fixes = @() }
+    function Seccion { @($script:JsonSections | Where-Object { $_.titulo -eq 'MariaDB' })[0] }
+    function Check { param([string]$Etiqueta) @(@(Seccion).comprobaciones | Where-Object { $_.etiqueta.Trim() -eq $Etiqueta })[0] }
+    Mock Write-Host { }
+
+    $w = Join-Path $RaizTmp ('doctor-maria-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+    $MariaDbRoot = Join-Path $w 'MariaDB'; $MariaDbDatos = Join-Path $w 'lad\CriisDevKit\mariadb-datos'
+    function Programas { param([string]$Version)
+        $c = Join-Path $MariaDbRoot "mariadb-$((Get-MariaDbLinea $Version))"
+        New-Item -ItemType Directory -Path (Join-Path $c 'bin') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $c 'bin\mariadbd.exe'), 'x')
+        [IO.File]::WriteAllText((Join-Path $c '.criisdevkit-origen'), "downloads.mariadb.org mariadb-$Version-winx64.zip")
+    }
+    function Datos { param([string]$Version)
+        New-Item -ItemType Directory -Path (Join-Path $MariaDbDatos 'mysql') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $MariaDbDatos 'criisdevkit-version.txt'), $Version)
+    }
+    function Limpiar { Remove-Item -LiteralPath $w -Recurse -Force -ErrorAction SilentlyContinue }
+
+    Context "parada, con el puerto libre" {
+        Mock Get-KitMariaDbEnMarcha { @() }
+        Mock Test-PuertoOcupado { $false }
+
+        It "sin MariaDB (ni programas ni datos), ni sale" {
+            Limpiar; Reset-Doctor; Test-MariaDbInstall
+            Seccion | Should BeNullOrEmpty
+        }
+
+        It "instalada y con sus datos de la misma version: en verde, y como arrancarla" {
+            Limpiar; Programas '11.8.10'; Datos '11.8.10'; Reset-Doctor; Test-MariaDbInstall
+            "$((Check 'mariadb-11.8').estado)|$((Check 'mariadb-11.8').valor)" | Should Be 'ok|MariaDB 11.8.10'
+            (Check 'Datos').valor | Should Be "de la 11.8.10, en $MariaDbDatos"
+            Check 'version' | Should BeNullOrEmpty
+            "$((Check 'En marcha').estado)|$((Check 'En marcha').valor)" | Should Be 'info|no (se arranca con la 94)'
+            $script:Problems + $script:Warnings | Should Be 0
+        }
+
+        It "datos de una mas nueva: no arrancaria (y que instalar); de una mas vieja: se ponen al dia" {
+            Limpiar; Programas '11.8.10'; Datos '12.3.4'; Reset-Doctor; Test-MariaDbInstall
+            (Check 'version').estado | Should Be 'fail'
+            ((Check 'version').detalles -join ' ') | Should Match ([regex]::Escape('Setup-MariaDB.bat -Version 12.3'))
+            Limpiar; Programas '12.3.4'; Datos '11.8.10'; Reset-Doctor; Test-MariaDbInstall
+            (Check 'version').estado | Should Be 'info'
+            (Check 'version').valor | Should Match 'mariadb-upgrade'
+        }
+
+        It "sin programas pero con datos, o al reves: lo dice" {
+            Limpiar; Datos '11.8.10'; Reset-Doctor; Test-MariaDbInstall
+            (Check 'Programas').estado | Should Be 'warn'
+            Limpiar; Programas '11.8.10'; Reset-Doctor; Test-MariaDbInstall
+            "$((Check 'Datos').estado)|$((Check 'Datos').valor)" | Should Be 'warn|sin preparar'
+        }
+    }
+
+    Context "en marcha" {
+        Mock Get-KitMariaDbEnMarcha { @(4321) }
+        It "lo dice, con su puerto, y como pararla" {
+            Limpiar; Programas '11.8.10'; Datos '11.8.10'; Reset-Doctor; Test-MariaDbInstall
+            "$((Check 'En marcha').estado)|$((Check 'En marcha').valor)" | Should Be 'ok|si, en 127.0.0.1:3306'
+            ((Check 'En marcha').detalles -join ' ') | Should Match 'Start-MariaDB\.bat -Parar'
+        }
+    }
+
+    Context "parada, y otro programa en su puerto" {
+        Mock Get-KitMariaDbEnMarcha { @() }
+        Mock Test-PuertoOcupado { $true }
+        It "no podria arrancar: lo dice, y como ver quien es" {
+            Limpiar; Programas '11.8.10'; Datos '11.8.10'; Reset-Doctor; Test-MariaDbInstall
+            (Check 'En marcha').estado | Should Be 'warn'
+            ((Check 'En marcha').detalles -join ' ') | Should Match 'Find-Lock\.bat -Puerto 3306'
+        }
+    }
+
+    Limpiar
+
+    It "Doctor-Env la pasa, despues de PHP" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Doctor-Env.ps1') -Raw) | Should Match '(?m)^Test-PhpInstall\r?\nTest-MariaDbInstall\r?$'
+    }
 }
 
 Describe "PHP: la CA de la empresa en el bundle" {
