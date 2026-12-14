@@ -46,6 +46,10 @@
     Quita el SDK, los telefonos virtuales, ANDROID_HOME y sus rutas del PATH.
 .PARAMETER SinResumen
     Sin el resumen final. Para cuando lo llama Start-AndroidApp, que sigue.
+.PARAMETER DejarTelefonos
+    Con -Quitar, los telefonos virtuales se quedan (son tuyos, con sus apps y sus
+    datos). Lo usa desinstalar todo (Uninstall-Env -Everything), que pregunta por
+    ellos aparte, al final.
 .PARAMETER ConJava
     Con -Quitar, tambien los JDK del kit (la carpeta Java) y sus rutas del
     PATH. Para quien instalo Java solo para Android, como con el paquete de
@@ -86,6 +90,8 @@ param(
 
     [switch]$Quitar,
 
+    [switch]$DejarTelefonos,
+
     [switch]$ConJava,
 
     [switch]$SinResumen,
@@ -119,15 +125,17 @@ if ($Quitar) {
     $jdks = if ($ConJava) { @(Get-ChildItem -LiteralPath $javaRoot -Directory -Filter 'jdk-*' -ErrorAction SilentlyContinue | ForEach-Object Name) } else { @() }
     Write-Host "Se va a quitar:" -ForegroundColor Yellow
     Write-Host "  $AndroidRoot"
-    if ($avds.Count) { Write-Host "  los telefonos virtuales: $($avds -join ', ')  ($AndroidAvdHome)" }
+    if ($avds.Count -and -not $DejarTelefonos) { Write-Host "  los telefonos virtuales: $($avds -join ', ')  ($AndroidAvdHome)" }
     if ($jdks.Count) { Write-Host "  los JDK del kit: $($jdks -join ', ')  ($javaRoot)" }
     Write-Host "  ANDROID_HOME de usuario, si apunta aqui, y sus rutas del PATH"
     Write-Host "  (lo que siga abierto desde esas carpetas, como el telefono o adb, se cierra)"
+    if ($avds.Count -and $DejarTelefonos) { Write-Host "Se quedan los telefonos virtuales: $($avds -join ', ')  ($AndroidAvdHome)" -ForegroundColor Yellow }
     Write-Host ""
     if (-not $Force) {
         if ((Read-Host "Confirmas? (escribe SI)") -ne 'SI') { Write-Host "Cancelado." -ForegroundColor Yellow; exit 0 }
     }
-    $borrar = @($AndroidRoot, $AndroidAvdHome)
+    $borrar = @($AndroidRoot)
+    if (-not $DejarTelefonos) { $borrar += $AndroidAvdHome }
     if ($ConJava) { $borrar += $javaRoot }
 
     $cerrados = @(Stop-ProcessUnder -Carpetas $borrar)

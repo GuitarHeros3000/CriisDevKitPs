@@ -900,7 +900,10 @@ pesa) y **`-Quitar`** (retira el SDK, los telefonos, `ANDROID_HOME` y sus rutas 
 PATH). Antes de borrar cierra lo que se ejecute desde esas carpetas, buscado por la
 ruta del `.exe`: adb se queda de servidor aunque se cierre el telefono, y en el equipo
 del trabajo el borrado se paraba en `adb.exe` a medias. Un `adb.exe` de Android Studio
-no se toca. Si algo no se deja borrar, sigue con lo demas y dice que.
+no se toca. Si algo no se deja borrar, sigue con lo demas y dice que. Con
+`-DejarTelefonos`, los telefonos virtuales se quedan: es como lo llama desinstalar todo
+(opcion 38, `Uninstall-Env.bat -Everything`), que pregunta por ellos aparte al final.
+La 38 con `android` (o `Uninstall-Env.bat -Runtime Android`) es lo mismo que `-Quitar`.
 
 Para compilar a mano, doble clic en `..\Android\android-shell.bat` (o en
 `android-java8-shell.bat`, la que crea `Setup-Project` para un proyecto de los de

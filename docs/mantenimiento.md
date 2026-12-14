@@ -416,12 +416,24 @@ Alinearlo **no necesita admin**: el `JAVA_HOME` de usuario le gana al de maquina
 .\bin\env\Uninstall-Env.bat -Runtime Angular -All                      Todo el runtime
 .\bin\env\Uninstall-Env.bat -Runtime VCRuntime -Version 2012          Visual C++ 2012 (x86 y x64)
 .\bin\env\Uninstall-Env.bat -Runtime Apps -Version MiApp               Una app portable
+.\bin\env\Uninstall-Env.bat -Runtime Php                               PHP y Composer
+.\bin\env\Uninstall-Env.bat -Runtime MariaDB                           MariaDB (tus bases se quedan)
+.\bin\env\Uninstall-Env.bat -Runtime Android                           El SDK y los telefonos
 .\bin\env\Uninstall-Env.bat -Everything                                TODO, de todos
 ```
 
 `-Everything` recorre el catalogo de runtimes, asi que uno nuevo queda cubierto por
 estar en el catalogo y no por acordarse de tocar este comando. Sustituye a ejecutarlo
-nueve veces para dejar limpia una maquina. Incluye `VCRuntime\` y `Apps\`.
+nueve veces para dejar limpia una maquina. Incluye `VCRuntime\` y `Apps\`, y tambien
+**PHP, MariaDB (los programas) y el SDK de Android**, que no son del catalogo: cada uno
+se quita con su propio `Setup` (`-Quitar`), que sabe lo suyo (parar MariaDB, retirar
+`ANDROID_HOME` y el adb del emulador). Hasta ahora se quedaban, aunque la 38 decia
+"Vacio = TODO". Con `-Runtime Php`, `MariaDB` o `Android` se quita uno solo, con su
+propia confirmacion.
+
+En el menu, la **38** dice que se puede quitar (los mismos nombres que admite
+`-Runtime`, tambien `php`, `mariadb` y `android`) y una errata se dice ahi mismo, sin
+ejecutar nada.
 
 Al final ensena lo que el kit guarda en `%LOCALAPPDATA%\CriisDevKit` (lo mismo que el
 Diagnostico) y pregunta, **siempre con "no" por defecto**:

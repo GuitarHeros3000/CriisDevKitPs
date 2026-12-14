@@ -136,10 +136,18 @@ function Get-Opciones {
     $ops += Nueva 34 'MANTENER' 'Ver como esta' 'Verificar lo instalado'      'Verify-Env.bat'    'verify checksum sha'
     $ops += Nueva 35 'MANTENER' 'Actualizar'    'Ver actualizaciones'         'Update-Env.bat'    'update versiones nuevas'
     $ops += Nueva 36 'MANTENER' 'Actualizar'    'Aplicar actualizaciones'     'Update-Env.bat'    'update' @('-Apply')
-    $ops += Nueva 38 'MANTENER' 'Quitar'        'Desinstalar'                 'Uninstall-Env.bat' 'uninstall borrar quitar eliminar' {
-        Write-Ayuda 'Vacio = TODO lo que instalo el kit.'
-        $r = Read-Texto -Prompt 'Runtime'
-        if ($r) { '-Runtime', $r, '-All' } else { '-Everything' }
+    $ops += Nueva 38 'MANTENER' 'Quitar'        'Desinstalar'                 'Uninstall-Env.bat' 'uninstall borrar quitar eliminar php mariadb android' {
+        # Los nombres, los que admite Uninstall-Env (una sola lista): asi PHP,
+        # MariaDB y Android tambien se quitan desde aqui, y una errata se dice en
+        # vez de acabar en un error de PowerShell.
+        $nombres = @(Get-NombresDesinstalables)
+        $mitad = [math]::Ceiling($nombres.Count / 2)
+        Write-Ayuda "Uno: $(($nombres[0..($mitad - 1)] | ForEach-Object { $_.ToLowerInvariant() }) -join ', '),"  "$(($nombres[$mitad..($nombres.Count - 1)] | ForEach-Object { $_.ToLowerInvariant() }) -join ', ')." 'Vacio = TODO lo que instalo el kit (tus telefonos, tus bases y tus copias se preguntan aparte).'
+        $r = Read-Texto -Prompt 'Que quitar'
+        if (-not $r) { return '-Everything' }
+        $n = @($nombres | Where-Object { $_ -eq $r })[0]
+        if (-not $n) { Stop-Pregunta "'$r' no es ninguno de los de la lista." }
+        '-Runtime', $n, '-All'
     }
 
     # El devenv.json va en el proyecto, y desde el menu "la carpeta actual" es la
@@ -800,6 +808,16 @@ function Select-RuntimeInstalado {
     $idx = 0
     if (-not [int]::TryParse("$s", [ref]$idx) -or $idx -lt 1 -or $idx -gt $puestos.Count) { Stop-Pregunta }
     return $puestos[$idx - 1]
+}
+
+function Get-NombresDesinstalables {
+    <#
+        Lo que se puede quitar con la 38: los valores que admite -Runtime de
+        Uninstall-Env (su ValidateSet), leidos del propio comando. Asi no hay dos
+        listas que mantener.
+    #>
+    $p = (Get-Command -Name (Resolve-KitScript -Nombre 'Uninstall-Env.ps1')).Parameters['Runtime']
+    return @(@($p.Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] })[0].ValidValues)
 }
 
 function Read-VersionRuntime {
