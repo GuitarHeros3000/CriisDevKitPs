@@ -19,17 +19,20 @@ New-Item -ItemType Directory -Path $RaizTmp -Force | Out-Null
 # La carpeta por defecto, dentro de la temporal.
 $KitDatosDir = Join-Path $RaizTmp 'por-defecto\CriisDevKit'
 
-# Una carpeta del kit de mentira, con un poco de todo. Devuelve su ruta.
+# Una carpeta del kit de mentira, con un poco de todo. Devuelve su ruta. Lo tuyo
+# (telefonos, bases de MariaDB, copias de antes del estilo) se puede dejar fuera
+# con -Sin.
 function Nueva-Base {
-    param([switch]$SinTelefonos)
+    param([string[]]$Sin = @())
     $b = Join-Path $RaizTmp ([Guid]::NewGuid().ToString('N').Substring(0, 6) + '\CriisDevKit')
     $archivos = [ordered]@{
         'descargas\aaa-node.zip' = 3000; 'logs\a.log' = 100; 'informes\doctor-20261201-120000.md' = 50; 'kit-anterior\lib\x.ps1' = 200
         'android-avd\kit-api34.avd\userdata.img' = 9000; 'android-keystore\kit-test.jks' = 100; 'path-backups\path-1.txt' = 10
         'autorun-previo.txt' = 20; 'activate.cmd' = 40; 'activate.ps1' = 40; 'active.json' = 30; 'corp-ca.pem' = 60
+        'mariadb-datos\tienda\pedidos.ibd' = 700; 'estilo-copias\20261210-101500\src\Factura.php' = 300
     }
     foreach ($k in $archivos.Keys) {
-        if ($SinTelefonos -and $k -like 'android-avd\*') { continue }
+        if ($Sin -contains ($k -split '\\')[0]) { continue }
         $f = Join-Path $b $k
         New-Item -ItemType Directory -Path (Split-Path -Parent $f) -Force | Out-Null
         [IO.File]::WriteAllBytes($f, (New-Object byte[] $archivos[$k]))
@@ -37,6 +40,16 @@ function Nueva-Base {
     return $b
 }
 function Quedan { param([string]$Base) (@(Get-ChildItem -LiteralPath $Base -Force | ForEach-Object { $_.Name } | Sort-Object)) -join ' ' }
+$Tuyo = @('android-avd', 'estilo-copias', 'mariadb-datos')
+
+# Un mariadbd.exe de mentira que se queda en marcha, para ver que no se borran
+# unas bases en uso: el kit lo reconoce por el nombre y por el my.ini de su linea.
+$MariaDbFalso = Join-Path $RaizTmp 'bin\mariadbd.exe'
+New-Item -ItemType Directory -Path (Split-Path -Parent $MariaDbFalso) -Force | Out-Null
+Add-Type -OutputAssembly $MariaDbFalso -OutputType ConsoleApplication -TypeDefinition 'public static class Servidor { public static void Main(string[] a) { System.Threading.Thread.Sleep(60000); } }'
+function Start-MariaDbFalso { param([string]$Datos)
+    Start-Process -FilePath $MariaDbFalso -ArgumentList "--defaults-file=`"$(Join-Path $Datos 'my.ini')`"" -WindowStyle Hidden -PassThru
+}
 
 Describe "Desinstalar: lo que se borra de %LOCALAPPDATA%\CriisDevKit" {
 
@@ -44,28 +57,54 @@ Describe "Desinstalar: lo que se borra de %LOCALAPPDATA%\CriisDevKit" {
         $otra = Join-Path $RaizTmp 'Documentos'
         New-Item -ItemType Directory -Path $otra -Force | Out-Null
         [IO.File]::WriteAllText((Join-Path $otra 'tesis.docx'), 'x')
-        { Remove-KitDatosLocales -Base $otra -Resto -Telefonos } | Should Throw 'No es la carpeta del kit'
+        { Remove-KitDatosLocales -Base $otra -Resto -Aparte $Tuyo } | Should Throw 'No es la carpeta del kit'
         Test-Path -LiteralPath (Join-Path $otra 'tesis.docx') | Should Be $true
     }
 
-    It "lo demas: todo menos la clave de firma, las copias del PATH, el AutoRun de antes y los telefonos" {
+    It "lo demas: todo menos lo que se queda siempre y lo tuyo (telefonos, bases de MariaDB, copias de antes del estilo)" {
         $b = Nueva-Base
         $r = Remove-KitDatosLocales -Base $b -Resto
-        Quedan $b | Should Be 'android-avd android-keystore autorun-previo.txt path-backups'
+        Quedan $b | Should Be 'android-avd android-keystore autorun-previo.txt estilo-copias mariadb-datos path-backups'
         "$($r.Liberados)|$(@($r.NoSePudo).Count)" | Should Be '3520|0'
     }
 
-    It "los telefonos, aparte: solo ellos" {
+    It "lo tuyo, aparte: solo lo que se nombra" {
         $b = Nueva-Base
-        (Remove-KitDatosLocales -Base $b -Telefonos).Liberados | Should Be 9000
+        (Remove-KitDatosLocales -Base $b -Aparte 'android-avd').Liberados | Should Be 9000
         Quedan $b | Should Not Match 'android-avd'
+        Quedan $b | Should Match 'descargas.*estilo-copias.*logs.*mariadb-datos'
+        (Remove-KitDatosLocales -Base $b -Aparte 'mariadb-datos', 'estilo-copias').Liberados | Should Be 1000
+        Quedan $b | Should Not Match 'mariadb|estilo'
         Quedan $b | Should Match 'descargas.*logs'
+    }
+
+    It "las filas de lo tuyo son justo esas, y cada una con su pregunta" {
+        (@($KitDatosLocales | Where-Object { $_.Aparte } | ForEach-Object { $_.Nombre }) -join ' ') | Should Be ($Tuyo -join ' ')
+        @($KitDatosLocales | Where-Object { $_.Aparte -and $_.Aparte -notmatch '\{0\}' }).Count | Should Be 0
     }
 
     It "con Use-Env todavia en el AutoRun de cmd, sus archivos se quedan (si no, cada consola daria un error)" {
         $b = Nueva-Base
-        [void](Remove-KitDatosLocales -Base $b -Resto -Telefonos -UseEnvEnCmd)
+        [void](Remove-KitDatosLocales -Base $b -Resto -Aparte $Tuyo -UseEnvEnCmd)
         Quedan $b | Should Be 'activate.cmd activate.ps1 active.json android-keystore autorun-previo.txt path-backups'
+    }
+
+    It "con MariaDB en marcha, sus bases ni se intentan borrar (quedarian a medias), y lo dice" {
+        $b = Nueva-Base
+        $datos = Join-Path $b 'mariadb-datos'
+        $p = Start-MariaDbFalso -Datos $datos
+        try {
+            Start-Sleep -Milliseconds 300
+            # Solo el de esos datos: el de otra carpeta no cuenta.
+            "$(@(Get-KitMariaDbEnMarcha -Datos $datos) -join ',')|$(@(Get-KitMariaDbEnMarcha -Datos (Join-Path $RaizTmp 'otra\mariadb-datos')).Count)" | Should Be "$($p.Id)|0"
+            $r = Remove-KitDatosLocales -Base $b -Resto -Aparte $Tuyo
+            (@($r.NoSePudo) -join ' ') | Should Be 'mariadb-datos'
+            Test-Path -LiteralPath (Join-Path $datos 'tienda\pedidos.ibd') | Should Be $true
+        }
+        finally { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() } }
+        @(Get-KitMariaDbEnMarcha -Datos $datos).Count | Should Be 0
+        [void](Remove-KitDatosLocales -Base $b -Aparte 'mariadb-datos')
+        Quedan $b | Should Not Match 'mariadb'
     }
 
     It "lo que esta en uso (el registro de esta misma ejecucion) se queda, y lo dice" {
@@ -83,7 +122,7 @@ Describe "Desinstalar: lo que se borra de %LOCALAPPDATA%\CriisDevKit" {
         New-Item -ItemType Directory -Path $fuera -Force | Out-Null
         [IO.File]::WriteAllText((Join-Path $fuera 'importante.txt'), 'x')
         cmd /c mklink /J "$(Join-Path $b 'enlace')" "$fuera" | Out-Null
-        [void](Remove-KitDatosLocales -Base $b -Resto -Telefonos)
+        [void](Remove-KitDatosLocales -Base $b -Resto -Aparte $Tuyo)
         Test-Path -LiteralPath (Join-Path $fuera 'importante.txt') | Should Be $true
         cmd /c rmdir "$(Join-Path $b 'enlace')" | Out-Null
     }
@@ -107,56 +146,74 @@ Describe "Desinstalar todo: las preguntas" {
         Invoke-DatosLocales -Base $Base -SoloMirar:$SoloMirar -SinPreguntar:$SinPreguntar
     }
 
-    It "dos preguntas, y con Intro en las dos no se borra nada" {
+    It "una pregunta para lo demas y otra por cada cosa tuya; con Intro en todas no se borra nada" {
         $b = Nueva-Base; $antes = Quedan $b
-        Preguntar $b @('', '')
-        $script:Preguntas.Count | Should Be 2
-        # Con lo que ocuparia cada parte: sin lo que se queda siempre ni los telefonos (3520 bytes), y ellos (9000).
+        Preguntar $b @('', '', '', '')
+        $script:Preguntas.Count | Should Be 4
+        # Con lo que ocuparia cada parte: sin lo que se queda siempre ni lo tuyo (3520 bytes), y cada cosa tuya.
         $script:Preguntas[0] | Should Match 'cache, el registro, los informes y lo demas \(4 KB\)\? \[s/N\]$'
-        $script:Preguntas[1] | Should Match 'telefonos virtuales \(9 KB, con sus apps y sus datos\)\? \[s/N\]$'
+        $script:Preguntas[1] | Should Match 'Borrar tambien los telefonos virtuales \(9 KB, con sus apps y sus datos\)\? \[s/N\]$'
+        $script:Preguntas[2] | Should Match 'Borrar tambien las copias de tus archivos de antes de arreglar el estilo \(1 KB\)\? \[s/N\]$'
+        $script:Preguntas[3] | Should Match 'Borrar tambien tus bases de datos de MariaDB \(1 KB; borradas no se recuperan\)\? \[s/N\]$'
         Quedan $b | Should Be $antes
     }
 
-    It "si a lo demas y no a los telefonos" {
+    It "si a lo demas y no a lo tuyo: tus bases de datos, tus telefonos y tus copias se quedan" {
         $b = Nueva-Base
-        Preguntar $b @('s', '')
-        Quedan $b | Should Be 'android-avd android-keystore autorun-previo.txt path-backups'
+        Preguntar $b @('s', '', '', '')
+        Quedan $b | Should Be 'android-avd android-keystore autorun-previo.txt estilo-copias mariadb-datos path-backups'
     }
 
     It "solo los telefonos" {
         $b = Nueva-Base
-        Preguntar $b @('n', 'SI')
-        Quedan $b | Should Be 'activate.cmd activate.ps1 active.json android-keystore autorun-previo.txt corp-ca.pem descargas informes kit-anterior logs path-backups'
+        Preguntar $b @('n', 'SI', '', '')
+        Quedan $b | Should Be 'activate.cmd activate.ps1 active.json android-keystore autorun-previo.txt corp-ca.pem descargas estilo-copias informes kit-anterior logs mariadb-datos path-backups'
     }
 
-    It "las dos: queda solo lo que se queda siempre; y con Use-Env en cmd, tambien lo suyo" {
+    It "solo las bases de MariaDB" {
         $b = Nueva-Base
-        Preguntar $b @('si', 's')
+        Preguntar $b @('', '', 'n', 's')
+        Quedan $b | Should Be 'activate.cmd activate.ps1 active.json android-avd android-keystore autorun-previo.txt corp-ca.pem descargas estilo-copias informes kit-anterior logs path-backups'
+    }
+
+    It "todo: queda solo lo que se queda siempre; y con Use-Env en cmd, tambien lo suyo" {
+        $b = Nueva-Base
+        Preguntar $b @('si', 's', 's', 's')
         Quedan $b | Should Be 'android-keystore autorun-previo.txt path-backups'
         $script:UseEnv = $true
         try {
             $b = Nueva-Base
-            Preguntar $b @('s', 's')
+            Preguntar $b @('s', 's', 's', 's')
             Quedan $b | Should Be 'activate.cmd activate.ps1 active.json android-keystore autorun-previo.txt path-backups'
         }
         finally { $script:UseEnv = $false }
     }
 
-    It "sin telefonos, solo la primera pregunta" {
-        $b = Nueva-Base -SinTelefonos
-        Preguntar $b @('', '')
+    It "sin nada tuyo, solo la primera pregunta" {
+        $b = Nueva-Base -Sin $Tuyo
+        Preguntar $b @('', '', '', '')
         $script:Preguntas.Count | Should Be 1
+    }
+
+    It "con MariaDB en marcha no se pregunta por sus bases, se quedan, y dice como pararla" {
+        Mock Get-KitMariaDbEnMarcha { 4321 }
+        $b = Nueva-Base
+        Preguntar $b @('s', 's', 's', 's')
+        $script:Preguntas.Count | Should Be 3
+        ($script:Preguntas -join ' ') | Should Not Match 'MariaDB'
+        Quedan $b | Should Be 'android-keystore autorun-previo.txt mariadb-datos path-backups'
+        Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match "MariaDB esta en marcha: sus bases de datos no se tocan\. Parala \(opcion 94, 'p'\)" }
     }
 
     It "con -WhatIf o -Force ni se pregunta ni se borra (esto no se borra sin preguntar)" {
         $b = Nueva-Base; $antes = Quedan $b
-        Preguntar $b @('s', 's') -SoloMirar
-        Preguntar $b @('s', 's') -SinPreguntar
+        Preguntar $b @('s', 's', 's', 's') -SoloMirar
+        Preguntar $b @('s', 's', 's', 's') -SinPreguntar
         "$($script:Preguntas.Count)|$((Quedan $b) -eq $antes)" | Should Be '0|True'
     }
 
     It "sin nada en %LOCALAPPDATA%, ni se habla de ello" {
-        Preguntar (Join-Path $RaizTmp 'no-existe\CriisDevKit') @('s', 's')
+        Preguntar (Join-Path $RaizTmp 'no-existe\CriisDevKit') @('s', 's', 's', 's')
         $script:Preguntas.Count | Should Be 0
         Assert-MockCalled Write-Host -Scope It -Times 0 -Exactly
     }

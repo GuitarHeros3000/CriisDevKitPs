@@ -75,6 +75,11 @@ function Remove-OldKitLogs {
 # y, con -Fix, liberar lo regenerable. Lo que no esta aqui (ajustes del kit en
 # archivos sueltos, la CA de la empresa...) va junto como "lo demas" y nunca se
 # borra. Una carpeta nueva del kit tiene que entrar aqui: lo vigila una prueba.
+#
+# Aparte: lo que es TUYO (tus telefonos, tus bases de datos, tus archivos de antes
+# del estilo). Al desinstalar todo, cada una se pregunta por separado, con su
+# tamano en {0}, y nunca va en "lo demas". Paso: las bases de MariaDB se borraban
+# al contestar si a "la cache, el registro, los informes y lo demas".
 $KitDatosDir = Join-Path $env:LOCALAPPDATA 'CriisDevKit'
 $KitDatosLocales = @(
     [PSCustomObject]@{ Nombre = 'descargas';           Que = 'Cache de descargas';        Nota = 'se vuelve a bajar si hace falta';                     Regenerable = $true }
@@ -83,14 +88,14 @@ $KitDatosLocales = @(
     [PSCustomObject]@{ Nombre = 'cacert-cache';        Que = 'Certificados raiz de PHP';  Nota = 'se vuelven a bajar';                                  Regenerable = $true }
     [PSCustomObject]@{ Nombre = 'estilo-cache';        Que = 'Cache del estilo de PHP';   Nota = 'se vuelve a calcular (91)';                           Regenerable = $true }
     [PSCustomObject]@{ Nombre = 'php-cobertura';       Que = 'Informes de cobertura';     Nota = 'se rehacen al medirla otra vez (88)';                 Regenerable = $true }
-    [PSCustomObject]@{ Nombre = 'android-avd';         Que = 'Telefonos virtuales';       Nota = 'tuyos, con sus apps y datos (se borran desde la 71)'; Regenerable = $false }
+    [PSCustomObject]@{ Nombre = 'android-avd';         Que = 'Telefonos virtuales';       Nota = 'tuyos, con sus apps y datos (se borran desde la 71)'; Regenerable = $false; Aparte = 'los telefonos virtuales ({0}, con sus apps y sus datos)' }
     [PSCustomObject]@{ Nombre = 'android-keystore';    Que = 'Clave de firma de pruebas'; Nota = 'la de las APK que firmo el kit (73)';                 Regenerable = $false }
     [PSCustomObject]@{ Nombre = 'kit-anterior';        Que = 'Version anterior del kit';  Nota = 'para volver atras';                                   Regenerable = $false }
     [PSCustomObject]@{ Nombre = 'logs';                Que = 'Registro de ejecuciones';   Nota = 'los 200 ultimos';                                     Regenerable = $false }
     [PSCustomObject]@{ Nombre = 'informes';            Que = 'Informes para tickets';     Nota = 'los 20 ultimos de cada tipo';                         Regenerable = $false }
     [PSCustomObject]@{ Nombre = 'path-backups';        Que = 'Copias del PATH';           Nota = 'una por cada cambio';                                 Regenerable = $false }
-    [PSCustomObject]@{ Nombre = 'estilo-copias';       Que = 'Copias de antes del estilo'; Nota = 'tus archivos antes de arreglarlos (91)';             Regenerable = $false }
-    [PSCustomObject]@{ Nombre = 'mariadb-datos';       Que = 'Bases de datos de MariaDB'; Nota = 'tus datos (93 y 94); no se borran nunca solos';      Regenerable = $false }
+    [PSCustomObject]@{ Nombre = 'estilo-copias';       Que = 'Copias de antes del estilo'; Nota = 'tus archivos antes de arreglarlos (91)';             Regenerable = $false; Aparte = 'las copias de tus archivos de antes de arreglar el estilo ({0})' }
+    [PSCustomObject]@{ Nombre = 'mariadb-datos';       Que = 'Bases de datos de MariaDB'; Nota = 'tus datos (93 y 94); no se borran nunca solos';      Regenerable = $false; Aparte = 'tus bases de datos de MariaDB ({0}; borradas no se recuperan)' }
 )
 
 function Get-KitCarpetaGuardada {
@@ -125,7 +130,7 @@ function Get-KitDatosLocales {
     <#
         Lo que hay en -Base (la carpeta del kit en %LOCALAPPDATA%): una fila por
         cosa de $KitDatosLocales que exista, con Nombre, Que, Nota, Regenerable,
-        Ruta y Bytes; y una ultima, "Lo demas", con lo que no esta en la lista.
+        Aparte, Ruta y Bytes; y una ultima, "Lo demas", con lo que no esta en la lista.
     #>
     param([string]$Base = $KitDatosDir)
     if (-not (Test-Path -LiteralPath $Base)) { return @() }
@@ -133,15 +138,31 @@ function Get-KitDatosLocales {
     foreach ($c in $KitDatosLocales) {
         $ruta = Join-Path $Base $c.Nombre
         if (-not (Test-Path -LiteralPath $ruta)) { continue }
-        $filas += [PSCustomObject]@{ Nombre = $c.Nombre; Que = $c.Que; Nota = $c.Nota; Regenerable = $c.Regenerable; Ruta = $ruta; Bytes = (Get-KitTamano -Ruta $ruta) }
+        $filas += [PSCustomObject]@{ Nombre = $c.Nombre; Que = $c.Que; Nota = $c.Nota; Regenerable = $c.Regenerable; Aparte = $c.Aparte; Ruta = $ruta; Bytes = (Get-KitTamano -Ruta $ruta) }
     }
     $nombres = @($KitDatosLocales | ForEach-Object { $_.Nombre })
     $resto = @(Get-ChildItem -LiteralPath $Base -Force -ErrorAction SilentlyContinue | Where-Object { $nombres -notcontains $_.Name })
     if ($resto.Count) {
         $b = [long](($resto | ForEach-Object { Get-KitTamano -Ruta $_.FullName }) | Measure-Object -Sum).Sum
-        $filas += [PSCustomObject]@{ Nombre = $null; Que = 'Lo demas'; Nota = 'ajustes del kit y la CA de la empresa'; Regenerable = $false; Ruta = $null; Bytes = $b }
+        $filas += [PSCustomObject]@{ Nombre = $null; Que = 'Lo demas'; Nota = 'ajustes del kit y la CA de la empresa'; Regenerable = $false; Aparte = $null; Ruta = $null; Bytes = $b }
     }
     return $filas
+}
+
+function Get-KitMariaDbEnMarcha {
+    <#
+        Los procesos de MariaDB (mariadbd.exe) que usan los datos de -Datos: los
+        que arrancaron con su my.ini (Start-MariaDbServidor le pasa
+        --defaults-file). Sin ninguno, nada. Esta aqui, con lo demas de
+        %LOCALAPPDATA%, y no en lib\php: quien borra esos datos (desinstalar
+        todo) no carga PHP. Con el servidor en marcha no se borran: se queda con
+        unos archivos y deja borrar otros, y las bases quedarian a medias.
+    #>
+    param([string]$Datos = (Join-Path $KitDatosDir 'mariadb-datos'))
+    $ini = Join-Path $Datos 'my.ini'
+    return @(Get-CimInstance -ClassName Win32_Process -Filter "Name='mariadbd.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { "$($_.CommandLine)".IndexOf($ini, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
+        ForEach-Object { [int]$_.ProcessId })
 }
 
 function Clear-KitDatosRegenerables {
@@ -192,22 +213,27 @@ function Test-KitUseEnvEnCmd {
 function Remove-KitDatosLocales {
     <#
         Borra lo que el kit guarda en -Base (%LOCALAPPDATA%\CriisDevKit), para
-        Uninstall-Env -Everything: con -Telefonos, los telefonos virtuales
-        (android-avd); con -Resto, todo lo demas. Nunca lo de $KitDatosSeQuedan,
-        ni los archivos de Use-Env si cmd todavia los llama (-UseEnvEnCmd).
+        Uninstall-Env -Everything: con -Aparte, las que se nombren de lo que es
+        tuyo (android-avd, mariadb-datos, estilo-copias: las filas con Aparte de
+        $KitDatosLocales); con -Resto, todo lo demas, que nunca incluye lo tuyo.
+        Nunca lo de $KitDatosSeQuedan, ni los archivos de Use-Env si cmd todavia
+        los llama (-UseEnvEnCmd).
 
         Solo en una carpeta que se llame CriisDevKit, y un enlace no se sigue. Lo
         que no se puede borrar (en uso: el registro de esta misma ejecucion, o
-        un telefono abierto) se queda. Devuelve Liberados (bytes) y NoSePudo.
+        un telefono abierto) se queda; las bases de MariaDB, con el servidor en
+        marcha, ni se intentan. Devuelve Liberados (bytes) y NoSePudo.
     #>
-    param([string]$Base = $KitDatosDir, [switch]$Resto, [switch]$Telefonos, [switch]$UseEnvEnCmd)
+    param([string]$Base = $KitDatosDir, [switch]$Resto, [string[]]$Aparte = @(), [switch]$UseEnvEnCmd)
     if ((Split-Path -Leaf $Base.TrimEnd('\')) -ne 'CriisDevKit') { throw "No es la carpeta del kit, no se borra nada: $Base" }
     $fuera = @($KitDatosSeQuedan)
     if ($UseEnvEnCmd) { $fuera += $KitDatosUseEnv }
+    $tuyo = @($KitDatosLocales | Where-Object { $_.Aparte } | ForEach-Object { $_.Nombre })
     [long]$libres = 0; $no = @()
     foreach ($x in @(Get-ChildItem -LiteralPath $Base -Force -ErrorAction SilentlyContinue)) {
         if ($fuera -contains $x.Name -or ($x.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
-        if ($(if ($x.Name -eq 'android-avd') { -not $Telefonos } else { -not $Resto })) { continue }
+        if ($(if ($tuyo -contains $x.Name) { $Aparte -notcontains $x.Name } else { -not $Resto })) { continue }
+        if ($x.Name -eq 'mariadb-datos' -and @(Get-KitMariaDbEnMarcha -Datos $x.FullName).Count) { $no += $x.Name; continue }
         $b = Get-KitTamano -Ruta $x.FullName
         # Sin parar en el primer error: lo que se pueda, y lo demas se queda.
         Remove-Item -LiteralPath $x.FullName -Recurse -Force -ErrorAction SilentlyContinue
