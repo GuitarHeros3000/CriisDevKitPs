@@ -6,10 +6,31 @@
     Parte de lib\Android.ps1, que es quien la carga (ver alli el orden).
 #>
 
+function Get-AndroidVariante {
+    <#
+        El nombre de la variante de Gradle: el sabor (product flavor) y el tipo
+        juntos, devDebug o devRelease; sin sabor, solo el tipo (debug, release).
+        Es el que llevan las tareas (assembleDevDebug) y el que busca la lista
+        de clases para VS Code.
+    #>
+    param([string]$Sabor, [switch]$Release)
+    $tipo = if ($Release) { 'Release' } else { 'Debug' }
+    if (-not $Sabor) { return $tipo.ToLowerInvariant() }
+    return $Sabor + $tipo
+}
+
+function ConvertTo-AndroidTareaVariante {
+    <# La variante con la primera en mayuscula, como va dentro de una tarea: devDebug -> DevDebug. #>
+    param([Parameter(Mandatory=$true)][string]$Variante)
+    return $Variante.Substring(0, 1).ToUpperInvariant() + $Variante.Substring(1)
+}
+
 function Get-AndroidBuildTask {
     <#
         La tarea de Gradle: assembleDebug normalmente, assembleRelease con
-        -Release.
+        -Release. Con -Sabor (un product flavor), solo esa variante:
+        assembleDevDebug. Sin el, assembleDebug compila las de depuracion de
+        todos los sabores, que es mas lento y deja varias APK.
 
         Con -Modulo se acota al modulo de la app (:app:assembleDebug) en vez de
         lanzar el assembleDebug global del proyecto. Asi, en un proyecto con
@@ -23,16 +44,21 @@ function Get-AndroidBuildTask {
         -cuando el plugin de la app se aplica en la propia raiz- no acota: la
         tarea global ya es la del unico modulo.
     #>
-    param([switch]$Release, [string]$Modulo)
-    $verbo = if ($Release) { 'assembleRelease' } else { 'assembleDebug' }
+    param([switch]$Release, [string]$Modulo, [string]$Sabor)
+    $verbo = 'assemble' + (ConvertTo-AndroidTareaVariante -Variante (Get-AndroidVariante -Sabor $Sabor -Release:$Release))
     $m = ("$Modulo" -replace '/', '\').Trim('\')
     if (-not $m) { return $verbo }
     return ':' + ($m -replace '\\', ':') + ':' + $verbo
 }
 
 function Get-AndroidTestTask {
-    <# La tarea de Gradle para las pruebas unitarias (variante debug: la rapida). #>
-    return 'testDebugUnitTest'
+    <#
+        La tarea de Gradle para las pruebas unitarias (de la variante debug: la
+        rapida). Con -Sabor, las de ese sabor: testDevDebugUnitTest. Es tambien
+        el nombre de la carpeta de sus resultados y de su informe.
+    #>
+    param([string]$Sabor)
+    return 'test' + (ConvertTo-AndroidTareaVariante -Variante (Get-AndroidVariante -Sabor $Sabor)) + 'UnitTest'
 }
 
 function Get-AndroidTestSummary {

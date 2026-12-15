@@ -67,8 +67,15 @@
     de versiones ni el wrapper (y hace menos de 24 h), Gradle va con --offline:
     mas rapido y sin depender de la red. Sirve para refrescar ya una dependencia
     -SNAPSHOT o una version dinamica (1.+).
+.PARAMETER Variante
+    Con una app de varios sabores (product flavors: dev, prod...), cual
+    compilar, probar o depurar: solo esa, mas rapido que todas. Por defecto, la
+    de la ultima vez o, si no, la que el proyecto marca por defecto (o la
+    primera). Con varias dimensiones, un sabor de cada una: devMinApi24.
 .EXAMPLE
     .\Start-AndroidApp.ps1 -Path C:\proyectos\mi-app
+.EXAMPLE
+    .\Start-AndroidApp.ps1 -Variante dev
 .EXAMPLE
     .\Start-AndroidApp.ps1
 #>
@@ -99,7 +106,11 @@ param(
 
     [switch]$Pruebas,
 
-    [switch]$ConRed
+    [switch]$ConRed,
+
+    # Solo letras, numeros y _: es parte de una tarea de Gradle.
+    [ValidatePattern('^[A-Za-z]\w*$')]
+    [string]$Variante
 )
 
 $ErrorActionPreference = "Stop"
@@ -178,6 +189,12 @@ if (-not $info) {
 # la compilacion a ese modulo y para encontrar la APK y los resultados despues.
 $modulo = Split-Path -Parent $info.Fuente
 
+# Con sabores (product flavors), solo uno: el pedido, el de la ultima vez o el
+# de por defecto del proyecto. Sin esto, assembleDebug compilaba todos.
+$elSabor = Resolve-AndroidSabor -Info $info -Pedido $Variante -Ultima (Get-AndroidUltimaVariante -Proyecto $Path)
+if ($elSabor.Error) { Write-Log $elSabor.Error "ERROR"; exit 1 }
+$sabor = $elSabor.Sabor
+
 # Android 8 (API 26) es el minimo con el que se trabaja; si la app pide uno
 # mas alto, el telefono tiene que ser ese o no la podria instalar.
 if (-not $Api) { $Api = Get-AndroidApiForApp -MinSdk $(if ($info.MinSdk) { [int]$info.MinSdk } else { 0 }) }
@@ -188,6 +205,8 @@ $plan = Get-AndroidAppPlan -Info $info -Api $Api -SoloCompilar:$sinTelefono -Usb
 Write-Host ""
 Write-Host "  Proyecto : $Path" -ForegroundColor White
 Write-Host ("  Pide     : {0}JDK {1}, android-{2}{3}" -f $(if ($info.Agp) { "AGP $($info.Agp), " } else { '' }), $plan.JdkMayor, $(if ($info.CompileSdk) { $info.CompileSdk } else { '(la mas reciente)' }), $(if ($plan.BuildTools) { ", build-tools $($plan.BuildTools)" } else { '' })) -ForegroundColor Gray
+$otros = @(@($info.Sabores) | Where-Object { $_ -and $_ -ne $sabor })
+if ($sabor) { Write-Host ("  Variante : {0}{1}" -f $sabor, $(if ($otros.Count) { " (tambien: $($otros -join ', '); otra con -Variante)" } else { '' })) -ForegroundColor Gray }
 if ($Pruebas) { Write-Host "  Pruebas  : unitarias (sin telefono)" -ForegroundColor Gray }
 elseif ($Usb) { Write-Host "  Telefono : el que tengas conectado por USB" -ForegroundColor Gray }
 elseif (-not $SoloCompilar) { Write-Host "  Telefono : Android API $Api (kit-api$Api)" -ForegroundColor Gray }
@@ -212,7 +231,7 @@ if (-not $plan.Jdk) { Write-Log "Sigue faltando el JDK $($plan.JdkMayor); sin el
 # 2. Compilar (o ejecutar las pruebas, con -Pruebas)
 # --------------------------------------------------------------------------
 
-$tarea = if ($Pruebas) { Get-AndroidTestTask } else { Get-AndroidBuildTask -Release:$Release -Modulo $modulo }
+$tarea = if ($Pruebas) { Get-AndroidTestTask -Sabor $sabor } else { Get-AndroidBuildTask -Release:$Release -Modulo $modulo -Sabor $sabor }
 Write-Host ""
 Write-Log "$(if ($Pruebas) { 'Ejecutando las pruebas' } else { 'Compilando' }) (gradlew $tarea, con el JDK $($plan.JdkMayor))..."
 if (-not (Test-Path -LiteralPath (Join-Path $Path 'build')) -and -not (Test-Path -LiteralPath (Join-Path $Path 'app\build'))) {
@@ -266,7 +285,12 @@ if (-not $r.Ok -and $r.Certificado) {
 # pruebas), y ahi si vale la pista del error.
 if ($Pruebas) {
     Set-AndroidLastProject -Ruta $Path
+    if ($sabor) { Set-AndroidUltimaVariante -Proyecto $Path -Sabor $sabor }
+    # Los de esta tarea (build\test-results\testDebugUnitTest): los de otra
+    # variante, o de la release que ejecuto Android Studio, se sumaban. Si esa
+    # carpeta no esta (un AGP que la llame distinto), todos, como antes.
     $resultados = Join-Path $Path (Join-Path $modulo 'build\test-results')
+    if (Test-Path -LiteralPath (Join-Path $resultados $tarea)) { $resultados = Join-Path $resultados $tarea }
     $xml = @(Get-ChildItem -LiteralPath $resultados -Recurse -Filter '*.xml' -File -ErrorAction SilentlyContinue | ForEach-Object { [IO.File]::ReadAllText($_.FullName) })
     if (-not $xml.Count) {
         Write-Log "No se ejecutaron pruebas: no compilaron, o el proyecto no tiene pruebas unitarias." "ERROR"
@@ -289,7 +313,7 @@ if ($Pruebas) {
         Write-Log ("Fallan {0} de {1} prueba(s):" -f $malas, $s.Total) "ERROR"
         foreach ($f in $s.Fallidos) { Write-Host "    - $f" -ForegroundColor Red }
     }
-    $html = Join-Path $Path (Join-Path $modulo 'build\reports\tests\testDebugUnitTest\index.html')
+    $html = Join-Path $Path (Join-Path $modulo "build\reports\tests\$tarea\index.html")
     if (Test-Path -LiteralPath $html) { Write-Log "  Informe (abrelo en el navegador): $html" "INFO" }
     exit $(if ($malas -gt 0) { 1 } else { 0 })
 }
@@ -306,13 +330,14 @@ if (-not $r.Ok) {
     exit 1
 }
 Set-AndroidLastProject -Ruta $Path
+if ($sabor) { Set-AndroidUltimaVariante -Proyecto $Path -Sabor $sabor }
 
 # $apkHecha y no $apk: PowerShell no distingue mayusculas, $apk ES el parametro
 # -Apk ([string]), y el archivo se convertia en texto. Sin .FullName, el
 # telefono se abria sin instalar la app recien compilada.
 # La del tipo que se compilo: si no, tras firmar la release (73) sin cambiar nada,
 # la mas reciente era la firmada y se instalaba en vez de la de depuracion.
-$apkHecha = Get-AndroidBuiltApk -Proyecto $Path -Modulo $modulo -Tipo $(if ($Release) { 'release' } else { 'debug' })
+$apkHecha = Get-AndroidBuiltApk -Proyecto $Path -Modulo $modulo -Tipo $(if ($Release) { 'release' } else { 'debug' }) -Sabor $sabor
 if (-not $apkHecha) { Write-Log "Compilo, pero no encuentro la app (.apk) en $modulo\build\outputs\apk." "ERROR"; exit 1 }
 Write-Log ("Compilada en {0:N0} s: {1}" -f $sw.Elapsed.TotalSeconds, $apkHecha.FullName) "SUCCESS"
 
@@ -342,7 +367,7 @@ if ($Depurar) {
     # Que VS Code entienda el proyecto y pueda depurarlo, sin escribir nada
     # dentro de el: todo va a Android\vscode (ver Write-AndroidVsCodeWorkspace).
     Write-Log "Preparando VS Code: las clases de Android y de las librerias del proyecto..."
-    $cp = Get-AndroidClasspathCached -Proyecto $Path -Jdk $plan.Jdk -Modulo $modulo
+    $cp = Get-AndroidClasspathCached -Proyecto $Path -Jdk $plan.Jdk -Modulo $modulo -Variante (Get-AndroidVariante -Sabor $sabor)
     if ($cp.Ok -and $cp.DeCache) { Write-Log "  (la lista no cambio desde la ultima vez: sin recalcular)" "INFO" }
     if (-not $cp.Ok) {
         # Depurar si se podra; entender el proyecto, solo a medias: su codigo y android.jar.

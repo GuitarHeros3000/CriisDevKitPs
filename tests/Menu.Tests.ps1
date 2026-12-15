@@ -510,7 +510,7 @@ public static class EcoMenu { public static void Main(string[] a) {
         # La lista de apps del telefono ('l' en la 69, 76 y 77): sin telefono de verdad.
         Mock Select-AppDelTelefono { 'com.elegida.app' }
 
-        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid, [string]$UltimoWifi, [string[]]$Avds = @())
+        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid, [string]$UltimoWifi, [string[]]$Avds = @(), [string]$UltimaVariante)
             $script:Respuestas = @($Contesta); $script:Avisos = @(); $script:BatPedido = $null; $script:Linea = $null
             Remove-Item -LiteralPath $ecoArch -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $lad -Recurse -Force -ErrorAction SilentlyContinue
@@ -526,6 +526,10 @@ public static class EcoMenu { public static void Main(string[] a) {
             if ($UltimoWifi) {
                 New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
                 [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-wifi.txt'), $UltimoWifi)
+            }
+            if ($UltimaVariante) {
+                New-Item -ItemType Directory -Path (Join-Path $lad 'CriisDevKit') -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $lad 'CriisDevKit\android-variante.txt'), $UltimaVariante)
             }
             $op = @($Ops | Where-Object { $_.Num -eq $Num })[0]
             $antes = $env:LOCALAPPDATA
@@ -744,6 +748,24 @@ public static class EcoMenu { public static void Main(string[] a) {
             (Opcion -Num 73 -Contesta @('') -UltimoAndroid $proy).Args | Should Be "-Apk|$release"
             Remove-Item -LiteralPath $release
             (Opcion -Num 73 -Contesta @('') -UltimoAndroid $proy).Corrio | Should Be $false
+        }
+
+        # Una app con varios sabores (product flavors): la 60, la 61 y la 62
+        # preguntan cual, con el de la ultima vez por defecto. Con uno solo, o
+        # sin sabores, no se pregunta (los casos de arriba).
+        It "la 60, la 61 y la 62 preguntan el sabor si la app tiene varios" {
+            $proy = Join-Path $dir 'app con sabores'
+            New-Item -ItemType Directory -Path (Join-Path $proy 'app') -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $proy 'app\build.gradle'), "plugins { id 'com.android.application' }`r`nandroid {`r`n    productFlavors {`r`n        dev { }`r`n        prod { }`r`n    }`r`n}`r`n")
+            "$((Opcion -Num 60 -Contesta @($proy, '')).Args)" | Should Be "-Path|$proy|-Variante|dev"
+            "$((Opcion -Num 61 -Contesta @($proy, 'PROD')).Args)" | Should Be "-Path|$proy|-Variante|prod|-Depurar"
+            "$((Opcion -Num 62 -Contesta @('', '') -UltimoAndroid $proy -UltimaVariante "$proy`tprod").Args)" | Should Be "-Path|$proy|-Variante|prod|-Pruebas"
+            $mal = Opcion -Num 60 -Contesta @($proy, 'stage')
+            "$($mal.Corrio)|$($mal.Sobran)" | Should Be 'False|0'
+            ($mal.Avisos -join ' ') | Should Match "no tiene la variante 'stage': tiene dev, prod"
+            # Con un sabor solo no hay nada que elegir.
+            [IO.File]::WriteAllText((Join-Path $proy 'app\build.gradle'), "plugins { id 'com.android.application' }`r`nandroid {`r`n    productFlavors { dev { } }`r`n}`r`n")
+            "$((Opcion -Num 60 -Contesta @($proy)).Args)" | Should Be "-Path|$proy"
         }
 
         # Con una conexion de antes, la 75 la ofrece como 3 (y la dice en la lista).

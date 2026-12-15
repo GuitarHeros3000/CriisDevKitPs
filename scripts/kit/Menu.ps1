@@ -1030,10 +1030,21 @@ function Read-ProyectoAndroid {
         La carpeta del proyecto de Android como -Path, con la del ultimo proyecto
         por defecto: el ciclo de trabajo es volver a la opcion y darle a Intro.
         Lo que se pasa se explica antes, debajo de la linea de siempre.
+
+        Si la app tiene varios sabores (product flavors), tambien cual, como
+        -Variante: por defecto el de la ultima vez (Intro, Intro).
     #>
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Ayuda)
     Write-Ayuda -Lineas (@('La carpeta del proyecto: la que tiene gradlew.bat.') + @($Ayuda))
-    return @('-Path', (Read-Ruta -Prompt 'Carpeta del proyecto' -PorDefecto (Get-AndroidLastProject) -Obligatoria))
+    $ruta = Read-Ruta -Prompt 'Carpeta del proyecto' -PorDefecto (Get-AndroidLastProject) -Obligatoria
+    '-Path', $ruta
+    $info = if (Test-Path -LiteralPath $ruta -PathType Container) { Get-AndroidProjectInfo -Ruta $ruta }
+    if ($info -and @($info.Sabores).Count -gt 1) {
+        $defecto = (Resolve-AndroidSabor -Info $info -Ultima (Get-AndroidUltimaVariante -Proyecto $ruta)).Sabor
+        $elegido = Resolve-AndroidSabor -Info $info -Pedido (Read-Texto -Prompt "Variante ($(@($info.Sabores) -join ', '))" -PorDefecto $defecto)
+        if ($elegido.Error) { Stop-Pregunta $elegido.Error }
+        '-Variante', $elegido.Sabor
+    }
 }
 
 function Read-OpcionVcRuntime {

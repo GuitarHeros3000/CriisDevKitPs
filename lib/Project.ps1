@@ -243,13 +243,166 @@ function Get-AndroidProjectInfo {
     }
 
     $rel = $modulo.Substring($Ruta.TrimEnd('\').Length).TrimStart('\')
+    $sabores = Get-AndroidSabores -Texto $texto
     return [PSCustomObject]@{
         Agp        = $agp
         CompileSdk = (& $num @('compileSdk\s*\{[^}]*?release\(\s*(\d+)', '\bcompileSdk(?:Version)?\s*(?:=\s*)?[''"]?(?:android-)?(\d+)\b') 'compileSdk')
         MinSdk     = (& $num @('minSdk\s*\{[^}]*?release\(\s*(\d+)', '\bminSdk(?:Version)?\s*(?:=\s*)?(\d+)\b') 'minSdk')
         BuildTools = (& $num @('\bbuildToolsVersion\s*(?:=\s*)?[''"](\d+\.\d+\.\d+)[''"]') 'buildTools')
         Fuente     = $rel
+        Sabores    = $sabores.Nombres
+        SaborPorDefecto = $sabores.PorDefecto
     }
+}
+
+function ConvertTo-GradleSinComentarios {
+    <#
+        El texto de un build.gradle(.kts) sin comentarios y sin llaves dentro de
+        las cadenas, para poder contar llaves: un bloque comentado, o un "}"
+        dentro de una cadena ("${version}", una URL con llaves), descuadraban
+        los bloques. Las cadenas se quedan, con sus comillas; sus llaves pasan a
+        ser espacios. Un // dentro de una cadena ("https://...") no es comentario.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $t = "$Texto"; $n = $t.Length
+    $sb = New-Object System.Text.StringBuilder ($n)
+    $i = 0
+    while ($i -lt $n) {
+        $c = $t[$i]
+        $sig = if ($i + 1 -lt $n) { $t[$i + 1] } else { [char]0 }
+        if ($c -eq [char]'/' -and $sig -eq [char]'/') {
+            while ($i -lt $n -and $t[$i] -ne [char]"`n") { $i++ }
+            continue
+        }
+        if ($c -eq [char]'/' -and $sig -eq [char]'*') {
+            $fin = $t.IndexOf('*/', $i + 2)
+            $i = if ($fin -lt 0) { $n } else { $fin + 2 }
+            [void]$sb.Append(' ')
+            continue
+        }
+        if ($c -eq [char]'"' -or $c -eq [char]"'") {
+            $cierre = if ($i + 2 -lt $n -and $t[$i + 1] -eq $c -and $t[$i + 2] -eq $c) { [string]$c * 3 } else { [string]$c }
+            [void]$sb.Append($cierre)
+            $i += $cierre.Length
+            while ($i -lt $n) {
+                if ($cierre.Length -eq 1 -and $t[$i] -eq [char]'\' -and $i + 1 -lt $n) { [void]$sb.Append($t[$i]).Append($t[$i + 1]); $i += 2; continue }
+                if ($cierre.Length -eq 1 -and $t[$i] -eq [char]"`n") { break }
+                if ([string]::CompareOrdinal($t, $i, $cierre, 0, $cierre.Length) -eq 0) { [void]$sb.Append($cierre); $i += $cierre.Length; break }
+                [void]$sb.Append($(if ($t[$i] -eq [char]'{' -or $t[$i] -eq [char]'}') { ' ' } else { $t[$i] }))
+                $i++
+            }
+            continue
+        }
+        [void]$sb.Append($c)
+        $i++
+    }
+    return $sb.ToString()
+}
+
+function Get-GradleEntradas {
+    <#
+        Las entradas de primer nivel de lo que va dentro de un bloque de Gradle
+        (texto ya sin comentarios): cada "cabecera { cuerpo }" y cada linea
+        suelta sin bloque, en orden. Devuelve Cabecera y Cuerpo ($null si no
+        lleva bloque).
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $t = "$Texto"; $n = $t.Length
+    $r = New-Object System.Collections.Generic.List[object]
+    $cab = New-Object System.Text.StringBuilder
+    $i = 0
+    while ($i -lt $n) {
+        $c = $t[$i]
+        if ($c -eq [char]'{') {
+            $prof = 1; $j = $i + 1
+            while ($j -lt $n -and $prof -gt 0) {
+                if ($t[$j] -eq [char]'{') { $prof++ } elseif ($t[$j] -eq [char]'}') { $prof-- }
+                $j++
+            }
+            $fin = if ($prof -eq 0) { $j - 1 } else { $j }
+            $r.Add([PSCustomObject]@{ Cabecera = $cab.ToString().Trim(); Cuerpo = $t.Substring($i + 1, $fin - $i - 1) })
+            [void]$cab.Clear(); $i = $j
+            continue
+        }
+        if ($c -eq [char]"`n" -or $c -eq [char]';') {
+            if ($cab.ToString().Trim()) { $r.Add([PSCustomObject]@{ Cabecera = $cab.ToString().Trim(); Cuerpo = $null }) }
+            [void]$cab.Clear()
+        }
+        else { [void]$cab.Append($c) }
+        $i++
+    }
+    if ($cab.ToString().Trim()) { $r.Add([PSCustomObject]@{ Cabecera = $cab.ToString().Trim(); Cuerpo = $null }) }
+    return $r.ToArray()
+}
+
+function Get-AndroidSabores {
+    <#
+        Los sabores (product flavors) del build.gradle(.kts) de una app, para
+        compilar solo uno: Nombres, en el orden en que se declaran, y
+        PorDefecto (el marcado con isDefault o, si no, el primero). Sin
+        sabores, Nombres vacio y PorDefecto $null.
+
+        Se escriben dentro de productFlavors { }: en Groovy "dev { ... }", en
+        Kotlin create("dev") { ... } (o register). Con varias dimensiones
+        (flavorDimensions "entorno", "api") la variante junta un sabor de cada
+        una, en ese orden: devMinApi24. Si un sabor no dice su dimension con
+        varias, no se sabe juntarlos y se devuelve sin sabores: el kit compila
+        entonces todas las variantes de depuracion, como antes.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $vacio = [PSCustomObject]@{ Nombres = @(); PorDefecto = $null }
+    $limpio = ConvertTo-GradleSinComentarios -Texto $Texto
+    $m = [regex]::Match($limpio, '(?<!\w)productFlavors\s*\{')
+    if (-not $m.Success) { return $vacio }
+    $ini = $m.Index + $m.Length - 1
+    $cuerpo = @(Get-GradleEntradas -Texto $limpio.Substring($ini))[0].Cuerpo
+
+    $sabores = New-Object System.Collections.Generic.List[object]
+    foreach ($e in @(Get-GradleEntradas -Texto $cuerpo)) {
+        $nombre = $null
+        if ($e.Cabecera -cmatch '^(?:create|register|maybeCreate)\s*\(\s*["'']([A-Za-z_]\w*)["'']\s*\)$') { $nombre = $Matches[1] }
+        elseif ($null -ne $e.Cuerpo -and $e.Cabecera -cmatch '^["'']?([A-Za-z_]\w*)["'']?$' -and $Matches[1] -cnotin @('all', 'configureEach', 'each', 'forEach', 'whenObjectAdded')) { $nombre = $Matches[1] }
+        if (-not $nombre -or @($sabores | Where-Object { $_.Nombre -ceq $nombre }).Count) { continue }
+        $dim = [regex]::Match("$($e.Cuerpo)", '(?<![\w.])(?:dimension\s*=?|setDimension)\s*\(?\s*["'']([\w-]+)["'']')
+        $sabores.Add([PSCustomObject]@{
+            Nombre     = $nombre
+            Dimension  = $(if ($dim.Success) { $dim.Groups[1].Value } else { $null })
+            PorDefecto = ("$($e.Cuerpo)" -cmatch '(?<![\w.])(?:isDefault\b[^\n;]*\btrue\b|set(?:Is)?Default\s*\(\s*true)')
+        })
+    }
+    # Un array y no la List: @($lista)[0] de una List generica falla en PS 5.1
+    # ("Los tipos de argumentos no coinciden").
+    $sabores = $sabores.ToArray()
+    if (-not $sabores.Count) { return $vacio }
+
+    # Las dimensiones, en el orden de flavorDimensions (de una o varias lineas:
+    # flavorDimensions "a", "b" / flavorDimensions += listOf("a", "b") / .add("a")).
+    $dims = New-Object System.Collections.Generic.List[string]
+    foreach ($d in [regex]::Matches($limpio, '(?<!\w)flavorDimensions\b(?:[^\n(\[]*[(\[][^)\]]*[)\]]|[^\n]*)')) {
+        foreach ($q in [regex]::Matches($d.Value, '["'']([\w-]+)["'']')) { if (-not $dims.Contains($q.Groups[1].Value)) { $dims.Add($q.Groups[1].Value) } }
+    }
+
+    $elegido = {
+        param($Lista)
+        $d = @($Lista | Where-Object { $_.PorDefecto })
+        if ($d.Count) { return $d[0].Nombre }
+        return @($Lista)[0].Nombre
+    }
+    if ($dims.Count -le 1) {
+        return [PSCustomObject]@{ Nombres = @($sabores | ForEach-Object { $_.Nombre }); PorDefecto = (& $elegido $sabores) }
+    }
+
+    # Varias dimensiones: un sabor de cada una, en el orden de las dimensiones.
+    $grupos = @(foreach ($d in $dims) { , @($sabores | Where-Object { $_.Dimension -ceq $d }) })
+    if (@($grupos | Where-Object { $_.Count -eq 0 }).Count -or @($sabores | Where-Object { $_.Dimension -cnotin $dims }).Count) { return $vacio }
+    $mayus = { param($s) $s.Substring(0, 1).ToUpperInvariant() + $s.Substring(1) }
+    $nombres = @('')
+    foreach ($g in $grupos) {
+        $nombres = @(foreach ($p in $nombres) { foreach ($s in $g) { if ($p) { $p + (& $mayus $s.Nombre) } else { $s.Nombre } } })
+    }
+    $defecto = ''
+    foreach ($g in $grupos) { $x = & $elegido $g; $defecto = if ($defecto) { $defecto + (& $mayus $x) } else { $x } }
+    return [PSCustomObject]@{ Nombres = $nombres; PorDefecto = $defecto }
 }
 
 function Get-NodeVersionHint {

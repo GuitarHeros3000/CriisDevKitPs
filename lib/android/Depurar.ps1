@@ -9,17 +9,18 @@
 # (con -I, un script de inicio: el proyecto no se toca). En Groovy, que es lo
 # que lee cualquier Gradle. Las clases del plugin de Android no se ven por su
 # nombre desde un script de inicio: se cogen del cargador del propio plugin.
+# __VARIANTE__ se cambia por la que se depura (debug, o devDebug con sabores).
 $AndroidClasspathScript = @'
-// CriisDevKit: lo que usa el plugin de Android para compilar la variante debug,
-// para que VS Code entienda el proyecto. Se pasa con -I: no toca el proyecto.
+// CriisDevKit: lo que usa el plugin de Android para compilar la variante que se
+// depura, para que VS Code entienda el proyecto. Se pasa con -I: no toca el proyecto.
 allprojects {
     afterEvaluate { p ->
         def android = p.extensions.findByName('android')
         if (android == null || !android.hasProperty('applicationVariants')) return
         p.tasks.create('criisdevkitClasspath') {
             doLast {
-                def v = android.applicationVariants.find { it.name == 'debug' }
-                if (v == null) { println 'KIT-ERROR no hay variante debug'; return }
+                def v = android.applicationVariants.find { it.name == '__VARIANTE__' }
+                if (v == null) { println "KIT-ERROR no hay variante __VARIANTE__ (hay: ${android.applicationVariants.collect { it.name }.sort().join(', ')})"; return }
                 def jc = v.hasProperty('javaCompileProvider') ? v.javaCompileProvider.get() : v.javaCompile
                 android.bootClasspath.each { println "KIT-JAR ${it}" }
                 jc.classpath.files.each { println "KIT-JAR ${it}" }
@@ -62,12 +63,13 @@ function ConvertFrom-AndroidClasspath {
 
 function Get-AndroidClasspath {
     <#
-        Lo que usa el plugin de Android para compilar la variante debug: las
-        carpetas de codigo (las del proyecto y las que genera la compilacion: R,
-        BuildConfig, las de los procesadores de anotaciones como ButterKnife) y
-        los jar (android.jar y las librerias, ya sacadas de sus .aar). Es lo
-        que le falta a VS Code: su extension de Java no sabe leer el plugin de
-        Android, pero si un proyecto con esa lista.
+        Lo que usa el plugin de Android para compilar la variante que se depura
+        (-Variante: debug, o devDebug con sabores): las carpetas de codigo (las
+        del proyecto y las que genera la compilacion: R, BuildConfig, las de los
+        procesadores de anotaciones como ButterKnife) y los jar (android.jar y
+        las librerias, ya sacadas de sus .aar). Es lo que le falta a VS Code: su
+        extension de Java no sabe leer el plugin de Android, pero si un proyecto
+        con esa lista.
 
         Se lo pregunta al propio Gradle con $AndroidClasspathScript. Hace falta
         haber compilado antes, que es cuando existen las carpetas generadas. Con
@@ -79,11 +81,13 @@ function Get-AndroidClasspath {
         [Parameter(Mandatory=$true)][string]$Proyecto,
         [Parameter(Mandatory=$true)][string]$Jdk,
         [string]$Modulo = 'app',
-        [string]$Sdk = $AndroidSdk
+        [string]$Sdk = $AndroidSdk,
+        # Va dentro del script de Gradle: solo letras, numeros y _.
+        [ValidatePattern('^[A-Za-z]\w*$')][string]$Variante = 'debug'
     )
 
     $init = Join-Path ([IO.Path]::GetTempPath()) ("criisdevkit-clases-{0}.gradle" -f [guid]::NewGuid().ToString('N').Substring(0, 8))
-    [IO.File]::WriteAllText($init, $AndroidClasspathScript, (New-Object System.Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText($init, $AndroidClasspathScript.Replace('__VARIANTE__', $Variante), (New-Object System.Text.UTF8Encoding($false)))
     $tarea = if ($Modulo) { ':' + (($Modulo.Trim('\', '/')) -replace '[\\/]+', ':') + ':criisdevkitClasspath' } else { ':criisdevkitClasspath' }
     $lineas = New-Object System.Collections.Generic.List[string]
     try {
@@ -136,14 +140,17 @@ function Get-AndroidClasspathCached {
 
         La cache es un .json junto al espacio de trabajo, en Android\vscode.
         Devuelve lo mismo que Get-AndroidClasspath y, ademas, DeCache ($true si
-        no hizo falta recalcular).
+        no hizo falta recalcular). Lleva la variante: otro sabor tiene otras
+        carpetas de codigo (src\dev), y cambiar de sabor la recalcula. Una de
+        antes, sin variante, era de la debug.
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Proyecto,
         [Parameter(Mandatory=$true)][string]$Jdk,
         [string]$Modulo = 'app',
         [string]$Sdk = $AndroidSdk,
-        [string]$Cache
+        [string]$Cache,
+        [string]$Variante = 'debug'
     )
 
     $Proyecto = $Proyecto.TrimEnd('\')
@@ -157,17 +164,18 @@ function Get-AndroidClasspathCached {
             $g = Get-Content -LiteralPath $Cache -Raw | ConvertFrom-Json
             $existenJars = @(@($g.Jars) | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0
             $existenFuentes = @(@($g.Fuentes) | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0
-            if ($g.Huella -eq $huella -and $existenJars -and $existenFuentes) {
+            $suVariante = if ($g.Variante) { $g.Variante } else { 'debug' }
+            if ($g.Huella -eq $huella -and $suVariante -ceq $Variante -and $existenJars -and $existenFuentes) {
                 return [PSCustomObject]@{ Ok = $true; Fuentes = @($g.Fuentes); Jars = @($g.Jars); Java = $g.Java; Detalle = $null; DeCache = $true }
             }
         }
         catch { }
     }
 
-    $r = Get-AndroidClasspath -Proyecto $Proyecto -Jdk $Jdk -Modulo $Modulo -Sdk $Sdk
+    $r = Get-AndroidClasspath -Proyecto $Proyecto -Jdk $Jdk -Modulo $Modulo -Sdk $Sdk -Variante $Variante
     if ($r.Ok) {
         New-Item -ItemType Directory -Path (Split-Path -Parent $Cache) -Force | Out-Null
-        $guardar = [ordered]@{ Huella = $huella; Fuentes = @($r.Fuentes); Jars = @($r.Jars); Java = $r.Java }
+        $guardar = [ordered]@{ Huella = $huella; Variante = $Variante; Fuentes = @($r.Fuentes); Jars = @($r.Jars); Java = $r.Java }
         [IO.File]::WriteAllText($Cache, ($guardar | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
     }
     return [PSCustomObject]@{ Ok = $r.Ok; Fuentes = $r.Fuentes; Jars = $r.Jars; Java = $r.Java; Detalle = $r.Detalle; DeCache = $false }

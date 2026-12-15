@@ -350,6 +350,89 @@ Describe "Get-AndroidProjectInfo" {
         $n.Android.CompileSdk | Should Be '34'
         $n.Java.Gradle | Should Be $false
     }
+
+    It "trae los sabores de la app (product flavors), o ninguno" {
+        $p = New-Proyecto @{
+            'app\build.gradle' = "plugins { id 'com.android.application' }`nandroid {`n    flavorDimensions 'entorno'`n    productFlavors {`n        dev { dimension 'entorno' }`n        prod { dimension 'entorno'; isDefault true }`n    }`n}"
+        }
+        $a = Get-AndroidProjectInfo -Ruta $p
+        ($a.Sabores -join ',') | Should Be 'dev,prod'
+        $a.SaborPorDefecto | Should Be 'prod'
+        $sin = New-Proyecto @{ 'app\build.gradle' = "plugins { id 'com.android.application' }`nandroid { compileSdk 34 }" }
+        @((Get-AndroidProjectInfo -Ruta $sin).Sabores).Count | Should Be 0
+    }
+}
+
+Describe "Get-AndroidSabores (los product flavors de una app)" {
+
+    function Sabores { param([string]$Texto) $s = Get-AndroidSabores -Texto $Texto; "$($s.Nombres -join ',')|$($s.PorDefecto)" }
+
+    It "en Groovy: en el orden en que se declaran, y el primero por defecto" {
+        Sabores "android {`n    productFlavors {`n        prod {`n            applicationIdSuffix '.prod'`n        }`n        dev {`n            applicationIdSuffix '.dev'`n        }`n    }`n}" | Should Be 'prod,dev|prod'
+    }
+
+    It "en Kotlin, con create, register y el nombre entre comillas en Groovy" {
+        Sabores "android {`n    productFlavors {`n        create(`"dev`") {`n            dimension = `"entorno`"`n        }`n        register(`"prod`") { dimension = `"entorno`" }`n        create(`"qa`")`n    }`n}" | Should Be 'dev,prod,qa|dev'
+        Sabores "android { productFlavors { 'dev' { } `"prod`" { } } }" | Should Be 'dev,prod|dev'
+    }
+
+    It "el marcado con isDefault, de cualquiera de sus formas, va por defecto" {
+        Sabores "productFlavors {`n create(`"dev`") { }`n create(`"prod`") { isDefault = true }`n}" | Should Be 'dev,prod|prod'
+        Sabores "productFlavors {`n dev { }`n prod { setDefault(true) }`n}" | Should Be 'dev,prod|prod'
+        Sabores "productFlavors {`n dev { }`n prod { isDefault.set(true) }`n}" | Should Be 'dev,prod|prod'
+        Sabores "productFlavors {`n dev { isDefault = false }`n prod { }`n}" | Should Be 'dev,prod|dev'
+    }
+
+    # Paso con las pruebas de este lector: una llave dentro de una cadena o un
+    # sabor comentado descuadraban los bloques.
+    It "no le confunden los comentarios ni las llaves y las // dentro de cadenas" {
+        $t = @"
+android {
+    productFlavors {
+        // viejo { }
+        /* otro {
+        } */
+        dev {
+            buildConfigField 'String', 'API', '"https://dev.ejemplo.com/{id}"'
+            resValue "string", "nombre", "App `${suffix}"
+        }
+        prod { buildConfigField "String", "API", "\"https://ejemplo.com\"" }
+    }
+}
+"@
+        Sabores $t | Should Be 'dev,prod|dev'
+    }
+
+    It "all { } y los bloques que no declaran un sabor no lo son" {
+        Sabores "productFlavors {`n all { minSdk 26 }`n dev { }`n configureEach { }`n}" | Should Be 'dev|dev'
+        Sabores "android {`n productFlavors.all { }`n}" | Should Be '|'
+    }
+
+    It "con varias dimensiones: un sabor de cada una, en el orden de flavorDimensions" {
+        $t = "android {`n flavorDimensions += listOf(`"entorno`", `"api`")`n productFlavors {`n  create(`"min24`") { dimension = `"api`" }`n  create(`"dev`") { dimension = `"entorno`" }`n  create(`"prod`") { dimension = `"entorno`"; isDefault = true }`n  create(`"min26`") { dimension = `"api`" }`n }`n}"
+        Sabores $t | Should Be 'devMin24,devMin26,prodMin24,prodMin26|prodMin24'
+        # flavorDimensions de Groovy, en una linea y sin parentesis.
+        Sabores "flavorDimensions 'api', 'entorno'`nproductFlavors {`n dev { dimension 'entorno' }`n min24 { dimension 'api' }`n}" | Should Be 'min24Dev|min24Dev'
+    }
+
+    It "con varias dimensiones y un sabor sin la suya no sabe juntarlos: ninguno" {
+        Sabores "flavorDimensions 'entorno', 'api'`nproductFlavors {`n dev { dimension 'entorno' }`n min24 { }`n}" | Should Be '|'
+        # Aunque cada dimension tenga alguno: qa se quedaria fuera sin decir nada.
+        Sabores "flavorDimensions 'entorno', 'api'`nproductFlavors {`n dev { dimension 'entorno' }`n min24 { dimension 'api' }`n qa { }`n}" | Should Be '|'
+    }
+
+    It "sin productFlavors, ninguno" {
+        Sabores "android {`n    buildTypes { release { minifyEnabled true } }`n}" | Should Be '|'
+        Sabores '' | Should Be '|'
+    }
+
+    It "ConvertTo-GradleSinComentarios: quita los comentarios y las llaves de las cadenas, y deja lo demas" {
+        ConvertTo-GradleSinComentarios -Texto "a { // x {`nb '}' `"{`" /* } */ c }" | Should Be "a { `nb ' ' `" `"   c }"
+        ConvertTo-GradleSinComentarios -Texto "x = `"`"`"{ // }`"`"`" }" | Should Be "x = `"`"`"  //  `"`"`" }"
+        ConvertTo-GradleSinComentarios -Texto "s = 'a\'{' }" | Should Be "s = 'a\' ' }"
+        # La triple sigue en la linea siguiente (la sencilla acaba en el salto).
+        ConvertTo-GradleSinComentarios -Texto "x = `"`"`"a`n{`n`"`"`" }" | Should Be "x = `"`"`"a`n `n`"`"`" }"
+    }
 }
 
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

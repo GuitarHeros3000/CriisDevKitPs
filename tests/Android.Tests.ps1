@@ -474,6 +474,18 @@ Describe "Lo demas" {
         Get-AndroidBuildTask -Modulo $null | Should Be 'assembleDebug'
     }
 
+    # Sin sabor, assembleDebug compila la depuracion de TODOS los sabores.
+    It "con -Sabor, solo esa variante (assembleDevDebug), tambien con el modulo y la release" {
+        Get-AndroidBuildTask -Sabor 'dev' | Should BeExactly 'assembleDevDebug'
+        Get-AndroidBuildTask -Sabor 'devMin24' -Modulo 'app' -Release | Should BeExactly ':app:assembleDevMin24Release'
+        Get-AndroidBuildTask -Sabor '' | Should BeExactly 'assembleDebug'
+    }
+
+    It "la variante: el sabor y el tipo juntos (devDebug), o solo el tipo" {
+        "$(Get-AndroidVariante -Sabor 'dev')|$(Get-AndroidVariante -Sabor 'dev' -Release)|$(Get-AndroidVariante)|$(Get-AndroidVariante -Release)" |
+            Should BeExactly 'devDebug|devRelease|debug|release'
+    }
+
     It "la API del telefono: 26 de minimo, o el minSdk de la app si pide mas" {
         Get-AndroidApiForApp -MinSdk 0  | Should Be '26'
         Get-AndroidApiForApp -MinSdk 24 | Should Be '26'
@@ -682,8 +694,9 @@ Describe "Lo demas" {
         ((Get-AndroidScreenrecordArgs -DevicePath '/sdcard/x.mp4' -Segundos 0) -join ' ') | Should Match '--time-limit 1(\s|$)'
     }
 
-    It "la tarea de pruebas es la variante debug (la rapida)" {
-        Get-AndroidTestTask | Should Be 'testDebugUnitTest'
+    It "la tarea de pruebas es la variante debug (la rapida), y con -Sabor la de ese sabor" {
+        Get-AndroidTestTask | Should BeExactly 'testDebugUnitTest'
+        Get-AndroidTestTask -Sabor 'dev' | Should BeExactly 'testDevDebugUnitTest'
     }
 
     It "resumen de pruebas: suma por testsuite y lista los que fallan (failure o error)" {
@@ -1232,9 +1245,60 @@ Describe "Start-AndroidApp: que falta y donde quedo la app" {
             Should Be 'app-debug.apk|app-release-unsigned.apk'
     }
 
-    It "la 60 instala la del tipo que compilo: la de depuracion, o la release con -Release" {
+    It "con -Sabor, la de ese sabor aunque la de otro sea mas nueva (y en los de AGP 2, por el nombre)" {
+        $sab = Join-Path $RaizTmp 'proy-dos-sabores\app\build\outputs\apk'
+        $hace = @{ 'dev\debug\app-dev-debug.apk' = -10; 'prod\debug\app-prod-debug.apk' = -1; 'dev\release\app-dev-release-unsigned.apk' = -2 }
+        foreach ($f in $hace.Keys) {
+            New-Item -ItemType Directory -Path (Split-Path (Join-Path $sab $f)) -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $sab $f), 'x'); (Get-Item (Join-Path $sab $f)).LastWriteTime = (Get-Date).AddMinutes($hace[$f])
+        }
+        $p = Join-Path $RaizTmp 'proy-dos-sabores'
+        "$((Get-AndroidBuiltApk -Proyecto $p -Modulo 'app' -Tipo debug -Sabor dev).Name)|$((Get-AndroidBuiltApk -Proyecto $p -Modulo 'app' -Tipo debug -Sabor prod).Name)|$((Get-AndroidBuiltApk -Proyecto $p -Modulo 'app' -Tipo debug).Name)|$((Get-AndroidBuiltApk -Proyecto $p -Modulo 'app' -Sabor dev).Name)" |
+            Should Be 'app-dev-debug.apk|app-prod-debug.apk|app-prod-debug.apk|app-dev-release-unsigned.apk'
+        $agp2 = Join-Path $RaizTmp 'proy-agp2-sabores\app\build\outputs\apk'
+        New-Item -ItemType Directory -Path $agp2 -Force | Out-Null
+        foreach ($f in 'app-dev-debug.apk', 'app-prod-debug.apk') { [IO.File]::WriteAllText((Join-Path $agp2 $f), 'x') }
+        (Get-Item (Join-Path $agp2 'app-dev-debug.apk')).LastWriteTime = (Get-Date).AddMinutes(-5)
+        (Get-AndroidBuiltApk -Proyecto (Join-Path $RaizTmp 'proy-agp2-sabores') -Modulo 'app' -Tipo debug -Sabor dev).Name | Should Be 'app-dev-debug.apk'
+    }
+
+    It "la 60 instala la del tipo que compilo: la de depuracion, o la release con -Release, del sabor elegido" {
         (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidApp.ps1') -Raw) |
-            Should Match "\`$apkHecha = Get-AndroidBuiltApk -Proyecto \`$Path -Modulo \`$modulo -Tipo \`$\(if \(\`$Release\) \{ 'release' \} else \{ 'debug' \}\)"
+            Should Match "\`$apkHecha = Get-AndroidBuiltApk -Proyecto \`$Path -Modulo \`$modulo -Tipo \`$\(if \(\`$Release\) \{ 'release' \} else \{ 'debug' \}\) -Sabor \`$sabor"
+    }
+
+    # No hay prueba de la 60 de principio a fin (necesita el JDK y Gradle de
+    # verdad): se mira que use el sabor en cada paso.
+    It "la 60 compila, prueba y depura solo el sabor elegido, y se acuerda de el" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-AndroidApp.ps1') -Raw
+        $t | Should Match '\$elSabor = Resolve-AndroidSabor -Info \$info -Pedido \$Variante -Ultima \(Get-AndroidUltimaVariante -Proyecto \$Path\)'
+        $t | Should Match '\$tarea = if \(\$Pruebas\) \{ Get-AndroidTestTask -Sabor \$sabor \} else \{ Get-AndroidBuildTask -Release:\$Release -Modulo \$modulo -Sabor \$sabor \}'
+        $t | Should Match 'Get-AndroidClasspathCached [^\r\n]*-Variante \(Get-AndroidVariante -Sabor \$sabor\)'
+        # Tras compilar bien y tras las pruebas.
+        @([regex]::Matches($t, 'if \(\$sabor\) \{ Set-AndroidUltimaVariante -Proyecto \$Path -Sabor \$sabor \}')).Count | Should Be 2
+        # Los resultados y el informe, de la tarea que se ejecuto.
+        $t | Should Match "Join-Path \`$modulo `"build\\reports\\tests\\\`$tarea\\index\.html`""
+        $t | Should Match '\$resultados = Join-Path \$resultados \$tarea'
+    }
+
+    It "Resolve-AndroidSabor: el pedido (sin mirar mayusculas), el de la ultima vez o el de por defecto" {
+        $info = [PSCustomObject]@{ Sabores = @('dev', 'prod', 'qa'); SaborPorDefecto = 'prod' }
+        (Resolve-AndroidSabor -Info $info -Pedido 'QA').Sabor | Should BeExactly 'qa'
+        (Resolve-AndroidSabor -Info $info -Pedido 'dev' -Ultima 'qa').Sabor | Should BeExactly 'dev'
+        (Resolve-AndroidSabor -Info $info -Ultima 'dev').Sabor | Should BeExactly 'dev'
+        (Resolve-AndroidSabor -Info $info).Sabor | Should BeExactly 'prod'
+        # Uno de la ultima vez que ya no esta en el build.gradle: el de por defecto.
+        (Resolve-AndroidSabor -Info $info -Ultima 'viejo').Sabor | Should BeExactly 'prod'
+        (Resolve-AndroidSabor -Info ([PSCustomObject]@{ Sabores = @('dev', 'prod'); SaborPorDefecto = $null })).Sabor | Should BeExactly 'dev'
+        $mal = Resolve-AndroidSabor -Info $info -Pedido 'stage'
+        "$($mal.Sabor)|$($mal.Error)" | Should Be "|El proyecto no tiene la variante 'stage': tiene dev, prod, qa."
+    }
+
+    It "Resolve-AndroidSabor sin sabores: ninguno, salvo uno pedido (puede que el kit no sepa leerlos)" {
+        $sin = [PSCustomObject]@{ Sabores = @(); SaborPorDefecto = $null }
+        (Resolve-AndroidSabor -Info $sin -Ultima 'dev').Sabor | Should BeNullOrEmpty
+        (Resolve-AndroidSabor -Info $sin -Pedido ' dev ').Sabor | Should BeExactly 'dev'
+        (Resolve-AndroidSabor -Info $sin -Pedido 'dev').Error | Should BeNullOrEmpty
     }
 
     It "se acuerda del proyecto, y olvida uno que ya no existe" {
@@ -1243,6 +1307,14 @@ Describe "Start-AndroidApp: que falta y donde quedo la app" {
         Get-AndroidLastProject -Archivo $f | Should Be $RaizTmp
         Set-AndroidLastProject -Ruta (Join-Path $RaizTmp 'no-existe') -Archivo $f
         Get-AndroidLastProject -Archivo $f | Should BeNullOrEmpty
+    }
+
+    It "se acuerda del sabor del ultimo proyecto, y no lo da para otro" {
+        $f = Join-Path $RaizTmp 'variante.txt'
+        Set-AndroidUltimaVariante -Proyecto 'C:\proyectos\app\' -Sabor 'prod' -Archivo $f
+        Get-AndroidUltimaVariante -Proyecto 'c:\proyectos\app' -Archivo $f | Should Be 'prod'
+        Get-AndroidUltimaVariante -Proyecto 'C:\proyectos\otra' -Archivo $f | Should BeNullOrEmpty
+        Get-AndroidUltimaVariante -Proyecto 'C:\proyectos\app' -Archivo (Join-Path $RaizTmp 'no-hay.txt') | Should BeNullOrEmpty
     }
 }
 
@@ -1349,6 +1421,24 @@ Describe "VS Code: que entienda el proyecto y lo depure" {
         $AndroidClasspathScript | Should Match "tasks\.create\('criisdevkitClasspath'\)"
         $AndroidClasspathScript | Should Match 'applicationVariants'
         $AndroidClasspathScript | Should Not Match '[^\x00-\x7F]'
+    }
+
+    # Paso: buscaba siempre la variante debug, y con sabores se llama devDebug:
+    # depurar (61) una app con sabores no sacaba la lista para VS Code.
+    It "Get-AndroidClasspath -Variante: el script de inicio busca esa (devDebug) y, si no esta, dice cuales hay" {
+        $copia = Join-Path $RaizTmp 'cp-init.gradle'
+        [IO.File]::WriteAllText((Join-Path $proy 'gradlew.bat'), "@echo off`r`ntype `"%3`" > `"$copia`"`r`necho KIT-JAR $jar1`r`nexit /b 0`r`n")
+        (Get-AndroidClasspath -Proyecto $proy -Jdk 'C:\no-hace-falta' -Sdk 'C:\no-hace-falta' -Variante 'devDebug').Ok | Should Be $true
+        $t = [IO.File]::ReadAllText($copia)
+        $t | Should Match "it\.name == 'devDebug'"
+        $t | Should Match 'KIT-ERROR no hay variante devDebug \(hay: '
+        $t | Should Not Match '__VARIANTE__'
+        Get-AndroidClasspath -Proyecto $proy -Jdk 'C:\no-hace-falta' -Sdk 'C:\no-hace-falta' | Out-Null
+        [IO.File]::ReadAllText($copia) | Should Match "it\.name == 'debug'"
+    }
+
+    It "Get-AndroidClasspath -Variante no deja meter nada en el script de Gradle" {
+        { Get-AndroidClasspath -Proyecto $proy -Jdk 'C:\no-hace-falta' -Variante "dev' } ; println 'x" } | Should Throw
     }
 
     # Un proyecto con & en la ruta: va a XML y tiene que ir escapado.
@@ -3249,6 +3339,23 @@ Describe "La cache de la lista de clases de VS Code" {
             $r.DeCache | Should Be $false
             Assert-MockCalled Get-AndroidClasspath -Times 1 -Scope It
             [IO.File]::WriteAllText($jar, 'x')  # restaurar para otras pruebas
+        }
+
+        # Otro sabor tiene otras carpetas de codigo (src\dev\java).
+        It "con otra variante recalcula, y se la pide a Gradle" {
+            $r = Get-AndroidClasspathCached -Proyecto $proy -Jdk 'C:\jdk' -Cache $cache -Variante 'devDebug'
+            $r.DeCache | Should Be $false
+            Assert-MockCalled Get-AndroidClasspath -Times 1 -Exactly -Scope It -ParameterFilter { $Variante -eq 'devDebug' }
+            (Get-AndroidClasspathCached -Proyecto $proy -Jdk 'C:\jdk' -Cache $cache -Variante 'devDebug').DeCache | Should Be $true
+            (Get-AndroidClasspathCached -Proyecto $proy -Jdk 'C:\jdk' -Cache $cache).DeCache | Should Be $false
+        }
+
+        It "una cache de antes (sin variante) es de la debug: no recalcula sin sabores" {
+            $g = Get-Content -LiteralPath $cache -Raw | ConvertFrom-Json
+            $sin = [ordered]@{ Huella = $g.Huella; Fuentes = @($g.Fuentes); Jars = @($g.Jars); Java = $g.Java }
+            [IO.File]::WriteAllText($cache, ($sin | ConvertTo-Json -Depth 5))
+            (Get-AndroidClasspathCached -Proyecto $proy -Jdk 'C:\jdk' -Cache $cache).DeCache | Should Be $true
+            Assert-MockCalled Get-AndroidClasspath -Times 0 -Scope It
         }
     }
 

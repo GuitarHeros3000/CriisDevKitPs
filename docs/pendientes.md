@@ -485,6 +485,19 @@ cambiar la clave, negarse a abrir con una version mas vieja, parar y quitar. Fal
 - En el portatil del trabajo: la descarga por el proxy, que el antivirus deje arrancar
   `mariadbd.exe` desde la carpeta de trabajo, y que no salte ningun aviso del firewall.
 
+### 27. Una app con sabores (opciones 60, 61 y 62, -Variante)
+
+Probado con build.gradle y .kts escritos a mano (Groovy y Kotlin, una y dos dimensiones,
+comentarios y cadenas con llaves) y con un gradlew.bat de mentira, con mutacion. Falta
+con una app de verdad con dos sabores (`dev` y `prod`, con `applicationIdSuffix`):
+
+- Que la 60 pregunta cual, compila solo ese (`assembleDevDebug`), instala su APK y abre
+  la app con su paquete (`com.empresa.app.dev`); y que Intro, Intro repite el mismo.
+- Que la 61 saca la lista para VS Code de `devDebug` (con `src\dev\java`) y depura; y
+  que con una variante que no existe, el aviso nombra las que hay (lo escribe el script
+  de inicio de Gradle: probarlo con el AGP de 2019 y con uno actual).
+- Que la 62 ejecuta `testDevDebugUnitTest` y el resumen y el informe son de esa tarea.
+
 
 ## Decisiones tomadas
 

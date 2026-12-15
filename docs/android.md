@@ -118,6 +118,7 @@ Desde una consola es lo mismo:
                                                       (en el menu: la 60, con la ruta de la .apk)
 .\bin\start\Start-AndroidApp.bat -Release             En modo release (assembleRelease)
 .\bin\start\Start-AndroidApp.bat -ConRed              Consultando la red aunque no cambiara nada
+.\bin\start\Start-AndroidApp.bat -Variante dev        Solo ese sabor, en una app con varios
 ```
 
 El telefono es Android 8 (API 26) salvo que la app pida uno mas alto (su `minSdk`):
@@ -129,6 +130,18 @@ entonces, ese.
 - **`-Release`**: compila `assembleRelease` en vez de debug. La APK de release sin
   firmar no se puede instalar; con `-SoloCompilar` solo se genera (para firmarla y
   repartirla). Se combina con `-SoloCompilar`.
+- **`-Variante <sabor>`**: en una app con varios sabores (*product flavors*: `dev`,
+  `prod`...), compila, instala, prueba (62) o depura (61) solo ese: `assembleDevDebug`
+  en vez de `assembleDebug`, que compila la depuracion de todos y deja varias APK.
+  Sin `-Variante`, el de la ultima vez; la primera, el que el proyecto marca con
+  `isDefault` o, si no, el primero que declara. El menu lo pregunta (60, 61 y 62) solo
+  si la app tiene mas de uno, con el de la ultima vez por defecto: **Intro, Intro**.
+  Con varias dimensiones (`flavorDimensions`) la variante junta un sabor de cada una,
+  en su orden: `devMin24`. El sabor se lee del `build.gradle` o `.kts` del modulo
+  (`productFlavors { dev { } }`, o `create("dev")` en Kotlin); uno declarado de otra
+  forma (en un bucle, en otro archivo) no se ve, y entonces se compilan todos, como
+  antes, salvo que lo digas con `-Variante`. El ultimo se guarda en
+  `%LOCALAPPDATA%\CriisDevKit\android-variante.txt`.
 
 Si una compilacion falla, ademas de ensenar el error de Gradle el kit anade una
 **pista** en lenguaje claro para los fallos mas habituales (SDK no encontrado, una
@@ -243,9 +256,12 @@ el informe HTML para abrirlo en el navegador. No compila la app ni la abre, y no
 falta el telefono. Usa el mismo motor que compilar: el JDK que pida el proyecto, y si
 la red de la empresa corta el HTTPS, busca y pone el certificado y reintenta.
 
-El resultado sale de los XML de JUnit que deja Gradle (`build\test-results`): el conteo
-y la lista de fallos los calcula `Get-AndroidTestSummary`, cubierto con pruebas y
-mutacion. El codigo de salida es 0 si todas pasan y 1 si alguna falla (para un script).
+El resultado sale de los XML de JUnit que deja Gradle, los de esa tarea
+(`build\test-results\testDebugUnitTest`): los de otra variante, o los de la release
+que ejecuto Android Studio, no se suman. El conteo y la lista de fallos los calcula
+`Get-AndroidTestSummary`, cubierto con pruebas y mutacion. El codigo de salida es 0 si
+todas pasan y 1 si alguna falla (para un script). En una app con sabores, las del
+elegido (`testDevDebugUnitTest`, ver `-Variante` arriba).
 
 ## Inspeccionar una APK, sin instalarla (72)
 
@@ -329,13 +345,16 @@ La lista se la pregunta al propio Gradle con un script de inicio (`-I`) que anad
 tarea solo para esa ejecucion: las carpetas de codigo, las que genera la compilacion
 (R, BuildConfig, las de ButterKnife y demas procesadores de anotaciones) y los jar de
 las librerias, ya sacados de sus `.aar`. Con el proyecto de 2019: 4 carpetas y 46 jar,
-en unos segundos.
+en unos segundos. Es la lista de la variante que se depura: `debug` o, en una app con
+sabores, la del elegido (`devDebug`, ver `-Variante`); antes buscaba siempre `debug`,
+que con sabores no existe, y VS Code se quedaba sin las librerias. Si la variante no
+esta, lo dice y nombra las que hay.
 
 Esa consulta a Gradle (~6 s) se guarda en cache (`Android\vscode\<proyecto>-<hash>.classpath.json`),
 asi que la depuracion de cada dia no la repite: se recalcula sola **solo cuando cambian
 los archivos que deciden las librerias** (`build.gradle`, `settings.gradle`,
-`gradle.properties`, los catalogos `*.versions.toml`) o cuando algun jar de la cache ya
-no esta (por ejemplo tras limpiar la cache de Gradle).
+`gradle.properties`, los catalogos `*.versions.toml`), cuando se depura otro sabor, o
+cuando algun jar de la cache ya no esta (por ejemplo tras limpiar la cache de Gradle).
 
 Lo que se probo antes de llegar aqui, para no repetirlo:
 
