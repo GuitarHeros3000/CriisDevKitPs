@@ -400,9 +400,7 @@ function Test-MariaDbUpdates {
 # --------------------------------------------------------------------------
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Update-Env - Actualizaciones disponibles" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Update-Env - Actualizaciones disponibles"
 Write-Host ""
 
 if (Test-RuntimeSelected -Name 'Python'  -Selected $Runtime) { Test-PythonUpdates }
@@ -544,9 +542,7 @@ try {
             continue
         }
         Write-Host ""
-        Write-Host "============================================" -ForegroundColor Cyan
-        Write-Host "  $($f.Que): $($f.Instalado) -> $($f.Disponible)" -ForegroundColor Cyan
-        Write-Host "============================================" -ForegroundColor Cyan
+        Write-KitTitulo "$($f.Que): $($f.Instalado) -> $($f.Disponible)"
         Write-Host "  > $($f.Comando)" -ForegroundColor DarkGray
         Write-Host ""
 
@@ -570,9 +566,7 @@ finally {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  $hechas actualizada(s), $($fallidas.Count) con error" -ForegroundColor $(if ($fallidas.Count -eq 0) { 'Green' } else { 'Red' })
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "$hechas actualizada(s), $($fallidas.Count) con error" -ColorTitulo $(if ($fallidas.Count -eq 0) { 'Green' } else { 'Red' })
 
 if ($fallidas.Count -gt 0) {
     Write-Host ""

@@ -41,9 +41,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $NodeRoot = Get-RuntimeRoot node
 
-Write-Log "========================================" "INFO"
-Write-Log "  Node.js Environment Setup" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Node.js Environment Setup"
 Write-Log ""
 
 function Resolve-StandaloneNodeVersion {
@@ -222,9 +220,7 @@ foreach ($linea in @(Sync-CorpNet)) { Write-Log $linea "SUCCESS" }
 
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  CONFIGURACION COMPLETADA" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "CONFIGURACION COMPLETADA"
 Write-Host ""
 Write-Host "Estructura creada:" -ForegroundColor Yellow
 Write-Host "  $NodeRoot"

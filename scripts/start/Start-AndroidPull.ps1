@@ -51,9 +51,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log $(if ($Shell) { "  Shell de adb" } else { "  Traer un archivo del telefono" }) "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro $(if ($Shell) { "Shell de adb" } else { "Traer un archivo del telefono" })
 
 if (-not $Shell -and [string]::IsNullOrWhiteSpace($Remoto)) {
     Write-Log "Di que traer:  -Remoto /sdcard/Download/archivo   (o -Shell para un shell)" "ERROR"; exit 1

@@ -263,9 +263,7 @@ function Test-ExtraItem {
 # --------------------------------------------------------------------------
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Verify-Env - Lo instalado sigue siendo lo que se instalo?" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Verify-Env - Lo instalado sigue siendo lo que se instalo?"
 
 $catalogo = @(Get-RuntimeCatalog)
 if ($Runtime) {
@@ -295,29 +293,25 @@ if (-not $Version) {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
 
 if ($vistos -eq 0) {
     $que = if ($Runtime -and $Version) { "$Runtime $Version" }
            elseif ($Runtime)           { $Runtime }
            else                        { "nada" }
-    Write-Host "  No hay $que instalado que verificar." -ForegroundColor Yellow
-    Write-Host "============================================" -ForegroundColor Cyan
+    Write-KitTitulo "No hay $que instalado que verificar." -ColorTitulo Yellow
     Write-Host ""
     exit 0
 }
 
 if ($script:Problemas -eq 0 -and $script:Avisos -eq 0) {
-    Write-Host "  $vistos comprobado(s). Todo correcto." -ForegroundColor Green
+    Write-KitTitulo "$vistos comprobado(s). Todo correcto." -ColorTitulo Green
 }
 elseif ($script:Problemas -eq 0) {
-    Write-Host "  $vistos comprobado(s). $($script:Avisos) aviso(s)." -ForegroundColor Yellow
+    Write-KitTitulo "$vistos comprobado(s). $($script:Avisos) aviso(s)." -ColorTitulo Yellow
 }
 else {
-    Write-Host "  $vistos comprobado(s). $($script:Problemas) problema(s) y $($script:Avisos) aviso(s)." -ForegroundColor Red
+    Write-KitTitulo "$vistos comprobado(s). $($script:Problemas) problema(s) y $($script:Avisos) aviso(s)." -ColorTitulo Red
 }
-
-Write-Host "============================================" -ForegroundColor Cyan
 Write-Host ""
 
 # Igual que Doctor: 1 si hay algo grave, para poder encadenarlo.

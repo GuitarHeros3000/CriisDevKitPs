@@ -53,9 +53,7 @@ $env:CRIISDEVKIT_NOLOG = "1"
 $TestsDir = Join-Path $DevKitRoot "tests"
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Pruebas del kit" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Pruebas del kit"
 Write-Host ""
 
 if (-not (Test-Path -LiteralPath $TestsDir)) {
@@ -132,9 +130,7 @@ else {
     # runner que miente asi es peor que no tenerlo.
     if ($null -eq $resultado) {
         Write-Host ""
-        Write-Host "============================================" -ForegroundColor Red
-        Write-Host "  LAS PRUEBAS NO LLEGARON A EJECUTARSE" -ForegroundColor Red
-        Write-Host "============================================" -ForegroundColor Red
+        Write-KitTitulo "LAS PRUEBAS NO LLEGARON A EJECUTARSE" -Color Red
         Write-Host ""
         exit 1
     }
@@ -145,15 +141,11 @@ else {
 Write-Host ""
 
 if ($failed -gt 0) {
-    Write-Host "============================================" -ForegroundColor Red
-    Write-Host "  $failed PRUEBA(S) FALLIDA(S)" -ForegroundColor Red
-    Write-Host "============================================" -ForegroundColor Red
+    Write-KitTitulo "$failed PRUEBA(S) FALLIDA(S)" -Color Red
     Write-Host ""
     exit 1
 }
 
-Write-Host "============================================" -ForegroundColor Green
-Write-Host "  $passed pruebas OK" -ForegroundColor Green
-Write-Host "============================================" -ForegroundColor Green
+Write-KitTitulo "$passed pruebas OK" -Color Green
 Write-Host ""
 exit 0

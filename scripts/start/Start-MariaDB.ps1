@@ -80,9 +80,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  MariaDB" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "MariaDB"
 
 # --------------------------------------------------------------------------
 # Cual, y sus datos

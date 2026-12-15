@@ -319,3 +319,36 @@ function Write-Log {
     # ya enmascarado no hace nada.
     Write-Host "[$timestamp] [$Level] $(Protect-ProxySecrets -Text $Message)" -ForegroundColor $color
 }
+
+function Write-KitTitulo {
+    <#
+        La cabecera de tres lineas de los comandos: una raya, el titulo (con dos
+        espacios delante; si son varias lineas, cada una) y otra raya. Estaba
+        copiada 95 veces en 63 scripts.
+
+        Por defecto en pantalla, de 44 y en cian; -Color para otro (el resumen
+        de las pruebas, en verde o en rojo) y -ColorTitulo si solo el titulo va
+        de otro color (el resumen de -Fix: rojo si algo fallo). Con -Registro va
+        por Write-Log, con la hora y al registro de la ejecucion, de 40: es como
+        empiezan los de instalar y los de Android y MariaDB. -Ancho para otro
+        ancho (Empezar, de 48).
+    #>
+    param(
+        [Parameter(Mandatory=$true, Position=0)][AllowEmptyString()][string[]]$Titulo,
+        [string]$Color = 'Cyan',
+        [string]$ColorTitulo,
+        [switch]$Registro,
+        [int]$Ancho
+    )
+    if ($Registro) {
+        $raya = '=' * $(if ($Ancho) { $Ancho } else { 40 })
+        Write-Log $raya "INFO"
+        foreach ($t in $Titulo) { Write-Log "  $t" "INFO" }
+        Write-Log $raya "INFO"
+        return
+    }
+    $raya = '=' * $(if ($Ancho) { $Ancho } else { 44 })
+    Write-Host $raya -ForegroundColor $Color
+    foreach ($t in $Titulo) { Write-Host "  $t" -ForegroundColor $(if ($ColorTitulo) { $ColorTitulo } else { $Color }) }
+    Write-Host $raya -ForegroundColor $Color
+}

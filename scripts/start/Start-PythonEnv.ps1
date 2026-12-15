@@ -32,9 +32,7 @@ function Get-PythonVersions {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Python Development Environment" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Python Development Environment"
 Write-Host ""
 
 $versions = @(Get-PythonVersions | Sort-Object { [version]$_.Version } -Descending)

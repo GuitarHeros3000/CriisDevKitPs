@@ -97,9 +97,7 @@ $ProgressPreference = "SilentlyContinue"
 # --------------------------------------------------------------------------
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Doctor-Env - Diagnostico del entorno" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Doctor-Env - Diagnostico del entorno"
 
 Test-KitIntegrity
 Test-Host
@@ -136,17 +134,15 @@ Test-PathConflicts
 Test-KitDatosLocales
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
 if ($script:Problems -eq 0 -and $script:Warnings -eq 0) {
-    Write-Host "  Todo correcto." -ForegroundColor Green
+    Write-KitTitulo "Todo correcto." -ColorTitulo Green
 }
 elseif ($script:Problems -eq 0) {
-    Write-Host "  $($script:Warnings) aviso(s), ningun problema grave." -ForegroundColor Yellow
+    Write-KitTitulo "$($script:Warnings) aviso(s), ningun problema grave." -ColorTitulo Yellow
 }
 else {
-    Write-Host "  $($script:Problems) problema(s) y $($script:Warnings) aviso(s)." -ForegroundColor Red
+    Write-KitTitulo "$($script:Problems) problema(s) y $($script:Warnings) aviso(s)." -ColorTitulo Red
 }
-Write-Host "============================================" -ForegroundColor Cyan
 Write-Host ""
 
 
@@ -252,9 +248,7 @@ foreach ($f in $aplicables) {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  $hechas reparada(s), $fallidas con error" -ForegroundColor $(if ($fallidas -eq 0) { 'Cyan' } else { 'Red' })
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "$hechas reparada(s), $fallidas con error" -ColorTitulo $(if ($fallidas -eq 0) { 'Cyan' } else { 'Red' })
 Write-Host ""
 Write-Host "Vuelve a ejecutar .\bin\kit\Doctor-Env.bat para comprobar." -ForegroundColor Gray
 Write-Host ""

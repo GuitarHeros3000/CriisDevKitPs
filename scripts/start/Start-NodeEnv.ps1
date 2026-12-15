@@ -46,9 +46,7 @@ function Get-NodeVersions {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Node.js Development Environment" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Node.js Development Environment"
 Write-Host ""
 
 $versions = @(Get-NodeVersions | Sort-Object { [int]$_.Major } -Descending)

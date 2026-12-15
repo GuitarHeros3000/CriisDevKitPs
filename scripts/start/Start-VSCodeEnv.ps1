@@ -59,9 +59,7 @@ function Get-VSCodeVersions {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Visual Studio Code (portable)" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Visual Studio Code (portable)"
 Write-Host ""
 
 $versions = @(Get-VSCodeVersions | Sort-Object { [version]$_.Linea } -Descending)

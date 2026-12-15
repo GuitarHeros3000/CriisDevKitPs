@@ -40,9 +40,7 @@ param(
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  PHP - extensiones que pide el proyecto" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "PHP - extensiones que pide el proyecto"
 Write-Host ""
 
 # --------------------------------------------------------------------------

@@ -729,10 +729,7 @@ function Expand-Installer {
 # Programa principal
 # --------------------------------------------------------------------------
 
-Write-Log "========================================" "INFO"
-Write-Log "  Install-NoAdmin" "INFO"
-Write-Log "  Instalacion sin permisos de admin" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo "Install-NoAdmin", "Instalacion sin permisos de admin" -Registro
 Write-Log ""
 
 if (-not (Test-Path -LiteralPath $Path)) {
@@ -897,12 +894,10 @@ function Show-InstallResult {
     $ambito = if ($Scope) { $Scope.Ambito } else { 'desconocido' }
 
     Write-Host ""
-    Write-Host "============================================" -ForegroundColor Cyan
 
     switch ($ambito) {
         'usuario' {
-            Write-Host "  INSTALACION COMPLETADA (per-user)" -ForegroundColor Cyan
-            Write-Host "============================================" -ForegroundColor Cyan
+            Write-KitTitulo "INSTALACION COMPLETADA (per-user)"
             Write-Host ""
             Write-Host "Se instalo en tu perfil de usuario, sin admin." -ForegroundColor Green
             Write-Host "Busca la app en el menu Inicio o en %LOCALAPPDATA%." -ForegroundColor Gray
@@ -910,8 +905,7 @@ function Show-InstallResult {
             return 0
         }
         'maquina' {
-            Write-Host "  SE INSTALO PARA TODA LA MAQUINA" -ForegroundColor Yellow
-            Write-Host "============================================" -ForegroundColor Cyan
+            Write-KitTitulo "SE INSTALO PARA TODA LA MAQUINA" -ColorTitulo Yellow
             Write-Host ""
             Write-Host "Este instalador IGNORO el modo por usuario: pidio permiso de" -ForegroundColor Yellow
             Write-Host "administrador, se le concedio, y se instalo para todos los usuarios." -ForegroundColor Yellow
@@ -932,8 +926,7 @@ function Show-InstallResult {
             return 2
         }
         default {
-            Write-Host "  INSTALADOR TERMINADO, AMBITO SIN CONFIRMAR" -ForegroundColor Yellow
-            Write-Host "============================================" -ForegroundColor Cyan
+            Write-KitTitulo "INSTALADOR TERMINADO, AMBITO SIN CONFIRMAR" -ColorTitulo Yellow
             Write-Host ""
             Write-Host "El instalador termino bien, pero no dejo rastro ni en el registro" -ForegroundColor Gray
             Write-Host "de usuario ni en el de maquina, asi que no se puede afirmar donde" -ForegroundColor Gray

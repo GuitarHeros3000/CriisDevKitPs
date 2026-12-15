@@ -121,9 +121,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log $(if ($Pruebas) { "  Pruebas de una app de Android" } else { "  Compilar y probar una app de Android" }) "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro $(if ($Pruebas) { "Pruebas de una app de Android" } else { "Compilar y probar una app de Android" })
 
 # Una APK ya hecha dada como -Path (lo que se escribe en la opcion 60 del menu):
 # es lo mismo que -Apk.

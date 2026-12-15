@@ -61,9 +61,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  Movil por Wi-Fi" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Movil por Wi-Fi"
 
 $adb = Initialize-AndroidAdb
 if (-not $adb) { exit 1 }

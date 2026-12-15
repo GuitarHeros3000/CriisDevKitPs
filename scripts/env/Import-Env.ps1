@@ -124,9 +124,7 @@ function Expand-BundleArchive {
 # --------------------------------------------------------------------------
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Import-Env - Instalar desde un bundle" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Import-Env - Instalar desde un bundle"
 Write-Host ""
 
 if (-not (Test-Path -LiteralPath $Path)) {
@@ -584,9 +582,7 @@ try {
     }
 
     Write-Host ""
-    Write-Host "============================================" -ForegroundColor Cyan
-    Write-Host "  IMPORTACION COMPLETADA" -ForegroundColor Cyan
-    Write-Host "============================================" -ForegroundColor Cyan
+    Write-KitTitulo "IMPORTACION COMPLETADA"
     Write-Host ""
     Write-Host "Comprueba el resultado con:  .\bin\kit\Doctor-Env.bat" -ForegroundColor Gray
     Write-Host ""

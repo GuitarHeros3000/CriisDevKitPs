@@ -14,9 +14,7 @@ param(
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  PHP y Composer" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "PHP y Composer"
 Write-Host ""
 
 # El shell no es de un proyecto: el mas reciente, o el de -Version.

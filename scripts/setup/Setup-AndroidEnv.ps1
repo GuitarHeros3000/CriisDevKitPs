@@ -110,9 +110,7 @@ $ProgressPreference = "SilentlyContinue"
 # El SDK de Android (ver su cabecera: no lo carga Common).
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  Android: SDK y emulador, sin admin" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Android: SDK y emulador, sin admin"
 Write-Log ""
 
 # --------------------------------------------------------------------------
@@ -439,10 +437,8 @@ if ($SinResumen) {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-if ($fallos.Count -eq 0) { Write-Host "  ANDROID LISTO" -ForegroundColor Cyan }
-else { Write-Host "  A medias: fallo $($fallos -join ', ')" -ForegroundColor Red }
-Write-Host "============================================" -ForegroundColor Cyan
+if ($fallos.Count -eq 0) { Write-KitTitulo "ANDROID LISTO" }
+else { Write-KitTitulo "A medias: fallo $($fallos -join ', ')" -ColorTitulo Red }
 Write-Host ""
 Write-Host "Consola con todo puesto (y Gradle con tope de memoria), con doble clic:" -ForegroundColor Yellow
 if ($Jdk -and $jdkProyecto) {

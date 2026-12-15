@@ -54,9 +54,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $MavenRoot = Get-RuntimeRoot maven
 
-Write-Log "========================================" "INFO"
-Write-Log "  Apache Maven Setup" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Apache Maven Setup"
 Write-Log ""
 
 function Get-InstalledMavenVersion {
@@ -212,9 +210,7 @@ foreach ($s in $porJdk.Escritos) { Write-Log "  y ademas: $(Split-Path -Leaf $s)
 if ($porJdk.Borrados -gt 0) { Write-Log "  retirados $($porJdk.Borrados) shells de JDK que ya no estan" "INFO" }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  CONFIGURACION COMPLETADA" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "CONFIGURACION COMPLETADA"
 Write-Host ""
 Write-Host "Estructura creada:" -ForegroundColor Yellow
 Write-Host "  $MavenRoot"

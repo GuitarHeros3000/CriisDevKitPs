@@ -56,9 +56,7 @@ $AdoptiumApi = "https://api.adoptium.net/v3"
 # Respaldo para cuando la API no responde. Verificado el 2026-08-04.
 $JavaLtsFallback = @(8, 11, 17, 21, 25)
 
-Write-Log "========================================" "INFO"
-Write-Log "  Java (JDK) Environment Setup" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Java (JDK) Environment Setup"
 Write-Log ""
 
 function Get-AdoptiumReleases {
@@ -383,9 +381,7 @@ foreach ($linea in @(Sync-JdkCertificates)) { Write-Log $linea "SUCCESS" }
 if ($SinResumen) { return }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  CONFIGURACION COMPLETADA" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "CONFIGURACION COMPLETADA"
 Write-Host ""
 Write-Host "Estructura creada:" -ForegroundColor Yellow
 Write-Host "  $JavaRoot"

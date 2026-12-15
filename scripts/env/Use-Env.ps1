@@ -477,9 +477,7 @@ function Show-Status {
 # --------------------------------------------------------------------------
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Use-Env - Activacion global sin admin" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Use-Env - Activacion global sin admin"
 
 if (-not $Off -and [string]::IsNullOrWhiteSpace($Runtime)) {
     Show-Status
@@ -574,9 +572,7 @@ Save-State -State $state
 $enganchado = Add-Hooks -Politica $politica -SinAviso
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  ACTIVADO en: $($enganchado -join ' y ')" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "ACTIVADO en: $($enganchado -join ' y ')"
 Write-Host ""
 Write-Host "Rutas que se antepondran:" -ForegroundColor Yellow
 foreach ($p in $paths) { Write-Host "  $p" }

@@ -85,9 +85,7 @@ function Resolve-PythonBuild {
     return $build
 }
 
-Write-Log "========================================" "INFO"
-Write-Log "  Python Environment Setup" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Python Environment Setup"
 Write-Log ""
 
 $build = Resolve-PythonBuild -Requested $PythonVersion
@@ -371,9 +369,7 @@ foreach ($linea in @(Sync-CorpNet)) { Write-Log $linea "SUCCESS" }
 
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  CONFIGURACION COMPLETADA" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "CONFIGURACION COMPLETADA"
 Write-Host ""
 Write-Host "Estructura creada:" -ForegroundColor Yellow
 Write-Host "  $($EnvSetup.PythonRoot)"

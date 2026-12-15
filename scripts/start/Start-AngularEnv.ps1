@@ -30,9 +30,7 @@ function Get-AngularVersions {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Angular Development Environment" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Angular Development Environment"
 Write-Host ""
 
 $versions = @(Get-AngularVersions | Sort-Object { [int]$_.Version } -Descending)

@@ -405,10 +405,7 @@ if ($AngularVersion -lt 14 -or $AngularVersion -gt 40) {
     exit 1
 }
 
-Write-Log "========================================" "INFO"
-Write-Log "  Angular Dev Environment Setup" "INFO"
-Write-Log "  Version: $(if ($AngularExacta) { $AngularExacta } else { $AngularVersion })" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo "Angular Dev Environment Setup", "Version: $(if ($AngularExacta) { $AngularExacta } else { $AngularVersion })" -Registro
 Write-Log ""
 Write-Log "Carpeta destino: $AngularRoot" "INFO"
 Write-Log ""
@@ -494,9 +491,7 @@ foreach ($linea in @(Sync-CorpNet)) { Write-Log $linea "SUCCESS" }
 New-AngularProject -NgCmd $ngCmd -AngularPath $angularPath -ProjectName $NewProject
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  CONFIGURACION COMPLETADA" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "CONFIGURACION COMPLETADA"
 Write-Host ""
 Write-Host "Estructura creada:" -ForegroundColor Yellow
 Write-Host "  $($EnvSetup.AngularRoot)"

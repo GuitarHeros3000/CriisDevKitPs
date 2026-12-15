@@ -34,9 +34,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Doctor-App - Por que no arranca?" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Doctor-App - Por que no arranca?"
 
 # "Copiar como ruta" del Explorador la pone entre comillas.
 $Path = $Path.Trim().Trim('"')
@@ -115,14 +113,8 @@ foreach ($exe in $exes) {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-if ($conProblemas -eq 0) {
-    Write-Host "  Nada que falte en $($exes.Count) programa(s)." -ForegroundColor Green
-}
-else {
-    Write-Host "  A $conProblemas de $($exes.Count) programa(s) les falta algo." -ForegroundColor Red
-}
-Write-Host "============================================" -ForegroundColor Cyan
+if ($conProblemas -eq 0) { Write-KitTitulo "Nada que falte en $($exes.Count) programa(s)." -ColorTitulo Green }
+else { Write-KitTitulo "A $conProblemas de $($exes.Count) programa(s) les falta algo." -ColorTitulo Red }
 Write-Host ""
 
 if ($conProblemas -gt 0) { exit 1 }

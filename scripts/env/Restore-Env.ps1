@@ -74,9 +74,7 @@ if (($Save -or $Lock) -and -not (Test-Path -LiteralPath (Split-Path -Parent $Pat
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Restore-Env - Entorno desde devenv.json" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Restore-Env - Entorno desde devenv.json"
 Write-Host ""
 
 $LockPath = Join-Path (Split-Path -Parent $Path) "devenv.lock.json"
@@ -398,10 +396,8 @@ foreach ($r in $plan.Runtimes) {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
 if ($fallidos.Count -eq 0) {
-    Write-Host "  ENTORNO REPRODUCIDO" -ForegroundColor Cyan
-    Write-Host "============================================" -ForegroundColor Cyan
+    Write-KitTitulo "ENTORNO REPRODUCIDO"
     Write-Host ""
     Write-Host "Instalados: $($ok -join ', ')" -ForegroundColor Green
     Write-Host ""
@@ -410,8 +406,7 @@ if ($fallidos.Count -eq 0) {
     exit 0
 }
 
-Write-Host "  ENTORNO INCOMPLETO" -ForegroundColor Yellow
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "ENTORNO INCOMPLETO" -ColorTitulo Yellow
 Write-Host ""
 if ($ok.Count -gt 0) { Write-Host "Instalados: $($ok -join ', ')" -ForegroundColor Green }
 Write-Host "Fallaron:   $($fallidos -join ', ')" -ForegroundColor Red

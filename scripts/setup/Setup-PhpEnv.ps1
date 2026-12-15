@@ -58,9 +58,7 @@ $OrigenMarker = ".criisdevkit-origen"
 # $PhpExtensiones (las que activa el php.ini) viene de lib\php\Base.ps1: la misma lista
 # que comprueba el Doctor.
 
-Write-Log "========================================" "INFO"
-Write-Log "  PHP y Composer, sin admin" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "PHP y Composer, sin admin"
 Write-Log ""
 
 # --------------------------------------------------------------------------
@@ -258,9 +256,7 @@ foreach ($l in @(Sync-CorpNet)) { Write-Log $l "SUCCESS" }
 if ($SinResumen) { exit 0 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  PHP LISTO" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "PHP LISTO"
 Write-Host ""
 Write-Host "Consola con PHP y Composer, con doble clic:" -ForegroundColor Yellow
 Write-Host "  $shell" -ForegroundColor White

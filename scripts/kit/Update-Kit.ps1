@@ -56,9 +56,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\KitUpdate.ps1")
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Update-Kit - Actualizar el kit" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Update-Kit - Actualizar el kit"
 Write-Host ""
 Write-Log "Este kit: v$KitVersion  ($DevKitRoot)"
 

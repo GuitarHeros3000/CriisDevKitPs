@@ -41,9 +41,7 @@ function Get-GradleVersions {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Gradle Environment" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Gradle Environment"
 Write-Host ""
 
 $versions = @(Get-GradleVersions | Sort-Object { [version]$_.Linea } -Descending)

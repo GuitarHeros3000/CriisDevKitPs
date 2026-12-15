@@ -116,9 +116,7 @@ function Paso {
 }
 
 Write-Host ""
-Write-Host "================================================" -ForegroundColor Cyan
-Write-Host "  CriisDevKit v$KitVersion - puesta en marcha" -ForegroundColor Cyan
-Write-Host "================================================" -ForegroundColor Cyan
+Write-KitTitulo "CriisDevKit v$KitVersion - puesta en marcha" -Ancho 48
 Write-Host ""
 Write-Host "Todo se instala en:  $WorkspaceRoot" -ForegroundColor Gray
 Write-Host "Nada de esto pide permisos de administrador." -ForegroundColor Gray
@@ -233,9 +231,7 @@ Paso 6 "Como ha quedado"
 & (Resolve-KitCommand -Nombre "Doctor-Env.bat") -SkipNetwork
 
 Write-Host ""
-Write-Host "================================================" -ForegroundColor Cyan
-Write-Host "  Listo" -ForegroundColor Cyan
-Write-Host "================================================" -ForegroundColor Cyan
+Write-KitTitulo "Listo" -Ancho 48
 Write-Host ""
 Write-Host "A partir de aqui:" -ForegroundColor Yellow
 Write-Host "  .\Menu.bat        todo lo que sabe hacer el kit" -ForegroundColor White

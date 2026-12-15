@@ -98,9 +98,7 @@ $ProgressPreference = "SilentlyContinue"
 # Para saber cual es la app del ultimo proyecto (Get-AndroidProjectInfo).
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log $(if ($Usb) { "  Telefono por USB" } else { "  Emulador de Android" }) "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro $(if ($Usb) { "Telefono por USB" } else { "Emulador de Android" })
 
 $emu = Join-Path $AndroidSdk 'emulator\emulator.exe'
 # Con las mismas variables que el shell del kit: el emulador busca la imagen en

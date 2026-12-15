@@ -72,9 +72,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  Informe de la app para un ticket" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Informe de la app para un ticket"
 
 $adb = Initialize-AndroidAdb
 if (-not $adb) { exit 1 }
