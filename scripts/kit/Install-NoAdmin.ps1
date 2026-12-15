@@ -130,56 +130,33 @@ function Get-InstallerType {
 # Verificacion: fotografia del registro de usuario antes/despues
 # --------------------------------------------------------------------------
 
-function Get-UserInstalledApps {
-    # Las instalaciones per-user se registran bajo HKCU (no HKLM), sin admin.
-    $keys = @(
-        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
-        'HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
-    )
-
-    $apps = @{}
-    foreach ($base in $keys) {
-        if (Test-Path $base) {
-            Get-ChildItem $base -ErrorAction SilentlyContinue | ForEach-Object {
-                $props = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
-                if ($props -and $props.DisplayName) {
-                    $apps[$_.PSChildName] = [PSCustomObject]@{
-                        Name     = $props.DisplayName
-                        Version  = $props.DisplayVersion
-                        Location = $props.InstallLocation
-                    }
-                }
-            }
-        }
-    }
-    return $apps
-}
-
-function Get-MachineInstalledApps {
+function Get-InstalledApps {
     <#
-        Lo mismo pero en HKLM, que es donde aterriza lo que se instala PARA TODA
-        LA MAQUINA. Solo lectura: el kit nunca escribe aqui.
+        Las apps registradas para desinstalar (Uninstall, de 64 y de 32 bits), por
+        su clave: Name, Version y Location. Solo lectura.
 
-        Hace falta para detectar el caso que importa: un instalador que ignora el
-        modo per-user, se eleva por UAC y se instala a nivel de maquina. Mirando
-        solo HKCU eso era indistinguible de "se instalo bien y no dejo entrada".
+        -Hive HKCU (por defecto): donde se registra lo que se instala por
+        usuario, sin admin. -Hive HKLM: donde aterriza lo que se instala PARA
+        TODA LA MAQUINA; el kit nunca escribe ahi. Hace falta para el caso que
+        importa: un instalador que ignora el modo per-user, se eleva por UAC y
+        se instala a nivel de maquina. Mirando solo HKCU eso era indistinguible
+        de "se instalo bien y no dejo entrada".
+
+        Eran dos funciones iguales salvo la rama del registro.
     #>
-    $keys = @(
-        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
-        'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
-    )
+    param([ValidateSet('HKCU', 'HKLM')][string]$Hive = 'HKCU')
 
     $apps = @{}
-    foreach ($base in $keys) {
-        if (Test-Path $base) {
-            Get-ChildItem $base -ErrorAction SilentlyContinue | ForEach-Object {
-                $props = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
-                if ($props -and $props.DisplayName) {
-                    $apps[$_.PSChildName] = [PSCustomObject]@{
-                        Name     = $props.DisplayName
-                        Version  = $props.DisplayVersion
-                        Location = $props.InstallLocation
-                    }
+    foreach ($rama in @('Software\Microsoft\Windows\CurrentVersion\Uninstall', 'Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
+        $base = "$($Hive):\$rama"
+        if (-not (Test-Path $base)) { continue }
+        Get-ChildItem $base -ErrorAction SilentlyContinue | ForEach-Object {
+            $props = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+            if ($props -and $props.DisplayName) {
+                $apps[$_.PSChildName] = [PSCustomObject]@{
+                    Name     = $props.DisplayName
+                    Version  = $props.DisplayVersion
+                    Location = $props.InstallLocation
                 }
             }
         }
@@ -826,31 +803,31 @@ $installed = $false
 
 switch ($type) {
     'MSI' {
-        $before = Get-UserInstalledApps
-        $beforeM = Get-MachineInstalledApps
+        $before = Get-InstalledApps -Hive HKCU
+        $beforeM = Get-InstalledApps -Hive HKLM
         $installed = Install-MsiPerUser -InstallerPath $Path
         if ($installed) {
-            $after = Get-UserInstalledApps
+            $after = Get-InstalledApps -Hive HKCU
             Show-NewApps -Before $before -After $after | Out-Null
             # -Declarado lo rellena Install-MsiPerUser leyendo el log de Windows
             # Installer, que es la fuente autoritativa para un MSI.
             $script:Ambito = Get-InstallScope -Declarado $script:AmbitoDeclarado `
                                               -UserBefore $before -UserAfter $after `
-                                              -MachineBefore $beforeM -MachineAfter (Get-MachineInstalledApps)
+                                              -MachineBefore $beforeM -MachineAfter (Get-InstalledApps -Hive HKLM)
         }
     }
     'Inno' {
-        $before = Get-UserInstalledApps
-        $beforeM = Get-MachineInstalledApps
+        $before = Get-InstalledApps -Hive HKCU
+        $beforeM = Get-InstalledApps -Hive HKLM
         $installed = Install-InnoPerUser -InstallerPath $Path
         if ($installed) {
-            $after = Get-UserInstalledApps
+            $after = Get-InstalledApps -Hive HKCU
             Show-NewApps -Before $before -After $after | Out-Null
             # Inno Setup no deja un log equivalente al de Windows Installer, asi
             # que aqui no hay veredicto declarado: se deduce por la ruta.
             $script:Ambito = Get-InstallScope -Declarado $script:AmbitoDeclarado `
                                               -UserBefore $before -UserAfter $after `
-                                              -MachineBefore $beforeM -MachineAfter (Get-MachineInstalledApps)
+                                              -MachineBefore $beforeM -MachineAfter (Get-InstalledApps -Hive HKLM)
         }
     }
     'NSIS' {

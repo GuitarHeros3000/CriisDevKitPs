@@ -23,7 +23,7 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile(
 $funciones = $ast.FindAll({
         param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst]
     }, $true)
-foreach ($nombre in @('Get-InstallScope', 'Show-InstallResult', 'Test-LayoutUseful')) {
+foreach ($nombre in @('Get-InstallScope', 'Show-InstallResult', 'Test-LayoutUseful', 'Get-InstalledApps')) {
     Invoke-Expression (($funciones | Where-Object { $_.Name -eq $nombre }).Extent.Text)
 }
 
@@ -158,6 +158,48 @@ Describe "Show-InstallResult" {
     It "sin informacion de ambito, tampoco afirma que fuera per-user" {
         (Codigo $null) | Should Be 0
         (Texto $null)  | Should Not Match 'Se instalo en tu perfil de usuario'
+    }
+}
+
+Describe "Get-InstalledApps (la foto del registro, de usuario o de maquina)" {
+
+    # Eran dos funciones iguales salvo la rama: una sola con -Hive. Sin tocar el
+    # registro de verdad: se mira donde busca y que hace con lo que encuentra.
+    Context "donde busca" {
+        $script:Rutas = @()
+        Mock Test-Path { $script:Rutas += "$Path"; $false }
+
+        It "en las dos ramas de Uninstall (64 y 32 bits) de la colmena pedida, HKCU por defecto" {
+            $script:Rutas = @()
+            Get-InstalledApps | Out-Null
+            Get-InstalledApps -Hive HKLM | Out-Null
+            ($script:Rutas -join '|') | Should Be ('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall|HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall|' +
+                'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall|HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')
+        }
+
+        It "solo HKCU o HKLM" {
+            { Get-InstalledApps -Hive 'HKU' } | Should Throw
+        }
+    }
+
+    Context "que devuelve" {
+        Mock Test-Path { "$Path" -notlike '*WOW6432Node*' }
+        Mock Get-ChildItem { [PSCustomObject]@{ PSChildName = '7zip'; PSPath = 'r7' }, [PSCustomObject]@{ PSChildName = 'KB123'; PSPath = 'rkb' } }
+        Mock Get-ItemProperty { if ("$Path" -eq 'r7') { [PSCustomObject]@{ DisplayName = '7-Zip'; DisplayVersion = '24.09'; InstallLocation = 'C:\7-Zip' } } else { [PSCustomObject]@{ DisplayName = $null } } }
+
+        It "cada app con nombre, por su clave (sin las entradas sin nombre)" {
+            $a = Get-InstalledApps -Hive HKLM
+            @($a.Keys) -join ',' | Should Be '7zip'
+            "$($a['7zip'].Name)|$($a['7zip'].Version)|$($a['7zip'].Location)" | Should Be '7-Zip|24.09|C:\7-Zip'
+        }
+    }
+
+    It "la instalacion compara las dos fotos: la de usuario y la de maquina" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Install-NoAdmin.ps1') -Raw
+        @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -like '*InstalledApps' }, $true)).Count | Should Be 1
+        @([regex]::Matches($t, '\$beforeM = Get-InstalledApps -Hive HKLM')).Count | Should Be 2
+        @([regex]::Matches($t, '-MachineAfter \(Get-InstalledApps -Hive HKLM\)')).Count | Should Be 2
+        @([regex]::Matches($t, '\$after = Get-InstalledApps -Hive HKCU')).Count | Should Be 2
     }
 }
 
