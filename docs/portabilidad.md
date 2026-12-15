@@ -25,13 +25,43 @@ inalcanzable.
 | `npm-global/` | el Angular CLI ya instalado, para no depender del registro de npm |
 | `wheels/` | los paquetes pip como `.whl` |
 | `extras/` | `VCRuntime\` y `Apps\` tal cual, con el SHA-256 de **cada archivo** |
+| `componentes/` | PHP y los programas de MariaDB, tal cual, con el SHA-256 de **cada archivo** |
 
 `VCRuntime\` y `Apps\` no son runtimes que se puedan volver a descargar: viajan como
 estan. `Import-Env` comprueba cada archivo antes de poner cada pieza, y si uno no
-cuadra no pone esa pieza. Solo esas: `-Runtime VCRuntime` o `-Runtime Apps`.
+cuadra, falta o **sobra**, no pone esa pieza. Solo esas: `-Runtime VCRuntime` o
+`-Runtime Apps`.
 
-Un bundle con `extras/` lleva formato 3. Uno sin ellos sigue siendo 2, para que un
-kit anterior pueda seguir importandolo entero en vez de rechazarlo.
+**PHP y MariaDB** viajan igual, tal cual: asi va tambien lo que el kit (o tu) les
+puso, como el `php.ini` con sus extensiones, Xdebug y Composer. Solo esos:
+`-Runtime Php` o `-Runtime MariaDB`. En destino:
+
+- Al `php.ini` se le cambian las rutas de la otra maquina (`extension_dir`,
+  `openssl.cafile`, `curl.cainfo`, la DLL de Xdebug) por las de aqui, se le pone la
+  CA de la empresa si aqui la hay, y se le rehace el shell. Va al PATH, como al
+  instalarlo con la 80.
+- MariaDB llega **sin tus datos**: si aqui no hay, se preparan vacios (clave de root
+  nueva, solo `127.0.0.1`), como la primera vez de `Setup-MariaDB`, que sin red no
+  llega a hacerlo. Si ya los hay, se quedan. Para llevar una base: la 94 (exportarla a
+  `.sql` aqui e importarla alli).
+
+Lo que **no** viaja, a proposito:
+
+| | |
+|---|---|
+| tus bases de datos | son tuyas y pueden ser grandes; van por `.sql` (94) |
+| `Php\composer-home` y `Php\composer-cache` | la configuracion de Composer puede llevar claves (`auth.json`); la cache se rehace |
+| el shell de PHP | puede llevar la clave del proxy; en destino se rehace con el de alli |
+| la CA de la empresa en PHP, con `-SkipCert` | se quita tambien de su `cacert.pem` |
+| el SDK de Android | son varios GB; lo instala la 60 la primera vez |
+
+Comprobado con PHP 8.4.28 y MariaDB 12.3.4 de verdad entre dos carpetas de trabajo:
+el PHP de destino carga sus extensiones y sale por HTTPS con el de origen apartado,
+y su MariaDB arranca con los datos recien preparados.
+
+Un bundle con `extras/` lleva formato 3, y con `componentes/`, 4. Uno sin ellos sigue
+siendo 2, para que un kit anterior pueda seguir importandolo entero en vez de
+rechazarlo.
 
 `Import-Env` verifica el SHA-256 de cada archivo antes de extraerlo (un USB puede
 corromperlo) y **regenera los shells y el PATH con las rutas de la maquina destino**:
@@ -71,7 +101,7 @@ sigue pudiendo importar.
 ### Opciones
 
 ```powershell
--Runtime Python     Exporta o importa solo un runtime
+-Runtime Python     Exporta o importa solo un runtime (o VCRuntime, Apps, Php, MariaDB)
 -SkipBinaries       Solo el manifiesto (unos KB); el destino necesitara internet
 -WhatIf             Import-Env: muestra el plan sin instalar
 ```

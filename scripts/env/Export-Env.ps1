@@ -17,10 +17,16 @@
       - wheels\    : los paquetes pip descargados como .whl.
       - extras\    : VCRuntime\ y Apps\ tal cual, con el SHA-256 de cada
                      archivo: no se pueden volver a descargar como un runtime.
+      - componentes\: PHP (con su php.ini, Xdebug y Composer) y los programas
+                     de MariaDB, tal cual y con el SHA-256 de cada archivo.
+
+    No lleva tus bases de datos de MariaDB (alli se preparan vacias; una base
+    se lleva con la 94: exportar a .sql e importarlo), la configuracion ni la
+    cache de Composer (pueden llevar claves) ni el SDK de Android (varios GB).
 .PARAMETER Output
     Ruta del .zip a generar. Por defecto: entorno-<fecha>.zip junto al kit.
 .PARAMETER Runtime
-    Exporta solo un runtime, o VCRuntime, o Apps. Por defecto, todo.
+    Exporta solo un runtime, o VCRuntime, Apps, Php o MariaDB. Por defecto, todo.
 .PARAMETER SkipBinaries
     Genera solo el manifiesto, sin descargar los binarios. El .zip pesa unos KB
     pero la maquina destino necesitara internet.
@@ -36,7 +42,7 @@
 param(
     [string]$Output,
 
-    [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode', 'VCRuntime', 'Apps')]
+    [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode', 'VCRuntime', 'Apps', 'Php', 'MariaDB')]
     [string]$Runtime,
 
     [switch]$SkipBinaries,
@@ -49,6 +55,8 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
+# PHP y MariaDB (lib\php\Llevar.ps1; no los carga Common).
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
 $AngularRoot = Get-RuntimeRoot angular
 $PythonRoot  = Get-RuntimeRoot python
@@ -61,6 +69,8 @@ $JavaRoot    = Get-RuntimeRoot java
 # 3 SOLO si lleva "extras" (VCRuntime, Apps): un Import de antes se las saltaria
 # sin avisar. Sin extras sigue siendo 2, para que un kit de antes no rechace un
 # bundle que si sabe importar entero.
+#
+# 4 SOLO si lleva "componentes" (PHP, MariaDB), por lo mismo.
 $ManifestVersion = 2
 
 if ([string]::IsNullOrWhiteSpace($Output)) {
@@ -238,7 +248,11 @@ if (-not $SkipBinaries) {
     }
 }
 
-if ($angular.Count -eq 0 -and $python.Count -eq 0 -and $java.Count -eq 0 -and $otros.Count -eq 0 -and $extras.Count -eq 0) {
+# PHP y los programas de MariaDB: viajan tal cual, sin tus datos (ver
+# lib\php\Llevar.ps1). Sin binarios solo van sus versiones, como los runtimes.
+$piezas = @(Get-PiezasParaLlevar -Runtime $Runtime)
+
+if ($angular.Count -eq 0 -and $python.Count -eq 0 -and $java.Count -eq 0 -and $otros.Count -eq 0 -and $extras.Count -eq 0 -and $piezas.Count -eq 0) {
     Write-Log "No hay nada instalado que exportar." "WARN"
     Write-Log "  Instala algo primero, o revisa con  .\bin\kit\Doctor-Env.bat" "WARN"
     exit 0
@@ -252,6 +266,13 @@ foreach ($o in $otros)   { Write-Host "  $($o.Entrada.Nombre) $($o.Version)" }
 foreach ($x in $extras)  {
     $mb = (Get-ChildItem -LiteralPath $x.Ruta -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB
     Write-Host ("  {0}\{1}  ({2:N0} MB, tal cual)" -f $x.Carpeta, $x.Item, $mb)
+}
+foreach ($c in $piezas) {
+    $que = if ($c.Tipo -eq 'php') { 'tal cual, con su php.ini y lo que le pusiste' } else { 'los programas, sin tus bases de datos' }
+    Write-Host ("  {0} {1}  ({2})" -f $PiezasParaLlevar[$c.Tipo].Nombre, $c.Version, $que)
+}
+if (@($piezas | Where-Object { $_.Tipo -eq 'mariadb' }).Count) {
+    Write-Host "  Tus bases de datos no viajan: alli se preparan vacias. Una base se lleva con la 94 (exportar a .sql, e importarlo alli)." -ForegroundColor DarkGray
 }
 Write-Host ""
 
@@ -462,7 +483,7 @@ try {
 
     # --- VCRuntime\ y Apps\, tal cual ---
     if ($extras.Count -gt 0) {
-        $manifest.manifestVersion = 3
+        $manifest.manifestVersion = [Math]::Max($manifest.manifestVersion, 3)
         $manifest.extras = @()
         foreach ($x in $extras) {
             Write-Log "$($x.Carpeta)\$($x.Item)..."
@@ -472,6 +493,22 @@ try {
             $archivos = @(Get-FolderManifest -Ruta $dest)
             $manifest.extras += [ordered]@{ carpeta = $x.Carpeta; item = $x.Item; archivos = $archivos }
             Write-Log "  $($archivos.Count) archivo(s), cada uno con su SHA-256" "SUCCESS"
+        }
+    }
+
+    # --- PHP y MariaDB, tal cual (sin tus datos) ---
+    if ($piezas.Count -gt 0) {
+        $manifest.manifestVersion = [Math]::Max($manifest.manifestVersion, 4)
+        $manifest.componentes = @()
+        foreach ($c in $piezas) {
+            Write-Log "$($PiezasParaLlevar[$c.Tipo].Nombre) $($c.Version)..."
+            if ($SkipBinaries) {
+                $manifest.componentes += [ordered]@{ tipo = $c.Tipo; carpeta = $c.Carpeta; version = $c.Version }
+                continue
+            }
+            $entrada = Export-PiezaParaLlevar -Pieza $c -Bundle $staging -SinCa:$SkipCert
+            $manifest.componentes += $entrada
+            Write-Log "  $(@($entrada.archivos).Count) archivo(s), cada uno con su SHA-256" "SUCCESS"
         }
     }
 

@@ -498,6 +498,20 @@ con una app de verdad con dos sabores (`dev` y `prod`, con `applicationIdSuffix`
   de inicio de Gradle: probarlo con el AGP de 2019 y con uno actual).
 - Que la 62 ejecuta `testDevDebugUnitTest` y el resumen y el informe son de esa tarea.
 
+### 28. Llevar PHP y MariaDB a otra maquina (43 y 44)
+
+Probado en casa con PHP 8.4.28 y MariaDB 12.3.4 de verdad, entre dos carpetas de
+trabajo (el `php.ini` con las rutas de destino, sus extensiones y el HTTPS; MariaDB
+arrancando con datos recien preparados). Falta entre los dos equipos de verdad, con el
+USB:
+
+- `Import-Env` del bundle entero en el equipo del trabajo: que PHP queda en el PATH,
+  que la 81 (su consola) y la 84 (el servidor) lo usan, y que el antivirus deja
+  arrancar el `mariadbd.exe` traido.
+- Un PHP con Xdebug: que depurar (85) funciona alli sin volver a bajar la DLL.
+- Con la CA de la empresa en el bundle: que Composer sale por la red del trabajo; y con
+  `-SkipCert`, que el `cacert.pem` llega sin ella.
+
 
 ## Decisiones tomadas
 

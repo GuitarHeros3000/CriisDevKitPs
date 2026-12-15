@@ -1037,7 +1037,9 @@ function Get-FolderManifest {
 function Test-FolderManifest {
     <#
         Si una carpeta tiene exactamente esos archivos con esos hashes. Devuelve
-        la lista de lo que no cuadra (vacia si todo bien).
+        la lista de lo que no cuadra (vacia si todo bien): el que falta, el que
+        no coincide y el que sobra. Antes no miraba lo que sobraba: un bundle
+        retocado podia colar archivos de mas, que se copiaban sin comprobar.
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Ruta,
@@ -1045,12 +1047,40 @@ function Test-FolderManifest {
     )
 
     $malos = @()
+    # Un @{} no distingue mayusculas, como Windows con sus rutas.
+    $esperados = @{}
     foreach ($a in $Archivos) {
+        $esperados[[string]$a.ruta] = $true
         $f = Join-Path $Ruta $a.ruta
         if (-not (Test-Path -LiteralPath $f)) { $malos += "$($a.ruta): falta"; continue }
         if ((Get-FileSha256 -FilePath $f) -ne $a.sha256) { $malos += "$($a.ruta): no coincide" }
     }
+    if (Test-Path -LiteralPath $Ruta) {
+        $base = (Resolve-Path -LiteralPath $Ruta).ProviderPath.TrimEnd('\')
+        foreach ($f in @(Get-ChildItem -LiteralPath $base -Recurse -File -Force -ErrorAction SilentlyContinue)) {
+            $rel = $f.FullName.Substring($base.Length + 1)
+            if (-not $esperados.ContainsKey($rel)) { $malos += "$($rel): sobra" }
+        }
+    }
     return $malos
+}
+
+function Copy-CarpetaParaLlevar {
+    <#
+        Copia -Origen a -Destino (que no debe existir) para meterlo en un bundle,
+        sin lo de primer nivel que encaje con -Sin (nombres o comodines: el shell
+        de PHP, que puede llevar la clave del proxy; la carpeta data\ de MariaDB).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Origen,
+        [Parameter(Mandatory=$true)][string]$Destino,
+        [string[]]$Sin = @()
+    )
+    New-Item -ItemType Directory -Path $Destino -Force | Out-Null
+    foreach ($h in @(Get-ChildItem -LiteralPath $Origen -Force -ErrorAction SilentlyContinue)) {
+        if (@($Sin | Where-Object { $h.Name -like $_ }).Count) { continue }
+        Copy-Item -LiteralPath $h.FullName -Destination (Join-Path $Destino $h.Name) -Recurse -Force
+    }
 }
 
 function Get-LatestAngularCliVersion {
