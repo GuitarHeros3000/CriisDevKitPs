@@ -213,9 +213,7 @@ function Save-RuntimeArchive {
 # --------------------------------------------------------------------------
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Export-Env - Bundle portable del entorno" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Export-Env - Bundle portable del entorno"
 Write-Host ""
 
 $angular = @(if (Test-RuntimeSelected -Name 'Angular' -Selected $Runtime) { Get-AngularEntries })
@@ -532,9 +530,7 @@ try {
     $sizeMb = [math]::Round((Get-Item $Output).Length / 1MB, 1)
 
     Write-Host ""
-    Write-Host "============================================" -ForegroundColor Cyan
-    Write-Host "  BUNDLE CREADO" -ForegroundColor Cyan
-    Write-Host "============================================" -ForegroundColor Cyan
+    Write-KitTitulo "BUNDLE CREADO"
     Write-Host ""
     Write-Host "  $Output" -ForegroundColor White
     Write-Host "  $sizeMb MB" -ForegroundColor Gray

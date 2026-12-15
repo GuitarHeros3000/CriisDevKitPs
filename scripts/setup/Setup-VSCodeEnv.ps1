@@ -44,9 +44,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $VSCodeRoot = Get-RuntimeRoot vscode
 
-Write-Log "========================================" "INFO"
-Write-Log "  Visual Studio Code (portable)" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Visual Studio Code (portable)"
 Write-Log ""
 
 function Get-InstalledVSCodeVersion {
@@ -237,9 +235,7 @@ foreach ($linea in @(Sync-VSCodeJavaRuntimes -Inicializar)) {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  CONFIGURACION COMPLETADA" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "CONFIGURACION COMPLETADA"
 Write-Host ""
 Write-Host "Estructura creada:" -ForegroundColor Yellow
 Write-Host "  $VSCodeRoot"

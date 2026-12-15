@@ -56,9 +56,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $Versiones = (@(Get-VCRuntimeCatalog) | ForEach-Object { $_.Version }) -join ', '
 
-Write-Log "========================================" "INFO"
-Write-Log "  Runtime de Visual C++, sin admin" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Runtime de Visual C++, sin admin"
 Write-Log ""
 
 function Install-VCRuntimeFiles {

@@ -37,9 +37,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  Limpiar la cache de Gradle" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Limpiar la cache de Gradle"
 
 if ([string]::IsNullOrWhiteSpace($Proyecto)) { $Proyecto = Get-AndroidLastProject }
 elseif (-not (Test-Path -LiteralPath $Proyecto -PathType Container)) { Write-Log "No existe la carpeta: $Proyecto" "ERROR"; exit 1 }

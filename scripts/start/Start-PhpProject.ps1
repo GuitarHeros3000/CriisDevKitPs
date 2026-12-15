@@ -40,9 +40,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Preparar un proyecto PHP (Composer)" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Preparar un proyecto PHP (Composer)"
 Write-Host ""
 
 # --------------------------------------------------------------------------

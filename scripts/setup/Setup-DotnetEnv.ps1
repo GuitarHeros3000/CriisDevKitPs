@@ -43,9 +43,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $DotnetRoot = Get-RuntimeRoot dotnet
 
-Write-Log "========================================" "INFO"
-Write-Log "  .NET SDK Setup" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro ".NET SDK Setup"
 Write-Log ""
 
 function Get-InstalledDotnetVersion {
@@ -254,9 +252,7 @@ Write-DotnetShell -DotnetPath $dotnetPath -Version $release.SdkVersion -Channel 
 Write-Log "Shell creado: $dotnetPath\$shellName" "SUCCESS"
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  CONFIGURACION COMPLETADA" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "CONFIGURACION COMPLETADA"
 Write-Host ""
 Write-Host "Estructura creada:" -ForegroundColor Yellow
 Write-Host "  $DotnetRoot"

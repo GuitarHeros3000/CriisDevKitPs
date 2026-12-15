@@ -64,9 +64,7 @@ if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
 $Path = (Resolve-Path -LiteralPath $Path).ProviderPath
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Setup-Project - Dejar listo un proyecto" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Setup-Project - Dejar listo un proyecto"
 Write-Host ""
 Write-Host "  $Path" -ForegroundColor White
 Write-Host ""
@@ -378,14 +376,8 @@ if ($android) {
 # --------------------------------------------------------------------------
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-if ($fallos.Count -eq 0) {
-    Write-Host "  PROYECTO LISTO" -ForegroundColor Cyan
-}
-else {
-    Write-Host "  A medias: falta $($fallos -join ', ')" -ForegroundColor Red
-}
-Write-Host "============================================" -ForegroundColor Cyan
+if ($fallos.Count -eq 0) { Write-KitTitulo "PROYECTO LISTO" }
+else { Write-KitTitulo "A medias: falta $($fallos -join ', ')" -ColorTitulo Red }
 Write-Host ""
 if ($uso.Count -gt 0) {
     Write-Host "Para trabajar en el, desde su carpeta:" -ForegroundColor Yellow

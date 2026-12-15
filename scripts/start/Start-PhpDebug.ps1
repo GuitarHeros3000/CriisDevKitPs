@@ -39,9 +39,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Depurar PHP con Xdebug en VS Code" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Depurar PHP con Xdebug en VS Code"
 Write-Host ""
 
 # --------------------------------------------------------------------------

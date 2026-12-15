@@ -41,9 +41,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $GitRoot = Get-RuntimeRoot git
 
-Write-Log "========================================" "INFO"
-Write-Log "  Git Environment Setup (portable)" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Git Environment Setup (portable)"
 Write-Log ""
 
 function Get-InstalledGitVersion {
@@ -207,9 +205,7 @@ foreach ($linea in @(Sync-CorpNet)) { Write-Log $linea "SUCCESS" }
 
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  CONFIGURACION COMPLETADA" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "CONFIGURACION COMPLETADA"
 Write-Host ""
 Write-Host "Estructura creada:" -ForegroundColor Yellow
 Write-Host "  $GitRoot"

@@ -62,9 +62,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Analisis estatico PHP (PHPStan / Psalm)" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Analisis estatico PHP (PHPStan / Psalm)"
 Write-Host ""
 
 # --------------------------------------------------------------------------

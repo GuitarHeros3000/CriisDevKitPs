@@ -84,9 +84,7 @@ $ExtLenguaje = 'redhat.java'
 $ExtPack     = 'vscjava.vscode-java-pack'
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Los JDK del kit, dentro de VS Code" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Los JDK del kit, dentro de VS Code"
 Write-Host ""
 
 # --- Que JDK hay ---
@@ -337,9 +335,7 @@ foreach ($p in $planes) {
 Write-Host ""
 if ($fallos -gt 0) { exit 1 }
 
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  LISTO" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "LISTO"
 Write-Host ""
 if ($Remove) {
     Write-Host "Los JDK del kit ya no constan en VS Code." -ForegroundColor Green

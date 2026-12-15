@@ -36,9 +36,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Locks.ps1")
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Find-Lock - quien tiene esto ocupado" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Find-Lock - quien tiene esto ocupado"
 
 function Show-Procesos {
     param([object[]]$Procesos, [string]$Que)

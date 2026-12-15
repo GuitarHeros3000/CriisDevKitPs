@@ -85,9 +85,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  Ajustes del telefono para probar" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Ajustes del telefono para probar"
 
 # Lo que se pide, ajuste a ajuste de la tabla ($AndroidAjustes): cada uno tiene
 # aqui arriba su parametro, con el mismo nombre que su Param.

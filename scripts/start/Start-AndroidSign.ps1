@@ -52,9 +52,7 @@ $ProgressPreference = "SilentlyContinue"
 # Para saber cual es la app del ultimo proyecto (Get-AndroidProjectInfo).
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  Firmar una APK" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Firmar una APK"
 
 # --------------------------------------------------------------------------
 # La APK y las herramientas

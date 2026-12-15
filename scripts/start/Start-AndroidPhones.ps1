@@ -45,9 +45,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  Telefonos virtuales del kit" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Telefonos virtuales del kit"
 
 # Solo para ver si un telefono esta abierto: sin adb la lista sale igual.
 $adb = Get-AndroidAdbPath

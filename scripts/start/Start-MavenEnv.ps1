@@ -41,9 +41,7 @@ function Get-MavenVersions {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Apache Maven Environment" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Apache Maven Environment"
 Write-Host ""
 
 $versions = @(Get-MavenVersions | Sort-Object { [version]$_.Linea } -Descending)

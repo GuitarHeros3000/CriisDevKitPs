@@ -44,9 +44,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  MariaDB, sin admin" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "MariaDB, sin admin"
 
 $cnf = Join-Path $MariaDbDatos 'cliente.cnf'
 

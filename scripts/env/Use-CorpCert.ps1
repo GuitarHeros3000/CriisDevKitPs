@@ -54,9 +54,7 @@ $ErrorActionPreference = "Stop"
 $Alias = 'criisdevkit-corp'
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  La CA de tu empresa, dentro de los JDK" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "La CA de tu empresa, dentro de los JDK"
 Write-Host ""
 
 $lineas = @(Get-KitJdkLines)
@@ -276,9 +274,7 @@ foreach ($linea in @(Sync-CorpNet)) { Write-Log $linea "SUCCESS" }
 Write-Host ""
 if ($fallos -gt 0) { exit 1 }
 
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  LISTO" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "LISTO"
 Write-Host ""
 Write-Host "Maven, Gradle y cualquier herramienta Java del kit ya confian en la" -ForegroundColor Green
 Write-Host "CA de tu empresa: van todas por el cacerts que acabas de arreglar." -ForegroundColor Green

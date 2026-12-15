@@ -247,3 +247,45 @@ Describe "La documentacion no contradice al codigo" {
         $mal -join ', ' | Should Be ''
     }
 }
+
+Describe "La cabecera de los comandos (Write-KitTitulo)" {
+
+    # Estaba copiada a mano 95 veces en 63 scripts (raya, titulo, raya), con dos
+    # anchos y dos formas segun el script. Lo que sale tiene que ser lo de antes.
+    Context "lo que escribe" {
+        $script:Salida = @()
+        Mock Write-Host { $script:Salida += "$ForegroundColor|$Object" }
+        Mock Write-Log { $script:Salida += "LOG $Level|$Message" }
+
+        It "en pantalla: raya de 44, el titulo con dos espacios y raya, en cian" {
+            $script:Salida = @()
+            Write-KitTitulo "PHP LISTO"
+            ($script:Salida -join ' / ') | Should Be ('Cyan|' + ('=' * 44) + ' / Cyan|  PHP LISTO / Cyan|' + ('=' * 44))
+        }
+
+        It "otro color, otro color solo para el titulo, otro ancho y varias lineas" {
+            $script:Salida = @()
+            Write-KitTitulo "3 PRUEBA(S) FALLIDA(S)" -Color Red
+            Write-KitTitulo "Todo correcto." -ColorTitulo Green -Ancho 48
+            Write-KitTitulo "Uno", "Dos" -ColorTitulo Yellow
+            ($script:Salida -join ' / ') | Should Be ('Red|' + ('=' * 44) + ' / Red|  3 PRUEBA(S) FALLIDA(S) / Red|' + ('=' * 44) +
+                ' / Cyan|' + ('=' * 48) + ' / Green|  Todo correcto. / Cyan|' + ('=' * 48) +
+                ' / Cyan|' + ('=' * 44) + ' / Yellow|  Uno / Yellow|  Dos / Cyan|' + ('=' * 44))
+        }
+
+        It "con -Registro, por Write-Log (con la hora, al registro) y de 40" {
+            $script:Salida = @()
+            Write-KitTitulo "MariaDB, sin admin" -Registro
+            ($script:Salida -join ' / ') | Should Be ('LOG INFO|' + ('=' * 40) + ' / LOG INFO|  MariaDB, sin admin / LOG INFO|' + ('=' * 40))
+            $script:Salida = @()
+            Write-KitTitulo "Install-NoAdmin", "Instalacion sin permisos de admin" -Registro
+            ($script:Salida -join ' / ') | Should Be ('LOG INFO|' + ('=' * 40) + ' / LOG INFO|  Install-NoAdmin / LOG INFO|  Instalacion sin permisos de admin / LOG INFO|' + ('=' * 40))
+        }
+    }
+
+    It "ningun comando la escribe a mano" {
+        $mal = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts'), (Join-Path $KitRoot 'tools') -Filter *.ps1 -File -Recurse |
+            Select-String -Pattern '"={20,}"' | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
+        $mal -join ', ' | Should Be ''
+    }
+}

@@ -30,9 +30,7 @@ function Get-JavaVersions {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Java Development Environment" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Java Development Environment"
 Write-Host ""
 
 $versions = @(Get-JavaVersions | Sort-Object { [int]$_.Version } -Descending)

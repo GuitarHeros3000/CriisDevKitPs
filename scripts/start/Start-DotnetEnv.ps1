@@ -42,9 +42,7 @@ function Get-DotnetVersions {
 }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  .NET SDK Environment" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo ".NET SDK Environment"
 Write-Host ""
 
 $versions = @(Get-DotnetVersions | Sort-Object { [version]$_.Canal } -Descending)

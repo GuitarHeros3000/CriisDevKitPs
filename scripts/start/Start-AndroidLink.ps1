@@ -63,9 +63,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  Abrir un enlace en la app" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Abrir un enlace en la app"
 
 $porDefecto = ($Accion -eq 'android.intent.action.VIEW')
 if ([string]::IsNullOrWhiteSpace($Url) -and $porDefecto) {

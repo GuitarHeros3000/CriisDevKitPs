@@ -307,9 +307,7 @@ function Invoke-DatosLocales {
 $titulo = if ($Everything) { "TODO lo instalado por el kit" } else { $Runtime }
 
 Write-Host ""
-Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  Uninstall-Env - $titulo" -ForegroundColor Cyan
-Write-Host "============================================" -ForegroundColor Cyan
+Write-KitTitulo "Uninstall-Env - $titulo"
 Write-Host ""
 
 # PHP, MariaDB y Android, uno solo: con su propio Setup (-Quitar), que dice lo
@@ -596,9 +594,7 @@ if ($left.Count -gt 0 -and $Runtime -eq 'Angular') {
 
 Write-Host ""
 if ($failed.Count -eq 0) {
-    Write-Host "============================================" -ForegroundColor Cyan
-    Write-Host "  DESINSTALACION COMPLETADA" -ForegroundColor Cyan
-    Write-Host "============================================" -ForegroundColor Cyan
+    Write-KitTitulo "DESINSTALACION COMPLETADA"
     Write-Host ""
     Write-Host "Las ventanas ya abiertas conservan el PATH viejo." -ForegroundColor Gray
     Write-Host "Comprueba el estado con:  .\bin\kit\Doctor-Env.bat" -ForegroundColor Gray

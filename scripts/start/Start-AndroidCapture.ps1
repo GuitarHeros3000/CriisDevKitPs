@@ -52,9 +52,7 @@ $ProgressPreference = "SilentlyContinue"
 # El SDK de Android (ver su cabecera: no lo carga Common).
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log $(if ($Video) { "  Grabar la pantalla del telefono" } else { "  Foto de la pantalla del telefono" }) "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro $(if ($Video) { "Grabar la pantalla del telefono" } else { "Foto de la pantalla del telefono" })
 
 $adb = Initialize-AndroidAdb
 if (-not $adb) { exit 1 }

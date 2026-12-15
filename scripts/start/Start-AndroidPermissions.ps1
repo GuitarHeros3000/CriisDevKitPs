@@ -59,9 +59,7 @@ $ProgressPreference = "SilentlyContinue"
 # Para saber cual es la app del ultimo proyecto (Get-AndroidProjectInfo).
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
-Write-Log "========================================" "INFO"
-Write-Log "  Permisos de la app" "INFO"
-Write-Log "========================================" "INFO"
+Write-KitTitulo -Registro "Permisos de la app"
 
 $app = if ($Paquete) { $Paquete.Trim() } else { Get-AndroidPaqueteDelProyecto }
 if (-not $app) { Write-Log "Di la app:  -Paquete com.empresa.app   (por defecto es la del ultimo proyecto, y no hay)" "ERROR"; exit 1 }
