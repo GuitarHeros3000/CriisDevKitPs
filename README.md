@@ -220,7 +220,9 @@ CriisDevKitPs/
 │   ├── Runtimes.ps1         Git, Maven, Gradle, .NET, VS Code
 │   ├── CorpNet.ps1          La CA de la empresa y el proxy por herramienta
 │   ├── VSCode.ps1           Ajustes, extensiones y los JDK que conoce
-│   ├── Catalog.ps1          Catalogo, devenv.json y lockfile
+│   ├── Catalog.ps1          Catalogo: carga las partes de catalog/
+│   ├── catalog/             Los runtimes y sus rutas, el bundle, devenv.json y su
+│   │                        lock, Python, versiones, la red: un archivo por tema
 │   ├── UserPath.ps1         PATH de usuario y politica de ejecucion
 │   ├── Doctor.ps1           Doctor: carga las partes de doctor/ (solo lo carga Doctor)
 │   ├── doctor/              Las comprobaciones: la red, los runtimes, Android y PHP,

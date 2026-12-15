@@ -965,3 +965,38 @@ Describe "Restore-Env: la carpeta del proyecto vale como -Path" {
 
     Remove-Item -LiteralPath $raiz -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+Describe "El catalogo: la libreria, por partes" {
+
+    # Como lib\Php.ps1 y lib\Android.ps1: lib\Catalog.ps1 solo carga las partes de
+    # lib\catalog\ (era un solo archivo de 1400 lineas). La carpeta se llama como
+    # el cargador en minusculas: es donde la busca tools\Build-PaqueteAndroid.ps1.
+    It "carga todas las partes de lib\catalog, y solo esas" {
+        $kit = Split-Path -Parent $PSScriptRoot
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $kit 'lib\Catalog.ps1'), [ref]$null, [ref]$null)
+        $bucle = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.ForEachStatementAst] })[0]
+        $lista = @($bucle.Condition.FindAll({ $args[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true) | ForEach-Object Value | Where-Object { $_ -like '*.ps1' })
+        $hay = @(Get-ChildItem -LiteralPath (Join-Path $kit 'lib\catalog') -Filter *.ps1 | ForEach-Object { $_.Name })
+        $lista.Count | Should BeGreaterThan 5
+        $lista[0] | Should Be 'Base.ps1'
+        (@($lista | Sort-Object) -join ' ') | Should Be (@($hay | Sort-Object) -join ' ')
+        @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] }).Count | Should Be 0
+    }
+
+    It "y no deja sus variables de paso en quien lo carga" {
+        Test-Path variable:parteCatalogo | Should Be $false
+        Test-Path variable:rutaCatalogo | Should Be $false
+    }
+
+    It "sin una parte, no arranca: lo dice" {
+        $kit = Split-Path -Parent $PSScriptRoot
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ("catalogo-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path (Join-Path $tmp 'lib\catalog') -Force | Out-Null
+        try {
+            Copy-Item -LiteralPath (Join-Path $kit 'lib\Catalog.ps1') -Destination (Join-Path $tmp 'lib')
+            Copy-Item -Path (Join-Path $kit 'lib\catalog\*.ps1') -Destination (Join-Path $tmp 'lib\catalog') -Exclude 'Red.ps1'
+            { & { . (Join-Path $tmp 'lib\Catalog.ps1') } } | Should Throw 'Falta lib\catalog\Red.ps1'
+        }
+        finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}

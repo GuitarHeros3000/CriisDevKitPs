@@ -7,7 +7,7 @@
     carpeta 'Python' junto a la raiz del kit, una por linea (python-3.12).
 
     Antes era el zip "embeddable" de python.org, que no trae venv ni tkinter
-    (ver el comentario de lib\Catalog.ps1). Una instalacion vieja asi se
+    (ver el comentario de lib\catalog\Python.ps1). Una instalacion vieja asi se
     detecta, y se cambia por la completa con -Force.
 .PARAMETER PythonVersion
     Version de Python a instalar: una linea (3.12, la ultima 3.12.x) o una

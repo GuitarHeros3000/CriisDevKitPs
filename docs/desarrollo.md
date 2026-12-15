@@ -231,6 +231,16 @@ funcion habia que sacarla con el analizador de sintaxis (`Get-TextoDeFunciones`)
 basta con cargar el archivo. Asi se prueban las comprobaciones de red en paralelo y
 la lectura de versiones sin ejecutar `ng`, que bajaron Doctor de 13-17 s a 3-4 s.
 
+### Las librerias partidas: un cargador y una carpeta
+
+`lib\Doctor.ps1`, `lib\Php.ps1`, `lib\Android.ps1` y `lib\Catalog.ps1` solo cargan sus
+partes, una por tema, de la carpeta con su nombre **en minusculas** (`lib\doctor\`,
+`lib\php\`, `lib\android\`, `lib\catalog\`): es donde las busca
+`tools\Build-PaqueteAndroid.ps1` para meter en el paquete solo las funciones que usa.
+`Base.ps1` va la primera (lo que las demas leen al cargarse). Una parte nueva va en la
+lista de su cargador, y una prueba por libreria vigila que la lista y la carpeta
+coincidan. `lib\Catalog.ps1` es el unico de los cuatro que carga `Common.ps1`.
+
 ### Convencion: las funciones no llaman a `exit`
 
 Una funcion que falla **explica el motivo y devuelve `$null`**; quien la llama
