@@ -698,7 +698,8 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 94; R = @('P');              E = '-Parar' }
             @{ N = 94; R = @('c');              E = '-Consola' }
             @{ N = 94; R = @('b', '');          E = 'CANCELA' }
-            @{ N = 94; R = @('b', 'C:\p');      E = '-CrearBase|-Path|C:\p' }
+            @{ N = 94; R = @('b', 'C:\p', '');  E = '-CrearBase|-Path|C:\p|-EscribirEnv' }
+            @{ N = 94; R = @('b', 'C:\p', 'n'); E = '-CrearBase|-Path|C:\p' }
             @{ N = 94; R = @('e', 'C:\p');      E = '-Exportar|-Path|C:\p' }
             @{ N = 94; R = @('I', '"C:\d d\v.sql"', 'C:\p'); E = '-Importar|C:\d d\v.sql|-Path|C:\p' }
             @{ N = 94; R = @('i', '');          E = 'CANCELA' }

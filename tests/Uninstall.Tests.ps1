@@ -40,7 +40,7 @@ function Nueva-Base {
     return $b
 }
 function Quedan { param([string]$Base) (@(Get-ChildItem -LiteralPath $Base -Force | ForEach-Object { $_.Name } | Sort-Object)) -join ' ' }
-$Tuyo = @('android-avd', 'estilo-copias', 'mariadb-datos', 'mariadb-copias')
+$Tuyo = @('android-avd', 'estilo-copias', 'mariadb-datos', 'mariadb-copias', 'env-copias')
 
 # Un mariadbd.exe de mentira que se queda en marcha, para ver que no se borran
 # unas bases en uso: el kit lo reconoce por el nombre y por el my.ini de su linea.

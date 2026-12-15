@@ -283,6 +283,86 @@ function Invoke-MariaDbPrograma {
     return [PSCustomObject]@{ Codigo = $p.ExitCode; Salida = ($out.Result + $err.Result).Trim() }
 }
 
+function Get-MariaDbEnvDestino {
+    <#
+        Donde va la conexion de un proyecto, segun su framework (su consola,
+        Get-PhpConsolaFramework): Laravel, su .env (DB_*), creado desde
+        .env.example si aun no lo tiene; Symfony, su .env.local (DATABASE_URL: el
+        .env se sube al repositorio, el .env.local no, y manda sobre el). Otro,
+        $null: se dice que poner y donde lo pone el.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto)
+    $fw = Get-PhpConsolaFramework -Proyecto $Proyecto
+    if (-not $fw) { return $null }
+    if ($fw.Framework -eq 'Laravel') { return [PSCustomObject]@{ Framework = 'Laravel'; Archivo = (Join-Path $Proyecto '.env'); Plantilla = (Join-Path $Proyecto '.env.example') } }
+    if ($fw.Framework -eq 'Symfony') { return [PSCustomObject]@{ Framework = 'Symfony'; Archivo = (Join-Path $Proyecto '.env.local'); Plantilla = $null } }
+    return $null
+}
+
+function Set-EnvValores {
+    <#
+        Pone claves en el texto de un .env: la linea activa (CLAVE=...) se
+        reescribe; si solo esta comentada (# CLAVE=..., como trae Laravel 11 las
+        de MySQL, porque usa SQLite), se descomenta; si no esta, se anade al
+        final. Lo demas queda igual, con los saltos de linea del archivo.
+        -Valores, en orden (un [ordered]).
+    #>
+    param([AllowEmptyString()][string]$Texto, [Parameter(Mandatory=$true)][System.Collections.Specialized.OrderedDictionary]$Valores)
+    $nl = if ("$Texto" -match "`r`n") { "`r`n" } else { "`n" }
+    foreach ($k in $Valores.Keys) {
+        $linea = "$k=$($Valores[$k])"
+        $esc = [regex]::Escape($k)
+        $hecho = $false
+        foreach ($patron in @("(?m)^[ \t]*$esc[ \t]*=[^\r\n]*", "(?m)^[ \t]*#[ \t]*$esc[ \t]*=[^\r\n]*")) {
+            $r = [regex]$patron
+            if ($r.IsMatch($Texto)) { $Texto = $r.Replace($Texto, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $linea }, 1); $hecho = $true; break }
+        }
+        if (-not $hecho) {
+            if ($Texto -and -not $Texto.EndsWith("`n")) { $Texto += $nl }
+            $Texto += $linea + $nl
+        }
+    }
+    return $Texto
+}
+
+function Write-MariaDbEnvProyecto {
+    <#
+        Escribe la conexion de la base de un proyecto (-Conexion: lo de Get-MariaDbEnv)
+        en su archivo (Get-MariaDbEnvDestino), con una copia del de antes en
+        -Copias, fuera del proyecto: lleva claves, y una copia junto al .env se
+        subiria al repositorio sin querer. Antes solo se ensenaban las lineas, y
+        la clave no se guardaba en ningun sitio.
+
+        Devuelve Framework, Archivo, Copia (o nada si no habia), DesdePlantilla
+        (Laravel sin .env: hay que generar su clave). $null si el framework no
+        es uno que se sepa.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [Parameter(Mandatory=$true)]$Conexion,
+        [string]$Copias = $EnvCopias,
+        [datetime]$Ahora = (Get-Date)
+    )
+    $d = Get-MariaDbEnvDestino -Proyecto $Proyecto
+    if (-not $d) { return $null }
+    $texto = ''; $copia = $null; $desdePlantilla = $false
+    if (Test-Path -LiteralPath $d.Archivo) {
+        $texto = [IO.File]::ReadAllText($d.Archivo)
+        New-Item -ItemType Directory -Path $Copias -Force | Out-Null
+        $copia = Join-Path $Copias ('{0}-{1}-{2}' -f (Split-Path -Leaf $Proyecto), (Split-Path -Leaf $d.Archivo).TrimStart('.'), $Ahora.ToString('yyyyMMdd-HHmmss'))
+        Copy-Item -LiteralPath $d.Archivo -Destination $copia -Force
+    }
+    elseif ($d.Plantilla -and (Test-Path -LiteralPath $d.Plantilla)) {
+        $texto = [IO.File]::ReadAllText($d.Plantilla)
+        $desdePlantilla = $true
+    }
+    $valores = [ordered]@{}
+    $lineas = if ($d.Framework -eq 'Laravel') { @($Conexion.Laravel) } else { @($Conexion.Symfony) }
+    foreach ($l in $lineas) { $i = $l.IndexOf('='); $valores[$l.Substring(0, $i)] = $l.Substring($i + 1) }
+    [IO.File]::WriteAllText($d.Archivo, (Set-EnvValores -Texto $texto -Valores $valores), (New-Object System.Text.UTF8Encoding($false)))
+    return [PSCustomObject]@{ Framework = $d.Framework; Archivo = $d.Archivo; Copia = $copia; DesdePlantilla = $desdePlantilla }
+}
+
 function Get-MariaDbError {
     <#
         De lo que dijo un programa de MariaDB al fallar, lo que importa: sus

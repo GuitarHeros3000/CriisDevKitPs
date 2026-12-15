@@ -37,6 +37,11 @@
 .PARAMETER NuevaClave
     Con -CrearBase, si el usuario ya existia, le pone una clave nueva (y la dice).
     Sin esto, la que tenia se queda.
+.PARAMETER EscribirEnv
+    Con -CrearBase, escribe la conexion (con su clave) en el proyecto de -Path:
+    en un Laravel, su .env (lo hace desde .env.example si no lo tiene); en un
+    Symfony, su .env.local. Antes guarda una copia del que habia, fuera del
+    proyecto (%LOCALAPPDATA%\CriisDevKit\env-copias). Sin esto, solo se ensena.
 .PARAMETER Version
     La linea de MariaDB (ej: 11.8), si hay varias instaladas. Por defecto, la
     mas reciente.
@@ -65,6 +70,7 @@ param(
     [string]$Nombre,
     [string]$Path,
     [switch]$NuevaClave,
+    [switch]$EscribirEnv,
     [string]$Version
 )
 
@@ -193,6 +199,20 @@ if ($CrearBase) {
     if ($php.Count) { Write-Log "  Activado pdo_mysql en $($php -join ', ') (lo necesita PHP para hablar con MariaDB)." "INFO" }
 
     Write-Host ""
+    if ($clave -and $EscribirEnv) {
+        # En el archivo del proyecto (Laravel, su .env; Symfony, su .env.local),
+        # con una copia del de antes fuera del proyecto.
+        $paraEnv = Get-MariaDbEnv -Nombre $base -Clave $clave -Puerto $puerto -Version $deLosProgramas
+        $carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
+        $w = Write-MariaDbEnvProyecto -Proyecto $carpeta -Conexion $paraEnv
+        if ($w) {
+            Write-Log "Conexion escrita en $($w.Archivo) ($($w.Framework)), con su clave." "SUCCESS"
+            if ($w.Copia) { Write-Host "  El de antes, por si acaso: $($w.Copia)" -ForegroundColor DarkGray }
+            if ($w.DesdePlantilla) { Write-Host "  No tenia .env: hecho desde .env.example. Genera su clave de la app con la 86:  key:generate" -ForegroundColor Yellow }
+            exit 0
+        }
+        Write-Host "No se en que archivo pone la conexion este proyecto (solo se de Laravel y Symfony). Ponla a mano:" -ForegroundColor Yellow
+    }
     if ($clave) {
         $paraEnv = Get-MariaDbEnv -Nombre $base -Clave $clave -Puerto $puerto -Version $deLosProgramas
         Write-Host "En el .env del proyecto (Laravel):" -ForegroundColor Cyan
@@ -202,10 +222,11 @@ if ($CrearBase) {
         Write-Host "    $($paraEnv.Symfony)"
         Write-Host ""
         Write-Host "  Apuntala: la clave no se guarda en ningun sitio del kit. Si la pierdes:  -CrearBase -NuevaClave" -ForegroundColor DarkGray
+        if (-not $EscribirEnv) { Write-Host "  O que la escriba el kit en el .env del proyecto:  -CrearBase -NuevaClave -EscribirEnv -Path <proyecto>" -ForegroundColor DarkGray }
     }
     else {
         Write-Host "El usuario $base ya existia: su clave es la que se dio al crearlo (en el .env del proyecto)." -ForegroundColor Yellow
-        Write-Host "  Si la perdiste, una nueva:  .\bin\start\Start-MariaDB.bat -CrearBase -Nombre $base -NuevaClave" -ForegroundColor Gray
+        Write-Host "  Si la perdiste, una nueva$(if ($EscribirEnv) { ' (y asi se puede escribir en el .env)' }):  .\bin\start\Start-MariaDB.bat -CrearBase -Nombre $base -NuevaClave$(if ($EscribirEnv) { ' -EscribirEnv' })" -ForegroundColor Gray
     }
     exit 0
 }

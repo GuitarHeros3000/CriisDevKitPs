@@ -463,8 +463,9 @@ Diagnostico) y pregunta, **siempre con "no" por defecto**:
 1. Borrar la cache, el registro, los informes y lo demas.
 2. Y despues, **una por una**, lo que es tuyo: los telefonos virtuales (lo que mas ocupa,
    con tus apps y sus datos), las copias de tus archivos de antes de arreglar el estilo
-   (91), tus bases de datos de MariaDB (93 y 94) y las copias que se guardaron de ellas
-   antes de importar un `.sql`. Lo tuyo **nunca** va en "lo demas".
+   (91), tus bases de datos de MariaDB (93 y 94), las copias que se guardaron de ellas
+   antes de importar un `.sql` y las de tus `.env` de antes de escribirles la conexion.
+   Lo tuyo **nunca** va en "lo demas".
 
 Con MariaDB en marcha, de sus bases ni se pregunta: un servidor en marcha deja borrar
 unos archivos y otros no, y las bases quedarian a medias. Se dice como pararla (94, `p`).
