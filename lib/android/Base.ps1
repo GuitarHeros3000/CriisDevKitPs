@@ -96,6 +96,8 @@ $AndroidGradleOpts = "$AndroidGradleOptsBase -Dorg.gradle.daemon=false"
 
 # El ultimo proyecto que se compilo con Start-AndroidApp: el menu lo ofrece.
 $AndroidUltimoProyecto = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-proyecto.txt'
+# Y con que sabor (product flavor), si tiene: el menu lo propone la siguiente vez.
+$AndroidUltimaVariante = Join-Path $env:LOCALAPPDATA 'CriisDevKit\android-variante.txt'
 
 # El hash de la ultima APK instalada en cada telefono, por serie y paquete: si la
 # nueva es identica y la app sigue ahi, no hace falta reinstalar (ver

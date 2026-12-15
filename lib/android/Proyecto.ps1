@@ -78,13 +78,64 @@ function Get-AndroidBuiltApk {
         tras firmar la release (73) y volver a la 60 sin cambios, la mas
         reciente era la firmada, y la 60 instalaba la release en vez de la de
         depuracion.
+
+        Con -Sabor, solo la de ese sabor: apk\dev\debug\ (o app-dev-debug.apk en
+        los de AGP 2). Si no, la de otro sabor compilado antes podia ser la mas
+        reciente.
     #>
-    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Modulo, [string]$Filtro = '*.apk', [ValidateSet('', 'debug', 'release')][string]$Tipo = '')
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Modulo, [string]$Filtro = '*.apk', [ValidateSet('', 'debug', 'release')][string]$Tipo = '', [string]$Sabor)
     $base = if ($Modulo) { Join-Path $Proyecto $Modulo } else { $Proyecto }
+    $suNombre = if ($Sabor) { '-{0}-{1}(-|$)' -f [regex]::Escape($Sabor), $(if ($Tipo) { $Tipo } else { '\w+' }) }
     return @(Get-ChildItem -LiteralPath (Join-Path $base 'build\outputs\apk') -Recurse -Filter $Filtro -File -ErrorAction SilentlyContinue |
         Where-Object { $_.FullName -notmatch '\\androidTest\\' } |
         Where-Object { -not $Tipo -or (($_.Directory.Name -eq $Tipo -or $_.BaseName -match "-$Tipo(-|$)") -and $_.BaseName -notmatch '-signed$') } |
+        Where-Object { -not $Sabor -or $_.Directory.Parent.Name -eq $Sabor -or $_.BaseName -match $suNombre } |
         Sort-Object LastWriteTime -Descending)[0]
+}
+
+function Resolve-AndroidSabor {
+    <#
+        Que sabor (product flavor) compilar: Sabor, o Error si -Pedido no es
+        uno de los del proyecto (-Info, de Get-AndroidProjectInfo). Sin -Pedido,
+        el de la ultima vez (-Ultima) si sigue existiendo y, si no, el que el
+        proyecto marca por defecto (o el primero). Sin sabores, ninguno.
+
+        Un -Pedido en un proyecto donde el kit no ve sabores se respeta tal
+        cual: pueden declararse de una forma que no se sabe leer (en un bucle,
+        en otro archivo), y si no existe ya lo dira Gradle. No distingue
+        mayusculas: -Variante Dev es el sabor dev.
+    #>
+    param([Parameter(Mandatory=$true)]$Info, [string]$Pedido, [string]$Ultima)
+    $sabores = @($Info.Sabores | Where-Object { $_ })
+    $p = "$Pedido".Trim()
+    if (-not $sabores.Count) { return [PSCustomObject]@{ Sabor = $(if ($p) { $p } else { $null }); Error = $null } }
+    if ($p) {
+        $es = @($sabores | Where-Object { $_ -eq $p })
+        if ($es.Count) { return [PSCustomObject]@{ Sabor = $es[0]; Error = $null } }
+        return [PSCustomObject]@{ Sabor = $null; Error = "El proyecto no tiene la variante '$p': tiene $($sabores -join ', ')." }
+    }
+    $u = @($sabores | Where-Object { $_ -ceq $Ultima })
+    if ($Ultima -and $u.Count) { return [PSCustomObject]@{ Sabor = $u[0]; Error = $null } }
+    return [PSCustomObject]@{ Sabor = $(if ($Info.SaborPorDefecto) { $Info.SaborPorDefecto } else { $sabores[0] }); Error = $null }
+}
+
+function Get-AndroidUltimaVariante {
+    <#
+        El sabor con el que se compilo -Proyecto la ultima vez, o $null. Solo se
+        recuerda el del ultimo proyecto (una linea: carpeta<TAB>sabor), que es
+        el que propone el menu.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Archivo = $AndroidUltimaVariante)
+    if (-not (Test-Path -LiteralPath $Archivo)) { return $null }
+    $partes = @(([IO.File]::ReadAllText($Archivo)).Trim() -split "`t")
+    if ($partes.Count -eq 2 -and $partes[1] -and $partes[0].TrimEnd('\') -eq $Proyecto.Trim().TrimEnd('\')) { return $partes[1] }
+    return $null
+}
+
+function Set-AndroidUltimaVariante {
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [Parameter(Mandatory=$true)][string]$Sabor, [string]$Archivo = $AndroidUltimaVariante)
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::WriteAllText($Archivo, "$($Proyecto.Trim().TrimEnd('\'))`t$Sabor")
 }
 
 function Test-AndroidApkRuta {
