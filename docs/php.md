@@ -523,6 +523,18 @@ DB_PASSWORD=...
 
   (y el `DATABASE_URL` de Symfony). La clave no se guarda en el kit: apuntala en el
   `.env`. Si la base ya existia, no la cambia; con `-NuevaClave`, una nueva.
+- **`-EscribirEnv`** (en el menu, la 94 con `b` lo pregunta, con "si" por defecto): en
+  vez de solo ensenarla, **escribe la conexion con su clave** en el proyecto. En un
+  Laravel, en su `.env`: las lineas `DB_*` que ya tenga se cambian y las que trae
+  comentadas (Laravel 11 viene con SQLite y las de MySQL con `#`) se descomentan; si
+  aun no tiene `.env`, lo hace desde `.env.example` y te recuerda generar su clave
+  (`key:generate`, con la 86). En un Symfony, `DATABASE_URL` en su `.env.local` (el
+  `.env` se sube al repositorio; el `.env.local`, no). Antes guarda una copia del que
+  habia **fuera del proyecto**, en `%LOCALAPPDATA%\CriisDevKit\env-copias`: lleva
+  claves, y una copia junto al `.env` acabaria subida al repositorio sin querer. Con
+  otro framework, ensena las lineas para ponerlas a mano. Si el usuario ya existia, su
+  clave no se sabe: `-NuevaClave -EscribirEnv`. Probado con MariaDB 11.8 de verdad: con
+  lo que deja en el `.env` se entra a la base como su usuario.
 - **`-Exportar`** (en el menu, la 94 con `e`): copia la base de un proyecto a un `.sql`
   (`mariadb-dump`: sus tablas con sus datos, vistas, rutinas y eventos, de una vez y sin
   parar nada), en `Descargas\CriisDevKit-MariaDB` o en `-Archivo`. Sin `CREATE

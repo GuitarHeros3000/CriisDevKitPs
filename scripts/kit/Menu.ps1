@@ -400,7 +400,11 @@ function Get-Opciones {
         if (-not $e) { return }
         if ($e -in @('p', 'parar')) { return '-Parar' }
         if ($e -in @('c', 'consola')) { return '-Consola' }
-        if ($e -in @('b', 'base', 'crear')) { '-CrearBase'; Read-CarpetaPhp; return }
+        if ($e -in @('b', 'base', 'crear')) {
+            '-CrearBase'; Read-CarpetaPhp
+            if (Read-SiNo -Prompt 'Escribir la conexion en el .env del proyecto (guarda antes una copia del que hay)?' -SiPorDefecto) { '-EscribirEnv' }
+            return
+        }
         if ($e -in @('e', 'exportar')) { '-Exportar'; Read-CarpetaPhp; return }
         if ($e -in @('i', 'importar')) { '-Importar', (Read-Ruta -Prompt 'El .sql que cargar' -Obligatoria); Read-CarpetaPhp; return }
         Stop-Pregunta "'$e' no es ninguna: Intro, b, c, e, i o p."

@@ -16,6 +16,10 @@ $MariaDbDatos         = Join-Path $env:LOCALAPPDATA 'CriisDevKit\mariadb-datos'
 # que uno exporta a mano. Se quedan las ultimas de cada base.
 $MariaDbCopias        = Join-Path $env:LOCALAPPDATA 'CriisDevKit\mariadb-copias'
 $MariaDbCopiasGuardar = 10
+# La copia del .env de un proyecto antes de que el kit le escriba la conexion
+# (94, -EscribirEnv): fuera del proyecto, porque lleva claves y una copia junto
+# al .env se subiria al repositorio sin querer.
+$EnvCopias            = Join-Path $env:LOCALAPPDATA 'CriisDevKit\env-copias'
 # COMPOSER_HOME (config, auth) y COMPOSER_CACHE_DIR (los paquetes ya bajados)
 # viven dentro del kit y los comparten TODAS las lineas de PHP y TODOS los
 # proyectos: lo que Composer baja en un proyecto se reaprovecha en los demas. La

@@ -422,6 +422,76 @@ public static class Bytes { public static void Main() {
     Remove-Item -LiteralPath $w -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+Describe "PHP: MariaDB, la conexion en el .env del proyecto (94, -EscribirEnv)" {
+
+    $w = Join-Path $RaizTmp ('maria-env-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+    $conexion = Get-MariaDbEnv -Nombre 'tienda' -Clave 'K123abc' -Puerto 3306 -Version '11.8.10'
+    $copias = Join-Path $w 'lad\env-copias'
+    function Proyecto { param([string]$Nombre, [string]$Consola, [hashtable]$Archivos = @{})
+        $p = Join-Path $w $Nombre
+        New-Item -ItemType Directory -Path (Split-Path -Parent (Join-Path $p $Consola)) -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p $Consola), '<?php')
+        foreach ($k in $Archivos.Keys) { [IO.File]::WriteAllText((Join-Path $p $k), $Archivos[$k]) }
+        return $p
+    }
+    # El .env.example de Laravel 11: SQLite por defecto y las de MySQL comentadas.
+    $laravel11 = "APP_NAME=Laravel`nAPP_KEY=`n`nDB_CONNECTION=sqlite`n# DB_HOST=127.0.0.1`n# DB_PORT=3306`n# DB_DATABASE=laravel`n# DB_USERNAME=root`n# DB_PASSWORD=`n`nSESSION_DRIVER=database`n"
+
+    It "las lineas: la activa se cambia, la comentada (Laravel 11) se descomenta, la que falta se anade; lo demas igual" {
+        $v = [ordered]@{ DB_CONNECTION = 'mysql'; DB_HOST = '127.0.0.1'; DB_DATABASE = 'tienda'; DB_PASSWORD = 'K123abc'; NUEVA = 'x' }
+        Set-EnvValores -Texto $laravel11 -Valores $v |
+            Should Be "APP_NAME=Laravel`nAPP_KEY=`n`nDB_CONNECTION=mysql`nDB_HOST=127.0.0.1`n# DB_PORT=3306`nDB_DATABASE=tienda`n# DB_USERNAME=root`nDB_PASSWORD=K123abc`n`nSESSION_DRIVER=database`nNUEVA=x`n"
+        # Con CRLF, CRLF; sin salto al final, se le pone antes de anadir.
+        Set-EnvValores -Texto "A=1`r`nB=2" -Valores ([ordered]@{ B = '3'; C = '4' }) | Should Be "A=1`r`nB=3`r`nC=4`r`n"
+        Set-EnvValores -Texto '' -Valores ([ordered]@{ A = '1' }) | Should Be "A=1`n"
+    }
+
+    It "donde: Laravel, su .env; Symfony, su .env.local (el .env se sube al repositorio); otro, ninguno" {
+        (Get-MariaDbEnvDestino -Proyecto (Proyecto 'd-laravel' 'artisan')).Archivo | Should Be (Join-Path $w 'd-laravel\.env')
+        (Get-MariaDbEnvDestino -Proyecto (Proyecto 'd-symfony' 'bin\console')).Archivo | Should Be (Join-Path $w 'd-symfony\.env.local')
+        Get-MariaDbEnvDestino -Proyecto (Proyecto 'd-otro' 'index.php') | Should BeNullOrEmpty
+    }
+
+    It "un Laravel con su .env: la conexion entera con su clave, y la copia del de antes FUERA del proyecto" {
+        $p = Proyecto 'laravel' 'artisan' @{ '.env' = $laravel11 }
+        $r = Write-MariaDbEnvProyecto -Proyecto $p -Conexion $conexion -Copias $copias -Ahora ([datetime]'2026-12-14T18:00:00')
+        $t = [IO.File]::ReadAllText((Join-Path $p '.env'))
+        foreach ($l in 'DB_CONNECTION=mysql', 'DB_HOST=127.0.0.1', 'DB_PORT=3306', 'DB_DATABASE=tienda', 'DB_USERNAME=tienda', 'DB_PASSWORD=K123abc', 'SESSION_DRIVER=database') { $t | Should Match "(?m)^$([regex]::Escape($l))$" }
+        $r.Copia | Should Be (Join-Path $copias 'laravel-env-20261214-180000')
+        [IO.File]::ReadAllText($r.Copia) | Should Be $laravel11
+        $r.Copia.StartsWith($p) | Should Be $false
+        @(Get-ChildItem -LiteralPath $p -Force | ForEach-Object { $_.Name } | Sort-Object) -join ' ' | Should Be '.env artisan'
+    }
+
+    It "un Laravel sin .env: lo hace desde .env.example (que no se toca) y avisa de su clave" {
+        $p = Proyecto 'laravel-nuevo' 'artisan' @{ '.env.example' = $laravel11 }
+        $r = Write-MariaDbEnvProyecto -Proyecto $p -Conexion $conexion -Copias $copias
+        "$($r.DesdePlantilla)|$($null -eq $r.Copia)" | Should Be 'True|True'
+        [IO.File]::ReadAllText((Join-Path $p '.env')) | Should Match '(?m)^DB_PASSWORD=K123abc$'
+        [IO.File]::ReadAllText((Join-Path $p '.env.example')) | Should Be $laravel11
+    }
+
+    It "un Symfony: DATABASE_URL en su .env.local; un framework que no se sabe: nada" {
+        $p = Proyecto 'symfony' 'bin\console' @{ '.env' = "DATABASE_URL=`"postgresql://app:!ChangeMe!@127.0.0.1:5432/app`"`n" }
+        $r = Write-MariaDbEnvProyecto -Proyecto $p -Conexion $conexion -Copias $copias
+        $r.Archivo | Should Be (Join-Path $p '.env.local')
+        [IO.File]::ReadAllText((Join-Path $p '.env.local')) | Should Be "DATABASE_URL=`"mysql://tienda:K123abc@127.0.0.1:3306/tienda?serverVersion=11.8.10-MariaDB&charset=utf8mb4`"`n"
+        [IO.File]::ReadAllText((Join-Path $p '.env')) | Should Match 'postgresql'
+        $otro = Proyecto 'otro' 'index.php'
+        Write-MariaDbEnvProyecto -Proyecto $otro -Conexion $conexion -Copias $copias | Should BeNullOrEmpty
+        @(Get-ChildItem -LiteralPath $otro -Force).Count | Should Be 1
+    }
+
+    It "Start-MariaDB -CrearBase -EscribirEnv: en el proyecto de -Path, solo con una clave nueva; y que las copias son tuyas" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-MariaDB.ps1') -Raw
+        $t | Should Match '(?s)if \(\$clave -and \$EscribirEnv\) \{.*Resolve-PhpProyecto -Path \$Path.*Write-MariaDbEnvProyecto -Proyecto \$carpeta -Conexion \$paraEnv'
+        @($KitDatosLocales | Where-Object { $_.Nombre -eq 'env-copias' -and $_.Aparte }).Count | Should Be 1
+        $EnvCopias.StartsWith($env:LOCALAPPDATA) | Should Be $true
+    }
+
+    Remove-Item -LiteralPath $w -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Describe "PHP: el Doctor de MariaDB" {
 
     . (Join-Path $KitRoot "lib\Doctor.ps1")
