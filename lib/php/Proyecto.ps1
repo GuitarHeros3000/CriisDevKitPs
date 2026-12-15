@@ -7,9 +7,10 @@
 #>
 
 function Get-InstalledPhp {
-    <# Las carpetas php-X.Y instaladas, con su php.exe. #>
-    if (-not (Test-Path -LiteralPath $PhpRoot)) { return @() }
-    return @(Get-ChildItem -LiteralPath $PhpRoot -Directory -ErrorAction SilentlyContinue |
+    <# Las carpetas php-X.Y instaladas, con su php.exe. -Raiz, para las pruebas. #>
+    param([string]$Raiz = $PhpRoot)
+    if (-not (Test-Path -LiteralPath $Raiz)) { return @() }
+    return @(Get-ChildItem -LiteralPath $Raiz -Directory -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match '^php-\d+\.\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'php.exe')) })
 }
 

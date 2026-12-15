@@ -805,6 +805,27 @@ Describe "VCRuntime\ y Apps\ (Get-KitExtraItems y el manifiesto de archivos)" {
         ($malos | Sort-Object) -join ' | ' | Should Be 'bin\app.exe: falta | leeme.txt: no coincide'
     }
 
+    # Un bundle retocado colaba archivos de mas: se copiaban sin comprobar.
+    It "Test-FolderManifest senala tambien el archivo que sobra (sin mirar mayusculas en los que no)" {
+        $app = Join-Path $raiz 'Apps\Otra'
+        New-Item -ItemType Directory -Path (Join-Path $app 'bin') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $app 'bin\Otra.exe') -Value 'exe' -NoNewline
+        $m = @(Get-FolderManifest -Ruta $app | ForEach-Object { [ordered]@{ ruta = $_.ruta.ToUpperInvariant(); sha256 = $_.sha256 } })
+        @(Test-FolderManifest -Ruta $app -Archivos $m).Count | Should Be 0
+        Set-Content -LiteralPath (Join-Path $app 'bin\colado.dll') -Value 'x' -NoNewline
+        (@(Test-FolderManifest -Ruta $app -Archivos $m) -join ' | ') | Should Be 'bin\colado.dll: sobra'
+    }
+
+    It "Copy-CarpetaParaLlevar copia todo salvo lo de primer nivel que se le diga" {
+        $o = Join-Path $raiz 'llevar-origen'; $d = Join-Path $raiz 'llevar-destino'
+        foreach ($f in 'php.exe', 'php84-shell.bat', 'ext\php_zip.dll', 'data\ibdata1', 'sub\data\queda.txt') {
+            New-Item -ItemType Directory -Path (Split-Path (Join-Path $o $f)) -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $o $f) -Value 'x' -NoNewline
+        }
+        Copy-CarpetaParaLlevar -Origen $o -Destino $d -Sin @('php*-shell.bat', 'data')
+        (@(Get-FolderManifest -Ruta $d | ForEach-Object { $_.ruta }) | Sort-Object) -join ',' | Should Be 'ext\php_zip.dll,php.exe,sub\data\queda.txt'
+    }
+
     Remove-Item -LiteralPath $raiz -Recurse -Force -ErrorAction SilentlyContinue
 }
 

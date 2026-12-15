@@ -294,6 +294,54 @@ function Get-PhpCorpCa {
     return ([IO.File]::ReadAllText($cafile)).Contains($marca.Trim())
 }
 
+function Remove-PhpCorpCaTexto {
+    <#
+        El texto de un cacert.pem de PHP sin la CA de la empresa que le anadio
+        Set-PhpCorpCa (va al final, tras su comentario). Para llevar PHP a otra
+        maquina con -SkipCert: la CA identifica a la empresa, y en el bundle de
+        PHP iba escondida aunque se pidiera dejarla fuera.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $i = "$Texto".IndexOf('# CriisDevKit: CA de la empresa')
+    if ($i -lt 0) { return "$Texto" }
+    return ("$Texto".Substring(0, $i).TrimEnd() + "`r`n")
+}
+
+function Get-PhpIniPatronRuta {
+    <#
+        Donde sale la carpeta -Origen en un php.ini: entera (seguida de \, /,
+        comillas, ; o fin) y sin mirar mayusculas. C:\kit\Php\php-8.4x no es
+        C:\kit\Php\php-8.4.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Origen)
+    return New-Object regex ([regex]::Escape($Origen.TrimEnd('\')) + '(?=[\\/"'';]|\s|$)'), 'IgnoreCase, Multiline'
+}
+
+function ConvertTo-PhpIniRutas {
+    <#
+        Un php.ini con las rutas de -Origen (la carpeta de ese PHP en la maquina
+        de donde viene) cambiadas a -Destino: extension_dir, openssl.cafile,
+        curl.cainfo y la DLL de Xdebug van con la ruta entera, que en otra
+        maquina no existe.
+    #>
+    param([AllowEmptyString()][string]$Texto, [Parameter(Mandatory=$true)][string]$Origen, [Parameter(Mandatory=$true)][string]$Destino)
+    return (Get-PhpIniPatronRuta -Origen $Origen).Replace("$Texto", $Destino.TrimEnd('\').Replace('$', '$$'))
+}
+
+function Update-PhpIniRutas {
+    <#
+        Cambia en el php.ini de -PhpPath las rutas de la carpeta -Origen por las
+        de -PhpPath (ver ConvertTo-PhpIniRutas). Devuelve cuantas cambio.
+    #>
+    param([Parameter(Mandatory=$true)][string]$PhpPath, [Parameter(Mandatory=$true)][string]$Origen)
+    $ini = Join-Path $PhpPath 'php.ini'
+    if (-not (Test-Path -LiteralPath $ini)) { return 0 }
+    $texto = [IO.File]::ReadAllText($ini)
+    $n = (Get-PhpIniPatronRuta -Origen $Origen).Matches($texto).Count
+    if ($n) { [IO.File]::WriteAllText($ini, (ConvertTo-PhpIniRutas -Texto $texto -Origen $Origen -Destino $PhpPath), (New-Object System.Text.UTF8Encoding($false))) }
+    return $n
+}
+
 function Test-CacertEnVentana {
     <# Si el cacert.pem guardado en -Escrito sigue siendo reciente a dia de
        -Ahora: dentro de la ventana de -Dias. Puro, para probar la caducidad sin

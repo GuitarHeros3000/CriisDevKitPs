@@ -8,11 +8,14 @@
 
     Los shells (.bat) y las entradas de PATH se regeneran con las rutas de ESTA
     maquina: dentro del bundle van rutas absolutas de la maquina de origen, que
-    aqui no valdrian.
+    aqui no valdrian. Al php.ini de PHP se le cambian por las de aqui.
+
+    MariaDB llega sin datos (tus bases no viajan): si aqui no los hay, se
+    preparan vacios, como la primera vez de Setup-MariaDB.
 .PARAMETER Path
     Ruta del .zip generado por Export-Env.
 .PARAMETER Runtime
-    Importa solo un runtime (Angular, Python o Java). Por defecto, todos.
+    Importa solo un runtime, o VCRuntime, Apps, Php o MariaDB. Por defecto, todo.
 .PARAMETER WhatIf
     Muestra que haria sin instalar nada.
 .PARAMETER Force
@@ -28,7 +31,7 @@ param(
     [Parameter(Mandatory=$true)]
     [string]$Path,
 
-    [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode', 'VCRuntime', 'Apps')]
+    [ValidateSet('Angular', 'Python', 'Java', 'Node', 'Git', 'Maven', 'Gradle', 'Dotnet', 'VSCode', 'VCRuntime', 'Apps', 'Php', 'MariaDB')]
     [string]$Runtime,
 
     [switch]$WhatIf,
@@ -40,6 +43,8 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
+# PHP y MariaDB (lib\php\Llevar.ps1; no los carga Common).
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
 $AngularRoot = Get-RuntimeRoot angular
 $PythonRoot  = Get-RuntimeRoot python
@@ -47,8 +52,9 @@ $JavaRoot    = Get-RuntimeRoot java
 
 # 2 desde que el manifiesto lleva la seccion "otros" con los seis runtimes que
 # antes no se empaquetaban. Los bundles v1 se siguen leyendo: solo les falta esa
-# seccion y la lista sale vacia.
-$SupportedManifest = 3
+# seccion y la lista sale vacia. 3 con "extras" (VCRuntime, Apps) y 4 con
+# "componentes" (PHP, MariaDB).
+$SupportedManifest = 4
 
 
 function Expand-BundleArchive {
@@ -195,6 +201,17 @@ try {
         $extras += $x
     }
 
+    # PHP y MariaDB, que viajan tal cual. Lo mismo: su carpeta acaba en una ruta
+    # de destino, y solo vale la de siempre (Test-PiezaLlevada).
+    $piezas = @()
+    foreach ($c in @($m.componentes)) {
+        if (-not $c) { continue }
+        $no = Test-PiezaLlevada -Pieza $c
+        if ($no) { Write-Log "El bundle trae $no; se ignora" "WARN"; continue }
+        if (-not (Test-RuntimeSelected -Name $PiezasParaLlevar[$c.tipo].Runtime -Selected $Runtime)) { continue }
+        $piezas += $c
+    }
+
     Write-Host "Se va a instalar:" -ForegroundColor Yellow
     foreach ($a in $angular) { Write-Host "  Angular v$($a.version)  (CLI $($a.cliVersion), Node $($a.node))" }
     foreach ($p in $python)  { Write-Host "  Python $($p.full)  ($(@($p.packages).Count) paquetes)" }
@@ -204,6 +221,10 @@ try {
         Write-Host "  $n $($o.version)"
     }
     foreach ($x in $extras)  { Write-Host "  $($x.carpeta)\$($x.item)  ($(@($x.archivos).Count) archivos)" }
+    foreach ($c in $piezas)  {
+        $que = if ($c.tipo -eq 'mariadb') { 'sin datos: si aqui no los hay, se preparan vacios' } else { "$(@($c.archivos).Count) archivos" }
+        Write-Host "  $($PiezasParaLlevar[$c.tipo].Nombre) $($c.version)  ($que)"
+    }
     if ($m.corpCa) {
         Write-Host ("  + la CA de la empresa: {0}" -f $m.corpCa.emisor) -ForegroundColor Yellow
         Write-Host ("    caduca el {0}; se pondra en los JDK, Git y pip" -f $m.corpCa.caduca) -ForegroundColor DarkGray
@@ -501,7 +522,7 @@ try {
         }
         $malos = @(Test-FolderManifest -Ruta $origen -Archivos @($x.archivos))
         if ($malos.Count -gt 0) {
-            Write-Log "$etiqueta : $($malos.Count) archivo(s) no cuadran con su SHA-256; no se pone" "ERROR"
+            Write-Log "$etiqueta : $($malos.Count) archivo(s) no cuadran con el manifiesto (faltan, sobran o no coincide su SHA-256); no se pone" "ERROR"
             foreach ($b in ($malos | Select-Object -First 5)) { Write-Log "  $b" "ERROR" }
             continue
         }
@@ -524,6 +545,27 @@ try {
         }
         else {
             Write-Log "El manifiesto anuncia una CA que no viene en el bundle" "WARN"
+        }
+    }
+
+    # --- PHP y MariaDB ---
+    #
+    # Despues de la CA: a PHP se le pone en su cacert.pem si aqui la hay.
+    $traidas = @()
+    foreach ($c in $piezas) {
+        $raiz = if ($c.tipo -eq 'php') { $PhpRoot } else { $MariaDbRoot }
+        $r = Import-PiezaLlevada -Pieza $c -Bundle $bundleDir -Raiz $raiz
+        if (-not $r.Ok) { continue }
+        if ($r.Path) { $pathsToAdd += $r.Path }
+        if ($c.tipo -eq 'mariadb') { $traidas += $c }
+    }
+    # Los programas de MariaDB vienen sin tus datos: sin ellos no arranca.
+    if ($traidas.Count -gt 0) {
+        $datos = Initialize-MariaDbTraida -Piezas $traidas -Raiz $MariaDbRoot
+        switch ($datos.Estado) {
+            'ya-habia'   { Write-Log "MariaDB: los datos que ya habia aqui se quedan ($($datos.Detalle), puerto $($datos.Puerto))." "SUCCESS" }
+            'preparados' { Write-Log "MariaDB: datos preparados vacios en $($datos.Detalle) (puerto $($datos.Puerto), solo 127.0.0.1). Arrancala con Start-MariaDB.bat." "SUCCESS" }
+            default      { Write-Log "MariaDB: no se pudieron preparar sus datos. $($datos.Detalle)" "ERROR" }
         }
     }
 

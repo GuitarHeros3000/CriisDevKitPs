@@ -170,6 +170,40 @@ function Get-MariaDbPuerto {
     return $MariaDbPuertoPorDefecto
 }
 
+function Initialize-MariaDbDatos {
+    <#
+        Prepara los datos vacios con los programas de -Bin: una clave de root al
+        azar, el puerto de siempre (o el siguiente libre, si hay otro MySQL), el
+        my.ini del kit (solo 127.0.0.1, utf8mb4...) en vez del que deja
+        install-db, el archivo de cliente con la clave y la version (-Version)
+        con que quedan. Lo usan Setup-MariaDB, la primera vez, e Import-Env, que
+        trae los programas pero no los datos (y sin red Setup-MariaDB no llega
+        hasta aqui: antes pregunta a mariadb.org).
+
+        Devuelve Ok, Puerto y Detalle (por que no: el puerto, o las ultimas
+        lineas de mariadb-install-db).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Bin,
+        [Parameter(Mandatory=$true)][string]$Version,
+        [string]$Datos = $MariaDbDatos,
+        [scriptblock]$Ocupado = { param($p) Test-PuertoOcupado -Puerto $p }
+    )
+    $puerto = Get-PuertoLibre -Desde $MariaDbPuertoPorDefecto -Ocupado $Ocupado
+    if (-not $puerto) { return [PSCustomObject]@{ Ok = $false; Puerto = $null; Detalle = "No hay un puerto libre desde el $MariaDbPuertoPorDefecto." } }
+    $clave = New-MariaDbClave
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Datos) -Force | Out-Null
+    $r = Invoke-NativeCommand -FilePath (Join-Path $Bin 'mariadb-install-db.exe') -Arguments @("--datadir=$Datos", "--password=$clave", "--port=$puerto", '--silent') -Quiet
+    if ($r.ExitCode -ne 0) {
+        $ultimas = @(([string]$r.Output) -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 8)
+        return [PSCustomObject]@{ Ok = $false; Puerto = $puerto; Detalle = (@("mariadb-install-db fallo (codigo $($r.ExitCode)):") + $ultimas) -join "`r`n" }
+    }
+    [IO.File]::WriteAllText((Join-Path $Datos 'my.ini'), (Get-MariaDbIni -Datos $Datos -Puerto $puerto))
+    [IO.File]::WriteAllText((Join-Path $Datos 'cliente.cnf'), (Get-MariaDbClienteCnf -Clave $clave -Puerto $puerto))
+    Set-MariaDbVersionDatos -Version $Version -Datos $Datos
+    return [PSCustomObject]@{ Ok = $true; Puerto = $puerto; Detalle = $null }
+}
+
 function ConvertTo-MariaDbNombre {
     <#
         Un nombre de base de datos (y de su usuario) sacado de otro texto (la

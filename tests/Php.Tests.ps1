@@ -3043,6 +3043,216 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
         }
     }
 }
+
+Describe "Llevar PHP y MariaDB a otra maquina (43 y 44)" {
+
+    $llevar = Join-Path $RaizTmp 'llevar'
+    $aqui = Join-Path $llevar 'origen'
+    $alli = Join-Path $llevar 'destino'
+    # El PHP de la maquina de origen, como lo deja Setup-PhpEnv: su php.ini con
+    # rutas enteras, Xdebug, Composer, la CA de la empresa en el cacert.pem y su
+    # shell (que puede llevar la clave del proxy).
+    $php = Join-Path $aqui 'Php\php-8.4'
+    function Nuevo { param([string]$Ruta, [string]$Texto = 'x') New-Item -ItemType Directory -Path (Split-Path -Parent $Ruta) -Force | Out-Null; [IO.File]::WriteAllText($Ruta, $Texto) }
+    Nuevo (Join-Path $php 'php.exe')
+    Nuevo (Join-Path $php 'ext\php_xdebug-3.5.3-8.4-nts-vs17-x86_64.dll')
+    Nuevo (Join-Path $php 'composer.phar')
+    Nuevo (Join-Path $php '.criisdevkit-origen') 'windows.php.net php-8.4.28-nts-Win32-vs17-x64.zip'
+    Nuevo (Join-Path $php 'php84-shell.bat') 'set "HTTPS_PROXY=http://usuario:clave@proxy:8080"'
+    Nuevo (Join-Path $php 'extras\ssl\cacert.pem') "-----BEGIN CERTIFICATE-----`r`nPUBLICA`r`n-----END CERTIFICATE-----`r`n`r`n# CriisDevKit: CA de la empresa`r`n-----BEGIN CERTIFICATE-----`r`nEMPRESA`r`n-----END CERTIFICATE-----`r`n"
+    Nuevo (Join-Path $php 'php.ini') "extension_dir=`"$php\ext`"`r`nopenssl.cafile=`"$php\extras\ssl\cacert.pem`"`r`ncurl.cainfo=`"$php\extras\ssl\cacert.pem`"`r`nzend_extension=`"$php\ext\php_xdebug-3.5.3-8.4-nts-vs17-x86_64.dll`"`r`n"
+    Nuevo (Join-Path $aqui 'Php\php-8.4x\php.exe')
+    Nuevo (Join-Path $aqui 'Php\composer-home\auth.json') '{"github-oauth":{"github.com":"secreto"}}'
+    $maria = Join-Path $aqui 'MariaDB\mariadb-11.8'
+    Nuevo (Join-Path $maria 'bin\mariadbd.exe')
+    Nuevo (Join-Path $maria 'bin\mariadb-install-db.exe')
+    Nuevo (Join-Path $maria '.criisdevkit-origen') 'downloads.mariadb.org mariadb-11.8.10-winx64.zip'
+    Nuevo (Join-Path $maria 'data\ibdata1') 'datos'
+
+    # Un $ en la ruta de aqui vale en Windows, y en un reemplazo $& es "lo encontrado".
+    It "ConvertTo-PhpIniRutas cambia la carpeta de origen entera por la de aqui, sin mirar mayusculas" {
+        $t = "extension_dir=`"C:\A\Php\php-8.4\ext`"`r`nzend_extension=c:\a\php\PHP-8.4\ext\x.dll`r`nopenssl.cafile=`"C:\A\Php\php-8.4`"`r`ninclude_path=`"C:\A\Php\php-8.4x\lib`"`r`n"
+        ConvertTo-PhpIniRutas -Texto $t -Origen 'C:\A\Php\php-8.4\' -Destino 'D:\kit$&\Php\php-8.4' |
+            Should Be "extension_dir=`"D:\kit`$&\Php\php-8.4\ext`"`r`nzend_extension=D:\kit`$&\Php\php-8.4\ext\x.dll`r`nopenssl.cafile=`"D:\kit`$&\Php\php-8.4`"`r`ninclude_path=`"C:\A\Php\php-8.4x\lib`"`r`n"
+    }
+
+    It "Remove-PhpCorpCaTexto quita la CA de la empresa que anadio el kit, y deja lo demas" {
+        Remove-PhpCorpCaTexto -Texto ([IO.File]::ReadAllText((Join-Path $php 'extras\ssl\cacert.pem'))) |
+            Should Be "-----BEGIN CERTIFICATE-----`r`nPUBLICA`r`n-----END CERTIFICATE-----`r`n"
+        Remove-PhpCorpCaTexto -Texto "solo publicas`r`n" | Should Be "solo publicas`r`n"
+    }
+
+    It "Get-PiezasParaLlevar: los PHP y las MariaDB instalados, con su version; -Runtime elige" {
+        $p = @(Get-PiezasParaLlevar -PhpRaiz (Join-Path $aqui 'Php') -MariaDbRaiz (Join-Path $aqui 'MariaDB'))
+        (@($p | ForEach-Object { "$($_.Tipo):$($_.Carpeta):$($_.Version)" }) -join ' ') | Should Be 'php:php-8.4:8.4.28 mariadb:mariadb-11.8:11.8.10'
+        (@(Get-PiezasParaLlevar -Runtime MariaDB -PhpRaiz (Join-Path $aqui 'Php') -MariaDbRaiz (Join-Path $aqui 'MariaDB')) | ForEach-Object { $_.Tipo }) -join ' ' | Should Be 'mariadb'
+    }
+
+    $bundle = Join-Path $llevar 'bundle'
+    $piezas = @(Get-PiezasParaLlevar -PhpRaiz (Join-Path $aqui 'Php') -MariaDbRaiz (Join-Path $aqui 'MariaDB'))
+    $ePhp = Export-PiezaParaLlevar -Pieza $piezas[0] -Bundle $bundle -SinCa
+    $eMaria = Export-PiezaParaLlevar -Pieza $piezas[1] -Bundle $bundle
+    # Como llega al otro lado: el manifiesto pasa por JSON (sin @(): en 5.1,
+    # ConvertFrom-Json da el array entero como un solo objeto).
+    $manifiesto = ConvertFrom-Json (ConvertTo-Json -InputObject @($ePhp, $eMaria) -Depth 6)
+    function Lista { param([string[]]$Rutas) (@($Rutas) | Sort-Object) -join ',' }
+
+    It "Export-PiezaParaLlevar: sin el shell de PHP ni la carpeta data de MariaDB, y con -SinCa sin la CA de la empresa" {
+        Lista @($ePhp.archivos | ForEach-Object { $_.ruta }) |
+            Should Be (Lista @('.criisdevkit-origen', 'composer.phar', 'ext\php_xdebug-3.5.3-8.4-nts-vs17-x86_64.dll', 'extras\ssl\cacert.pem', 'php.exe', 'php.ini'))
+        Lista @($eMaria.archivos | ForEach-Object { $_.ruta }) | Should Be (Lista @('.criisdevkit-origen', 'bin\mariadb-install-db.exe', 'bin\mariadbd.exe'))
+        [IO.File]::ReadAllText((Join-Path $bundle 'componentes\php\php-8.4\extras\ssl\cacert.pem')) | Should Not MatchExactly 'EMPRESA'
+        "$($ePhp.tipo)|$($ePhp.carpeta)|$($ePhp.version)|$($ePhp.origen)" | Should Be "php|php-8.4|8.4.28|$php"
+        # El de aqui no se toca.
+        [IO.File]::ReadAllText((Join-Path $php 'extras\ssl\cacert.pem')) | Should MatchExactly 'EMPRESA'
+    }
+
+    It "Test-PiezaLlevada: solo los tipos y las carpetas de siempre" {
+        Test-PiezaLlevada -Pieza $manifiesto[0] | Should BeNullOrEmpty
+        Test-PiezaLlevada -Pieza ([PSCustomObject]@{ tipo = 'php'; carpeta = '..\..\Windows' }) | Should Match 'no vale'
+        Test-PiezaLlevada -Pieza ([PSCustomObject]@{ tipo = 'php'; carpeta = 'mariadb-11.8' }) | Should Match 'no vale'
+        Test-PiezaLlevada -Pieza ([PSCustomObject]@{ tipo = 'php'; carpeta = 'PHP-8.4' }) | Should Match 'no vale'
+        Test-PiezaLlevada -Pieza ([PSCustomObject]@{ tipo = 'node'; carpeta = 'node-22' }) | Should Match 'no conoce'
+        Test-PiezaLlevada -Pieza $null | Should Match 'no conoce'
+    }
+
+    Context "en la otra maquina" {
+        Mock Write-PhpShell { $script:ShellDe = $PhpPath; Join-Path $PhpPath 'php84-shell.bat' }
+        $CorpCaPem = Join-Path $llevar 'no-hay-ca.pem'
+
+        It "Import-PiezaLlevada pone PHP con las rutas de aqui en el php.ini, su shell rehecho y su carpeta para el PATH" {
+            $r = Import-PiezaLlevada -Pieza $manifiesto[0] -Bundle $bundle -Raiz (Join-Path $alli 'Php')
+            $dest = Join-Path $alli 'Php\php-8.4'
+            "$($r.Ok)|$($r.Ruta)|$($r.Path)|$($script:ShellDe)" | Should Be "True|$dest|$dest|$dest"
+            $ini = [IO.File]::ReadAllText((Join-Path $dest 'php.ini'))
+            $ini | Should Not Match ([regex]::Escape($aqui))
+            $ini | Should Match ([regex]::Escape("zend_extension=`"$dest\ext\php_xdebug"))
+            Test-Path -LiteralPath (Join-Path $dest 'php84-shell.bat') | Should Be $false
+        }
+
+        It "una que ya esta se conserva, y se le rehace el shell" {
+            [IO.File]::WriteAllText((Join-Path $alli 'Php\php-8.4\php.ini'), 'lo mio')
+            $script:ShellDe = $null
+            (Import-PiezaLlevada -Pieza $manifiesto[0] -Bundle $bundle -Raiz (Join-Path $alli 'Php')).Ok | Should Be $true
+            [IO.File]::ReadAllText((Join-Path $alli 'Php\php-8.4\php.ini')) | Should Be 'lo mio'
+            # Ni copiada dentro (Copy-Item sobre una carpeta que existe la mete dentro).
+            Test-Path -LiteralPath (Join-Path $alli 'Php\php-8.4\php-8.4') | Should Be $false
+            $script:ShellDe | Should Be (Join-Path $alli 'Php\php-8.4')
+        }
+
+        It "si aqui hay CA de la empresa, se la pone en su cacert.pem (el bundle la trajo sin ella)" {
+            $CorpCaPem = Join-Path $llevar 'empresa-aqui.pem'
+            [IO.File]::WriteAllText($CorpCaPem, "-----BEGIN CERTIFICATE-----`r`nDEAQUI`r`n-----END CERTIFICATE-----`r`n")
+            (Import-PiezaLlevada -Pieza $manifiesto[0] -Bundle $bundle -Raiz (Join-Path $llevar 'con-ca')).Ok | Should Be $true
+            $ca = [IO.File]::ReadAllText((Join-Path $llevar 'con-ca\php-8.4\extras\ssl\cacert.pem'))
+            $ca | Should Match 'DEAQUI'
+            $ca | Should Not MatchExactly 'EMPRESA'
+        }
+
+        It "MariaDB va a su carpeta y no al PATH" {
+            $r = Import-PiezaLlevada -Pieza $manifiesto[1] -Bundle $bundle -Raiz (Join-Path $alli 'MariaDB')
+            "$($r.Ok)|$($r.Path)" | Should Be 'True|'
+            Test-Path -LiteralPath (Join-Path $alli 'MariaDB\mariadb-11.8\bin\mariadbd.exe') | Should Be $true
+        }
+
+        It "si un archivo no cuadra, falta o sobra, no pone nada" {
+            $bin = Join-Path $bundle 'componentes\mariadb\mariadb-11.8\bin'
+            $otra = Join-Path $llevar 'otra'
+            [IO.File]::WriteAllText((Join-Path $bin 'colado.dll'), 'x')
+            (Import-PiezaLlevada -Pieza $manifiesto[1] -Bundle $bundle -Raiz $otra).Ok | Should Be $false
+            Remove-Item -LiteralPath (Join-Path $bin 'colado.dll')
+            [IO.File]::WriteAllText((Join-Path $bin 'mariadbd.exe'), 'cambiado')
+            (Import-PiezaLlevada -Pieza $manifiesto[1] -Bundle $bundle -Raiz $otra).Ok | Should Be $false
+            Test-Path -LiteralPath $otra | Should Be $false
+        }
+
+        It "una pieza con una carpeta que no vale no se pone" {
+            (Import-PiezaLlevada -Pieza ([PSCustomObject]@{ tipo = 'php'; carpeta = '..\fuera'; archivos = @() }) -Bundle $bundle -Raiz (Join-Path $alli 'Php')).Ok | Should Be $false
+        }
+    }
+
+    It "Initialize-MariaDbTraida: con datos aqui, se quedan; sin ellos, se preparan con la mas nueva" {
+        $datos = Join-Path $llevar 'datos'
+        New-Item -ItemType Directory -Path (Join-Path $datos 'mysql') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $datos 'my.ini'), "[mysqld]`r`nport=3307`r`n")
+        $p = @([PSCustomObject]@{ carpeta = 'mariadb-11.8'; version = '11.8.10' }, [PSCustomObject]@{ carpeta = 'mariadb-12.3'; version = '12.3.4' })
+        $r = Initialize-MariaDbTraida -Piezas $p -Raiz 'C:\M' -Datos $datos
+        "$($r.Estado)|$($r.Puerto)" | Should Be 'ya-habia|3307'
+    }
+
+    Context "preparar los datos" {
+        $script:Llamadas = @()
+        # Como el de verdad: si sale bien, deja la carpeta de los datos.
+        Mock Invoke-NativeCommand {
+            $script:Llamadas += ,(@($FilePath) + @($Arguments))
+            $d = "$(@($Arguments) | Where-Object { $_ -like '--datadir=*' })" -replace '^--datadir=', ''
+            if ($script:Codigo -eq 0) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+            [PSCustomObject]@{ ExitCode = $script:Codigo; Output = "uno`r`ndos`r`nfallo de verdad" }
+        }
+        $libre = { param($p) $p -eq 3306 }
+
+        It "Initialize-MariaDbTraida usa la mas nueva de las traidas" {
+            $script:Codigo = 0; $script:Llamadas = @()
+            $datos = Join-Path $llevar 'datos-nuevos'
+            $p = @([PSCustomObject]@{ carpeta = 'mariadb-11.8'; version = '11.8.10' }, [PSCustomObject]@{ carpeta = 'mariadb-12.3'; version = '12.3.4' })
+            $r = Initialize-MariaDbTraida -Piezas $p -Raiz 'C:\M' -Datos $datos -Ocupado $libre
+            "$($r.Estado)|$($r.Puerto)" | Should Be 'preparados|3307'
+            $script:Llamadas[0][0] | Should Be 'C:\M\mariadb-12.3\bin\mariadb-install-db.exe'
+            [IO.File]::ReadAllText((Join-Path $datos 'criisdevkit-version.txt')) | Should Be '12.3.4'
+        }
+
+        It "Initialize-MariaDbDatos deja el my.ini del kit, el cliente con la clave y la version" {
+            $script:Codigo = 0; $script:Llamadas = @()
+            $datos = Join-Path $llevar 'datos-setup'
+            $r = Initialize-MariaDbDatos -Bin 'C:\M\bin' -Version '11.8.10' -Datos $datos -Ocupado { param($p) $false }
+            "$($r.Ok)|$($r.Puerto)" | Should Be 'True|3306'
+            $clave = [regex]::Match(($script:Llamadas[0] -join ' '), '--password=(\S+)').Groups[1].Value
+            $clave.Length | Should Be 24
+            [IO.File]::ReadAllText((Join-Path $datos 'cliente.cnf')) | Should Match "(?m)^password=$clave\r?$"
+            [IO.File]::ReadAllText((Join-Path $datos 'my.ini')) | Should Match '(?m)^bind-address=127\.0\.0\.1'
+            ($script:Llamadas[0] -join ' ') | Should Match ([regex]::Escape("--datadir=$datos"))
+        }
+
+        It "si mariadb-install-db falla, dice por que (sus ultimas lineas) y no deja nada" {
+            $script:Codigo = 3
+            $datos = Join-Path $llevar 'datos-fallo'
+            $r = Initialize-MariaDbDatos -Bin 'C:\M\bin' -Version '11.8.10' -Datos $datos -Ocupado { param($p) $false }
+            "$($r.Ok)" | Should Be 'False'
+            $r.Detalle | Should Match '\(codigo 3\)'
+            $r.Detalle | Should Match 'fallo de verdad'
+            Test-Path -LiteralPath (Join-Path $datos 'cliente.cnf') | Should Be $false
+        }
+
+        It "sin un puerto libre, ni lo intenta" {
+            $script:Llamadas = @()
+            $r = Initialize-MariaDbDatos -Bin 'C:\M\bin' -Version '11.8.10' -Datos (Join-Path $llevar 'x') -Ocupado { param($p) $true }
+            "$($r.Ok)|$($script:Llamadas.Count)" | Should Be 'False|0'
+            $r.Detalle | Should Match 'puerto libre'
+        }
+    }
+
+    # Export-Env e Import-Env de principio a fin necesitan red (los runtimes) y
+    # escriben el PATH de verdad: se mira que usen las piezas.
+    It "Export-Env mete PHP y MariaDB (formato 4) e Import-Env los pone tras la CA y prepara los datos de MariaDB" {
+        $ex = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Export-Env.ps1') -Raw
+        $ex | Should Match '\$piezas = @\(Get-PiezasParaLlevar -Runtime \$Runtime\)'
+        $ex | Should Match 'Export-PiezaParaLlevar -Pieza \$c -Bundle \$staging -SinCa:\$SkipCert'
+        $ex | Should Match '\[Math\]::Max\(\$manifest\.manifestVersion, 4\)'
+        $im = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Import-Env.ps1') -Raw
+        $im | Should Match '\$SupportedManifest = 4'
+        $im.IndexOf('Import-PiezaLlevada') | Should BeGreaterThan $im.IndexOf('Write-CorpCaPem')
+        $im | Should Match 'if \(\$r\.Path\) \{ \$pathsToAdd \+= \$r\.Path \}'
+        $im | Should Match 'Initialize-MariaDbTraida -Piezas \$traidas -Raiz \$MariaDbRoot'
+        # Del manifiesto, solo las que valen y las pedidas con -Runtime.
+        $im | Should Match '\$no = Test-PiezaLlevada -Pieza \$c'
+        $im | Should Match 'Test-RuntimeSelected -Name \$PiezasParaLlevar\[\$c\.tipo\]\.Runtime -Selected \$Runtime'
+        foreach ($s in $ex, $im) { [regex]::Match($s, 'ValidateSet\(([^)]*)\)').Groups[1].Value | Should Match "'Php', 'MariaDB'" }
+    }
+
+    It "Setup-MariaDB prepara los datos con la misma funcion que Import-Env" {
+        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Setup-MariaDB.ps1') -Raw) | Should Match 'Initialize-MariaDbDatos -Bin \$bin -Version \$zip\.Version'
+    }
+}
 # Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se
 # quedaba en %TEMP% una por ejecucion (250 en ocho meses, con las mutaciones).
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

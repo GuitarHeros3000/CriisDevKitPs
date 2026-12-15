@@ -128,25 +128,13 @@ if (Test-Path -LiteralPath (Join-Path $MariaDbDatos 'mysql')) {
     }
 }
 else {
-    # El puerto de siempre, salvo que ya lo use otro (un MySQL, XAMPP...).
-    $puerto = Get-PuertoLibre -Desde $MariaDbPuertoPorDefecto
-    if (-not $puerto) { Write-Log "No hay un puerto libre desde el $MariaDbPuertoPorDefecto." "ERROR"; exit 1 }
-    if ($puerto -ne $MariaDbPuertoPorDefecto) { Write-Log "El $MariaDbPuertoPorDefecto lo usa otro programa: se usa el $puerto." "WARN" }
-    $clave = New-MariaDbClave
+    # El puerto de siempre, salvo que ya lo use otro (un MySQL, XAMPP...); el
+    # my.ini del kit y el archivo de cliente con la clave (Initialize-MariaDbDatos).
     Write-Log "Preparando los datos en $MariaDbDatos..."
-    New-Item -ItemType Directory -Path (Split-Path -Parent $MariaDbDatos) -Force | Out-Null
-    $r = Invoke-NativeCommand -FilePath (Join-Path $bin 'mariadb-install-db.exe') -Arguments @("--datadir=$MariaDbDatos", "--password=$clave", "--port=$puerto", '--silent') -Quiet
-    if ($r.ExitCode -ne 0) {
-        Write-Log "mariadb-install-db fallo (codigo $($r.ExitCode)):" "ERROR"
-        foreach ($l in @(([string]$r.Output) -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 8)) { Write-Host "    $l" -ForegroundColor DarkGray }
-        exit 1
-    }
-    # El my.ini del kit (solo 127.0.0.1, utf8mb4...) en vez del que deja install-db,
-    # y el archivo de cliente con la clave, para que los programas no la pidan.
-    [IO.File]::WriteAllText((Join-Path $MariaDbDatos 'my.ini'), (Get-MariaDbIni -Datos $MariaDbDatos -Puerto $puerto))
-    [IO.File]::WriteAllText($cnf, (Get-MariaDbClienteCnf -Clave $clave -Puerto $puerto))
-    Set-MariaDbVersionDatos -Version $zip.Version
-    Write-Log "Datos preparados (puerto $puerto, solo 127.0.0.1). La clave de root esta en $cnf." "SUCCESS"
+    $ini = Initialize-MariaDbDatos -Bin $bin -Version $zip.Version
+    if (-not $ini.Ok) { Write-Log $ini.Detalle "ERROR"; exit 1 }
+    if ($ini.Puerto -ne $MariaDbPuertoPorDefecto) { Write-Log "El $MariaDbPuertoPorDefecto lo usa otro programa: se usa el $($ini.Puerto)." "WARN" }
+    Write-Log "Datos preparados (puerto $($ini.Puerto), solo 127.0.0.1). La clave de root esta en $cnf." "SUCCESS"
 }
 
 Write-Host ""
