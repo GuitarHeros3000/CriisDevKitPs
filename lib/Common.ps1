@@ -30,6 +30,25 @@
 $DevKitRoot    = Split-Path -Parent $PSScriptRoot
 $WorkspaceRoot = Split-Path -Parent $DevKitRoot
 
+# Las carpetas que el kit crea ahi sin ser runtimes del catalogo (las de esos
+# salen de su Carpeta: Get-RuntimeRoot). Aqui y no en sus librerias porque las
+# leen tambien quienes no cargan esas librerias: la CA y el proxy de cada
+# herramienta (lib\CorpNet.ps1), Doctor, Install-NoAdmin, desinstalar. Estaban
+# escritas a mano en esos sitios.
+function Get-KitCarpeta {
+    <#
+        Una de esas carpetas, con el $WorkspaceRoot de ESE momento, como
+        Get-RuntimeRoot: las pruebas lo cambian por una carpeta temporal, y lo
+        que escribe (rehacer los shells de PHP y de Android, poner las DLL de
+        Visual C++) no debe acabar en la de verdad. Por eso no hay aqui
+        variables fijadas al cargar: $PhpRoot, $MariaDbRoot y $AndroidRoot se
+        fijan al cargar SUS librerias (lib\php\Base.ps1, lib\android\Base.ps1),
+        que CorpNet carga dentro de la funcion que rehace los shells.
+    #>
+    param([Parameter(Mandatory=$true)][ValidateSet('Apps', 'VCRuntime', 'Php', 'MariaDB', 'Android')][string]$Nombre)
+    return (Join-Path $WorkspaceRoot $Nombre)
+}
+
 # Version del kit. No es lo mismo que $ManifestVersion de Export-Env: aquella
 # describe el FORMATO del env.json y decide si un bundle se puede importar; esta
 # identifica el kit que lo genero y sirve para diagnosticar ("que version tienes"

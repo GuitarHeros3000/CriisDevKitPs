@@ -362,9 +362,31 @@ function Resolve-KitJdk {
 
     if ([string]::IsNullOrWhiteSpace($Linea)) { return (Get-KitJavaHome) }
 
-    $ruta = Join-Path (Get-RuntimeRoot java) ("jdk-" + $Linea.Trim())
+    $ruta = Get-RuntimeInstallPath -Entrada (Get-RuntimeEntrada java) -Linea $Linea.Trim()
     if (Test-Path (Join-Path $ruta "bin\java.exe")) { return $ruta }
     return $null
+}
+
+function Resolve-KitJdkDeHerramienta {
+    <#
+        El JDK del kit para el shell de Maven o Gradle (-Herramienta): el de
+        -Linea si se pide (si no esta, lo dice con los que hay y como
+        instalarlo), o el mas alto. Lo dice en el registro y devuelve Ok y
+        JavaHome ($null si no hay ninguno: el shell se escribe igual, sin
+        JAVA_HOME). Setup-MavenEnv y Setup-GradleEnv lo tenian copiado.
+    #>
+    param([string]$Linea, [Parameter(Mandatory=$true)][string]$Herramienta)
+    $javaHome = Resolve-KitJdk -Linea $Linea
+    if ($Linea -and -not $javaHome) {
+        $hay = @(Get-KitJdkLines)
+        Write-Log "El kit no tiene instalado el JDK $Linea." "ERROR"
+        Write-Log "  Instalado: $(if ($hay.Count) { $hay -join ', ' } else { '(ninguno)' })" "WARN"
+        Write-Log "  Instalalo con:  .\bin\setup\Setup-JavaEnv.bat -JavaVersion $Linea" "WARN"
+        return [PSCustomObject]@{ Ok = $false; JavaHome = $null }
+    }
+    if ($javaHome) { Write-Log "JDK del kit:     $javaHome" "INFO" }
+    else           { Write-Log "Sin JDK del kit: instala uno con .\bin\setup\Setup-JavaEnv.bat ($Herramienta no arranca sin uno)" "WARN" }
+    return [PSCustomObject]@{ Ok = $true; JavaHome = $javaHome }
 }
 
 function Get-KitJdkLines {

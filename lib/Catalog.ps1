@@ -93,7 +93,7 @@ function Get-RuntimeCatalog {
         [PSCustomObject]@{
             Clave = 'python'; Nombre = 'Python'; Script = 'Setup-PythonEnv.ps1'
             ParamVersion = 'PythonVersion'; ParamPaquetes = 'InstallPackages'
-            Carpeta = 'Python'; Patron = '^python-(\d+\.\d+)$'; AdmiteForce = $true
+            Carpeta = 'Python'; Patron = '^python-(\d+\.\d+)$'; AdmiteForce = $true; Shell = 'py{0}-shell.bat'
             ExeFirma = 'python.exe';   FirmanteEsperado = 'Python Software Foundation'
             Bundle = $false
             Fijable = $true
@@ -101,7 +101,7 @@ function Get-RuntimeCatalog {
         [PSCustomObject]@{
             Clave = 'java'; Nombre = 'Java'; Script = 'Setup-JavaEnv.ps1'
             ParamVersion = 'JavaVersion'; ParamPaquetes = $null
-            Carpeta = 'Java'; Patron = '^jdk-(\d+)$'; AdmiteForce = $true
+            Carpeta = 'Java'; Patron = '^jdk-(\d+)$'; AdmiteForce = $true; Shell = 'java{0}-shell.bat'
             # Temurin ha firmado con dos nombres distintos segun la epoca: el
             # JDK 25 sale como "Eclipse Foundation" y el 21 como "Eclipse.org
             # Foundation, Inc.". Por eso el firmante esperado admite varias
@@ -113,7 +113,7 @@ function Get-RuntimeCatalog {
         [PSCustomObject]@{
             Clave = 'node'; Nombre = 'Node'; Script = 'Setup-NodeEnv.ps1'
             ParamVersion = 'NodeVersion'; ParamPaquetes = $null
-            Carpeta = 'Node'; Patron = '^node-(\d+)$'; AdmiteForce = $true
+            Carpeta = 'Node'; Patron = '^node-(\d+)$'; AdmiteForce = $true; Shell = 'node{0}-shell.bat'
             ExeFirma = 'node.exe';     FirmanteEsperado = 'OpenJS Foundation'
             Bundle = $true; Envoltorio = $true;  Sfx = $false
             Fijable = $true
@@ -121,7 +121,7 @@ function Get-RuntimeCatalog {
         [PSCustomObject]@{
             Clave = 'angular'; Nombre = 'Angular'; Script = 'Setup-AngularEnv.ps1'
             ParamVersion = 'AngularVersion'; ParamPaquetes = $null
-            Carpeta = 'Angular'; Patron = '^angular-v(\d+)$'; AdmiteForce = $false
+            Carpeta = 'Angular'; Patron = '^angular-v(\d+)$'; AdmiteForce = $false; Shell = 'shell-v{0}.bat'
             ExeFirma = $null;           FirmanteEsperado = $null
             Bundle = $false
             Fijable = $true
@@ -129,7 +129,7 @@ function Get-RuntimeCatalog {
         [PSCustomObject]@{
             Clave = 'git'; Nombre = 'Git'; Script = 'Setup-GitEnv.ps1'
             ParamVersion = 'GitVersion'; ParamPaquetes = $null
-            Carpeta = 'Git'; Patron = '^git-(\d+\.\d+)$'; AdmiteForce = $true
+            Carpeta = 'Git'; Patron = '^git-(\d+\.\d+)$'; AdmiteForce = $true; Shell = 'git{0}-shell.bat'
             ExeFirma = 'cmd\git.exe';  FirmanteEsperado = 'Johannes Schindelin'
             Bundle = $true; Envoltorio = $false; Sfx = $true
             Fijable = $true
@@ -137,7 +137,7 @@ function Get-RuntimeCatalog {
         [PSCustomObject]@{
             Clave = 'maven'; Nombre = 'Maven'; Script = 'Setup-MavenEnv.ps1'
             ParamVersion = 'MavenVersion'; ParamPaquetes = $null; ParamJava = 'JavaVersion'
-            Carpeta = 'Maven'; Patron = '^maven-(\d+\.\d+)$'; AdmiteForce = $true
+            Carpeta = 'Maven'; Patron = '^maven-(\d+\.\d+)$'; AdmiteForce = $true; Shell = 'mvn{0}-shell.bat'
             ExeFirma = $null;           FirmanteEsperado = $null
             Bundle = $true; Envoltorio = $true;  Sfx = $false
             Fijable = $true
@@ -145,7 +145,7 @@ function Get-RuntimeCatalog {
         [PSCustomObject]@{
             Clave = 'gradle'; Nombre = 'Gradle'; Script = 'Setup-GradleEnv.ps1'
             ParamVersion = 'GradleVersion'; ParamPaquetes = $null; ParamJava = 'JavaVersion'
-            Carpeta = 'Gradle'; Patron = '^gradle-(\d+\.\d+)$'; AdmiteForce = $true
+            Carpeta = 'Gradle'; Patron = '^gradle-(\d+\.\d+)$'; AdmiteForce = $true; Shell = 'gradle{0}-shell.bat'
             ExeFirma = $null;           FirmanteEsperado = $null
             Bundle = $true; Envoltorio = $true;  Sfx = $false
             Fijable = $true
@@ -153,7 +153,7 @@ function Get-RuntimeCatalog {
         [PSCustomObject]@{
             Clave = 'dotnet'; Nombre = '.NET SDK'; Script = 'Setup-DotnetEnv.ps1'
             ParamVersion = 'Channel'; ParamPaquetes = $null
-            Carpeta = 'Dotnet'; Patron = '^dotnet-(\d+\.\d+)$'; AdmiteForce = $true
+            Carpeta = 'Dotnet'; Patron = '^dotnet-(\d+\.\d+)$'; AdmiteForce = $true; Shell = 'dotnet{0}-shell.bat'
             ExeFirma = 'dotnet.exe';   FirmanteEsperado = '.NET'
             Bundle = $true; Envoltorio = $false; Sfx = $false
             Fijable = $true
@@ -161,7 +161,7 @@ function Get-RuntimeCatalog {
         [PSCustomObject]@{
             Clave = 'vscode'; Nombre = 'VS Code'; Script = 'Setup-VSCodeEnv.ps1'
             ParamVersion = 'VSCodeVersion'; ParamPaquetes = $null
-            Carpeta = 'VSCode'; Patron = '^vscode-(\d+\.\d+)$'; AdmiteForce = $true
+            Carpeta = 'VSCode'; Patron = '^vscode-(\d+\.\d+)$'; AdmiteForce = $true; Shell = 'code{0}-shell.bat'
             ExeFirma = 'Code.exe';     FirmanteEsperado = 'Microsoft Corporation'
             Bundle = $true; Envoltorio = $false; Sfx = $false
             Fijable = $true
@@ -372,9 +372,42 @@ function Get-RuntimeRoot {
         pruebas lo cambian por una carpeta temporal.
     #>
     param([Parameter(Mandatory=$true)][string]$Clave)
+    return (Join-Path $WorkspaceRoot (Get-RuntimeEntrada -Clave $Clave).Carpeta)
+}
+
+function Get-RuntimeEntrada {
+    <# La entrada del catalogo de una clave (java, python...). Una que no esta es un error, no un $null que siga adelante. #>
+    param([Parameter(Mandatory=$true)][string]$Clave)
     $e = @(Get-RuntimeCatalog | Where-Object { $_.Clave -eq $Clave })[0]
     if (-not $e) { throw "No hay ningun runtime '$Clave' en el catalogo." }
-    return (Join-Path $WorkspaceRoot $e.Carpeta)
+    return $e
+}
+
+function Get-RuntimeShellPath {
+    <#
+        El shell de una linea instalada: su carpeta (Get-RuntimeInstallPath) y el
+        nombre que le da su Write-*Shell, del Shell del catalogo con la linea sin
+        puntos (3.12 -> py312-shell.bat, 22 -> shell-v22.bat). Use-Env los
+        escribia a mano, los nueve, y una prueba comprueba que cada Write-*Shell
+        escribe justo ese nombre.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][PSCustomObject]$Entrada,
+        [Parameter(Mandatory=$true)][string]$Linea
+    )
+    return (Join-Path (Get-RuntimeInstallPath -Entrada $Entrada -Linea $Linea) ($Entrada.Shell -f ($Linea -replace '\.', '')))
+}
+
+function Set-RuntimeRootVariables {
+    <#
+        Deja en quien la llama una variable por runtime del catalogo con su
+        carpeta: $JavaRoot, $PythonRoot... (su Carpeta + Root). Doctor y
+        Update-Env las escribian a mano, las nueve una a una, y un runtime nuevo
+        se quedaba sin la suya hasta que alguien lo echaba en falta.
+    #>
+    foreach ($e in Get-RuntimeCatalog) {
+        Set-Variable -Name "$($e.Carpeta)Root" -Value (Get-RuntimeRoot -Clave $e.Clave) -Scope 1
+    }
 }
 
 function Get-InstalledRuntimeVersion {
@@ -471,7 +504,7 @@ function Get-InstalledRuntimeSha256 {
 
     if ($Entrada.Clave -ne 'python') { return $null }
 
-    $mk = Join-Path (Join-Path $WorkspaceRoot "Python\python-$Linea") ".criisdevkit-sha256"
+    $mk = Join-Path (Get-RuntimeInstallPath -Entrada $Entrada -Linea $Linea) ".criisdevkit-sha256"
     if (Test-Path -LiteralPath $mk) { return (Get-Content $mk -Raw).Trim() }
     return $null
 }

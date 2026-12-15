@@ -49,15 +49,8 @@ $ProgressPreference = "SilentlyContinue"
 # PHP, Composer y MariaDB, que no son del catalogo (ver su cabecera: no los carga Common).
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
-$AngularRoot = Get-RuntimeRoot angular
-$PythonRoot  = Get-RuntimeRoot python
-$JavaRoot    = Get-RuntimeRoot java
-$NodeRoot    = Get-RuntimeRoot node
-$GitRoot     = Get-RuntimeRoot git
-$MavenRoot   = Get-RuntimeRoot maven
-$GradleRoot  = Get-RuntimeRoot gradle
-$DotnetRoot  = Get-RuntimeRoot dotnet
-$VSCodeRoot  = Get-RuntimeRoot vscode
+# $AngularRoot, $JavaRoot... una por runtime del catalogo.
+Set-RuntimeRootVariables
 
 # Cada fila: que es, que hay, que se publica, y como actualizarlo.
 $script:Filas = @()

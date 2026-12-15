@@ -204,7 +204,12 @@ El patron esta pensado para crecer (Java, Go, .NET, Git portable...):
 
 1. Crear `scripts\Setup-<Runtime>Env.ps1`.
 2. Empezar con `. (Join-Path (Split-Path -Parent $PSScriptRoot) "lib\Common.ps1")`.
-3. Usar `$WorkspaceRoot` para la carpeta destino, `Invoke-Download` para bajar,
+3. Anadirlo al catalogo (`Get-RuntimeCatalog`, con su `Carpeta`, su `Patron` y el
+   nombre de su `Shell`) y sacar de ahi sus rutas: `Get-RuntimeRoot`,
+   `Get-RuntimeInstallPath` y `Get-RuntimeShellPath`. Las demas carpetas del kit
+   (Apps, VCRuntime, Php, MariaDB, Android) salen de `Get-KitCarpeta`. Ninguna se
+   escribe a mano (`Join-Path $WorkspaceRoot 'Java\...'`): una prueba de
+   `Catalog.Tests.ps1` lo vigila. Usar `Invoke-Download` para bajar,
    `Test-ZipIntegrity` antes de extraer y `Add-UserPathEntry` para el PATH.
 4. Copiar un `.bat` existente de la raiz y cambiarle el nombre del `.ps1`.
 5. Anadir una comprobacion en la parte de `lib\doctor\` que le toque (`Runtimes.ps1`

@@ -129,34 +129,13 @@ function Get-ShellEnvironment {
 }
 
 function Get-RuntimeShell {
+    <#
+        El shell de una linea de un runtime (-Rt es su Carpeta: Java, Python...),
+        del catalogo (Get-RuntimeShellPath). Estaban los nueve escritos a mano.
+    #>
     param([string]$Rt, [string]$Ver)
-
-    if ($Rt -eq 'Angular') {
-        return (Join-Path $WorkspaceRoot "Angular\angular-v$Ver\shell-v$Ver.bat")
-    }
-    if ($Rt -eq 'Java') {
-        return (Join-Path $WorkspaceRoot "Java\jdk-$Ver\java$Ver-shell.bat")
-    }
-    if ($Rt -eq 'Node') {
-        return (Join-Path $WorkspaceRoot "Node\node-$Ver\node$Ver-shell.bat")
-    }
-    if ($Rt -eq 'Git') {
-        return (Join-Path $WorkspaceRoot "Git\git-$Ver\git$($Ver -replace '\.','')-shell.bat")
-    }
-    if ($Rt -eq 'Maven') {
-        return (Join-Path $WorkspaceRoot "Maven\maven-$Ver\mvn$($Ver -replace '\.','')-shell.bat")
-    }
-    if ($Rt -eq 'Gradle') {
-        return (Join-Path $WorkspaceRoot "Gradle\gradle-$Ver\gradle$($Ver -replace '\.','')-shell.bat")
-    }
-    if ($Rt -eq 'Dotnet') {
-        return (Join-Path $WorkspaceRoot "Dotnet\dotnet-$Ver\dotnet$($Ver -replace '\.','')-shell.bat")
-    }
-    if ($Rt -eq 'VSCode') {
-        return (Join-Path $WorkspaceRoot "VSCode\vscode-$Ver\code$($Ver -replace '\.','')-shell.bat")
-    }
-    $tag = $Ver -replace '\.', ''
-    return (Join-Path $WorkspaceRoot "Python\python-$Ver\py$tag-shell.bat")
+    $e = @(Get-RuntimeCatalog | Where-Object { $_.Carpeta -eq $Rt })[0]
+    return (Get-RuntimeShellPath -Entrada $e -Linea $Ver)
 }
 
 function Get-VersionEjemplo {

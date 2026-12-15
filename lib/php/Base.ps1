@@ -5,11 +5,11 @@
     Parte de lib\Php.ps1, que es quien la carga (ver alli el orden).
 #>
 
-$PhpRoot              = Join-Path $WorkspaceRoot 'Php'
+$PhpRoot              = Get-KitCarpeta Php
 # MariaDB (93 y 94): los programas en la carpeta de trabajo, como PHP; los datos
 # en %LOCALAPPDATA% (ver lib\php\MariaDB.ps1). Aqui y no alli: los leen sin cargar
 # PHP entero desinstalar (Uninstall-Env) y la pantalla del menu.
-$MariaDbRoot          = Join-Path $WorkspaceRoot 'MariaDB'
+$MariaDbRoot          = Get-KitCarpeta MariaDB
 $MariaDbDatos         = Join-Path $env:LOCALAPPDATA 'CriisDevKit\mariadb-datos'
 # La copia que se hace sola antes de importar un .sql en una base con tablas: con
 # los datos del kit (como las copias del estilo), no en Descargas, que es para lo

@@ -15,7 +15,7 @@
 # Antes se limitaba a decir que faltaba y parar. Ahora el kit puede conseguirlos
 # el mismo y los deja aqui, en una carpeta hermana como el resto.
 
-$KitToolsDir = Join-Path $WorkspaceRoot "Apps\tools"
+$KitToolsDir = Join-Path (Get-KitCarpeta Apps) 'tools'
 
 function Find-KitTool {
     <#

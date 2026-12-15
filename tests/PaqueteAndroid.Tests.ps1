@@ -52,7 +52,9 @@ Describe "El paquete de Android" {
                        'lib\Doctor.ps1', 'lib\doctor', 'lib\KitUpdate.ps1', 'lib\VCRuntime.ps1', 'lib\Semver.ps1', 'scripts\env') {
             "$f=$(Test-Path -LiteralPath (Join-Path $p $f))" | Should Be "$f=False"
         }
-        (Get-Content -LiteralPath (Join-Path $p 'lib\Common.ps1') -Raw) | Should Not Match 'VCRuntime|Semver'
+        # Que no las cargue: 'VCRuntime' a secas es tambien el nombre de una
+        # carpeta del kit (Get-KitCarpeta), y eso no es cargar nada.
+        (Get-Content -LiteralPath (Join-Path $p 'lib\Common.ps1') -Raw) | Should Not Match "'(VCRuntime|Semver)\.ps1'"
     }
 
     It "de la libreria, solo una parte: las funciones que usa Android" {

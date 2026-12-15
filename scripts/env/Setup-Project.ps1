@@ -184,7 +184,7 @@ $uso = @()
 
 if ($py) {
     Write-Host "--- Python ---" -ForegroundColor Cyan
-    $base = Join-Path $WorkspaceRoot "Python\python-$($py.Linea)"
+    $base = Get-RuntimeInstallPath -Entrada (Get-RuntimeEntrada python) -Linea $py.Linea
     $exe = Join-Path $base 'python.exe'
 
     if (-not (Test-Path -LiteralPath $exe)) {
@@ -333,7 +333,7 @@ if ($java) {
     Write-Host "--- Java ---" -ForegroundColor Cyan
     if ($android) { Write-Log "El JDK lo pone el SDK de Android$(if ($jdkAndroid) { ": el $jdkAndroid, el que pide AGP $($android.Agp)" } else { " (17 o mas)" })." }
     elseif ($java.Mayor) {
-        if (Test-Path -LiteralPath (Join-Path $WorkspaceRoot "Java\jdk-$($java.Mayor)\bin\java.exe")) {
+        if (Resolve-KitJdk -Linea $java.Mayor) {
             Write-Log "Java $($java.Mayor) ya esta instalado" "SUCCESS"
         }
         elseif (-not (Invoke-KitSetup -Script 'Setup-JavaEnv.ps1' -Argumentos @{ JavaVersion = $java.Mayor })) { $fallos += 'Java' }
