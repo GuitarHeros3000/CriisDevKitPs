@@ -7,7 +7,7 @@
 #>
 
 $AndroidRepoBase = 'https://dl.google.com/android/repository/'
-$AndroidRoot     = Join-Path $WorkspaceRoot 'Android'
+$AndroidRoot     = Get-KitCarpeta Android
 # El SDK propio del kit (donde instala lo que baja): no cambia nunca.
 $AndroidSdkKit   = Join-Path $AndroidRoot 'sdk'
 

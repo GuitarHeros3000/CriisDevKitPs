@@ -42,7 +42,7 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 
 if ([string]::IsNullOrWhiteSpace($DestRoot)) {
-    $DestRoot = Join-Path $WorkspaceRoot "Apps"
+    $DestRoot = Get-KitCarpeta Apps
 }
 
 # innoextract se publica en su propia web como zip descargable directo. La

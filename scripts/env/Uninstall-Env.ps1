@@ -181,7 +181,7 @@ function Remove-CarpetasMadreVacias {
 
     # En VCRuntime\ hay un nivel mas (vc-2012\x86): al quitar las dos
     # arquitecturas, vc-2012 se queda vacia y tambien sobra.
-    $vc = Join-Path $WorkspaceRoot 'VCRuntime'
+    $vc = Get-KitCarpeta VCRuntime
     if ($madres -contains $vc -and (Test-Path -LiteralPath $vc)) {
         foreach ($v in (Get-ChildItem -LiteralPath $vc -Directory -Filter 'vc-*' -ErrorAction SilentlyContinue)) {
             if (@(Get-ChildItem -LiteralPath $v.FullName -Force -ErrorAction SilentlyContinue).Count -eq 0) {

@@ -742,10 +742,13 @@ Describe "La carpeta de cada runtime sale del catalogo (Get-RuntimeRoot)" {
     }
 
     # Estaba escrita a mano ("Join-Path $WorkspaceRoot 'Java'") en 84 sitios de
-    # 31 archivos. Con el nombre de una Carpeta del catalogo entre comillas.
-    It "nadie la escribe a mano" {
-        $carpetas = @(Get-RuntimeCatalog | ForEach-Object { [regex]::Escape($_.Carpeta) }) -join '|'
-        $rx = "Join-Path \`$WorkspaceRoot\s+['""]($carpetas)['""]"
+    # 31 archivos. Con el nombre de una Carpeta del catalogo entre comillas, o
+    # de una de las demas carpetas del kit (Get-KitCarpeta), sola o con algo
+    # detras ("Python\python-3.12", "Apps\tools": se escapaban).
+    It "nadie la escribe a mano, ni las demas carpetas del kit" {
+        $nombres = @(Get-RuntimeCatalog | ForEach-Object { $_.Carpeta }) + @((Get-Command Get-KitCarpeta).Parameters['Nombre'].Attributes | Where-Object { $_.ValidValues } | ForEach-Object { $_.ValidValues })
+        $carpetas = @($nombres | ForEach-Object { [regex]::Escape($_) }) -join '|'
+        $rx = "Join-Path \`$WorkspaceRoot\s+['""]($carpetas)(['""]|\\)|\`$WorkspaceRoot\\($carpetas)\b"
         $mal = @()
         $kit = Split-Path -Parent $PSScriptRoot
         foreach ($f in Get-ChildItem -LiteralPath (Join-Path $kit 'lib'), (Join-Path $kit 'scripts'), (Join-Path $kit 'tools') -Filter '*.ps1' -Recurse) {
@@ -754,6 +757,99 @@ Describe "La carpeta de cada runtime sale del catalogo (Get-RuntimeRoot)" {
         }
         $mal -join ', ' | Should Be ''
     }
+
+    It "Get-RuntimeEntrada da la entrada de una clave, y una que no esta es un error" {
+        (Get-RuntimeEntrada java).Carpeta | Should Be 'Java'
+        { Get-RuntimeEntrada -Clave 'cobol' } | Should Throw 'cobol'
+    }
+
+    It "Set-RuntimeRootVariables deja una variable por runtime del catalogo en quien la llama" {
+        & {
+            Set-RuntimeRootVariables
+            foreach ($e in (Get-RuntimeCatalog)) { (Get-Variable -Name "$($e.Carpeta)Root" -Scope 0 -ValueOnly) | Should Be (Get-RuntimeRoot -Clave $e.Clave) }
+        }
+    }
+
+    It "Doctor y Update-Env la usan, y no las escriben una a una" {
+        $kit = Split-Path -Parent $PSScriptRoot
+        foreach ($f in (Join-Path $kit 'lib\doctor\Base.ps1'), (Resolve-KitScript -Nombre 'Update-Env.ps1')) {
+            $t = Get-Content -LiteralPath $f -Raw
+            $t | Should Match '(?m)^Set-RuntimeRootVariables\r?$'
+            $t | Should Not Match '(?m)^\$\w+Root\s*=\s*Get-RuntimeRoot'
+        }
+    }
+}
+
+Describe "Las demas carpetas del kit (Get-KitCarpeta)" {
+
+    It "Apps, VCRuntime, Php, MariaDB y Android, en la de trabajo del MOMENTO: las pruebas la cambian" {
+        $antes = $WorkspaceRoot
+        try {
+            $WorkspaceRoot = 'C:\otra\carpeta'
+            (@('Apps', 'VCRuntime', 'Php', 'MariaDB', 'Android') | ForEach-Object { Get-KitCarpeta $_ }) -join '|' |
+                Should Be 'C:\otra\carpeta\Apps|C:\otra\carpeta\VCRuntime|C:\otra\carpeta\Php|C:\otra\carpeta\MariaDB|C:\otra\carpeta\Android'
+        }
+        finally { $WorkspaceRoot = $antes }
+        { Get-KitCarpeta -Nombre 'Windows' } | Should Throw
+    }
+
+    It "incluye las de VCRuntime y Apps que se llevan y se quitan ($KitExtraFolders)" {
+        $validas = @((Get-Command Get-KitCarpeta).Parameters['Nombre'].Attributes | Where-Object { $_.ValidValues } | ForEach-Object { $_.ValidValues })
+        @($KitExtraFolders | Where-Object { $validas -notcontains $_ }).Count | Should Be 0
+    }
+
+    # Rehacer los shells (Update-GeneratedShells) escribe: con una ruta fijada
+    # al cargar, una prueba que cambia la carpeta de trabajo reescribiria los de
+    # verdad. Paso al preparar este cambio, antes de ejecutar nada.
+    It "lo que escribe en ellas las pide al momento, no las fija al cargar" {
+        $kit = Split-Path -Parent $PSScriptRoot
+        $corp = Get-Content -LiteralPath (Join-Path $kit 'lib\CorpNet.ps1') -Raw
+        @([regex]::Matches($corp, "Join-Path \(Get-KitCarpeta Android\) 'android-shell\.bat'")).Count | Should Be 2
+        @([regex]::Matches($corp, 'Get-ChildItem \(Get-KitCarpeta Php\) -Directory')).Count | Should Be 2
+        (Get-Content -LiteralPath (Join-Path $kit 'lib\Common.ps1') -Raw) | Should Not Match '(?m)^\$(Apps|VCRuntime|Php|MariaDb|Android)Root\s*='
+        (Get-Command Get-VCRuntimeFolder).Definition | Should Match 'Join-Path \(Get-KitCarpeta VCRuntime\)'
+    }
+}
+
+Describe "El shell de cada runtime: el nombre del catalogo es el que escribe su Write-*Shell" {
+
+    # Use-Env lo compone con Get-RuntimeShellPath; si un Write-*Shell cambiara
+    # el nombre, activar ese runtime dejaria de encontrar su shell.
+    $d = Join-Path ([IO.Path]::GetTempPath()) ("shells-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $escribe = @{
+        python  = { param($r) Write-PythonShell -PythonPath $r -Version '3.12' }
+        java    = { param($r) Write-JavaShell -JdkPath $r -Major '21' -Release 'jdk-21.0.5+11' }
+        node    = { param($r) Write-NodeShell -NodePath $r -Version '22.5.0' }
+        angular = { param($r) Write-AngularShell -AngularPath $r -NodePath $r -Version '22' -NodeVersion '22.5.0' }
+        git     = { param($r) Write-GitShell -GitPath $r -Version '2.55.1' }
+        maven   = { param($r) Write-BuildToolShell -Tool Maven -ToolPath $r -Version '3.9.9' }
+        gradle  = { param($r) Write-BuildToolShell -Tool Gradle -ToolPath $r -Version '9.7.1' }
+        dotnet  = { param($r) Write-DotnetShell -DotnetPath $r -Version '10.0.100' -Channel '10.0' }
+        vscode  = { param($r) Write-VSCodeShell -VSCodePath $r -Version '1.135.0' }
+    }
+    $lineas = @{ python = '3.12'; java = '21'; node = '22'; angular = '22'; git = '2.55'; maven = '3.9'; gradle = '9.7'; dotnet = '10.0'; vscode = '1.135' }
+
+    It "estan todos los del catalogo" {
+        (@(Get-RuntimeCatalog | Where-Object { -not $escribe.ContainsKey($_.Clave) }) | ForEach-Object { $_.Clave }) -join ',' | Should Be ''
+    }
+
+    foreach ($e in (Get-RuntimeCatalog)) {
+        It "$($e.Nombre): $($e.Shell)" {
+            $r = Join-Path $d $e.Clave
+            New-Item -ItemType Directory -Path $r -Force | Out-Null
+            $hecho = @(& $escribe[$e.Clave] $r | Where-Object { $_ -is [string] -and $_ -like '*.bat' })[0]
+            Split-Path -Leaf $hecho | Should Be (Split-Path -Leaf (Get-RuntimeShellPath -Entrada $e -Linea $lineas[$e.Clave]))
+            Split-Path -Parent (Get-RuntimeShellPath -Entrada $e -Linea $lineas[$e.Clave]) | Should Be (Get-RuntimeInstallPath -Entrada $e -Linea $lineas[$e.Clave])
+        }
+    }
+
+    It "Use-Env compone el shell asi, sin escribirlos a mano" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Use-Env.ps1') -Raw
+        $t | Should Match 'return \(Get-RuntimeShellPath -Entrada \$e -Linea \$Ver\)'
+        $t | Should Not Match '-shell\.bat"\)'
+    }
+
+    Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Describe "VCRuntime\ y Apps\ (Get-KitExtraItems y el manifiesto de archivos)" {

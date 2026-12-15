@@ -154,18 +154,10 @@ Write-Log "  Version: $($release.Version)" "SUCCESS"
 $line       = Get-ToolLine -Version $release.Version
 $FolderName = "maven-$line"
 $shellName  = "mvn$($line -replace '\.','')-shell.bat"
-$javaHome   = Resolve-KitJdk -Linea $JavaVersion
-if ($JavaVersion -and -not $javaHome) {
-    $hay = @(Get-KitJdkLines)
-    Write-Log "El kit no tiene instalado el JDK $JavaVersion." "ERROR"
-    Write-Log "  Instalado: $(if ($hay.Count) { $hay -join ', ' } else { '(ninguno)' })" "WARN"
-    Write-Log "  Instalalo con:  .\bin\setup\Setup-JavaEnv.bat -JavaVersion $JavaVersion" "WARN"
-    exit 1
-}
-
 Write-Log "Carpeta destino: $MavenRoot" "INFO"
-if ($javaHome) { Write-Log "JDK del kit:     $javaHome" "INFO" }
-else           { Write-Log "Sin JDK del kit: instala uno con .\bin\setup\Setup-JavaEnv.bat" "WARN" }
+$jdk = Resolve-KitJdkDeHerramienta -Linea $JavaVersion -Herramienta 'Maven'
+if (-not $jdk.Ok) { exit 1 }
+$javaHome = $jdk.JavaHome
 Write-Log ""
 
 if ($WhatIf) {

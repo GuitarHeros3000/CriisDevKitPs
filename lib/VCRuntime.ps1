@@ -126,7 +126,7 @@ function Get-VCRuntimeFolder {
         [Parameter(Mandatory=$true)][string]$Version,
         [Parameter(Mandatory=$true)][ValidateSet('x86', 'x64')][string]$Arch
     )
-    return (Join-Path $WorkspaceRoot "VCRuntime\vc-$Version\$Arch")
+    return (Join-Path (Get-KitCarpeta VCRuntime) "vc-$Version\$Arch")
 }
 
 function Get-SystemDllFolder {

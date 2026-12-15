@@ -652,7 +652,7 @@ function Get-CorpNetStatus {
 
         # GRADLE_OPTS lo lleva siempre, por el tope de memoria: lo que dice si
         # tiene el proxy es la propiedad del proxy.
-        $androidShell = Join-Path $WorkspaceRoot 'Android\android-shell.bat'
+        $androidShell = Join-Path (Get-KitCarpeta Android) 'android-shell.bat'
         if (Test-Path -LiteralPath $androidShell) {
             $filas += [PSCustomObject]@{
                 Nombre = 'Android'; Que = 'proxy'; Donde = 'android-shell.bat'
@@ -662,7 +662,7 @@ function Get-CorpNetStatus {
 
         # Composer solo lee el proxy del entorno, y el shell del kit es quien se
         # lo pone (HTTP_PROXY/HTTPS_PROXY); si falta, Composer no sale a la red.
-        foreach ($d in @(Get-ChildItem (Join-Path $WorkspaceRoot "Php") -Directory -ErrorAction SilentlyContinue)) {
+        foreach ($d in @(Get-ChildItem (Get-KitCarpeta Php) -Directory -ErrorAction SilentlyContinue)) {
             if ($d.Name -notmatch '^php-\d+\.\d+$') { continue }
             $sh = @(Get-ChildItem -LiteralPath $d.FullName -Filter 'php*-shell.bat' -ErrorAction SilentlyContinue)
             if ($sh.Count -eq 0) { continue }
@@ -740,7 +740,7 @@ function Update-GeneratedShells {
     # cambio de clave dejaria a Gradle con la vieja (un 407) solo ahi. Su
     # libreria no la carga Common: se trae aqui, y solo si hay algo que rehacer.
     # Las android-javaN-shell.bat no se tocan: solo llaman a esta.
-    $androidShell = Join-Path $WorkspaceRoot 'Android\android-shell.bat'
+    $androidShell = Join-Path (Get-KitCarpeta Android) 'android-shell.bat'
     if (Test-Path -LiteralPath $androidShell) {
         . (Join-Path $DevKitRoot 'lib\Android.ps1')
         $jh = ConvertFrom-CmdLiteral (Get-ShellJavaHome -ShellBat $androidShell)
@@ -752,7 +752,7 @@ function Update-GeneratedShells {
     # ruta de la CA; Composer no guarda el proxy en su config, asi que un cambio
     # de proxy o de clave no llega hasta rehacer el shell. Su libreria no la carga
     # Common: se trae aqui, y solo si hay algun PHP que rehacer.
-    $phpDirs = @(Get-ChildItem (Join-Path $WorkspaceRoot "Php") -Directory -ErrorAction SilentlyContinue |
+    $phpDirs = @(Get-ChildItem (Get-KitCarpeta Php) -Directory -ErrorAction SilentlyContinue |
                  Where-Object { $_.Name -match '^php-\d+\.\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'php.exe')) })
     if ($phpDirs.Count -gt 0) {
         . (Join-Path $DevKitRoot 'lib\Php.ps1')

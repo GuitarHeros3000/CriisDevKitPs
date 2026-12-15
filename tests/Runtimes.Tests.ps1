@@ -456,6 +456,40 @@ Describe "Un shell de Maven/Gradle por cada JDK" {
         }
     }
 
+    # Setup-MavenEnv y Setup-GradleEnv lo tenian copiado.
+    Context "Resolve-KitJdkDeHerramienta" {
+        Mock Write-Log { $script:Dicho += "$Level $Message" }
+
+        It "el pedido; si no esta, no vale y dice los que hay y como instalarlo" {
+            New-JdkFalso 21; New-JdkFalso 25
+            $script:Dicho = @()
+            $r = Resolve-KitJdkDeHerramienta -Linea '21' -Herramienta Maven
+            "$($r.Ok)|$($r.JavaHome)" | Should Be "True|$(Join-Path $falso 'Java\jdk-21')"
+            $script:Dicho = @()
+            $r = Resolve-KitJdkDeHerramienta -Linea '17' -Herramienta Maven
+            "$($r.Ok)|$($r.JavaHome)" | Should Be 'False|'
+            ($script:Dicho -join ' / ') | Should Match 'ERROR El kit no tiene instalado el JDK 17\. / WARN   Instalado: 21, 25 / WARN .*Setup-JavaEnv\.bat -JavaVersion 17'
+        }
+
+        It "sin pedir ninguno, el mas alto; y sin ninguno vale igual, avisando de que la herramienta no arranca" {
+            New-JdkFalso 21; New-JdkFalso 25
+            (Resolve-KitJdkDeHerramienta -Herramienta Gradle).JavaHome | Should Be (Join-Path $falso 'Java\jdk-25')
+            Remove-Item -LiteralPath (Join-Path $falso 'Java') -Recurse -Force
+            $script:Dicho = @()
+            $r = Resolve-KitJdkDeHerramienta -Herramienta Gradle
+            "$($r.Ok)|$($r.JavaHome)" | Should Be 'True|'
+            ($script:Dicho -join ' / ') | Should Match 'WARN Sin JDK del kit: .*Gradle no arranca sin uno'
+        }
+
+        It "Setup-MavenEnv y Setup-GradleEnv la usan, y salen si no vale" {
+            foreach ($h in 'Maven', 'Gradle') {
+                $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "Setup-$($h)Env.ps1") -Raw
+                $t | Should Match "\`$jdk = Resolve-KitJdkDeHerramienta -Linea \`$JavaVersion -Herramienta '$h'\r?\nif \(-not \`$jdk\.Ok\) \{ exit 1 \}"
+                $t | Should Not Match 'El kit no tiene instalado el JDK'
+            }
+        }
+    }
+
     Context "Write-BuildToolShell -SufijoJdk" {
 
         It "nombra el archivo con el JDK al que ata" {

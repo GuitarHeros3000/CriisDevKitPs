@@ -50,16 +50,9 @@ function Add-Fix {
     }
 }
 
-$AngularRoot = Get-RuntimeRoot angular
-$PythonRoot  = Get-RuntimeRoot python
-$JavaRoot    = Get-RuntimeRoot java
-$NodeRoot    = Get-RuntimeRoot node
-$GitRoot     = Get-RuntimeRoot git
-$MavenRoot   = Get-RuntimeRoot maven
-$GradleRoot  = Get-RuntimeRoot gradle
-$DotnetRoot  = Get-RuntimeRoot dotnet
-$VSCodeRoot  = Get-RuntimeRoot vscode
-$AppsRoot    = Join-Path $WorkspaceRoot "Apps"
+# $AngularRoot, $JavaRoot... una por runtime del catalogo.
+Set-RuntimeRootVariables
+$AppsRoot = Get-KitCarpeta Apps
 
 # Contadores para el resumen final.
 $script:Problems = 0
