@@ -352,3 +352,15 @@ function Write-KitTitulo {
     foreach ($t in $Titulo) { Write-Host "  $t" -ForegroundColor $(if ($ColorTitulo) { $ColorTitulo } else { $Color }) }
     Write-Host $raya -ForegroundColor $Color
 }
+
+function Format-KitColumna {
+    <#
+        -Texto relleno con espacios hasta -Ancho columnas, para que lo de su
+        derecha salga alineado; y si no cabe, entero y con un espacio detras.
+        Con un "{0,-26}" a secas, una etiqueta mas larga que la columna se pegaba
+        a su valor: "services.gradle.org (Gradle)alcanzable", en Doctor.
+    #>
+    param([AllowEmptyString()][string]$Texto, [Parameter(Mandatory=$true)][int]$Ancho)
+    if ($Texto.Length -lt $Ancho) { return $Texto.PadRight($Ancho) }
+    return "$Texto "
+}

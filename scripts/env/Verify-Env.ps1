@@ -63,7 +63,7 @@ function Write-Verify {
     if ($Estado -eq 'warn') { $script:Avisos++ }
 
     Write-Host $marca -ForegroundColor $color -NoNewline
-    Write-Host ("{0,-24}" -f $Etiqueta) -NoNewline
+    Write-Host (Format-KitColumna -Texto $Etiqueta -Ancho 24) -NoNewline
     Write-Host $Valor -ForegroundColor $color
 }
 

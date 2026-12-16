@@ -86,6 +86,41 @@ Describe "lib\Doctor.ps1 y sus partes" {
     }
 }
 
+# "services.gradle.org (Gradle)alcanzable": con "{0,-26}" a secas, una etiqueta
+# mas larga que la columna se pegaba a su valor. En Doctor y en Verify-Env.
+Describe "Una etiqueta larga no se pega a su valor (Doctor y Verify-Env)" {
+
+    It "Format-KitColumna: rellena hasta el ancho; si no cabe, entera y con un espacio" {
+        "[$(Format-KitColumna -Texto 'PATH' -Ancho 8)]" | Should BeExactly '[PATH    ]'
+        "[$(Format-KitColumna -Texto '12345678' -Ancho 8)]" | Should BeExactly '[12345678 ]'
+        "[$(Format-KitColumna -Texto 'mas largo que eso' -Ancho 8)]" | Should BeExactly '[mas largo que eso ]'
+        "[$(Format-KitColumna -Texto '' -Ancho 3)]" | Should BeExactly '[   ]'
+    }
+
+    Context "la linea que escriben" {
+        $script:Linea = ''
+        Mock Write-Host { $script:Linea += "$Object" }
+
+        It "Doctor (Write-Check): alineada si cabe, y con un espacio si no" {
+            Reset-Doctor
+            $script:Linea = ''; Write-Check -Label 'Espacio libre' -Value '48 GB' -State 'ok'
+            $script:Linea | Should BeExactly ('[ok]  ' + 'Espacio libre'.PadRight(26) + '48 GB')
+            $script:Linea = ''; Write-Check -Label 'registry.npmjs.org (npm / Angular)' -Value 'alcanzable (91 ms)' -State 'ok'
+            $script:Linea | Should BeExactly '[ok]  registry.npmjs.org (npm / Angular) alcanzable (91 ms)'
+            Reset-Doctor
+        }
+
+        It "Verify-Env (Write-Verify), igual con su columna de 24: tambien con una de 24 justas" {
+            . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Verify-Env.ps1' -Nombres @('Write-Verify'))))
+            $script:Problemas = 0; $script:Avisos = 0
+            $script:Linea = ''; Write-Verify 'una-carpeta-de-24-letras' 'la carpeta no existe' 'fail'
+            $script:Linea | Should BeExactly '[X]   una-carpeta-de-24-letras la carpeta no existe'
+            $script:Linea = ''; Write-Verify 'firma' 'sin firma' 'warn'
+            $script:Linea | Should BeExactly ('[!]   ' + 'firma'.PadRight(24) + 'sin firma')
+        }
+    }
+}
+
 Describe "Doctor -Json" {
 
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("doctor-prueba-{0}.json" -f [guid]::NewGuid())

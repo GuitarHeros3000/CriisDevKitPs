@@ -114,7 +114,7 @@ function Write-Check {
     if ($State -eq 'warn') { $script:Warnings++ }
 
     Write-Host $mark -ForegroundColor $color -NoNewline
-    Write-Host ("{0,-26}" -f $Label) -NoNewline
+    Write-Host (Format-KitColumna -Texto $Label -Ancho 26) -NoNewline
     Write-Host $Value -ForegroundColor $color
 
     # Solo ASCII: PowerShell 5.1 lee los .ps1 como ANSI si no llevan BOM, asi que
