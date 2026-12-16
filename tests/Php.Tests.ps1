@@ -265,6 +265,29 @@ Describe "PHP: el Doctor, las extensiones que faltan y -Fix" {
         [IO.File]::WriteAllText((Join-Path $p 'php.ini'), (Set-PhpXdebugModo -Texto $conXdebug -Modo off)); Test-PhpInstall
         "$((Check 'Xdebug').estado)|$((Check 'Xdebug').valor)" | Should Be 'ok|instalado, apagado (la 85 lo enciende)'
     }
+
+    # El driver de PHP de SQL Server carga sin el ODBC Driver de Microsoft, pero no
+    # conecta, y el ODBC se instala con admin: el Doctor dice si esta y cual usara.
+    It "con el driver de SQL Server activo: el ODBC Driver que usara; sin ninguno, que no podra conectar" {
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = '8.4.28'; ExitCode = 0 } } -ParameterFilter { $Arguments -contains '-r' }
+        $script:Odbc = @()
+        Mock Get-SqlServerOdbcDrivers { $script:Odbc }
+        $sin = ((@($PhpExtensiones + $PhpExtensionesBd) | ForEach-Object { "extension=$_" }) -join "`r`n") + "`r`n"
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), $sin)
+        Reset-Doctor; Test-PhpInstall
+        Check 'SQL Server' | Should BeNullOrEmpty
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), $sin + "extension=pdo_sqlsrv`r`n")
+        Reset-Doctor; Test-PhpInstall
+        "$((Check 'SQL Server').estado)|$((Check 'SQL Server').valor)" | Should Be 'fail|sin ODBC Driver: no podra conectar'
+        ((Check 'SQL Server').detalles -join ' ') | Should Match "Pidele a IT el 'Microsoft ODBC Driver 18 for SQL Server'"
+        $script:Odbc = @([PSCustomObject]@{ Nombre = 'ODBC Driver 18 for SQL Server'; Version = [version]'18.0' }, [PSCustomObject]@{ Nombre = 'ODBC Driver 17 for SQL Server'; Version = [version]'17.0' })
+        Reset-Doctor; Test-PhpInstall
+        "$((Check 'SQL Server').estado)|$((Check 'SQL Server').valor)" | Should Be 'ok|con el ODBC Driver 17 for SQL Server'
+        $script:Odbc = @([PSCustomObject]@{ Nombre = 'ODBC Driver 18 for SQL Server'; Version = [version]'18.0' })
+        Reset-Doctor; Test-PhpInstall
+        (Check 'SQL Server').estado | Should Be 'warn'
+        ((Check 'SQL Server').detalles -join ' ') | Should Match 'cifra la conexion por defecto'
+    }
 }
 
 Describe "PHP: actualizar al ultimo parche sin perder el php.ini (Setup-PhpEnv -Actualizar)" {
@@ -3475,12 +3498,40 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
             @($script:Pedidas | Where-Object { $_ -like '*allreleases.xml' }).Count | Should Be 0
             (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Version '9.9.9').Error | Should Be 'sin-windows'
         }
+        It "-Maxima: ninguna mas nueva que esa; con -Version, la pedida aunque lo sea" {
+            (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Maxima ([version]'5.20')).Version | Should Be '5.9.3'
+            (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Maxima ([version]'5.20') -Version '5.24.1').Version | Should Be '5.24.1'
+        }
         It "sin indice (no existe el paquete, o la red), o sin ninguna estable" {
             $script:Xml = $null
             (Find-PeclBuild -Paquete 'nada' -Linea '8.3' -Compilador 'vs16').Error | Should Be 'sin-indice'
             $script:Xml = '<a><r><v>1.0.0beta1</v><s>beta</s></r></a>'
             (Find-PeclBuild -Paquete 'nada' -Linea '8.3' -Compilador 'vs16').Error | Should Be 'sin-versiones'
         }
+    }
+
+    It "los ODBC Driver for SQL Server del equipo: solo esos, del mas nuevo al mas viejo" {
+        $d = @(Get-SqlServerOdbcDrivers -Nombres @('SQL Server', 'ODBC Driver 17 for SQL Server', 'Microsoft Access Driver (*.mdb)', 'ODBC Driver 13.1 for SQL Server', 'ODBC Driver 18 for SQL Server'))
+        (@($d | ForEach-Object { "$($_.Version)" }) -join ',') | Should Be '18.0,17.0,13.1'
+        @(Get-SqlServerOdbcDrivers -Nombres @()).Count | Should Be 0
+    }
+
+    # El de PHP busca el 17, luego el 18, luego el 13 (Microsoft). El 18 cifra por
+    # defecto; con solo el 13, el de PHP vale hasta su 5.12; sin ninguno, no conecta.
+    It "que driver de PHP vale con cada ODBC Driver, y que se dice" {
+        function Plan { param([string[]]$N) Get-SqlServerOdbcPlan -Drivers @(Get-SqlServerOdbcDrivers -Nombres $N) }
+        $p = Plan 'ODBC Driver 18 for SQL Server', 'ODBC Driver 17 for SQL Server'
+        "$($p.Usara)|$($p.Maxima)|$($p.Aviso)" | Should Be 'ODBC Driver 17 for SQL Server||'
+        $p = Plan 'ODBC Driver 18 for SQL Server'
+        "$($p.Usara)|$($p.Maxima)" | Should Be 'ODBC Driver 18 for SQL Server|'
+        $p.Aviso | Should Match "cifra la conexion por defecto.*TrustServerCertificate=yes"
+        $p = Plan 'ODBC Driver 13.1 for SQL Server'
+        "$($p.Usara)|$($p.Maxima)" | Should Be 'ODBC Driver 13 for SQL Server|5.12.9999'
+        $p.Aviso | Should Match 'hasta su 5\.12'
+        $p = Plan 'ODBC Driver 11 for SQL Server'
+        "$($p.Usara)|$($p.Maxima)" | Should Be '|'
+        $p.Aviso | Should Match 'solo hay: ODBC Driver 11 for SQL Server.*no podra conectar.*Pidele a IT'
+        (Plan @()).Aviso | Should Match '^No hay un ODBC Driver for SQL Server que sirva: '
     }
 
     It "lo que dice php --ri: cargada y su version, o el aviso de PHP al arrancar" {
@@ -3622,6 +3673,19 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
             Test-Path -LiteralPath (Join-Path $p 'ext\php_pdo_pgsql.dll') | Should Be $true
             [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Not Match '(?m)^extension='
             (Uninstall-PhpExtension -PhpPath $p -Nombre 'gd').Accion | Should Be 'no-estaba'
+        }
+
+        # La ultima del Context: el Mock de los ODBC se queda hasta el final.
+        It "la de SQL Server: su version segun el ODBC Driver (solo el 13: hasta la 5.12) y su aviso, se ponga o no" {
+            Mock Get-SqlServerOdbcDrivers { @([PSCustomObject]@{ Nombre = 'ODBC Driver 13.1 for SQL Server'; Version = [version]'13.1' }) }
+            $p = PhpDeMentira 'sqlsrv'
+            $r = Install-PhpExtension -PhpPath $p -Nombre 'pdo_sqlsrv'
+            Assert-MockCalled Find-PeclBuild -Scope It -Times 1 -Exactly -ParameterFilter { $Paquete -eq 'pdo_sqlsrv' -and $Maxima -eq [version]'5.12.9999' }
+            $r.Aviso | Should Match 'Solo esta el ODBC Driver 13'
+            # Las demas no miran el ODBC.
+            [void](Install-PhpExtension -PhpPath $p -Nombre 'phalcon')
+            Assert-MockCalled Find-PeclBuild -Scope It -Times 1 -Exactly -ParameterFilter { $Paquete -eq 'phalcon' -and $null -eq $Maxima }
+            (Install-PhpExtension -PhpPath $p -Nombre 'pdo_pgsql').Aviso | Should BeNullOrEmpty
         }
     }
 }

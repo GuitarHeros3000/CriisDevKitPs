@@ -79,6 +79,15 @@ function Test-PhpInstall {
             Write-Detail "Sin ellas, tu proyecto da 'could not find driver' (Laravel usa SQLite por defecto; MariaDB, pdo_mysql)."
         }
         else { Write-Check "  bases de datos" ($PhpExtensionesBd -join ', ') 'ok' }
+        # SQL Server: su driver de PHP carga sin el ODBC Driver de Microsoft, pero
+        # no conecta; y el ODBC se instala con admin. Con el driver activo, si esta
+        # y cual usara (Get-SqlServerOdbcPlan).
+        if ($activas -contains 'pdo_sqlsrv' -or $activas -contains 'sqlsrv') {
+            $plan = Get-SqlServerOdbcPlan -Drivers (Get-SqlServerOdbcDrivers)
+            if (-not $plan.Usara) { Write-Check "  SQL Server" "sin ODBC Driver: no podra conectar" 'fail' }
+            else { Write-Check "  SQL Server" "con el $($plan.Usara)" $(if ($plan.Aviso) { 'warn' } else { 'ok' }) }
+            if ($plan.Aviso) { Write-Detail $plan.Aviso }
+        }
         if ($faltan.Count -or $faltanBd.Count -or $repetidas.Count) {
             Add-Fix -Description "poner al dia el php.ini de $($p.Name): $((@($faltan) + @($faltanBd) + @($repetidas) | Select-Object -Unique) -join ', ')" `
                     -Arguments @{ PhpPath = $p.FullName } `
