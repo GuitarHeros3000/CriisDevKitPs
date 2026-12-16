@@ -1,12 +1,17 @@
 <#
 .SYNOPSIS
-    Start-PhpCheck.ps1 - Revisa que el PHP del kit tenga las extensiones que pide
-    el composer.json de un proyecto.
+    Start-PhpCheck.ps1 - Revisa que el PHP del kit tenga lo que necesita un proyecto: su version y sus extensiones.
 .DESCRIPTION
-    Lee el composer.json de la carpeta del proyecto, saca las extensiones que
-    declara (las claves "ext-*" de require y require-dev) y las compara con las
-    que trae activas el PHP instalado (php -m). Avisa de las que falten y recuerda
-    como rehacer el php.ini. No modifica nada: solo lee.
+    Junta las extensiones que necesita el proyecto, cada una con su porque: las
+    que declara su composer.json (las claves "ext-*"), las que piden sus
+    dependencias (su composer.lock: mpdf pide gd...) y las que se ven en su
+    codigo aunque no las declare nadie (una conexion 'pgsql:' o 'sqlsrv:', use
+    Phalcon\..., la base de su .env). Las compara con las que tiene activas el
+    PHP con el que trabaja el proyecto (php -m), y mira tambien que version de
+    PHP aceptan el proyecto y cada dependencia.
+
+    Solo lee, salvo con -Arreglar: entonces pone las que falten (las que vienen
+    con PHP se activan; las demas, como Phalcon, se bajan: Setup-PhpExtension).
 .PARAMETER Path
     La carpeta del proyecto (la que tiene composer.json). Por defecto, la actual.
 .PARAMETER Version
@@ -22,10 +27,16 @@
     sobre el composer.lock: no hace falta vendor\). Va a la red (los avisos de
     seguridad de Packagist). Cada paquete afectado cuenta como un problema; uno
     abandonado se dice, pero no cuenta. No toca nada.
+.PARAMETER Arreglar
+    Pone en ese PHP las extensiones que falten: las que vienen con PHP (pdo_pgsql,
+    gd...) se activan en su php.ini, y las que no (Phalcon...) se bajan, como con
+    Setup-PhpExtension. Va a la red solo para las que hay que bajar.
 .EXAMPLE
     .\Start-PhpCheck.ps1
 .EXAMPLE
     .\Start-PhpCheck.ps1 -Path C:\proyectos\mi-api -Audit -Outdated
+.EXAMPLE
+    .\Start-PhpCheck.ps1 -Path C:\proyectos\mi-api -Arreglar
 #>
 #Requires -Version 5.1
 
@@ -33,14 +44,15 @@ param(
     [string]$Path,
     [string]$Version,
     [switch]$Outdated,
-    [switch]$Audit
+    [switch]$Audit,
+    [switch]$Arreglar
 )
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
 
 Write-Host ""
-Write-KitTitulo "PHP - extensiones que pide el proyecto"
+Write-KitTitulo "PHP - lo que necesita el proyecto"
 Write-Host ""
 
 # --------------------------------------------------------------------------
@@ -60,13 +72,15 @@ Write-Host "Proyecto:" -ForegroundColor Yellow
 Write-Host "  $carpeta" -ForegroundColor Gray
 
 $composerTxt = [IO.File]::ReadAllText($composer)
-$necesita = Get-ComposerRequiredExtensions -Json $composerTxt
-if ($null -eq $necesita) {
+# Lo que necesita, con su porque: su composer.json, su composer.lock y su codigo.
+$nec = Get-PhpProyectoNecesita -Carpeta $carpeta
+if ($nec.Error) {
     Write-Host ""
-    Write-Host "El composer.json no se pudo leer (no es JSON valido)." -ForegroundColor Red
+    Write-Host $nec.Error -ForegroundColor Red
     Write-Host ""
     exit 1
 }
+$necesita = @($nec.Extensiones | ForEach-Object { $_.Nombre })
 
 # --------------------------------------------------------------------------
 # El PHP contra el que se compara
@@ -102,26 +116,55 @@ if ($restr) {
     Write-Host ""
 }
 
-# Las extensiones (ext-*).
+# La version de PHP que acepta cada dependencia (su composer.lock): una que no
+# acepta este PHP hace fallar 'composer install', o al usarla.
+$noAceptan = @($nec.PhpDependencias | Where-Object { $_.Restriccion -and -not (Test-PhpVersionSatisface -Version $ver -Restriccion $_.Restriccion) })
+if ($noAceptan.Count) {
+    $problemas += $noAceptan.Count
+    Write-Host ("{0} dependencia(s) del composer.lock no aceptan PHP {1}:" -f $noAceptan.Count, $ver) -ForegroundColor Red
+    foreach ($d in $noAceptan) { Write-Host ("  - {0} pide '{1}'" -f $d.Paquete, $d.Restriccion) -ForegroundColor Gray }
+    Write-Host "  Usa una linea que acepten todas:  .\bin\env\Use-PhpVersion.bat -Path `"$carpeta`" -Version <x.y>" -ForegroundColor Gray
+    Write-Host ""
+}
+elseif (@($nec.PhpDependencias).Count) {
+    Write-Host ("Las {0} dependencias del composer.lock aceptan PHP {1}." -f @($nec.PhpDependencias).Count, $ver) -ForegroundColor Green
+    Write-Host ""
+}
+
+# Las extensiones: las del composer.json, las de sus dependencias y las de su codigo.
 if ($necesita.Count -eq 0) {
-    Write-Host "El composer.json no pide ninguna extension concreta (ext-*)." -ForegroundColor Green
+    Write-Host "No necesita ninguna extension aparte: ni la pide su composer.json, ni sus dependencias, ni se ve en su codigo." -ForegroundColor Green
 }
 else {
     $activas = Get-PhpInstalledExtensions -Salida ([string](Invoke-NativeCommand -FilePath $exe -Arguments @('-m') -Quiet).Output)
-    $faltan  = Get-PhpMissingExtensions -Activas $activas -Necesita $necesita
+    $faltan  = @(Get-PhpMissingExtensions -Activas $activas -Necesita $necesita)
 
-    Write-Host ("El proyecto pide {0} extension(es): {1}" -f $necesita.Count, (($necesita | Sort-Object) -join ', '))
+    Write-Host ("Necesita {0} extension(es):" -f $necesita.Count)
+    foreach ($e in @($nec.Extensiones | Sort-Object Nombre)) {
+        $porque = @($e.Motivos | Select-Object -First 3) -join ', '
+        if (@($e.Motivos).Count -gt 3) { $porque += " y $(@($e.Motivos).Count - 3) mas" }
+        $color = if ($faltan -contains $e.Nombre) { 'Red' } else { 'Gray' }
+        Write-Host ("  {0,-12} {1}  ({2})" -f $e.Nombre, $(if ($faltan -contains $e.Nombre) { 'FALTA ' } else { 'activa' }), $porque) -ForegroundColor $color
+    }
+    Write-Host ""
     if ($faltan.Count -eq 0) {
         Write-Host "Todas estan activas en este PHP." -ForegroundColor Green
     }
+    elseif ($Arreglar) {
+        foreach ($n in ($faltan | Sort-Object)) {
+            $r = Install-PhpExtension -PhpPath $elegido.FullName -Nombre $n
+            if ($r.Ok) { Write-Host ("  {0}: {1}{2}" -f $n, $(if ($r.Accion -eq 'instalada') { 'bajada y activa' } else { 'activada' }), $(if ($r.Version) { " ($($r.Version))" })) -ForegroundColor Green }
+            else { $problemas++; Write-Host "  ${n}: $($r.Error)" -ForegroundColor Red }
+        }
+    }
     else {
         $problemas += $faltan.Count
-        Write-Host ("Faltan {0}: {1}" -f $faltan.Count, (($faltan | Sort-Object) -join ', ')) -ForegroundColor Red
-        Write-Host "Composer fallara (o fallara en tiempo de ejecucion) sin ellas." -ForegroundColor Yellow
-        Write-Host "Si son de las que activa el kit, vuelve a pasar por la 80 (pone al dia el php.ini sin reinstalar):" -ForegroundColor Gray
-        Write-Host "  .\bin\setup\Setup-PhpEnv.bat" -ForegroundColor White
-        Write-Host "Si no, activala a mano en el php.ini de:" -ForegroundColor Gray
-        Write-Host "  $($elegido.FullName)" -ForegroundColor Gray
+        Write-Host ("Faltan {0}:" -f $faltan.Count) -ForegroundColor Red
+        foreach ($n in ($faltan | Sort-Object)) {
+            $deTrae = Test-Path -LiteralPath (Join-Path $elegido.FullName "ext\php_$n.dll")
+            Write-Host ("  - {0}: {1}" -f $n, $(if ($deTrae) { 'viene con PHP, apagada' } else { 'no viene con PHP (se baja)' })) -ForegroundColor Gray
+        }
+        Write-Host "Para ponerlas todas:  .\bin\start\Start-PhpCheck.bat -Path `"$carpeta`" -Arreglar   (o una a una con la 95)" -ForegroundColor White
     }
 }
 

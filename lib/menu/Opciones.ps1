@@ -259,10 +259,11 @@ function Get-Opciones {
         if (-not $r) { return (Read-CarpetaPhp) }
         '-Nuevo', $r.ToLower(), '-Path', (Read-Ruta -Prompt 'Carpeta NUEVA del proyecto' -Obligatoria)
     }
-    $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar el proyecto (extensiones, seguridad)' 'Start-PhpCheck.bat'   'extensiones ext requisitos composer.json audit vulnerabilidades cve' {
-        Write-Ayuda 'La carpeta del proyecto PHP (la que tiene composer.json). Revisa la version de PHP y las' 'extensiones que pide y, si quieres, si alguna dependencia tiene una vulnerabilidad conocida.'
+    $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar el proyecto (extensiones, seguridad)' 'Start-PhpCheck.bat'   'extensiones ext requisitos composer.json composer.lock audit vulnerabilidades cve' {
+        Write-Ayuda 'La carpeta del proyecto PHP (la que tiene composer.json). Revisa la version de PHP y las extensiones' 'que necesita (su composer.json, sus dependencias y su codigo) y, si quieres, si alguna dependencia' 'tiene una vulnerabilidad conocida.'
         Read-CarpetaPhp
         if (Read-SiNo -Prompt 'Buscar tambien vulnerabilidades conocidas (composer audit, va a la red)?' -SiPorDefecto) { '-Audit' }
+        if (Read-SiNo -Prompt 'Y poner las extensiones que falten (las de PHP se activan; las demas, como Phalcon, se bajan)?') { '-Arreglar' }
     }
     $ops += Nueva 84 'PHP' 'El proyecto'      'Servidor web de desarrollo (php -S)'          'Start-PhpServer.bat'  'servidor web localhost' {
         Write-Ayuda "La carpeta del proyecto PHP. Si tiene 'public', sirve esa (Laravel/Symfony)." 'Se abre en http://localhost:PUERTO; para el servidor con Ctrl+C.'

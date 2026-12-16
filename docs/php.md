@@ -217,22 +217,46 @@ Menu, opcion **83**, o desde una consola:
 .\bin\start\Start-PhpCheck.bat                   revisa la carpeta actual
 .\bin\start\Start-PhpCheck.bat -Path C:\proyectos\mi-api
 .\bin\start\Start-PhpCheck.bat -Path C:\proyectos\mi-api -Audit    y sus vulnerabilidades
+.\bin\start\Start-PhpCheck.bat -Path C:\proyectos\mi-api -Arreglar y poner las que falten
 ```
 
-Lee el `composer.json` del proyecto, saca las extensiones que declara (las claves
-`ext-*` de `require` y `require-dev`) y las compara con las que trae activas el PHP
-del kit. Si falta alguna, la nombra y dice como ponerla: si es de las que activa el kit,
-volviendo a pasar por la 80 (`Setup-PhpEnv.bat`); si no, a mano en el `php.ini` que
-nombra. Asi se ve **antes** de un `composer install`, en vez de
-descubrirlo con un error a medio camino. No toca nada: solo lee.
+Junta las extensiones que **necesita** el proyecto, cada una con su porque, y las
+compara con las que tiene activas su PHP:
+
+- las que declara su `composer.json` (las claves `ext-*`);
+- las que piden **sus dependencias**, de su `composer.lock` (`mpdf/mpdf` pide `gd` y
+  `mbstring`; `phalcon/devtools`, `phalcon`), que el `composer.json` no dice;
+- las que se ven **en su codigo** aunque no las declare nadie: una conexion PDO
+  (`"pgsql:"`, `"sqlsrv:"`, `"mysql:"`...), Phalcon (`use Phalcon\...`) y algunas
+  funciones y clases que solo existen con su extension (`imagecreate...`: gd; `new
+  SoapClient`: soap; `new ZipArchive`: zip...). Sin entrar en `vendor\` (eso lo dice el
+  `composer.lock`), `node_modules\` ni las caches;
+- y la base de sus `.env` (`DB_CONNECTION=pgsql` en Laravel, `DATABASE_URL=postgresql://...`
+  en Symfony).
+
+```
+Necesita 6 extension(es):
+  gd           FALTA   (mpdf/mpdf (composer.lock))
+  pdo_pgsql    FALTA   (Module.php:6)
+  phalcon      FALTA   (Module.php:3)
+  ...
+```
+
+Asi se ve **antes** de un `composer install`, en vez de descubrirlo con un error a medio
+camino. Solo lee, salvo con **`-Arreglar`** (en el menu se pregunta, con **no** por
+defecto): entonces pone las que falten, como la 95: las que vienen con PHP (`pdo_pgsql`,
+`gd`) se activan, y las demas (Phalcon, `pdo_sqlsrv`) se bajan.
+
+Mira tambien la **version de PHP que acepta cada dependencia** (su `composer.lock`): si
+alguna no acepta la de este proyecto, la nombra y cuenta como problema.
 
 Tambien comprueba la **version de PHP** que pide el proyecto (la clave `"php"`, p. ej.
 `">=8.2"`, `"^8.1"`, `"8.*"`, con `||`) y avisa si la linea del kit no encaja, para no
 chocar con Composer luego. Entiende `^`, `~`, los comparadores y el comodin; lo que no
 sepa leer con seguridad no lo da por mal (no avisa en falso).
 
-Devuelve codigo de salida 1 si falta alguna extension o la version no encaja, util para
-encadenarlo en un script. Compara contra el PHP que usarian los demas comandos en ese
+Devuelve codigo de salida 1 si falta alguna extension (o no se pudo poner, con
+`-Arreglar`) o la version no encaja, util para encadenarlo en un script. Compara contra el PHP que usarian los demas comandos en ese
 proyecto (ver *Con varias lineas de PHP*); con `-Version 8.3`, contra esa linea.
 
 Con **`-Audit`** ademas busca **vulnerabilidades conocidas** en las dependencias

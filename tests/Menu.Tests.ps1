@@ -740,8 +740,10 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 82; R = @('Laravel', '"C:\n n"'); E = '-Nuevo|laravel|-Path|C:\n n' }
             @{ N = 82; R = @('laravel', '');    E = 'CANCELA' }
             @{ N = 83; R = @('');               E = 'CANCELA' }
-            @{ N = 83; R = @('C:\p', 'n');      E = '-Path|C:\p' }
-            @{ N = 83; R = @('C:\p', '');       E = '-Path|C:\p|-Audit' }
+            @{ N = 83; R = @('C:\p', 'n', '');  E = '-Path|C:\p' }
+            @{ N = 83; R = @('C:\p', '', '');   E = '-Path|C:\p|-Audit' }
+            # Poner las que falten cambia el PHP: no por defecto.
+            @{ N = 83; R = @('C:\p', 'n', 's'); E = '-Path|C:\p|-Arreglar' }
             @{ N = 84; R = @('');               E = 'CANCELA' }
             @{ N = 84; R = @('C:\p', '');       E = '-Path|C:\p' }
             @{ N = 84; R = @('C:\p', '8080');   E = '-Path|C:\p|-Puerto|8080' }
