@@ -513,6 +513,19 @@ USB:
 - Con la CA de la empresa en el bundle: que Composer sale por la red del trabajo; y con
   `-SkipCert`, que el `cacert.pem` llega sin ella.
 
+### 29. Extensiones de fuera de PHP en el equipo del trabajo (opcion 95)
+
+Probado en casa con PHP 8.3.37 de verdad: Phalcon 5.24.1 (la mas nueva) y 5.9.3 (con
+`-Version`) bajadas, comprobadas, activadas y cargando; `pdo_pgsql` activada sin bajar
+nada; quitar las dos; Phalcon 4.1.2 rechazada en la 8.3 (solo la hay para 7.3 y 7.4); y
+un nombre que no existe. Falta en el equipo del trabajo:
+
+- Que el proxy deja llegar a `pecl.php.net` y `downloads.php.net` (Doctor los prueba en
+  su seccion de red) y la 95 baja Phalcon por el.
+- Que el antivirus deja a PHP cargar `php_phalcon.dll` (no viene firmada).
+- La linea de PHP que necesita de verdad un proyecto con Phalcon: con sus dependencias
+  instaladas (`composer install`), lo que pidan en su `composer.lock`.
+
 
 ## Decisiones tomadas
 

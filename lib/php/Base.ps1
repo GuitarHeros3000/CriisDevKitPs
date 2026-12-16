@@ -53,6 +53,15 @@ $PhpUltimoProyecto  = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-proyecto.txt'
 $XdebugFilesBase    = 'https://xdebug.org/files/'
 $XdebugDownloadPage = 'https://xdebug.org/download'
 
+# Las extensiones que no vienen con PHP (Phalcon, redis, apcu...): las compila para
+# Windows el propio equipo de PHP, por linea, compilador, NTS/TS y arquitectura, y
+# las sirve en downloads.php.net (sin SHA-256); que versiones hay, el indice REST de
+# PECL. Lo que pone el kit se apunta en el marcador de extensiones de cada PHP
+# (junto a .criisdevkit-origen): version, el zip de donde salio y el SHA-256 de la DLL.
+$PeclWindowsBase        = 'https://downloads.php.net/~windows/pecl/releases/'
+$PeclRestBase           = 'https://pecl.php.net/rest/r/'
+$PhpExtensionesMarcador = '.criisdevkit-extensiones'
+
 # La linea de PHP por defecto: una estable con soporte. Se resuelve a su ultimo
 # parche por el indice, asi que no se queda en un parche viejo; una linea nueva
 # se pide con -PhpVersion 8.5.

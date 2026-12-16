@@ -97,15 +97,18 @@ function Copy-PhpLoTuyo {
     <#
         Al actualizar un PHP a su ultimo parche (Setup-PhpEnv -Actualizar), lo que
         hay que llevar del de antes (-De) al nuevo (-A): su php.ini (Xdebug, las
-        extensiones, tus cambios), la DLL de Xdebug, Composer y el bundle de CA
-        (con la de la empresa). Con -Force se reinstala desde cero y todo eso se
-        perdia. Las rutas del php.ini son las de la carpeta del PHP, que no
-        cambia de nombre (Switch-PhpCarpeta). Devuelve lo que copio.
+        extensiones, tus cambios), la DLL de Xdebug, las extensiones que puso el
+        kit (Phalcon...: las de su marcador, y el marcador), Composer y el bundle
+        de CA (con la de la empresa). Con -Force se reinstala desde cero y todo
+        eso se perdia. Las rutas del php.ini son las de la carpeta del PHP, que no
+        cambia de nombre (Switch-PhpCarpeta). Una extension es de la LINEA de PHP,
+        no del parche: la de la 8.3.20 vale en la 8.3.30. Devuelve lo que copio.
     #>
     param([Parameter(Mandatory=$true)][string]$De, [Parameter(Mandatory=$true)][string]$A)
     $copiados = @()
-    $lista = @('php.ini', 'composer.phar', 'composer.bat', 'extras\ssl\cacert.pem') +
-             @(Get-ChildItem -LiteralPath (Join-Path $De 'ext') -Filter 'php_xdebug*.dll' -File -ErrorAction SilentlyContinue | ForEach-Object { "ext\$($_.Name)" })
+    $lista = @('php.ini', 'composer.phar', 'composer.bat', 'extras\ssl\cacert.pem', $PhpExtensionesMarcador) +
+             @(Get-ChildItem -LiteralPath (Join-Path $De 'ext') -Filter 'php_xdebug*.dll' -File -ErrorAction SilentlyContinue | ForEach-Object { "ext\$($_.Name)" }) +
+             @(Get-PhpExtensionesKit -PhpPath $De | ForEach-Object { "ext\php_$($_.Nombre).dll" })
     foreach ($r in $lista) {
         $origen = Join-Path $De $r
         if (-not (Test-Path -LiteralPath $origen)) { continue }
@@ -206,6 +209,21 @@ function Enable-PhpExtension {
     }
     $sep = if ($Texto -and -not $Texto.EndsWith("`n")) { "`r`n" } else { '' }
     return $Texto + $sep + $activa + "`r`n"
+}
+
+function Disable-PhpExtension {
+    <#
+        Apaga una extension en el texto de un php.ini: comenta las lineas que la
+        activan ('extension=phalcon' -> ';extension=phalcon', tambien con la
+        forma 'extension=php_phalcon.dll'). Devuelve el texto nuevo; si no
+        estaba activa, el mismo.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][AllowEmptyString()][string]$Texto,
+        [Parameter(Mandatory=$true)][string]$Nombre
+    )
+    $r = [regex]('(?m)^([ \t]*)(extension[ \t]*=[ \t]*(?:php_)?' + [regex]::Escape($Nombre) + '(?:\.dll)?[ \t]*)(?=\r?\n|$)')
+    return $r.Replace($Texto, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Groups[1].Value + ';' + $m.Groups[2].Value })
 }
 
 function Get-PhpIniExtensionesRepetidas {

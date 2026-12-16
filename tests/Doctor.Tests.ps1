@@ -451,7 +451,7 @@ Describe "Diagnostico de la red: los dominios del kit" {
     It "cubre los dominios que el kit necesita, cada uno con su grupo y por HTTPS" {
         $t = Get-CorpNetTargets
         $nombres = @($t.Name)
-        foreach ($d in @('dl.google.com', 'services.gradle.org', 'registry.npmjs.org', 'pypi.org', 'repo.maven.apache.org', 'windows.php.net')) {
+        foreach ($d in @('dl.google.com', 'services.gradle.org', 'registry.npmjs.org', 'pypi.org', 'repo.maven.apache.org', 'windows.php.net', 'pecl.php.net', 'downloads.php.net')) {
             ($nombres -contains $d) | Should Be $true
         }
         @($t | Where-Object { $_.Url -notlike 'https://*' }).Count | Should Be 0

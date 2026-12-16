@@ -37,6 +37,7 @@ foreach ($partePhp in @(
     'Composer.ps1',      # lo que pide el composer.json, el proxy
     'Revisar.ps1',       # pruebas (88) y lint (89)
     'Xdebug.ps1',        # depurar (85)
+    'Extensiones.ps1',   # las que no vienen con PHP: Phalcon... (95)
     'Herramientas.ps1',  # PHPStan y PHP-CS-Fixer del kit
     'Analisis.ps1',      # analisis estatico (90)
     'Estilo.ps1',        # estilo del codigo (91)

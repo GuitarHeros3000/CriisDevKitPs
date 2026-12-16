@@ -25,6 +25,9 @@ function Get-CorpNetTargets {
         [PSCustomObject]@{ Name = 'github.com';            Grupo = 'JDK, Python, kit'; Url = 'https://github.com/astral-sh/python-build-standalone' }
         [PSCustomObject]@{ Name = 'windows.php.net';       Grupo = 'PHP';              Url = 'https://windows.php.net/downloads/releases/releases.json' }
         [PSCustomObject]@{ Name = 'getcomposer.org';       Grupo = 'PHP (Composer)';   Url = 'https://getcomposer.org/versions' }
+        # Las extensiones que no vienen con PHP (95): que versiones hay, y sus builds para Windows.
+        [PSCustomObject]@{ Name = 'pecl.php.net';          Grupo = 'PHP (extensiones)'; Url = 'https://pecl.php.net/rest/r/phalcon/allreleases.xml' }
+        [PSCustomObject]@{ Name = 'downloads.php.net';     Grupo = 'PHP (extensiones)'; Url = 'https://downloads.php.net/~windows/pecl/releases/phalcon/' }
     )
 }
 

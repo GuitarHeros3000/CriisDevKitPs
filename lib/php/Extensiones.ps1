@@ -1,0 +1,313 @@
+#Requires -Version 5.1
+<#
+    PHP: las extensiones que no vienen con PHP (Phalcon, redis, apcu...) y las
+    que vienen apagadas (pdo_pgsql, gd...): ponerlas en un PHP del kit,
+    activarlas, comprobar que PHP las carga y quitarlas (Setup-PhpExtension,
+    opcion 95).
+
+    Parte de lib\Php.ps1, que es quien la carga (ver alli el orden).
+#>
+
+function Test-PhpExtensionNombre {
+    <# Si -Nombre vale como nombre de extension: minusculas, numeros y _ (lo que admiten PECL y el extension= del php.ini). #>
+    param([AllowEmptyString()][string]$Nombre)
+    return ("$Nombre" -cmatch '^[a-z][a-z0-9_]*$')
+}
+
+function Get-PeclVersionesEstables {
+    <#
+        Las versiones estables de un paquete de PECL, de la mas nueva a la mas
+        vieja, leidas de su allreleases.xml (el indice REST de PECL). Fuera las
+        alpha, beta y RC: no se instala una a medias sin pedirla por su numero.
+    #>
+    param([AllowEmptyString()][string]$Xml)
+    $vs = @([regex]::Matches("$Xml", '<r>\s*<v>([^<]+)</v>\s*<s>([^<]+)</s>') |
+        Where-Object { $_.Groups[2].Value.Trim() -eq 'stable' -and $_.Groups[1].Value.Trim() -match '^\d+\.\d+(\.\d+)*$' } |
+        ForEach-Object { $_.Groups[1].Value.Trim() })
+    return @($vs | Select-Object -Unique | Sort-Object { [version]$_ } -Descending)
+}
+
+function Get-PeclBuildsWindows {
+    <#
+        Las builds para Windows de una version de un paquete, leidas del listado
+        de su carpeta en downloads.php.net: Linea de PHP, Compilador y Archivo.
+        Solo las NTS de 64 bits, que son las que instala el kit.
+    #>
+    param(
+        [AllowEmptyString()][string]$Html,
+        [Parameter(Mandatory=$true)][string]$Paquete,
+        [Parameter(Mandatory=$true)][string]$Version
+    )
+    $pat = 'php_' + [regex]::Escape($Paquete) + '-' + [regex]::Escape($Version) + '-(\d+\.\d+)-nts-(v[sc]\d+)-x64\.zip'
+    $vistos = @{}
+    $builds = @()
+    foreach ($m in [regex]::Matches("$Html", $pat)) {
+        if ($vistos.ContainsKey($m.Value)) { continue }
+        $vistos[$m.Value] = $true
+        $builds += [PSCustomObject]@{ Linea = $m.Groups[1].Value; Compilador = $m.Groups[2].Value; Archivo = $m.Value }
+    }
+    return $builds
+}
+
+function Find-PeclBuild {
+    <#
+        La build de -Paquete que encaja con un PHP: su -Linea y su -Compilador
+        (los del marcador de origen, Get-PhpBuildTokens), NTS y de 64 bits. Con
+        -Version, esa; si no, la estable mas nueva que tenga build para esa
+        linea, mirando como mucho -Max versiones: una linea de PHP vieja solo la
+        tienen versiones viejas (PHP 8.0, hasta Phalcon 5.9).
+
+        Devuelve Version, Archivo y Url; o Error ('sin-indice' | 'sin-versiones'
+        | 'sin-windows' | 'sin-build') y, de la version mas nueva con builds,
+        para que lineas de PHP si la hay (VersionMasNueva, Lineas).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Paquete,
+        [Parameter(Mandatory=$true)][string]$Linea,
+        [Parameter(Mandatory=$true)][string]$Compilador,
+        [string]$Version,
+        [int]$Max = 15
+    )
+    $r = [ordered]@{ Version = $null; Archivo = $null; Url = $null; Error = $null; VersionMasNueva = $null; Lineas = @() }
+    if ($Version) { $versiones = @($Version.Trim()) }
+    else {
+        $xml = Get-WebText -Uri "$PeclRestBase$Paquete/allreleases.xml" -Quiet
+        if (-not $xml) { $r.Error = 'sin-indice'; return [PSCustomObject]$r }
+        $versiones = @(Get-PeclVersionesEstables -Xml $xml | Select-Object -First $Max)
+        if (-not $versiones.Count) { $r.Error = 'sin-versiones'; return [PSCustomObject]$r }
+    }
+    foreach ($v in $versiones) {
+        $html = Get-WebText -Uri "$PeclWindowsBase$Paquete/$v/" -Quiet
+        $builds = @(Get-PeclBuildsWindows -Html $html -Paquete $Paquete -Version $v)
+        # Una version sin builds para Windows (PECL las dejo de hacer un tiempo): la de antes.
+        if (-not $builds.Count) { continue }
+        if (-not $r.VersionMasNueva) {
+            $r.VersionMasNueva = $v
+            $r.Lineas = @($builds | ForEach-Object { $_.Linea } | Select-Object -Unique | Sort-Object { [version]$_ })
+        }
+        $b = @($builds | Where-Object { $_.Linea -eq $Linea -and $_.Compilador -eq $Compilador })[0]
+        if ($b) {
+            $r.Version = $v; $r.Archivo = $b.Archivo; $r.Url = "$PeclWindowsBase$Paquete/$v/$($b.Archivo)"
+            return [PSCustomObject]$r
+        }
+    }
+    $r.Error = if ($r.VersionMasNueva) { 'sin-build' } else { 'sin-windows' }
+    return [PSCustomObject]$r
+}
+
+function ConvertFrom-PhpRiSalida {
+    <#
+        Lo que dice "php --ri <extension>": si PHP la cargo (Cargada), su version
+        si la dice (Version) y, si no la cargo, por que (Error): el aviso de PHP
+        al arrancar si no pudo con la DLL, o el "not present" si no esta activa.
+        Una extension cargada empieza su informe con una linea que es solo su
+        nombre.
+    #>
+    param([AllowEmptyString()][string]$Salida, [Parameter(Mandatory=$true)][string]$Nombre)
+    $t = "$Salida"
+    $n = [regex]::Escape($Nombre)
+    $aviso = @($t -split "`r?`n" | Where-Object { $_ -match 'PHP Startup|Unable to load dynamic library' } | ForEach-Object { $_.Trim() })
+    $cargada = $t -match "(?mi)^\s*$n\s*$"
+    $version = [regex]::Match($t, '(?mi)^\s*Version\s*=>\s*(\S+)')
+    $motivo = $null
+    if (-not $cargada) {
+        $motivo = if ($aviso.Count) { $aviso[0] }
+                  else { "$(@($t -split "`r?`n" | Where-Object { $_.Trim() })[0])".Trim() }
+        if (-not $motivo) { $motivo = 'PHP no dijo nada' }
+    }
+    return [PSCustomObject]@{
+        Cargada = [bool]$cargada
+        Version = $(if ($version.Success) { $version.Groups[1].Value } else { $null })
+        Error   = $motivo
+    }
+}
+
+function Test-PhpExtensionCarga {
+    <#
+        Si el PHP de -PhpPath carga la extension -Nombre con SU php.ini (-c: no
+        el que diga PHPRC): php --ri. Devuelve Cargada, Version y Error. Con
+        --ri y no con -r: las comillas de un -r se pierden al pasarlas a php.exe
+        desde PowerShell 5.1.
+    #>
+    param([Parameter(Mandatory=$true)][string]$PhpPath, [Parameter(Mandatory=$true)][string]$Nombre)
+    $r = Invoke-NativeCommand -FilePath (Join-Path $PhpPath 'php.exe') -Arguments @('-c', (Join-Path $PhpPath 'php.ini'), '--ri', $Nombre) -Quiet
+    return (ConvertFrom-PhpRiSalida -Salida $r.Output -Nombre $Nombre)
+}
+
+function Get-PhpExtensionesKit {
+    <# Las extensiones que el kit puso en el PHP de -PhpPath, segun su marcador: Nombre, Version, Archivo y Sha256. #>
+    param([Parameter(Mandatory=$true)][string]$PhpPath)
+    $f = Join-Path $PhpPath $PhpExtensionesMarcador
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return @() }
+    return @([IO.File]::ReadAllLines($f) | Where-Object { $_ -cmatch '^[a-z]' } | ForEach-Object {
+        $c = @($_ -split "`t")
+        [PSCustomObject]@{ Nombre = $c[0]; Version = $c[1]; Archivo = $c[2]; Sha256 = $c[3] }
+    })
+}
+
+function Set-PhpExtensionesKit {
+    <#
+        Apunta una extension en el marcador de -PhpPath (una linea por extension,
+        separada por tabuladores), o la quita con -Quitar. Sin ninguna, el
+        marcador se borra.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$PhpPath,
+        [Parameter(Mandatory=$true)][string]$Nombre,
+        [string]$Version, [string]$Archivo, [string]$Sha256,
+        [switch]$Quitar
+    )
+    $f = Join-Path $PhpPath $PhpExtensionesMarcador
+    $lineas = @(Get-PhpExtensionesKit -PhpPath $PhpPath | Where-Object { $_.Nombre -ne $Nombre } |
+        ForEach-Object { "$($_.Nombre)`t$($_.Version)`t$($_.Archivo)`t$($_.Sha256)" })
+    if (-not $Quitar) { $lineas += "$Nombre`t$Version`t$Archivo`t$Sha256" }
+    if ($lineas.Count) { [IO.File]::WriteAllText($f, (($lineas -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII) }
+    else { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
+}
+
+function Get-PhpExtensionDeZip {
+    <#
+        De la carpeta donde se saco el zip de una extension, su DLL
+        (php_<nombre>.dll) y si vale para este PHP: que este, que no venga con
+        otras DLL que necesite (esas van junto a php.exe y el kit aun no sabe
+        ponerlas), que sea de 64 bits y, si su recurso de version es el de PHP
+        (las de downloads.php.net lo llevan), que sea de -Linea. Devuelve Dll y
+        Error.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Carpeta,
+        [Parameter(Mandatory=$true)][string]$Nombre,
+        [Parameter(Mandatory=$true)][string]$Linea
+    )
+    $dlls = @(Get-ChildItem -LiteralPath $Carpeta -Recurse -Filter '*.dll' -File -ErrorAction SilentlyContinue)
+    $suya = @($dlls | Where-Object { $_.Name -eq "php_$Nombre.dll" })[0]
+    if (-not $suya) { return [PSCustomObject]@{ Dll = $null; Error = "el zip no trae php_$Nombre.dll" } }
+    $otras = @($dlls | Where-Object { $_.FullName -ne $suya.FullName } | ForEach-Object { $_.Name })
+    if ($otras.Count) { return [PSCustomObject]@{ Dll = $null; Error = "trae otras DLL que necesita ($($otras -join ', ')), y el kit aun no sabe ponerlas" } }
+    $pe = Get-PeInfo -FilePath $suya.FullName
+    if (-not $pe -or $pe.Arquitectura -ne 'x64') { return [PSCustomObject]@{ Dll = $null; Error = "php_$Nombre.dll no es una DLL de 64 bits" } }
+    $vi = $suya.VersionInfo
+    if ("$($vi.ProductName)" -eq 'PHP' -and "$($vi.FileVersion)" -match '^\d+\.\d+' -and "$($vi.FileVersion)" -notmatch ('^' + [regex]::Escape($Linea) + '\.')) {
+        return [PSCustomObject]@{ Dll = $null; Error = "php_$Nombre.dll esta hecha para PHP $($vi.FileVersion), no para la $Linea" }
+    }
+    return [PSCustomObject]@{ Dll = $suya.FullName; Error = $null }
+}
+
+function Install-PhpExtension {
+    <#
+        Pone la extension -Nombre en el PHP de -PhpPath y la activa en su php.ini:
+          - si su DLL ya esta en ext\ (viene con PHP, como pdo_pgsql o gd, o ya la
+            puso el kit), solo se activa;
+          - si no, o con -Version o -Force, la build que encaja con este PHP
+            (Find-PeclBuild: linea, compilador, NTS de 64 bits), de
+            downloads.php.net.
+        Ese servidor no publica SHA-256, asi que se comprueba lo que se puede:
+        que el zip esta entero, que la DLL es de 64 bits y hecha para esta linea
+        de PHP, y que PHP la carga (php --ri). Si no la carga, el php.ini y ext\
+        vuelven a como estaban. Lo que se baja se apunta en el marcador de
+        extensiones, con el SHA-256 de la DLL.
+
+        Devuelve Ok, Accion ('activada' | 'instalada' | 'ya-estaba'), Version y
+        Error.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$PhpPath,
+        [Parameter(Mandatory=$true)][string]$Nombre,
+        [string]$Version,
+        [switch]$Force
+    )
+    $res = [ordered]@{ Ok = $false; Accion = $null; Version = $null; Error = $null }
+    $Nombre = "$Nombre".Trim()
+    if (-not (Test-PhpExtensionNombre -Nombre $Nombre)) { $res.Error = "'$Nombre' no es un nombre de extension (minusculas, numeros y _, como phalcon o pdo_pgsql)."; return [PSCustomObject]$res }
+    if ($Nombre -eq 'xdebug') { $res.Error = 'Xdebug lo pone depurar (85):  .\bin\start\Start-PhpDebug.bat'; return [PSCustomObject]$res }
+    if ($Nombre -eq 'opcache') { $res.Error = 'opcache viene con PHP y es una zend_extension: se activa a mano en el php.ini (zend_extension=opcache).'; return [PSCustomObject]$res }
+
+    $ini = Join-Path $PhpPath 'php.ini'
+    if (-not (Test-Path -LiteralPath $ini -PathType Leaf)) { $res.Error = "Este PHP no tiene php.ini ($PhpPath): reinstalalo con la 80."; return [PSCustomObject]$res }
+    $dll = Join-Path $PhpPath "ext\php_$Nombre.dll"
+    $iniAntes = [IO.File]::ReadAllText($ini)
+    $copia = $null; $puesta = $null
+
+    if ((Test-Path -LiteralPath $dll) -and -not $Force -and -not $Version) { $res.Accion = 'activada' }
+    else {
+        $marcador = Join-Path $PhpPath '.criisdevkit-origen'
+        $build = Get-PhpBuildTokens -Origen $(if (Test-Path -LiteralPath $marcador) { [IO.File]::ReadAllText($marcador) } else { '' })
+        if (-not $build) { $res.Error = 'No se sabe de que build es este PHP (falta su marcador de origen): reinstalalo con  .\bin\setup\Setup-PhpEnv.bat -Force'; return [PSCustomObject]$res }
+        if ($build.ThreadSafe -or $build.Arch -ne 'x86_64') { $res.Error = 'Solo se ponen extensiones en un PHP NTS de 64 bits, que es el que instala el kit.'; return [PSCustomObject]$res }
+
+        Write-Log "Buscando $Nombre$(if ($Version) { " $Version" }) para PHP $($build.PhpLine) ($($build.Compiler), NTS x64)..."
+        $b = Find-PeclBuild -Paquete $Nombre -Linea $build.PhpLine -Compilador $build.Compiler -Version $Version
+        if ($b.Error) {
+            $res.Error = switch ($b.Error) {
+                'sin-indice'    { "No se pudo leer que versiones hay de '$Nombre' en PECL: no existe ese paquete, o falla la red o el proxy." }
+                'sin-versiones' { "PECL no tiene ninguna version estable de '$Nombre'." }
+                'sin-windows'   { "'$Nombre'$(if ($Version) { " $Version" }) no tiene builds para Windows en downloads.php.net." }
+                default         { "No hay $Nombre$(if ($Version) { " $Version" }) para PHP $($build.PhpLine) ($($build.Compiler), NTS x64). La $($b.VersionMasNueva) la hay para PHP $($b.Lineas -join ', '): instala una de esas con  .\bin\setup\Setup-PhpEnv.bat -PhpVersion <x.y>" }
+            }
+            return [PSCustomObject]$res
+        }
+
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('criisdevkit-ext-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+        try {
+            New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+            $zip = Join-Path $tmp $b.Archivo
+            if (-not (Invoke-Download -Uri $b.Url -OutFile $zip -Description "$Nombre $($b.Version) para PHP $($build.PhpLine)")) { $res.Error = "No se pudo bajar $($b.Archivo)."; return [PSCustomObject]$res }
+            if (-not (Test-ZipIntegrity -ZipPath $zip)) { $res.Error = "$($b.Archivo) llego roto: vuelve a intentarlo."; return [PSCustomObject]$res }
+            $sacado = Join-Path $tmp 'zip'
+            Expand-ZipArchive -Path $zip -Destino $sacado
+            $de = Get-PhpExtensionDeZip -Carpeta $sacado -Nombre $Nombre -Linea $build.PhpLine
+            if ($de.Error) { $res.Error = "$($b.Archivo): $($de.Error)."; return [PSCustomObject]$res }
+            if (Test-Path -LiteralPath $dll) { $copia = "$dll.anterior"; Copy-Item -LiteralPath $dll -Destination $copia -Force }
+            Copy-Item -LiteralPath $de.Dll -Destination $dll -Force
+            $puesta = [PSCustomObject]@{ Version = $b.Version; Archivo = $b.Archivo; Sha256 = (Get-FileSha256 -FilePath $dll) }
+            $res.Accion = 'instalada'
+        }
+        finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    $texto = Enable-PhpExtension -Texto $iniAntes -Nombre $Nombre
+    if ($texto -ne $iniAntes) { [IO.File]::WriteAllText($ini, $texto, (New-Object System.Text.UTF8Encoding($false))) }
+    elseif ($res.Accion -eq 'activada') { $res.Accion = 'ya-estaba' }
+
+    $carga = Test-PhpExtensionCarga -PhpPath $PhpPath -Nombre $Nombre
+    if (-not $carga.Cargada) {
+        # Todo como estaba: un php.ini con una extension que no carga hace que PHP
+        # avise en cada comando.
+        [IO.File]::WriteAllText($ini, $iniAntes, (New-Object System.Text.UTF8Encoding($false)))
+        if ($puesta) {
+            if ($copia) { Move-Item -LiteralPath $copia -Destination $dll -Force }
+            else { Remove-Item -LiteralPath $dll -Force -ErrorAction SilentlyContinue }
+        }
+        $res.Error = "PHP no carga $Nombre ($($carga.Error)). Se deja como estaba."
+        return [PSCustomObject]$res
+    }
+    if ($copia) { Remove-Item -LiteralPath $copia -Force -ErrorAction SilentlyContinue }
+    if ($puesta) { Set-PhpExtensionesKit -PhpPath $PhpPath -Nombre $Nombre -Version $puesta.Version -Archivo $puesta.Archivo -Sha256 $puesta.Sha256 }
+    $res.Ok = $true
+    $res.Version = if ($carga.Version) { $carga.Version } elseif ($puesta) { $puesta.Version } else { $null }
+    return [PSCustomObject]$res
+}
+
+function Uninstall-PhpExtension {
+    <#
+        Quita la extension -Nombre del PHP de -PhpPath: la apaga en su php.ini y,
+        si la puso el kit (esta en su marcador), borra su DLL. Una que viene con
+        PHP (pdo_pgsql, gd) solo se apaga: su DLL es de PHP. Devuelve Accion
+        ('quitada' | 'apagada' | 'no-estaba').
+    #>
+    param([Parameter(Mandatory=$true)][string]$PhpPath, [Parameter(Mandatory=$true)][string]$Nombre)
+    $ini = Join-Path $PhpPath 'php.ini'
+    $apagada = $false
+    if (Test-Path -LiteralPath $ini -PathType Leaf) {
+        $antes = [IO.File]::ReadAllText($ini)
+        $texto = Disable-PhpExtension -Texto $antes -Nombre $Nombre
+        if ($texto -ne $antes) { [IO.File]::WriteAllText($ini, $texto, (New-Object System.Text.UTF8Encoding($false))); $apagada = $true }
+    }
+    $delKit = @(Get-PhpExtensionesKit -PhpPath $PhpPath | Where-Object { $_.Nombre -eq $Nombre }).Count -gt 0
+    if ($delKit) {
+        Remove-Item -LiteralPath (Join-Path $PhpPath "ext\php_$Nombre.dll") -Force -ErrorAction SilentlyContinue
+        Set-PhpExtensionesKit -PhpPath $PhpPath -Nombre $Nombre -Quitar
+        return [PSCustomObject]@{ Accion = 'quitada' }
+    }
+    return [PSCustomObject]@{ Accion = $(if ($apagada) { 'apagada' } else { 'no-estaba' }) }
+}
