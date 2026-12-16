@@ -225,6 +225,18 @@ Describe "La documentacion no contradice al codigo" {
         $mal.Count | Should Be 0
     }
 
+    # portabilidad.md siguio diciendo que el formato del bundle iba por el 2 cuando
+    # ya llevaba el 4 (con PHP y MariaDB), y lo contradecia unas lineas mas arriba.
+    It "portabilidad.md dice hasta que formato de bundle lee Import-Env" {
+        $m = Select-String -LiteralPath (Resolve-KitScript -Nombre 'Import-Env.ps1') -Pattern '^\s*\$SupportedManifest\s*=\s*(\d+)' | Select-Object -First 1
+        $m | Should Not BeNullOrEmpty
+        $doc = Get-Content -LiteralPath (Join-Path $KitRoot 'docs\portabilidad.md') -Raw
+        $parrafo = [regex]::Match($doc, '(?s)`manifestVersion` es el formato.*?(\r?\n){2}').Value
+        $parrafo | Should Not BeNullOrEmpty
+        $citados = @([regex]::Matches($parrafo, '\*\*(\d+)\*\*') | ForEach-Object { [int]$_.Groups[1].Value })
+        ($citados | Measure-Object -Maximum).Maximum | Should Be ([int]$m.Matches[0].Groups[1].Value)
+    }
+
     # Cada comando lleva su ayuda (.SYNOPSIS, .DESCRIPTION...), y Get-Help no veia
     # NINGUNA: con "#Requires" en la primera linea, delante del bloque, PowerShell
     # no lo toma por ayuda. Tampoco si una linea del bloque empieza por punto y

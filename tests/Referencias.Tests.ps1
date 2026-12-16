@@ -307,3 +307,42 @@ Describe "Variables que se llaman como un parametro" {
         if ($mal.Count) { throw ("Se asigna un parametro con otras mayusculas (si es a proposito, escribelo igual; si no, usa otro nombre):`n  " + ($mal -join "`n  ")) }
     }
 }
+
+Describe "Funciones que se nombran en la documentacion y en los comentarios" {
+
+    # Al partir y renombrar, el codigo se corrige solo (si no, no arranca), pero
+    # lo que lo explica no: un comentario de Install-NoAdmin seguia mandando a
+    # Test-CanExtract, que hacia tiempo que se llamaba Test-ExtractionSupported.
+    # Un nombre Verbo-Nombre (con un verbo de PowerShell) tiene que ser una
+    # funcion del kit, uno de sus comandos o un comando de PowerShell.
+    It "ninguno nombra una funcion que ya no existe" {
+        $A = [System.Management.Automation.Language.Parser]
+        $codigo = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib'), (Join-Path $KitRoot 'scripts'), (Join-Path $KitRoot 'tools') -Filter *.ps1 -File -Recurse)
+        $existen = @{}
+        foreach ($f in @($codigo) + @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter *.ps1 -File)) {
+            foreach ($fn in $A::ParseFile($f.FullName, [ref]$null, [ref]$null).FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) { $existen[$fn.Name] = $true }
+        }
+        foreach ($f in @($codigo) + @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'bin') -Filter *.bat -File -Recurse) + @(Get-ChildItem -LiteralPath $KitRoot -Filter *.bat -File)) { $existen[$f.BaseName] = $true }
+        $existen.Count | Should BeGreaterThan 300
+        # Lo que no es del kit: una cabecera HTTP y el nombre de un ejemplo.
+        foreach ($n in 'Set-Cookie', 'Resolve-MiRuntimeVersion') { $existen[$n] = $true }
+
+        $verbos = @(Get-Verb | ForEach-Object { $_.Verb }) -join '|'
+        $fuentes = @($codigo) + @(Get-ChildItem -LiteralPath $KitRoot, (Join-Path $KitRoot 'docs'), (Join-Path $KitRoot 'docs\novedades'), (Join-Path $KitRoot 'tools\paquete-android') -Filter *.md -File)
+        $mal = @(); $vistos = @{}
+        foreach ($f in $fuentes) {
+            $n = 0
+            foreach ($linea in [IO.File]::ReadAllLines($f.FullName)) {
+                $n++
+                foreach ($m in [regex]::Matches($linea, "(?<![\w\\/.-])(($verbos)-[A-Z][A-Za-z0-9]+)(?![\w-]|\.(ps1|bat|md))")) {
+                    $nombre = $m.Groups[1].Value
+                    if ($existen.ContainsKey($nombre) -or $vistos.ContainsKey($nombre)) { continue }
+                    if (Get-Command -Name $nombre -ErrorAction SilentlyContinue) { $vistos[$nombre] = $true; continue }
+                    $mal += "$($f.Name):$n $nombre"
+                }
+            }
+        }
+        if ($mal.Count) { throw ("Nombran una funcion que no existe (renombrada o quitada):`n  " + ($mal -join "`n  ")) }
+        $mal.Count | Should Be 0
+    }
+}
