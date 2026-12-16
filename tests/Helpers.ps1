@@ -54,6 +54,21 @@ function Get-FuncionesDeScript {
     return @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] } | ForEach-Object { $_.Name })
 }
 
+function Get-TextoDelMenu {
+    <#
+        Todo el codigo del menu, como texto: scripts\kit\Menu.ps1 (el bucle),
+        lib\Menu.ps1 y sus partes de lib\menu\. Para las pruebas que miran COMO
+        esta escrito algo del menu: no tienen que saber en que parte esta, y
+        mover una funcion de parte no las deja mirando un archivo donde ya no
+        esta (y pasando en verde sin mirar nada).
+    #>
+    $kit = Split-Path -Parent $PSScriptRoot
+    $archivos = @(Resolve-KitScript -Nombre 'Menu.ps1') + @(Join-Path $kit 'lib\Menu.ps1') +
+        @(Get-ChildItem -LiteralPath (Join-Path $kit 'lib\menu') -Filter *.ps1 | Sort-Object Name | ForEach-Object { $_.FullName })
+    if ($archivos.Count -lt 5) { throw "No encuentro las partes del menu en lib\menu\" }
+    return (@($archivos | ForEach-Object { Get-Content -LiteralPath $_ -Raw }) -join "`r`n")
+}
+
 function New-NodeDePrueba {
     <#
         Una Node del kit falsa: <Workspace>\Node\node-NN\node.exe, que escribe

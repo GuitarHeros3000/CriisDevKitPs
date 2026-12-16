@@ -3,20 +3,73 @@
     Pruebas del menu (scripts\kit\Menu.ps1): las opciones por grupos, las
     pantallas y lo que hace cada cosa que se escribe en cada una.
 
-    El menu entero no se puede cargar: al final se queda preguntando. Se sacan
-    sus funciones de verdad con Get-TextoDeFunciones y se prueban esas.
+    El script no se puede cargar: es el bucle, y se queda preguntando. Sus
+    funciones estan en lib\menu\ (las carga lib\Menu.ps1), y se prueban esas,
+    cargadas tal cual.
 #>
 
 $KitRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $KitRoot "lib\Common.ps1")
 . (Join-Path $PSScriptRoot "Helpers.ps1")
-. ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres (Get-FuncionesDeScript -Script 'Menu.ps1'))))
+# Al ambito del script, para que $script:MenuCodigo y los demas de las
+# funciones y los de las pruebas sean los mismos (como en Menu.ps1).
+. (Join-Path $KitRoot "lib\Menu.ps1")
 
 $Ops = @(Get-Opciones)
 $Grupos = @(Get-Grupos)
 function Get-GrupoMenu { param([string]$Id) @($Grupos | Where-Object { $_.Id -eq $Id })[0] }
 
 $RaizTmp = Join-Path ([IO.Path]::GetTempPath()) ("menu-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+
+# Era un solo archivo de 1500 lineas y 55 funciones. Ahora Menu.ps1 es solo el
+# bucle, y lib\Menu.ps1 carga sus partes de lib\menu\, como lib\Doctor.ps1. Una
+# parte nueva que no este en su lista no se cargaria, y una funcion en dos
+# partes valdria la que se cargue la ultima.
+Describe "Menu: el bucle en Menu.ps1, lo demas en lib\menu\" {
+
+    $cargador = Join-Path $KitRoot 'lib\Menu.ps1'
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($cargador, [ref]$null, [ref]$null)
+    $bucle = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.ForEachStatementAst] })[0]
+    $lista = @($bucle.Condition.FindAll({ $args[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true) | ForEach-Object Value | Where-Object { $_ -like '*.ps1' })
+
+    It "lib\Menu.ps1 carga todas las partes de lib\menu\, y ninguna que no este" {
+        $hay = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib\menu') -Filter *.ps1 | ForEach-Object { $_.Name } | Sort-Object)
+        $hay.Count | Should BeGreaterThan 5
+        (@($lista | Sort-Object) -join ' ') | Should Be ($hay -join ' ')
+    }
+
+    It "el cargador no define nada suyo ni deja sus variables de paso" {
+        @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)).Count | Should Be 0
+        "$(Test-Path variable:parteMenu)|$(Test-Path variable:rutaMenu)" | Should Be 'False|False'
+    }
+
+    # Una funcion que se quedara en el script solo se podria probar sacandola con
+    # el analizador de sintaxis, como antes.
+    It "Menu.ps1 no define ninguna funcion, y cada una de lib\menu\ esta en una sola parte" {
+        $menu = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-KitScript -Nombre 'Menu.ps1'), [ref]$null, [ref]$null)
+        @($menu.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name }) -join ', ' | Should Be ''
+        $vistas = @{}
+        foreach ($p in Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib\menu') -Filter *.ps1) {
+            $a = [System.Management.Automation.Language.Parser]::ParseFile($p.FullName, [ref]$null, [ref]$null)
+            foreach ($f in $a.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
+                if ($vistas.ContainsKey($f.Name)) { throw "$($f.Name) esta en $($vistas[$f.Name]) y en $($p.Name)" }
+                $vistas[$f.Name] = $p.Name
+            }
+        }
+        $vistas.Count | Should BeGreaterThan 50
+    }
+
+    It "sin una parte, el menu no arranca: lo dice" {
+        $tmp = Join-Path $RaizTmp 'sin-parte'
+        New-Item -ItemType Directory -Path (Join-Path $tmp 'lib\menu') -Force | Out-Null
+        try {
+            Copy-Item -LiteralPath $cargador -Destination (Join-Path $tmp 'lib')
+            Copy-Item -Path (Join-Path $KitRoot 'lib\menu\*.ps1') -Destination (Join-Path $tmp 'lib\menu') -Exclude 'Ayuda.ps1'
+            { & { . (Join-Path $tmp 'lib\Menu.ps1') } } | Should Throw 'Falta lib\menu\Ayuda.ps1'
+        }
+        finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
 
 Describe "Menu: las opciones y los grupos" {
 
@@ -462,8 +515,10 @@ public static class EcoMenu { public static void Main(string[] a) {
     # Lo que pregunta cada opcion va en su fila. Invoke-Opcion era un switch de
     # 300 lineas por nombre, y una opcion nueva se tocaba en dos sitios.
     It "Invoke-Opcion no sabe de ninguna opcion: sin switch" {
-        $ast = [System.Management.Automation.Language.Parser]::ParseInput((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @('Invoke-Opcion')), [ref]$null, [ref]$null)
-        @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)).Count | Should Be 0
+        # La de verdad, la de lib\menu\ (y no una de mentira de alguna prueba).
+        $f = Get-Command -Name Invoke-Opcion -CommandType Function
+        $f.ScriptBlock.File | Should Match '\\lib\\menu\\[^\\]+\.ps1$'
+        @($f.ScriptBlock.Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)).Count | Should Be 0
     }
 
     It "cada opcion: sin argumentos, unos fijos o un bloque que los pregunta" {
@@ -491,8 +546,9 @@ public static class EcoMenu { public static void Main(string[] a) {
     # dejaba alli lo del telefono, y sin proyecto anterior la 85 y la 94 usaban
     # la carpeta del kit como si fuera el proyecto.
     It "ninguna pregunta ofrece la carpeta actual (desde el menu es la del kit)" {
-        foreach ($f in @((Resolve-KitScript -Nombre 'Menu.ps1'), (Join-Path $KitRoot 'tools\paquete-android\Menu-Android.ps1'))) {
-            (Get-Content -LiteralPath $f -Raw) | Should Not Match '(?i)vacio\s*=\s*(la\s+)?(carpeta\s+)?actual'
+        # El del kit entero (el bucle y sus partes de lib\menu\) y el del paquete.
+        foreach ($t in @((Get-TextoDelMenu), (Get-Content -LiteralPath (Join-Path $KitRoot 'tools\paquete-android\Menu-Android.ps1') -Raw))) {
+            $t | Should Not Match '(?i)vacio\s*=\s*(la\s+)?(carpeta\s+)?actual'
         }
     }
 
@@ -990,7 +1046,7 @@ Describe "Menu: la app de una lista del telefono (69, 76 y 77)" {
         $textos = @(
             "$(@($Ops | Where-Object { $_.Num -eq 69 })[0].Argumentos)"
             "$(@($Ops | Where-Object { $_.Num -eq 77 })[0].Argumentos)"
-            (Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres @('Read-OpcionPermisosAndroid')))
+            (Get-Command -Name Read-OpcionPermisosAndroid -CommandType Function).Definition)
         foreach ($t in $textos) { "$($t -match 'Read-PaqueteAndroid')|$($t -match "Read-Texto -Prompt 'App'")" | Should Be 'True|False' }
     }
 

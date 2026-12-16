@@ -498,6 +498,9 @@ function Test-KitIntegrity {
         "devenv.json.ejemplo",
         "Menu.bat",
         "scripts\kit\Menu.ps1",
+        # El menu por dentro. Sus partes (lib\menu\) las mira lib\Menu.ps1 al
+        # cargarse: sin una, el menu no arranca y dice cual falta.
+        "lib\Menu.ps1",
         "tests\Shells.Tests.ps1",
         "tests\UserPath.Tests.ps1",
         "tests\InstallNoAdmin.Tests.ps1"
