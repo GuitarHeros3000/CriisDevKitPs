@@ -3959,6 +3959,44 @@ Describe "PHP: las variables de entorno de un proyecto (97)" {
         ($v | ForEach-Object { Get-PhpVariableValor -Guardado $_.Guardado }) -join '|' | Should Be 'S3cr3t+%x|otro-secreto|pgsql://u:clave1@h/db|tecleada'
     }
 
+    # Una PHP_APP_CONFIG puede ser el JSON entero de la configuracion, con la clave
+    # de la base dentro: por su nombre no lo parece, por su valor si.
+    It "un valor que LLEVA una clave dentro tambien es una clave: un JSON con password, una cadena de conexion" {
+        $json = '{"db":{"host":"10.0.0.1","username":"app","password":"x"},"auth":"http://a/b"}'
+        foreach ($v in $json, '{"bodega":{"dbPassword": "x"}}', 'Server=x;Database=y;User Id=u;Password=p;', "{'pass': 1}", 'pwd=1', '{"api_key":"k"}', 'TOKEN: t') {
+            "$v=$(Test-PhpVariableSecreta -Nombre 'APP_CONFIG' -Valor $v)" | Should Be "$v=True"
+        }
+        foreach ($v in '{"db":{"host":"10.0.0.1","dbname":"x"}}', 'C:\config\app.json', 'bypass=1', 'tokens: 3', 'compass=norte') {
+            "$v=$(Test-PhpVariableSecreta -Nombre 'APP_CONFIG' -Valor $v)" | Should Be "$v=False"
+        }
+        Set-PhpVariableDelProyecto -Proyecto 'C:\p' -Nombre 'APP_CONFIG' -Valor $json | Should Be $true
+        [IO.File]::ReadAllText($PhpVariablesProyectos) | Should Not Match '10\.0\.0\.1'
+    }
+
+    It "un JSON, en una linea sin cambiar nada de dentro de las cadenas; lo que no es JSON, null" {
+        $varias = "{`r`n  `"db`": {`r`n    `"host`": `"a b`",`r`n    `"clave`": `"x\`"<y>' z`"`r`n  },`r`n  `"lista`": [ 1, 2 ],`r`n  `"nombre`": `"a$([char]0xF1)o`"`r`n}"
+        ConvertTo-PhpJsonEnUnaLinea -Texto $varias | Should BeExactly "{`"db`":{`"host`":`"a b`",`"clave`":`"x\`"<y>' z`"},`"lista`":[1,2],`"nombre`":`"a$([char]0xF1)o`"}"
+        ConvertTo-PhpJsonEnUnaLinea -Texto " [ 1 ,`r`n 2 ] " | Should Be '[1,2]'
+        foreach ($t in '', 'texto', '[seccion]', '{ roto', '42') { "$t=$(ConvertTo-PhpJsonEnUnaLinea -Texto $t)" | Should Be "$t=" }
+    }
+
+    It "de un archivo: un JSON en una linea (con o sin BOM); otra cosa, si es de una linea; si no, error" {
+        $d = Join-Path $RaizTmp 'var-archivos'
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+        $f = Join-Path $d 'config.json'
+        [IO.File]::WriteAllText($f, "{`r`n  `"a`": `"b c`"`r`n}`r`n", (New-Object System.Text.UTF8Encoding($true)))
+        Get-PhpVariableDeArchivo -Ruta "`"$f`"" | Should BeExactly '{"a":"b c"}'
+        [IO.File]::WriteAllText((Join-Path $d 'token.txt'), "  un-token  `r`n")
+        Get-PhpVariableDeArchivo -Ruta (Join-Path $d 'token.txt') | Should BeExactly 'un-token'
+        [IO.File]::WriteAllText((Join-Path $d 'varias.ini'), "[x]`r`na=1`r`n")
+        { Get-PhpVariableDeArchivo -Ruta (Join-Path $d 'varias.ini') } | Should Throw 'no es JSON y tiene varias lineas'
+        [IO.File]::WriteAllText((Join-Path $d 'vacio.txt'), "  `r`n")
+        { Get-PhpVariableDeArchivo -Ruta (Join-Path $d 'vacio.txt') } | Should Throw 'vacio'
+        { Get-PhpVariableDeArchivo -Ruta (Join-Path $d 'no-esta.json') } | Should Throw 'No existe'
+        [IO.File]::WriteAllText((Join-Path $d 'grande.txt'), ('x' * 32001))
+        { Get-PhpVariableDeArchivo -Ruta (Join-Path $d 'grande.txt') } | Should Throw 'demasiado largo'
+    }
+
     It "lo que no se puede descifrar (de otro usuario u otro equipo) es null; lo normal, tal cual" {
         $null -eq (Get-PhpVariableValor -Guardado 'dpapi:0102abcd') | Should Be $true
         Get-PhpVariableValor -Guardado 'C:\x y\z.json' | Should Be 'C:\x y\z.json'
@@ -4049,6 +4087,23 @@ Describe "PHP: las variables de entorno de un proyecto (97)" {
             $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Quitar 2>&1 | Out-String
             $o | Should Match 'Quitadas: APP_CONFIG, DB_PASSWORD\.'
             Test-Path -LiteralPath (Join-Path $lad 'CriisDevKit\php-variables.txt') | Should Be $false
+            # Desde un archivo: el JSON de la config, con su clave dentro, cifrado.
+            $cfg = Join-Path $RaizTmp 'vars-cfg.json'
+            [IO.File]::WriteAllText($cfg, "{`r`n  `"db`": { `"host`": `"servidor`", `"password`": `"nadie-la-ve`" }`r`n}`r`n")
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Nombre APP_CONFIG -DesdeArchivo $cfg 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $n = '{"db":{"host":"servidor","password":"nadie-la-ve"}}'.Length
+            $o | Should Match ([regex]::Escape("APP_CONFIG guardada desde $cfg ($n caracteres, en una linea), cifrada"))
+            $o | Should Not Match 'nadie-la-ve'
+            # Uno largo sin claves, recortado al ensenarlo.
+            $largo = Join-Path $RaizTmp 'vars-largo.json'
+            $lista = '{"lista":[' + ((1..40) -join ',') + ']}'
+            [IO.File]::WriteAllText($largo, $lista)
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Nombre APP_LISTA -DesdeArchivo $largo 2>&1 | Out-String
+            $o | Should Match ('APP_LISTA\s+= ' + [regex]::Escape($lista.Substring(0, 60)) + '\.\.\. \(' + $lista.Length + ' caracteres\)')
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -DesdeArchivo $largo 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'Di que variable'
         }
         finally { $env:LOCALAPPDATA = $antes }
     }

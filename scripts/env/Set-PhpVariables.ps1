@@ -23,6 +23,13 @@
 .PARAMETER Valor
     Su valor, en una linea. Sin -Valor, lo pregunta (sin que se vea al
     escribirlo, si es una clave): asi no queda en el historial de la consola.
+    A la pregunta se puede contestar @ruta, y se lee de ese archivo (como
+    -DesdeArchivo).
+.PARAMETER DesdeArchivo
+    El valor, leido de un archivo: un JSON (la configuracion entera de la app,
+    p. ej. su config.json) se deja en una linea sin cambiarle nada; otra cosa
+    tiene que ser una sola linea. Si lleva claves dentro ("password": ...), se
+    guarda cifrada.
 .PARAMETER Secreta
     Guardarla cifrada y no ensenarla aunque no lo parezca.
 .PARAMETER Quitar
@@ -33,6 +40,8 @@
     .\Set-PhpVariables.ps1 -Path C:\proyectos\mi-api -Nombre APP_CONFIG -Valor C:\config\mi-api.json
 .EXAMPLE
     .\Set-PhpVariables.ps1 -Path C:\proyectos\mi-api -Nombre DB_PASSWORD
+.EXAMPLE
+    .\Set-PhpVariables.ps1 -Path C:\proyectos\mi-api -Nombre APP_CONFIG -DesdeArchivo C:\config\mi-api.json
 .EXAMPLE
     .\Set-PhpVariables.ps1 -Path C:\proyectos\mi-api
 .EXAMPLE
@@ -48,6 +57,8 @@ param(
     [string]$Nombre,
 
     [string]$Valor,
+
+    [string]$DesdeArchivo,
 
     [switch]$Secreta,
 
@@ -94,10 +105,18 @@ if ($Quitar) {
     exit 0
 }
 
+if ($DesdeArchivo -and -not $Nombre) { Write-Log "Di que variable:  -Nombre <NOMBRE> -DesdeArchivo <ruta>" "ERROR"; exit 1 }
+
 if ($Nombre) {
     $plano = $null
+    $deArchivo = $null
     try {
-        if ($PSBoundParameters.ContainsKey('Valor')) {
+        if ($DesdeArchivo) {
+            $deArchivo = $DesdeArchivo.Trim().Trim('"')
+            $plano = Get-PhpVariableDeArchivo -Ruta $deArchivo
+            $cifrada = Set-PhpVariableDelProyecto -Proyecto $carpeta -Nombre $Nombre -Valor $plano -Secreta:$Secreta
+        }
+        elseif ($PSBoundParameters.ContainsKey('Valor')) {
             $plano = $Valor
             $cifrada = Set-PhpVariableDelProyecto -Proyecto $carpeta -Nombre $Nombre -Valor $Valor -Secreta:$Secreta
         }
@@ -107,14 +126,17 @@ if ($Nombre) {
             $cifrada = Set-PhpVariableDelProyecto -Proyecto $carpeta -Nombre $Nombre -ValorSeguro $ss
         }
         else {
-            $plano = Read-Host -Prompt "Valor de $Nombre"
+            $plano = Read-Host -Prompt "Valor de $Nombre (o @ruta, para leerlo de un archivo)"
+            # @ruta: de un archivo, como -DesdeArchivo (un config.json no cabe en una linea).
+            if ($plano -match '^\s*@(.+)$') { $deArchivo = $Matches[1].Trim().Trim('"'); $plano = Get-PhpVariableDeArchivo -Ruta $deArchivo }
             $cifrada = Set-PhpVariableDelProyecto -Proyecto $carpeta -Nombre $Nombre -Valor $plano
         }
     }
     catch { Write-Log $_.Exception.Message "ERROR"; exit 1 }
-    if ($cifrada) { Write-Log "$Nombre guardada, cifrada con tu usuario de Windows: no se ensena." "SUCCESS" }
+    $origen = if ($deArchivo) { " desde $deArchivo ($($plano.Length) caracteres, en una linea)" } else { '' }
+    if ($cifrada) { Write-Log "$Nombre guardada$origen, cifrada con tu usuario de Windows: no se ensena." "SUCCESS" }
     else {
-        Write-Log "$Nombre guardada." "SUCCESS"
+        Write-Log "$Nombre guardada$origen." "SUCCESS"
         # Lo mas comun: la ruta de la configuracion de la app. Si no existe, la app no arrancara.
         if ($plano -match '^([A-Za-z]:\\|\\\\)' -and -not (Test-Path -LiteralPath $plano)) {
             Write-Log "  Esa ruta no existe (todavia): la app no la encontrara." "WARN"
@@ -133,7 +155,10 @@ if (-not $vars.Count) {
 }
 $ancho = (@($vars | ForEach-Object { $_.Nombre.Length }) | Measure-Object -Maximum).Maximum + 1
 foreach ($v in $vars) {
-    $muestra = if ($v.Secreta) { '(cifrada; no se ensena)' } else { $v.Guardado }
+    # Una larga (un JSON en una linea), recortada: entera no se leeria.
+    $muestra = if ($v.Secreta) { '(cifrada; no se ensena)' }
+               elseif ($v.Guardado.Length -gt 80) { "$($v.Guardado.Substring(0, 60))... ($($v.Guardado.Length) caracteres)" }
+               else { $v.Guardado }
     Write-Log "$(Format-KitColumna -Texto $v.Nombre -Ancho $ancho)= $muestra"
 }
 exit 0
