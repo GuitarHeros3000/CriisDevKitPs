@@ -3595,6 +3595,8 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
             return $true
         }
         Mock Test-PhpExtensionCarga { $script:Carga }
+        # El "php -m" con el que quitarla mira si otra la necesita: aqui, ninguna.
+        Mock Invoke-NativeCommand { [PSCustomObject]@{ Output = "[PHP Modules]`r`nCore"; ExitCode = 0 } } -ParameterFilter { $Arguments -contains '-m' }
 
         It "una que ya viene con PHP (pdo_pgsql): solo la activa, sin bajar nada; la segunda vez, ya estaba" {
             $p = PhpDeMentira 'trae'; $script:Bajadas = 0
@@ -3693,6 +3695,144 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
             [void](Install-PhpExtension -PhpPath $p -Nombre 'phalcon')
             Assert-MockCalled Find-PeclBuild -Scope It -Times 1 -Exactly -ParameterFilter { $Paquete -eq 'phalcon' -and $null -eq $Maxima }
             (Install-PhpExtension -PhpPath $p -Nombre 'pdo_pgsql').Aviso | Should BeNullOrEmpty
+        }
+    }
+
+    # Phalcon 4 necesita psr cargada antes (Phalcon 5 ya no). Lo dice PHP al
+    # arrancar; los textos son los de PHP 7.4 de verdad.
+    It "lo que dice PHP cuando a una le falta otra: cual le falta, y quien se queda sin ella" {
+        $aviso = "PHP Warning:  Cannot load module 'phalcon' because required module 'psr' is not loaded in Unknown on line 0"
+        Get-PhpExtensionRequerida -Texto $aviso -Nombre 'phalcon' | Should Be 'psr'
+        Get-PhpExtensionRequerida -Texto 'PHP Warning:  Cannot load module "Phalcon" because required module "PSR" is not loaded' -Nombre 'phalcon' | Should BeExactly 'psr'
+        Get-PhpExtensionRequerida -Texto $aviso -Nombre 'redis' | Should BeNullOrEmpty
+        Get-PhpExtensionRequerida -Texto "PHP Warning:  PHP Startup: Unable to load dynamic library 'phalcon'" -Nombre 'phalcon' | Should BeNullOrEmpty
+        (@(Get-PhpExtensionesQueLaNecesitan -Texto "$aviso`r`n$aviso`r`n[PHP Modules]" -Nombre 'psr') -join ',') | Should Be 'phalcon'
+        @(Get-PhpExtensionesQueLaNecesitan -Texto "[PHP Modules]`r`npsr" -Nombre 'psr').Count | Should Be 0
+        # Y es el aviso que se ensena si no carga (no la primera linea de lo que diga).
+        (ConvertFrom-PhpRiSalida -Salida "Otra linea antes`r`n$aviso`r`n`r`nExtension 'phalcon' not present." -Nombre 'phalcon').Error | Should Be $aviso.Trim()
+    }
+
+    It "en el php.ini, la que necesita a otra queda detras de ella; si ya lo esta, o falta alguna, nada cambia" {
+        Set-PhpExtensionDetras -Texto "[PHP]`r`nextension=phalcon`r`nextension=gd`r`nextension=psr`r`n" -Nombre 'phalcon' -Detras 'psr' | Should Be "[PHP]`r`nextension=gd`r`nextension=psr`r`nextension=phalcon`r`n"
+        # La de detras en la ultima linea, sin salto.
+        Set-PhpExtensionDetras -Texto "extension=phalcon`r`nextension=psr" -Nombre 'phalcon' -Detras 'psr' | Should Be "extension=psr`r`nextension=phalcon"
+        Set-PhpExtensionDetras -Texto "extension=psr`r`nextension=phalcon`r`n" -Nombre 'phalcon' -Detras 'psr' | Should Be "extension=psr`r`nextension=phalcon`r`n"
+        Set-PhpExtensionDetras -Texto "extension=phalcon`r`n;extension=psr`r`n" -Nombre 'phalcon' -Detras 'psr' | Should Be "extension=phalcon`r`n;extension=psr`r`n"
+    }
+
+    Context "una que necesita otra cargada antes (Phalcon 4 y psr)" {
+        Mock Write-Log { }
+        # Como PHP: phalcon carga solo si psr esta activa antes en el php.ini. Con
+        # $script:PhalconRota no carga ni asi; con $script:PsrNecesita, psr
+        # necesita a su vez otra.
+        $script:PhalconRota = $false; $script:PsrNecesita = $null; $script:SinPsr = $false
+        function Activas { param($Ini) @([regex]::Matches([IO.File]::ReadAllText($Ini), '(?m)^extension=(\w+)') | ForEach-Object { $_.Groups[1].Value }) }
+        Mock Test-PhpExtensionCarga {
+            $a = @(Activas (Join-Path $PhpPath 'php.ini'))
+            if ($Nombre -eq 'psr' -and $script:PsrNecesita) { return [PSCustomObject]@{ Cargada = $false; Version = $null; Error = "PHP Warning:  Cannot load module 'psr' because required module '$($script:PsrNecesita)' is not loaded in Unknown on line 0" } }
+            if ($Nombre -ne 'phalcon') { return [PSCustomObject]@{ Cargada = $true; Version = '1.2.0'; Error = $null } }
+            $i = [array]::IndexOf($a, 'phalcon'); $j = [array]::IndexOf($a, 'psr')
+            if ($j -lt 0 -or $j -gt $i) { return [PSCustomObject]@{ Cargada = $false; Version = $null; Error = "PHP Warning:  Cannot load module 'phalcon' because required module 'psr' is not loaded in Unknown on line 0" } }
+            if ($script:PhalconRota) { return [PSCustomObject]@{ Cargada = $false; Version = $null; Error = 'PHP Warning:  PHP Startup: otra cosa' } }
+            return [PSCustomObject]@{ Cargada = $true; Version = '4.1.2'; Error = $null }
+        }
+        Mock Invoke-NativeCommand {
+            $a = @(Activas $Arguments[1])
+            $i = [array]::IndexOf($a, 'phalcon'); $j = [array]::IndexOf($a, 'psr')
+            $o = if ($i -ge 0 -and ($j -lt 0 -or $j -gt $i)) { "PHP Warning:  Cannot load module 'phalcon' because required module 'psr' is not loaded in Unknown on line 0`r`n" } else { '' }
+            [PSCustomObject]@{ Output = "$o[PHP Modules]"; ExitCode = 0 }
+        } -ParameterFilter { $Arguments -contains '-m' }
+        Mock Find-PeclBuild {
+            if ($Paquete -eq 'psr' -and $script:SinPsr) { return [PSCustomObject]@{ Version = $null; Archivo = $null; Url = $null; Error = 'sin-windows'; VersionMasNueva = $null; Lineas = @() } }
+            $v = if ($Paquete -eq 'phalcon') { '4.1.2' } else { '1.2.0' }
+            [PSCustomObject]@{ Version = $v; Archivo = "php_$Paquete-$v-7.4-nts-vc15-x64.zip"; Url = "https://downloads.php.net/$Paquete.zip"; Error = $null; VersionMasNueva = $v; Lineas = @('7.4') }
+        }
+        # El zip trae la DLL de la que se pide (la descripcion empieza por su nombre).
+        Mock Invoke-Download {
+            $d = Join-Path $w ('zip-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+            New-Item -ItemType Directory -Path $d -Force | Out-Null
+            [void](New-PeDePrueba -Ruta (Join-Path $d "php_$(($Description -split ' ')[0]).dll") -Arch 'x64')
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [IO.Compression.ZipFile]::CreateFromDirectory($d, $OutFile)
+            return $true
+        }
+        function Php74 { param([string]$Nombre)
+            $p = PhpDeMentira $Nombre 'windows.php.net php-7.4.33-nts-Win32-vc15-x64.zip'
+            return $p
+        }
+        function IniDe { param($P) (@([regex]::Matches([IO.File]::ReadAllText((Join-Path $P 'php.ini')), '(?m)^;?extension=(psr|phalcon)') | ForEach-Object { $_.Value })) -join ' ' }
+
+        It "sin psr: la pone, delante en el php.ini, y lo dice; las dos quedan apuntadas" {
+            $p = Php74 'p4'
+            $r = Install-PhpExtension -PhpPath $p -Nombre 'phalcon' -Version '4.1.2'
+            "$($r.Ok)|$($r.Accion)|$($r.Version)|$($r.Tambien)" | Should Be 'True|instalada|4.1.2|psr 1.2.0'
+            IniDe $p | Should Be 'extension=psr extension=phalcon'
+            (@(Get-PhpExtensionesKit -PhpPath $p) | ForEach-Object { "$($_.Nombre) $($_.Version)" }) -join ',' | Should Be 'psr 1.2.0,phalcon 4.1.2'
+        }
+
+        It "con phalcon apagada delante (de una vez anterior): al activarla, va detras de psr" {
+            $p = Php74 'p4-delante'
+            Add-Content -LiteralPath (Join-Path $p 'php.ini') -Value ';extension=phalcon' -Encoding ASCII
+            [IO.File]::WriteAllText((Join-Path $p 'php.ini'), ([IO.File]::ReadAllText((Join-Path $p 'php.ini')) + "memory_limit=512M`r`n"))
+            (Install-PhpExtension -PhpPath $p -Nombre 'phalcon' -Version '4.1.2').Ok | Should Be $true
+            IniDe $p | Should Be 'extension=psr extension=phalcon'
+            [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Match 'memory_limit=512M'
+        }
+
+        It "si psr no se puede poner: phalcon tampoco, todo como estaba, y dice por que" {
+            $p = Php74 'p4-sin-psr'; $ini = [IO.File]::ReadAllText((Join-Path $p 'php.ini'))
+            $script:SinPsr = $true
+            try {
+                $r = Install-PhpExtension -PhpPath $p -Nombre 'phalcon' -Version '4.1.2'
+                "$($r.Ok)|$($r.Tambien)" | Should Be 'False|'
+                $r.Error | Should Match "^PHP no carga phalcon \(necesita psr, y no se pudo poner: 'psr' no tiene builds para Windows"
+                [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Be $ini
+                "$(Test-Path -LiteralPath (Join-Path $p 'ext\php_phalcon.dll'))|$(@(Get-PhpExtensionesKit -PhpPath $p).Count)" | Should Be 'False|0'
+            }
+            finally { $script:SinPsr = $false }
+        }
+
+        It "si con psr tampoco carga: fuera las dos (la psr que bajo para ella tambien)" {
+            $p = Php74 'p4-rota'; $ini = [IO.File]::ReadAllText((Join-Path $p 'php.ini'))
+            $script:PhalconRota = $true
+            try {
+                $r = Install-PhpExtension -PhpPath $p -Nombre 'phalcon' -Version '4.1.2'
+                "$($r.Ok)|$($r.Error)" | Should Be 'False|PHP no carga phalcon (PHP Warning:  PHP Startup: otra cosa). Se deja como estaba.'
+                [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Be $ini
+                "$(Test-Path -LiteralPath (Join-Path $p 'ext\php_psr.dll'))|$(Test-Path -LiteralPath (Join-Path $p 'ext\php_phalcon.dll'))|$(@(Get-PhpExtensionesKit -PhpPath $p).Count)" | Should Be 'False|False|0'
+            }
+            finally { $script:PhalconRota = $false }
+        }
+
+        It "un solo nivel: si psr necesitara a su vez otra, no se va a por ella" {
+            $p = Php74 'p4-nivel'
+            $script:PsrNecesita = 'otra'
+            try {
+                $r = Install-PhpExtension -PhpPath $p -Nombre 'phalcon' -Version '4.1.2'
+                $r.Error | Should Match "necesita psr, y no se pudo poner: PHP no carga psr \(.*required module 'otra'"
+                Assert-MockCalled Find-PeclBuild -Scope It -Times 0 -Exactly -ParameterFilter { $Paquete -eq 'otra' }
+                @(Get-PhpExtensionesKit -PhpPath $p).Count | Should Be 0
+            }
+            finally { $script:PsrNecesita = $null }
+        }
+
+        It "psr no se quita mientras phalcon 4 la necesite; quitada phalcon, si" {
+            $p = Php74 'p4-quitar'
+            [void](Install-PhpExtension -PhpPath $p -Nombre 'phalcon' -Version '4.1.2')
+            $q = Uninstall-PhpExtension -PhpPath $p -Nombre 'psr'
+            "$($q.Accion)|$(@($q.LaNecesitan) -join ',')" | Should Be 'la-necesitan|phalcon'
+            IniDe $p | Should Be 'extension=psr extension=phalcon'
+            Test-Path -LiteralPath (Join-Path $p 'ext\php_psr.dll') | Should Be $true
+            (Uninstall-PhpExtension -PhpPath $p -Nombre 'phalcon').Accion | Should Be 'quitada'
+            (Uninstall-PhpExtension -PhpPath $p -Nombre 'psr').Accion | Should Be 'quitada'
+            IniDe $p | Should Be ';extension=psr ;extension=phalcon'
+        }
+
+        It "la 95 y la 83 dicen la que se puso tambien; la 95 no quita una que otra necesita" {
+            $s = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Setup-PhpExtension.ps1') -Raw
+            $s | Should Match 'if \(\$r\.Tambien\) \{ Write-Log "  Tambien \$\(\$r\.Tambien\)'
+            $s | Should Match "'la-necesitan' \{\s+Write-Log [^\r\n]+ `"ERROR`"\s+exit 1\s+\}"
+            (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw) | Should Match 'if \(\$r\.Tambien\) \{ "; y \$\(\$r\.Tambien\), que necesita cargada antes" \}'
         }
     }
 

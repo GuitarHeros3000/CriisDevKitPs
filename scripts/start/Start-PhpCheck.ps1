@@ -153,7 +153,7 @@ else {
     elseif ($Arreglar) {
         foreach ($n in ($faltan | Sort-Object)) {
             $r = Install-PhpExtension -PhpPath $elegido.FullName -Nombre $n
-            if ($r.Ok) { Write-Host ("  {0}: {1}{2}" -f $n, $(if ($r.Accion -eq 'instalada') { 'bajada y activa' } else { 'activada' }), $(if ($r.Version) { " ($($r.Version))" })) -ForegroundColor Green }
+            if ($r.Ok) { Write-Host ("  {0}: {1}{2}{3}" -f $n, $(if ($r.Accion -eq 'instalada') { 'bajada y activa' } else { 'activada' }), $(if ($r.Version) { " ($($r.Version))" }), $(if ($r.Tambien) { "; y $($r.Tambien), que necesita cargada antes" })) -ForegroundColor Green }
             else { $problemas++; Write-Host "  ${n}: $($r.Error)" -ForegroundColor Red }
         }
     }

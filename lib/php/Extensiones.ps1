@@ -159,7 +159,7 @@ function ConvertFrom-PhpRiSalida {
     param([AllowEmptyString()][string]$Salida, [Parameter(Mandatory=$true)][string]$Nombre)
     $t = "$Salida"
     $n = [regex]::Escape($Nombre)
-    $aviso = @($t -split "`r?`n" | Where-Object { $_ -match 'PHP Startup|Unable to load dynamic library' } | ForEach-Object { $_.Trim() })
+    $aviso = @($t -split "`r?`n" | Where-Object { $_ -match 'PHP Startup|Unable to load dynamic library|Cannot load module' } | ForEach-Object { $_.Trim() })
     $cargada = $t -match "(?mi)^\s*$n\s*$"
     $version = [regex]::Match($t, '(?mi)^\s*Version\s*=>\s*(\S+)')
     $motivo = $null
@@ -173,6 +173,54 @@ function ConvertFrom-PhpRiSalida {
         Version = $(if ($version.Success) { $version.Groups[1].Value } else { $null })
         Error   = $motivo
     }
+}
+
+function Get-PhpExtensionRequerida {
+    <#
+        La extension que -Nombre necesita cargada antes, si PHP lo dijo al
+        arrancar (en -Texto): "Cannot load module 'phalcon' because required
+        module 'psr' is not loaded". Asi pasa con Phalcon 4, que necesita psr
+        (Phalcon 5 ya no). $null si no lo dijo. Comprobado con PHP 7.4.
+    #>
+    param([AllowEmptyString()][string]$Texto, [Parameter(Mandatory=$true)][string]$Nombre)
+    $m = [regex]::Match("$Texto", "Cannot load module [`"']" + [regex]::Escape($Nombre) + "[`"'] because required module [`"']([A-Za-z0-9_]+)[`"'] is not loaded", 'IgnoreCase')
+    if ($m.Success) { return $m.Groups[1].Value.ToLowerInvariant() }
+    return $null
+}
+
+function Get-PhpExtensionesQueLaNecesitan {
+    <#
+        Las extensiones que no cargarian sin -Nombre, segun lo que dice PHP al
+        arrancar (en -Texto, la salida de "php -m" con ella ya apagada): las de
+        "Cannot load module 'X' because required module '<Nombre>'".
+    #>
+    param([AllowEmptyString()][string]$Texto, [Parameter(Mandatory=$true)][string]$Nombre)
+    $p = "Cannot load module [`"']([A-Za-z0-9_]+)[`"'] because required module [`"']" + [regex]::Escape($Nombre) + "[`"'] is not loaded"
+    return @([regex]::Matches("$Texto", $p, 'IgnoreCase') | ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() } | Select-Object -Unique)
+}
+
+function Set-PhpExtensionDetras {
+    <#
+        Deja la linea que activa -Nombre DETRAS de la que activa -Detras en el
+        texto de un php.ini: PHP las carga en orden, y una que necesita otra no
+        carga si va antes (Phalcon 4 antes que psr). Si ya esta detras, o falta
+        alguna de las dos, el texto no cambia.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][AllowEmptyString()][string]$Texto,
+        [Parameter(Mandatory=$true)][string]$Nombre,
+        [Parameter(Mandatory=$true)][string]$Detras
+    )
+    $linea = { param($n) [regex]('(?m)^[ \t]*extension[ \t]*=[ \t]*(?:php_)?' + [regex]::Escape($n) + '(?:\.dll)?[ \t]*(?:\r?\n|$)') }
+    $mN = (& $linea $Nombre).Match($Texto)
+    $mD = (& $linea $Detras).Match($Texto)
+    if (-not $mN.Success -or -not $mD.Success -or $mN.Index -gt $mD.Index) { return $Texto }
+    $suya = $mN.Value.TrimEnd("`r", "`n")
+    $sin = $Texto.Remove($mN.Index, $mN.Length)
+    $mD = (& $linea $Detras).Match($sin)
+    $fin = $mD.Index + $mD.Length
+    $poner = if ($mD.Value.EndsWith("`n")) { "$suya`r`n" } else { "`r`n$suya" }
+    return $sin.Insert($fin, $poner)
 }
 
 function Test-PhpExtensionCarga {
@@ -264,16 +312,23 @@ function Install-PhpExtension {
         Microsoft: su version se elige con el que haya (Get-SqlServerOdbcPlan), y
         lo que haya que saber va en Aviso, se ponga o no.
 
+        Una que necesita otra cargada antes (Phalcon 4 necesita psr): PHP lo dice
+        al probarla (Get-PhpExtensionRequerida). Se pone esa otra igual que esta,
+        su linea queda delante (Set-PhpExtensionDetras) y se prueba otra vez; va
+        en Tambien ("psr 1.2.0"). Un solo nivel (-Nivel, para la llamada de
+        dentro): si esa a su vez necesitara otra, se dice y no se sigue.
+
         Devuelve Ok, Accion ('activada' | 'instalada' | 'ya-estaba'), Version,
-        Error y Aviso.
+        Error, Aviso y Tambien.
     #>
     param(
         [Parameter(Mandatory=$true)][string]$PhpPath,
         [Parameter(Mandatory=$true)][string]$Nombre,
         [string]$Version,
-        [switch]$Force
+        [switch]$Force,
+        [int]$Nivel = 0
     )
-    $res = [ordered]@{ Ok = $false; Accion = $null; Version = $null; Error = $null; Aviso = $null }
+    $res = [ordered]@{ Ok = $false; Accion = $null; Version = $null; Error = $null; Aviso = $null; Tambien = $null }
     $Nombre = "$Nombre".Trim()
     if (-not (Test-PhpExtensionNombre -Nombre $Nombre)) { $res.Error = "'$Nombre' no es un nombre de extension (minusculas, numeros y _, como phalcon o pdo_pgsql)."; return [PSCustomObject]$res }
     if ($Nombre -eq 'xdebug') { $res.Error = 'Xdebug lo pone depurar (85):  .\bin\start\Start-PhpDebug.bat'; return [PSCustomObject]$res }
@@ -329,10 +384,30 @@ function Install-PhpExtension {
     elseif ($res.Accion -eq 'activada') { $res.Accion = 'ya-estaba' }
 
     $carga = Test-PhpExtensionCarga -PhpPath $PhpPath -Nombre $Nombre
+    $requerida = if ($carga.Cargada) { $null } else { Get-PhpExtensionRequerida -Texto $carga.Error -Nombre $Nombre }
+    $dep = $null
+    if ($requerida -and $Nivel -eq 0) {
+        # La otra se pone con el php.ini de antes (sin esta, que no carga: su
+        # prueba saldria con el aviso de esta) y despues esta, detras de ella.
+        [IO.File]::WriteAllText($ini, $iniAntes, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Log "$Nombre necesita $requerida cargada antes: se pone tambien."
+        $dep = Install-PhpExtension -PhpPath $PhpPath -Nombre $requerida -Nivel 1
+        if ($dep.Ok) {
+            $texto = Set-PhpExtensionDetras -Texto (Enable-PhpExtension -Texto ([IO.File]::ReadAllText($ini)) -Nombre $Nombre) -Nombre $Nombre -Detras $requerida
+            [IO.File]::WriteAllText($ini, $texto, (New-Object System.Text.UTF8Encoding($false)))
+            $carga = Test-PhpExtensionCarga -PhpPath $PhpPath -Nombre $Nombre
+            if ($carga.Cargada) { $res.Tambien = "$requerida$(if ($dep.Version) { " $($dep.Version)" })" }
+        }
+        else { $carga = [PSCustomObject]@{ Cargada = $false; Version = $null; Error = "necesita $requerida, y no se pudo poner: $($dep.Error)" } }
+    }
     if (-not $carga.Cargada) {
         # Todo como estaba: un php.ini con una extension que no carga hace que PHP
-        # avise en cada comando.
+        # avise en cada comando. Y la otra que se bajo para ella, tampoco se queda.
         [IO.File]::WriteAllText($ini, $iniAntes, (New-Object System.Text.UTF8Encoding($false)))
+        if ($dep -and $dep.Ok -and $dep.Accion -eq 'instalada') {
+            Remove-Item -LiteralPath (Join-Path $PhpPath "ext\php_$requerida.dll") -Force -ErrorAction SilentlyContinue
+            Set-PhpExtensionesKit -PhpPath $PhpPath -Nombre $requerida -Quitar
+        }
         if ($puesta) {
             if ($copia) { Move-Item -LiteralPath $copia -Destination $dll -Force }
             else { Remove-Item -LiteralPath $dll -Force -ErrorAction SilentlyContinue }
@@ -351,8 +426,14 @@ function Uninstall-PhpExtension {
     <#
         Quita la extension -Nombre del PHP de -PhpPath: la apaga en su php.ini y,
         si la puso el kit (esta en su marcador), borra su DLL. Una que viene con
-        PHP (pdo_pgsql, gd) solo se apaga: su DLL es de PHP. Devuelve Accion
-        ('quitada' | 'apagada' | 'no-estaba').
+        PHP (pdo_pgsql, gd) solo se apaga: su DLL es de PHP.
+
+        Una que otra necesita (psr, con Phalcon 4 activa) no se quita: sin ella
+        esa otra dejaria de cargar. Se ve apagandola y preguntando a PHP
+        ("php -m"); si alguna no cargaria, el php.ini vuelve a como estaba.
+
+        Devuelve Accion ('quitada' | 'apagada' | 'no-estaba' | 'la-necesitan')
+        y LaNecesitan.
     #>
     param([Parameter(Mandatory=$true)][string]$PhpPath, [Parameter(Mandatory=$true)][string]$Nombre)
     $ini = Join-Path $PhpPath 'php.ini'
@@ -360,13 +441,22 @@ function Uninstall-PhpExtension {
     if (Test-Path -LiteralPath $ini -PathType Leaf) {
         $antes = [IO.File]::ReadAllText($ini)
         $texto = Disable-PhpExtension -Texto $antes -Nombre $Nombre
-        if ($texto -ne $antes) { [IO.File]::WriteAllText($ini, $texto, (New-Object System.Text.UTF8Encoding($false))); $apagada = $true }
+        if ($texto -ne $antes) {
+            [IO.File]::WriteAllText($ini, $texto, (New-Object System.Text.UTF8Encoding($false)))
+            $m = Invoke-NativeCommand -FilePath (Join-Path $PhpPath 'php.exe') -Arguments @('-c', $ini, '-m') -Quiet
+            $quien = @(Get-PhpExtensionesQueLaNecesitan -Texto ([string]$m.Output) -Nombre $Nombre)
+            if ($quien.Count) {
+                [IO.File]::WriteAllText($ini, $antes, (New-Object System.Text.UTF8Encoding($false)))
+                return [PSCustomObject]@{ Accion = 'la-necesitan'; LaNecesitan = $quien }
+            }
+            $apagada = $true
+        }
     }
     $delKit = @(Get-PhpExtensionesKit -PhpPath $PhpPath | Where-Object { $_.Nombre -eq $Nombre }).Count -gt 0
     if ($delKit) {
         Remove-Item -LiteralPath (Join-Path $PhpPath "ext\php_$Nombre.dll") -Force -ErrorAction SilentlyContinue
         Set-PhpExtensionesKit -PhpPath $PhpPath -Nombre $Nombre -Quitar
-        return [PSCustomObject]@{ Accion = 'quitada' }
+        return [PSCustomObject]@{ Accion = 'quitada'; LaNecesitan = @() }
     }
-    return [PSCustomObject]@{ Accion = $(if ($apagada) { 'apagada' } else { 'no-estaba' }) }
+    return [PSCustomObject]@{ Accion = $(if ($apagada) { 'apagada' } else { 'no-estaba' }); LaNecesitan = @() }
 }
