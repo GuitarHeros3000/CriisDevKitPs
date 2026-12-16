@@ -30,7 +30,7 @@ function Get-JavaVersions {
 }
 
 Write-Host ""
-Write-KitTitulo "Java Development Environment"
+Write-KitTitulo "Consola de Java"
 Write-Host ""
 
 $versions = @(Get-JavaVersions | Sort-Object { [int]$_.Version } -Descending)

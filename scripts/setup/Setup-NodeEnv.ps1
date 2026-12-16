@@ -41,7 +41,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $NodeRoot = Get-RuntimeRoot node
 
-Write-KitTitulo -Registro "Node.js Environment Setup"
+Write-KitTitulo -Registro "Node.js, sin admin"
 Write-Log ""
 
 function Resolve-StandaloneNodeVersion {

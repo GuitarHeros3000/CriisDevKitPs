@@ -41,7 +41,7 @@ function Get-MavenVersions {
 }
 
 Write-Host ""
-Write-KitTitulo "Apache Maven Environment"
+Write-KitTitulo "Consola de Apache Maven"
 Write-Host ""
 
 $versions = @(Get-MavenVersions | Sort-Object { [version]$_.Linea } -Descending)

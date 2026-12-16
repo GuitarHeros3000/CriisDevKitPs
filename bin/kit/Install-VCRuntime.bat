@@ -1,9 +1,4 @@
 @echo off
-echo ============================================
-echo   Install-VCRuntime
-echo   Runtime de Visual C++ sin admin
-echo ============================================
-echo.
 powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\kit\Install-VCRuntime.ps1" %*
 
 rem El codigo de salida se guarda ANTES del pause. El de un .bat es el del

@@ -56,7 +56,7 @@ $AdoptiumApi = "https://api.adoptium.net/v3"
 # Respaldo para cuando la API no responde. Verificado el 2026-08-04.
 $JavaLtsFallback = @(8, 11, 17, 21, 25)
 
-Write-KitTitulo -Registro "Java (JDK) Environment Setup"
+Write-KitTitulo -Registro "Java (JDK), sin admin"
 Write-Log ""
 
 function Get-AdoptiumReleases {

@@ -286,4 +286,44 @@ Describe "La cabecera de los comandos (Write-KitTitulo)" {
             Select-String -Pattern '"={20,}"' | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
         $mal -join ', ' | Should Be ''
     }
+
+    # 14 .bat escribian su propia cabecera (echo ====) antes de la del script: salia
+    # dos veces, con dos textos distintos ("Que es una APK, sin instalarla" y "Que
+    # es una APK (sin instalarla)"). Todos con el mismo codigo: lanzar su .ps1 y
+    # guardar su codigo de salida antes de la pausa. Los comentarios pueden decir
+    # que significa ese codigo en cada uno, pero no los de otro comando.
+    It "ni ningun .bat de bin\: todos con el mismo codigo, y ninguno con el comentario de otro" {
+        $plantilla = @('@echo off', 'powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\{0}\{1}.ps1" %*',
+            'set "RC=%ERRORLEVEL%"', 'if not defined CRIISDEVKIT_NOPAUSE pause', 'exit /b %RC%') -join '|'
+        $bats = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'bin') -Filter *.bat -File -Recurse)
+        $bats.Count | Should BeGreaterThan 60
+        $mal = @(foreach ($b in $bats) {
+            $codigo = @(Get-Content -LiteralPath $b.FullName | Where-Object { $_.Trim() -and $_ -notmatch '^\s*rem\b' }) -join '|'
+            if ($codigo -cne ($plantilla -f $b.Directory.Name, $b.BaseName)) { "$($b.Name) (codigo)" }
+            foreach ($m in [regex]::Matches((Get-Content -LiteralPath $b.FullName -Raw), '(?m)^rem .*?\b([A-Z][a-z]+-[A-Z][A-Za-z]+) sale con')) {
+                if ($m.Groups[1].Value -ne $b.BaseName) { "$($b.Name) (habla de $($m.Groups[1].Value))" }
+            }
+        })
+        $mal -join ', ' | Should Be ''
+    }
+
+    # Sin la del .bat, la del script es la unica: Start-AndroidLog no tenia otra.
+    # Salvo los tres de PHP que pasan tal cual la salida de otro programa (artisan,
+    # composer run, el log en vivo), que nunca la han llevado.
+    It "todo comando de bin\ escribe la suya (salvo los tres que pasan la salida de otro programa)" {
+        $sin = @(foreach ($b in Get-ChildItem -LiteralPath (Join-Path $KitRoot 'bin') -Filter *.bat -File -Recurse) {
+            $ps1 = Join-Path $KitRoot "scripts\$($b.Directory.Name)\$($b.BaseName).ps1"
+            if (-not (Select-String -LiteralPath $ps1 -Pattern '\bWrite-KitTitulo\b' -Quiet)) { $b.BaseName }
+        })
+        (@($sin | Sort-Object) -join ', ') | Should Be 'Start-PhpConsole, Start-PhpLog, Start-PhpScript'
+    }
+
+    # Los Setup y los Start de los runtimes de siempre tenian el titulo en ingles
+    # ("Java (JDK) Environment Setup", "Gradle Environment"); los de despues, en
+    # espanol. "Setup-Project" es un nombre: ese si.
+    It "y ningun titulo en ingles" {
+        $mal = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts'), (Join-Path $KitRoot 'tools') -Filter *.ps1 -File -Recurse |
+            Select-String -Pattern 'Write-KitTitulo\b.*(?<!-)\b(Environment|Setup|Development)\b(?!-)' -CaseSensitive | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
+        $mal -join ', ' | Should Be ''
+    }
 }

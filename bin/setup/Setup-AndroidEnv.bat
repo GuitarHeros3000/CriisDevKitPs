@@ -1,9 +1,4 @@
 @echo off
-echo ============================================
-echo   Setup-AndroidEnv
-echo   Android: SDK y emulador
-echo ============================================
-echo.
 powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\setup\Setup-AndroidEnv.ps1" %*
 
 rem El codigo de salida se guarda ANTES del pause. El de un .bat es el del

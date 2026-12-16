@@ -54,7 +54,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $MavenRoot = Get-RuntimeRoot maven
 
-Write-KitTitulo -Registro "Apache Maven Setup"
+Write-KitTitulo -Registro "Apache Maven, sin admin"
 Write-Log ""
 
 function Get-InstalledMavenVersion {

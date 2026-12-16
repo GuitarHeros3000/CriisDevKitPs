@@ -1,9 +1,4 @@
 @echo off
-echo ============================================
-echo   Start-AndroidEmulator
-echo   Emulador de Android
-echo ============================================
-echo.
 powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\start\Start-AndroidEmulator.ps1" %*
 
 rem El codigo de salida se guarda ANTES del pause. El de un .bat es el del

@@ -1,9 +1,4 @@
 @echo off
-echo ============================================
-echo   Doctor-App
-echo   Por que no arranca un programa
-echo ============================================
-echo.
 powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\kit\Doctor-App.ps1" %*
 
 rem El codigo de salida se guarda ANTES del pause. El de un .bat es el del

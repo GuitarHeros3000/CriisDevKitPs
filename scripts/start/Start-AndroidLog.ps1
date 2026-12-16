@@ -77,6 +77,8 @@ $ProgressPreference = "SilentlyContinue"
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Android.ps1")
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Project.ps1")
 
+Write-KitTitulo -Registro $(if ($Crash) { "El ultimo crash de la app" } else { "Lo que escribe la app en el telefono" })
+
 if ($Nivel -and -not (Test-LogcatNivel -Nivel $Nivel)) {
     Write-Log "Nivel no valido: '$Nivel'. Usa uno de V D I W E F (por gravedad)." "ERROR"; exit 1
 }

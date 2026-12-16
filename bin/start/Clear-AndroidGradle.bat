@@ -1,9 +1,4 @@
 @echo off
-echo ============================================
-echo   Clear-AndroidGradle
-echo   Limpiar la cache de Gradle
-echo ============================================
-echo.
 powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\start\Clear-AndroidGradle.ps1" %*
 
 rem El codigo de salida se guarda ANTES del pause. El de un .bat es el del

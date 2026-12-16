@@ -405,7 +405,7 @@ if ($AngularVersion -lt 14 -or $AngularVersion -gt 40) {
     exit 1
 }
 
-Write-KitTitulo "Angular Dev Environment Setup", "Version: $(if ($AngularExacta) { $AngularExacta } else { $AngularVersion })" -Registro
+Write-KitTitulo "Angular CLI, sin admin", "Version: $(if ($AngularExacta) { $AngularExacta } else { $AngularVersion })" -Registro
 Write-Log ""
 Write-Log "Carpeta destino: $AngularRoot" "INFO"
 Write-Log ""

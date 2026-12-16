@@ -85,7 +85,7 @@ function Resolve-PythonBuild {
     return $build
 }
 
-Write-KitTitulo -Registro "Python Environment Setup"
+Write-KitTitulo -Registro "Python, sin admin"
 Write-Log ""
 
 $build = Resolve-PythonBuild -Requested $PythonVersion
