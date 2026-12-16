@@ -117,7 +117,8 @@ function Find-PeclBuild {
         para que lineas de PHP si la hay (VersionMasNueva, Lineas).
 
         -Maxima: sin -Version, ninguna mas nueva que esa (la de SQL Server con
-        solo el ODBC 13 llega hasta la 5.12).
+        solo el ODBC 13 llega hasta la 5.12; Phalcon para un codigo de Phalcon
+        4, hasta la 4.x). -Minima, ninguna mas vieja (Phalcon 5, desde la 5.0).
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Paquete,
@@ -125,6 +126,7 @@ function Find-PeclBuild {
         [Parameter(Mandatory=$true)][string]$Compilador,
         [string]$Version,
         [version]$Maxima,
+        [version]$Minima,
         [int]$Max = 15
     )
     $r = [ordered]@{ Version = $null; Archivo = $null; Url = $null; Error = $null; VersionMasNueva = $null; Lineas = @(); Vieja = $false }
@@ -133,7 +135,7 @@ function Find-PeclBuild {
     else {
         $xml = Get-WebText -Uri "$PeclRestBase$Paquete/allreleases.xml" -Quiet
         if (-not $xml) { $r.Error = 'sin-indice'; return [PSCustomObject]$r }
-        $todas = @(Get-PeclVersionesEstables -Xml $xml | Where-Object { -not $Maxima -or [version]$_ -le $Maxima })
+        $todas = @(Get-PeclVersionesEstables -Xml $xml | Where-Object { (-not $Maxima -or [version]$_ -le $Maxima) -and (-not $Minima -or [version]$_ -ge $Minima) })
         $versiones = @($todas | Select-Object -First $Max)
         if (-not $versiones.Count) { $r.Error = 'sin-versiones'; return [PSCustomObject]$r }
     }
@@ -168,8 +170,9 @@ function Find-PeclBuild {
             $medio = $j
             while ($j -le $hi -and -not @(& $buildsDe $resto[$j]).Count) { $j++ }
             if ($j -gt $hi) { $hi = $medio - 1; continue }
-            $minima = (@(& $buildsDe $resto[$j]) | ForEach-Object { [version]$_.Linea } | Measure-Object -Minimum).Minimum
-            if ($minima -le [version]$Linea) { $frontera = $j; $hi = $medio - 1 }
+            # (No $minima: en PowerShell es el parametro -Minima.)
+            $lineaMasVieja = (@(& $buildsDe $resto[$j]) | ForEach-Object { [version]$_.Linea } | Measure-Object -Minimum).Minimum
+            if ($lineaMasVieja -le [version]$Linea) { $frontera = $j; $hi = $medio - 1 }
             else { $lo = $j + 1 }
         }
         if ($frontera -ge 0) {
@@ -355,6 +358,9 @@ function Install-PhpExtension {
         en Tambien ("psr 1.2.0"). Un solo nivel (-Nivel, para la llamada de
         dentro): si esa a su vez necesitara otra, se dice y no se sigue.
 
+        -Minima y -Maxima acotan la version que se busca (Find-PeclBuild): la 83
+        las pone para Phalcon segun lo que pida el codigo del proyecto (4 o 5).
+
         Devuelve Ok, Accion ('activada' | 'instalada' | 'ya-estaba'), Version,
         Error, Aviso y Tambien.
     #>
@@ -362,6 +368,8 @@ function Install-PhpExtension {
         [Parameter(Mandatory=$true)][string]$PhpPath,
         [Parameter(Mandatory=$true)][string]$Nombre,
         [string]$Version,
+        [version]$Minima,
+        [version]$Maxima,
         [switch]$Force,
         [int]$Nivel = 0
     )
@@ -387,7 +395,9 @@ function Install-PhpExtension {
         if ($build.ThreadSafe -or $build.Arch -ne 'x86_64') { $res.Error = 'Solo se ponen extensiones en un PHP NTS de 64 bits, que es el que instala el kit.'; return [PSCustomObject]$res }
 
         Write-Log "Buscando $Nombre$(if ($Version) { " $Version" }) para PHP $($build.PhpLine) ($($build.Compiler), NTS x64)..."
-        $b = Find-PeclBuild -Paquete $Nombre -Linea $build.PhpLine -Compilador $build.Compiler -Version $Version -Maxima $(if ($plan) { $plan.Maxima })
+        # La mas baja de las dos maximas: la pedida y la del ODBC Driver (SQL Server).
+        $tope = @(@($Maxima, $(if ($plan) { $plan.Maxima })) | Where-Object { $_ } | Sort-Object)[0]
+        $b = Find-PeclBuild -Paquete $Nombre -Linea $build.PhpLine -Compilador $build.Compiler -Version $Version -Maxima $tope -Minima $Minima
         if ($b.Error) {
             $res.Error = switch ($b.Error) {
                 'sin-indice'    { "No se pudo leer que versiones hay de '$Nombre' en PECL: no existe ese paquete, o falla la red o el proxy." }
