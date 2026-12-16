@@ -2,10 +2,12 @@
 .SYNOPSIS
     Clear-AndroidGradle.ps1 - Limpia la cache de Gradle cuando una compilacion se queda rara.
 .DESCRIPTION
-    Para los daemon de Gradle en marcha (que bloquean los archivos) y borra lo
-    que se corrompe o se atasca: `%USERPROFILE%\.gradle\caches` y `...\daemon`,
-    y el `build\` y el `.gradle\` del proyecto. La siguiente compilacion vuelve
-    a resolver las dependencias (las baja otra vez, por el proxy si lo hay).
+    Para los daemon de Gradle en marcha (que bloquean los archivos; tambien los
+    de Android Studio, y lo dice antes de preguntar) y borra lo que se corrompe
+    o se atasca: `caches\` y `daemon\` de la carpeta de Gradle (la de
+    GRADLE_USER_HOME, o `%USERPROFILE%\.gradle` si no esta puesta), y el
+    `build\` y el `.gradle\` del proyecto. La siguiente compilacion vuelve a
+    resolver las dependencias (las baja otra vez, por el proxy si lo hay).
 
     NO borra las distribuciones de Gradle (`wrapper\dists`) salvo que se pida con
     -ConGradle: volver a bajar Gradle entero por el proxy de la empresa es lento.
@@ -49,6 +51,13 @@ Write-Host ""
 Write-Host "Se va a borrar:" -ForegroundColor Yellow
 foreach ($t in $targets) { Write-Host "  $t" }
 if (-not $ConGradle) { Write-Host "  (se conservan las distribuciones de Gradle: no hay que volver a bajarlo)" -ForegroundColor DarkGray }
+# Se cierran todos, tambien los de Android Studio: si esta compilando, se corta.
+$daemons = @(Get-GradleDaemons).Count
+if ($daemons) {
+    Write-Host ""
+    Write-Host "Y se cierran los daemon de Gradle en marcha ($daemons), tambien los de Android Studio:" -ForegroundColor Yellow
+    Write-Host "  si esta compilando algo, se corta (al volver a compilar arranca otro solo)." -ForegroundColor Yellow
+}
 Write-Host ""
 Write-Host "La siguiente compilacion volvera a resolver las dependencias (las baja otra vez)." -ForegroundColor DarkGray
 Write-Host ""

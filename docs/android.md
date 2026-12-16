@@ -72,10 +72,11 @@ usadas mas recientemente; borrar esa carpeta no rompe nada.
 La opcion **65** abre solo el telefono, sin compilar nada. La **61** y la **63**, mas
 abajo: depurar la app en VS Code, y ver lo que escribe. La **74** limpia la cache de
 Gradle (`Clear-AndroidGradle.bat`) cuando una compilacion se queda rara: para los
-daemon de Gradle y borra `~/.gradle/caches`, `~/.gradle/daemon` y el `build\` del
-proyecto; conserva las distribuciones de Gradle (no las vuelve a bajar) salvo
-`-ConGradle`. La siguiente compilacion tarda algo mas porque vuelve a resolver las
-dependencias.
+daemon de Gradle (tambien los de Android Studio, y lo dice antes de preguntar) y
+borra `caches\` y `daemon\` de la carpeta de Gradle -la de `GRADLE_USER_HOME` si la
+tienes, y si no `~/.gradle`- y el `build\` del proyecto; conserva las distribuciones
+de Gradle (no las vuelve a bajar) salvo `-ConGradle`. La siguiente compilacion tarda
+algo mas porque vuelve a resolver las dependencias.
 
 **Sin red si no cambiaste las dependencias.** Si desde la ultima compilacion con red
 que salio bien no cambio ningun `build.gradle`/`.kts` (de ningun modulo), ni el
@@ -100,11 +101,12 @@ rama y vuelvas. Y con los **modulos en paralelo** (`--parallel`), sin pasar del 
 2 procesos y 1,5 GB, asi que no gasta mas memoria. Comprobado con Gradle 5.1 y 9.9 de
 verdad: tras limpiar, la compilacion sale de la cache (`FROM-CACHE`) en vez de rehacerse.
 
-- La cache vive en `~/.gradle/caches/build-cache-1` y Gradle borra sola lo que lleva
-  7 dias sin usarse. La opcion 74 la vacia con lo demas.
-- Si el `gradle.properties` del proyecto (o el tuyo, en `~/.gradle`) ya dice algo de
-  `org.gradle.caching` u `org.gradle.parallel`, a `true` o a `false`, manda el: el kit no
-  pone la suya. Para apagar la cache en un proyecto que se lleve mal con ella:
+- La cache vive en `~/.gradle/caches/build-cache-1` (o en la carpeta de
+  `GRADLE_USER_HOME`) y Gradle borra sola lo que lleva 7 dias sin usarse. La opcion 74
+  la vacia con lo demas.
+- Si el `gradle.properties` del proyecto (o el tuyo, en `~/.gradle` o en
+  `GRADLE_USER_HOME`) ya dice algo de `org.gradle.caching` u `org.gradle.parallel`, a
+  `true` o a `false`, manda el: el kit no pone la suya. Para apagar la cache en un proyecto que se lleve mal con ella:
   `org.gradle.caching=false` en su `gradle.properties`.
 
 Desde una consola es lo mismo:

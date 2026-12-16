@@ -1895,6 +1895,51 @@ Describe "Limpiar la cache de Gradle" {
             }
             finally { $lock.Dispose() }
         }
+
+        # Con GRADLE_USER_HOME en otra carpeta, la 74 borraba %USERPROFILE%\.gradle
+        # (que Gradle no usaba) y dejaba la cache rota donde estaba. USERPROFILE
+        # tambien va a una temporal: si esto se rompe, la prueba no puede borrar
+        # el .gradle de verdad de quien la pasa.
+        It "por defecto, la cache de GRADLE_USER_HOME, y no la de %USERPROFILE%\.gradle" {
+            $suya = Join-Path $RaizTmp 'gh-env'
+            $perfil = Join-Path $RaizTmp 'perfil-falso'
+            foreach ($d in (Join-Path $suya 'caches'), (Join-Path $suya 'daemon'), (Join-Path $perfil '.gradle\caches'), (Join-Path $perfil '.gradle\daemon')) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+            $antes = @{ G = $env:GRADLE_USER_HOME; U = $env:USERPROFILE }
+            try {
+                $env:GRADLE_USER_HOME = $suya; $env:USERPROFILE = $perfil
+                (@(Get-AndroidGradleCacheTargets) -join '|') | Should Be "$(Join-Path $suya 'caches')|$(Join-Path $suya 'daemon')"
+                $r = Clear-AndroidGradleCache -NotasOffline (Join-Path $RaizTmp 'gh-env-notas.txt')
+                @($r.Borradas).Count | Should Be 2
+                Test-Path -LiteralPath (Join-Path $suya 'caches') | Should Be $false
+                Test-Path -LiteralPath (Join-Path $perfil '.gradle\caches') | Should Be $true
+            }
+            finally { $env:GRADLE_USER_HOME = $antes.G; $env:USERPROFILE = $antes.U }
+        }
+    }
+
+    Context "la carpeta de Gradle (Get-GradleUserHome)" {
+        It "la de GRADLE_USER_HOME si esta puesta; si no (o vacia), %USERPROFILE%\.gradle" {
+            $antes = $env:GRADLE_USER_HOME
+            try {
+                $env:GRADLE_USER_HOME = 'D:\gradle de la empresa'
+                Get-GradleUserHome | Should Be 'D:\gradle de la empresa'
+                foreach ($v in @($null, '   ')) {
+                    $env:GRADLE_USER_HOME = $v
+                    Get-GradleUserHome | Should Be (Join-Path $env:USERPROFILE '.gradle')
+                }
+            }
+            finally { $env:GRADLE_USER_HOME = $antes }
+        }
+
+        # Limpiar cierra todos los daemon, tambien los de Android Studio (si esta
+        # compilando, se corta): lo dice ANTES de pedir la confirmacion.
+        It "el comando avisa de los daemon que va a cerrar antes de preguntar" {
+            $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Clear-AndroidGradle.ps1') -Raw
+            $aviso = $t.IndexOf('Get-GradleDaemons')
+            $aviso | Should BeGreaterThan 0
+            $aviso | Should BeLessThan $t.IndexOf('Confirmas?')
+            $t | Should Match 'tambien los de Android Studio'
+        }
     }
 }
 
