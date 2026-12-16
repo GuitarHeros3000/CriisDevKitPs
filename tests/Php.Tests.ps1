@@ -285,6 +285,24 @@ Describe "PHP: actualizar al ultimo parche sin perder el php.ini (Setup-PhpEnv -
         [IO.File]::ReadAllText((Join-Path $nuevo 'ext\php_curl.dll')) | Should Be 'nuevo'
     }
 
+    # Una extension que puso el kit (95) es de la linea: la de la 8.3.20 vale en
+    # la 8.3.30. Sin llevarla, actualizar PHP dejaba el php.ini cargando una DLL
+    # que ya no estaba, y PHP avisaba en cada comando.
+    It "y las extensiones que puso el kit (las de su marcador, y el marcador); no las que trae PHP" {
+        $viejo = Join-Path $w 'copiar-ext\php-8.3'; $nuevo = Join-Path $w 'copiar-ext\php-8.3.nuevo'
+        PhpDeMentira $viejo 'viejo'; PhpDeMentira $nuevo 'nuevo'
+        [IO.File]::WriteAllText((Join-Path $viejo 'ext\php_phalcon.dll'), 'mi phalcon')
+        [IO.File]::WriteAllText((Join-Path $viejo 'ext\php_otra.dll'), 'no es del kit')
+        Set-PhpExtensionesKit -PhpPath $viejo -Nombre 'phalcon' -Version '5.24.1' -Archivo 'php_phalcon-5.24.1-8.3-nts-vs16-x64.zip' -Sha256 'abc'
+        $copiados = @(Copy-PhpLoTuyo -De $viejo -A $nuevo)
+        ($copiados -contains 'ext\php_phalcon.dll') | Should Be $true
+        ($copiados -contains $PhpExtensionesMarcador) | Should Be $true
+        ($copiados -contains 'ext\php_otra.dll') | Should Be $false
+        [IO.File]::ReadAllText((Join-Path $nuevo 'ext\php_phalcon.dll')) | Should Be 'mi phalcon'
+        (@(Get-PhpExtensionesKit -PhpPath $nuevo) | ForEach-Object { "$($_.Nombre) $($_.Version)" }) -join ',' | Should Be 'phalcon 5.24.1'
+        [IO.File]::ReadAllText((Join-Path $nuevo 'ext\php_curl.dll')) | Should Be 'nuevo'
+    }
+
     It "cambia el nuevo por el de antes, con el mismo nombre (las rutas del php.ini siguen valiendo)" {
         $viejo = Join-Path $w 'cambiar\php-8.4'; $nuevo = Join-Path $w 'cambiar\php-8.4.nuevo'
         PhpDeMentira $viejo 'viejo'; PhpDeMentira $nuevo 'nuevo'
@@ -2963,7 +2981,9 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
     }
 
     It "las 12 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
-        $preguntan = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Argumentos -is [scriptblock] })
+        # La 80 (que version de PHP) y la 95 (que extension) preguntan, pero instalan en
+        # PHP: no trabajan sobre un proyecto.
+        $preguntan = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Argumentos -is [scriptblock] -and $_.Num -notin @(80, 95) })
         $preguntan.Count | Should Be 12
         foreach ($o in $preguntan) {
             $b = "$($o.Argumentos)"
@@ -3250,6 +3270,234 @@ Describe "Llevar PHP y MariaDB a otra maquina (43 y 44)" {
 
     It "Setup-MariaDB prepara los datos con la misma funcion que Import-Env" {
         (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Setup-MariaDB.ps1') -Raw) | Should Match 'Initialize-MariaDbDatos -Bin \$bin -Version \$zip\.Version'
+    }
+}
+
+Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen apagadas (95)" {
+
+    . (Join-Path $PSScriptRoot 'Helpers.ps1')
+    $w = Join-Path $RaizTmp ('ext-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+
+    # Un PHP del kit de mentira: su php.ini, su ext\ con una que viene con PHP
+    # (pdo_pgsql, apagada) y el marcador de origen de una build NTS x64 de la 8.3.
+    function PhpDeMentira { param([string]$Nombre, [string]$Origen = 'windows.php.net php-8.3.37-nts-Win32-vs16-x64.zip')
+        $p = Join-Path $w $Nombre
+        New-Item -ItemType Directory -Path (Join-Path $p 'ext') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'php.exe'), 'x')
+        [IO.File]::WriteAllText((Join-Path $p 'php.ini'), "[PHP]`r`n;extension=pdo_pgsql`r`n;extension=gd`r`n")
+        [IO.File]::WriteAllText((Join-Path $p 'ext\php_pdo_pgsql.dll'), 'de PHP')
+        [IO.File]::WriteAllText((Join-Path $p '.criisdevkit-origen'), $Origen)
+        return $p
+    }
+    # Una DLL de 64 bits con el recurso de version de las de downloads.php.net
+    # (producto PHP, la version de PHP para la que esta hecha).
+    function DllDePhp { param([string]$Ruta, [string]$ParaPhp)
+        $clase = 'ExtDePrueba' + [Guid]::NewGuid().ToString('N')
+        $cp = New-Object System.CodeDom.Compiler.CompilerParameters
+        $cp.OutputAssembly = $Ruta; $cp.GenerateExecutable = $false; $cp.GenerateInMemory = $false; $cp.CompilerOptions = '/platform:x64'
+        Add-Type -CompilerParameters $cp -TypeDefinition ("[assembly: System.Reflection.AssemblyProduct(`"PHP`")]`r`n[assembly: System.Reflection.AssemblyFileVersion(`"$ParaPhp.0`")]`r`npublic static class $clase { public static int Uno() { return 1; } }")
+    }
+
+    It "el nombre: minusculas, numeros y _ (lo que admiten PECL y el php.ini)" {
+        (@('phalcon', 'pdo_pgsql', 'apcu') | ForEach-Object { Test-PhpExtensionNombre -Nombre $_ }) -join ',' | Should Be 'True,True,True'
+        (@('Phalcon', 'php-cs', '', '1abc', 'a b', 'pdo;rm') | ForEach-Object { Test-PhpExtensionNombre -Nombre $_ }) -join ',' | Should Be 'False,False,False,False,False,False'
+    }
+
+    It "de PECL, solo las versiones estables, de la mas nueva a la mas vieja" {
+        # Una beta tambien puede tener un numero normal (5.30.0): cuenta lo que dice <s>.
+        $xml = '<a><p>phalcon</p><r><v>5.9.3</v><s>stable</s></r><r><v>6.0.0alpha1</v><s>alpha</s></r><r><v>5.30.0</v><s>beta</s></r><r><v>5.24.1</v><s>stable</s></r><r><v>5.25.0RC1</v><s>beta</s></r><r><v>5.20.3</v><s>stable</s></r></a>'
+        (Get-PeclVersionesEstables -Xml $xml) -join ',' | Should Be '5.24.1,5.20.3,5.9.3'
+        @(Get-PeclVersionesEstables -Xml '').Count | Should Be 0
+    }
+
+    It "de su carpeta en downloads.php.net, solo las builds NTS de 64 bits" {
+        $html = 'href="php_phalcon-5.24.1-8.3-nts-vs16-x64.zip" href="php_phalcon-5.24.1-8.3-ts-vs16-x64.zip" href="php_phalcon-5.24.1-8.3-nts-vs16-x86.zip" href="php_phalcon-5.24.1-8.4-nts-vs17-x64.zip" php_phalcon-5.24.1-8.4-nts-vs17-x64.zip'
+        (@(Get-PeclBuildsWindows -Html $html -Paquete 'phalcon' -Version '5.24.1') | ForEach-Object { "$($_.Linea)/$($_.Compilador)" }) -join ',' | Should Be '8.3/vs16,8.4/vs17'
+    }
+
+    Context "elegir la build (Find-PeclBuild)" {
+        $script:Xml = '<a><r><v>5.24.1</v><s>stable</s></r><r><v>5.20.3</v><s>stable</s></r><r><v>5.9.3</v><s>stable</s></r></a>'
+        $script:Listados = @{
+            '5.24.1' = 'php_phalcon-5.24.1-8.1-nts-vs16-x64.zip php_phalcon-5.24.1-8.3-nts-vs16-x64.zip php_phalcon-5.24.1-8.4-nts-vs17-x64.zip php_phalcon-5.24.1-8.6-nts-vs18-x64.zip'
+            '5.9.3'  = 'php_phalcon-5.9.3-8.0-nts-vs16-x64.zip php_phalcon-5.9.3-8.3-nts-vs16-x64.zip'
+        }
+        $script:Pedidas = @()
+        Mock Get-WebText {
+            $script:Pedidas += $Uri
+            if ($Uri -like '*allreleases.xml') { return $script:Xml }
+            $v = [regex]::Match($Uri, '/phalcon/([^/]+)/$').Groups[1].Value
+            return $script:Listados[$v]
+        }
+
+        It "la estable mas nueva que tenga build para esa linea y ese compilador, con su URL" {
+            $b = Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16'
+            "$($b.Version)|$($b.Url)" | Should Be "5.24.1|$($PeclWindowsBase)phalcon/5.24.1/php_phalcon-5.24.1-8.3-nts-vs16-x64.zip"
+        }
+        # Una version sin builds para Windows (la 5.20.3 aqui) se salta; una linea
+        # vieja solo la tienen versiones viejas.
+        It "una linea vieja (8.0): la version de antes que la tenga, saltando las que no tienen builds" {
+            $b = Find-PeclBuild -Paquete 'phalcon' -Linea '8.0' -Compilador 'vs16'
+            "$($b.Version)|$($b.VersionMasNueva)|$($b.Error)" | Should Be '5.9.3|5.24.1|'
+        }
+        It "con otro compilador, o sin build para esa linea: dice para cuales si la hay" {
+            $b = Find-PeclBuild -Paquete 'phalcon' -Linea '8.4' -Compilador 'vs16'
+            "$($b.Error)|$($b.VersionMasNueva)|$($b.Lineas -join ' ')" | Should Be 'sin-build|5.24.1|8.1 8.3 8.4 8.6'
+            (Find-PeclBuild -Paquete 'phalcon' -Linea '7.4' -Compilador 'vc15').Error | Should Be 'sin-build'
+        }
+        It "con -Version, solo esa, sin mirar el indice" {
+            $script:Pedidas = @()
+            (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Version '5.9.3').Archivo | Should Be 'php_phalcon-5.9.3-8.3-nts-vs16-x64.zip'
+            @($script:Pedidas | Where-Object { $_ -like '*allreleases.xml' }).Count | Should Be 0
+            (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Version '9.9.9').Error | Should Be 'sin-windows'
+        }
+        It "sin indice (no existe el paquete, o la red), o sin ninguna estable" {
+            $script:Xml = $null
+            (Find-PeclBuild -Paquete 'nada' -Linea '8.3' -Compilador 'vs16').Error | Should Be 'sin-indice'
+            $script:Xml = '<a><r><v>1.0.0beta1</v><s>beta</s></r></a>'
+            (Find-PeclBuild -Paquete 'nada' -Linea '8.3' -Compilador 'vs16').Error | Should Be 'sin-versiones'
+        }
+    }
+
+    It "lo que dice php --ri: cargada y su version, o el aviso de PHP al arrancar" {
+        $r = ConvertFrom-PhpRiSalida -Nombre 'phalcon' -Salida "`r`nphalcon`r`n`r`nPhalcon is a full stack PHP framework`r`nphalcon => enabled`r`nVersion => 5.24.1`r`n"
+        "$($r.Cargada)|$($r.Version)|$($r.Error)" | Should Be 'True|5.24.1|'
+        # pdo_pgsql no tiene una linea "Version =>" suya (la de libpq no cuenta).
+        $r = ConvertFrom-PhpRiSalida -Nombre 'pdo_pgsql' -Salida "pdo_pgsql`r`n`r`nPDO Driver for PostgreSQL => enabled`r`nPostgreSQL(libpq) Version => 16.3`r`n"
+        "$($r.Cargada)|$($r.Version)" | Should Be 'True|'
+        (ConvertFrom-PhpRiSalida -Nombre 'phalcon' -Salida "Extension 'phalcon' not present.`r`n").Error | Should Be "Extension 'phalcon' not present."
+        $r = ConvertFrom-PhpRiSalida -Nombre 'phalcon' -Salida "PHP Warning:  PHP Startup: Unable to load dynamic library 'phalcon' (tried: C:\php\ext\phalcon) in Unknown on line 0`r`n`r`nExtension 'phalcon' not present.`r`n"
+        "$($r.Cargada)|$($r.Error)" | Should Match "^False\|PHP Warning:  PHP Startup: Unable to load dynamic library 'phalcon'"
+    }
+
+    It "la DLL del zip: que este, que venga sola, de 64 bits y hecha para esa linea de PHP" {
+        $z = Join-Path $w 'zip-bien'; New-Item -ItemType Directory -Path $z -Force | Out-Null
+        [void](New-PeDePrueba -Ruta (Join-Path $z 'php_phalcon.dll') -Arch x64)
+        (Get-PhpExtensionDeZip -Carpeta $z -Nombre 'phalcon' -Linea '8.3').Dll | Should Be (Join-Path $z 'php_phalcon.dll')
+        (Get-PhpExtensionDeZip -Carpeta $z -Nombre 'redis' -Linea '8.3').Error | Should Be 'el zip no trae php_redis.dll'
+        $z32 = Join-Path $w 'zip-32'; New-Item -ItemType Directory -Path $z32 -Force | Out-Null
+        [void](New-PeDePrueba -Ruta (Join-Path $z32 'php_phalcon.dll') -Arch x86)
+        (Get-PhpExtensionDeZip -Carpeta $z32 -Nombre 'phalcon' -Linea '8.3').Error | Should Be 'php_phalcon.dll no es una DLL de 64 bits'
+        $zo = Join-Path $w 'zip-otras'; New-Item -ItemType Directory -Path $zo -Force | Out-Null
+        [void](New-PeDePrueba -Ruta (Join-Path $zo 'php_imagick.dll') -Arch x64); [void](New-PeDePrueba -Ruta (Join-Path $zo 'CORE_RL_x.dll') -Arch x64)
+        (Get-PhpExtensionDeZip -Carpeta $zo -Nombre 'imagick' -Linea '8.3').Error | Should Match 'trae otras DLL que necesita \(CORE_RL_x\.dll\)'
+        # Hecha para otra linea de PHP (su recurso de version dice cual).
+        $zv = Join-Path $w 'zip-version'; New-Item -ItemType Directory -Path $zv -Force | Out-Null
+        DllDePhp -Ruta (Join-Path $zv 'php_phalcon.dll') -ParaPhp '8.2.1'
+        (Get-PhpExtensionDeZip -Carpeta $zv -Nombre 'phalcon' -Linea '8.3').Error | Should Be 'php_phalcon.dll esta hecha para PHP 8.2.1.0, no para la 8.3'
+        (Get-PhpExtensionDeZip -Carpeta $zv -Nombre 'phalcon' -Linea '8.2').Error | Should BeNullOrEmpty
+    }
+
+    It "apagar en el php.ini: las dos formas de escribirla, y ninguna otra" {
+        $t = "extension=phalcon`r`nextension=php_phalcon.dll`r`nextension=phalcon_otra`r`n;extension=gd`r`n"
+        Disable-PhpExtension -Texto $t -Nombre 'phalcon' | Should Be ";extension=phalcon`r`n;extension=php_phalcon.dll`r`nextension=phalcon_otra`r`n;extension=gd`r`n"
+        Disable-PhpExtension -Texto ";extension=phalcon`r`n" -Nombre 'phalcon' | Should Be ";extension=phalcon`r`n"
+    }
+
+    Context "ponerla y quitarla (Install-PhpExtension, Uninstall-PhpExtension)" {
+        Mock Write-Log { }
+        $script:Busqueda = [PSCustomObject]@{ Version = '5.24.1'; Archivo = 'php_phalcon-5.24.1-8.3-nts-vs16-x64.zip'; Url = 'https://downloads.php.net/x.zip'; Error = $null; VersionMasNueva = '5.24.1'; Lineas = @('8.1', '8.3') }
+        $script:ZipArch = 'x64'
+        $script:Carga = [PSCustomObject]@{ Cargada = $true; Version = '5.24.1'; Error = $null }
+        $script:Bajadas = 0
+        Mock Find-PeclBuild { $script:Busqueda }
+        # El "zip de downloads.php.net": una carpeta con la DLL, comprimida.
+        Mock Invoke-Download {
+            $script:Bajadas++
+            $d = Join-Path $w ('zip-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+            New-Item -ItemType Directory -Path $d -Force | Out-Null
+            [void](New-PeDePrueba -Ruta (Join-Path $d 'php_phalcon.dll') -Arch $script:ZipArch)
+            [IO.File]::WriteAllText((Join-Path $d 'LICENSE.txt'), 'x')
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [IO.Compression.ZipFile]::CreateFromDirectory($d, $OutFile)
+            return $true
+        }
+        Mock Test-PhpExtensionCarga { $script:Carga }
+
+        It "una que ya viene con PHP (pdo_pgsql): solo la activa, sin bajar nada; la segunda vez, ya estaba" {
+            $p = PhpDeMentira 'trae'; $script:Bajadas = 0
+            $r = Install-PhpExtension -PhpPath $p -Nombre 'pdo_pgsql'
+            "$($r.Ok)|$($r.Accion)" | Should Be 'True|activada'
+            [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Match '(?m)^extension=pdo_pgsql\r?$'
+            (Install-PhpExtension -PhpPath $p -Nombre 'pdo_pgsql').Accion | Should Be 'ya-estaba'
+            $script:Bajadas | Should Be 0
+            Test-Path -LiteralPath (Join-Path $p $PhpExtensionesMarcador) | Should Be $false
+        }
+
+        It "una que no viene con PHP: la baja, la deja en ext\, la activa y la apunta con su SHA-256" {
+            $p = PhpDeMentira 'baja'
+            $r = Install-PhpExtension -PhpPath $p -Nombre 'phalcon'
+            "$($r.Ok)|$($r.Accion)|$($r.Version)" | Should Be 'True|instalada|5.24.1'
+            Test-Path -LiteralPath (Join-Path $p 'ext\php_phalcon.dll') | Should Be $true
+            [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Match '(?m)^extension=phalcon\r?$'
+            $k = @(Get-PhpExtensionesKit -PhpPath $p)[0]
+            "$($k.Nombre)|$($k.Version)|$($k.Archivo)" | Should Be 'phalcon|5.24.1|php_phalcon-5.24.1-8.3-nts-vs16-x64.zip'
+            $k.Sha256 | Should Be (Get-FileSha256 -FilePath (Join-Path $p 'ext\php_phalcon.dll'))
+        }
+
+        It "si PHP no la carga, el php.ini y ext\ quedan como estaban, y dice por que" {
+            $p = PhpDeMentira 'no-carga'; $ini = [IO.File]::ReadAllText((Join-Path $p 'php.ini'))
+            $script:Carga = [PSCustomObject]@{ Cargada = $false; Version = $null; Error = "PHP Warning:  PHP Startup: Unable to load dynamic library 'phalcon'" }
+            try {
+                $r = Install-PhpExtension -PhpPath $p -Nombre 'phalcon'
+                "$($r.Ok)|$($r.Error)" | Should Match "^False\|PHP no carga phalcon \(PHP Warning:.*\)\. Se deja como estaba\.$"
+                [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Be $ini
+                Test-Path -LiteralPath (Join-Path $p 'ext\php_phalcon.dll') | Should Be $false
+                Test-Path -LiteralPath (Join-Path $p $PhpExtensionesMarcador) | Should Be $false
+            }
+            finally { $script:Carga = [PSCustomObject]@{ Cargada = $true; Version = '5.24.1'; Error = $null } }
+        }
+
+        It "y si ya habia una (-Force), vuelve la de antes" {
+            $p = PhpDeMentira 'no-carga-antes'
+            [IO.File]::WriteAllText((Join-Path $p 'ext\php_phalcon.dll'), 'la de antes')
+            $script:Carga = [PSCustomObject]@{ Cargada = $false; Version = $null; Error = 'no' }
+            try {
+                (Install-PhpExtension -PhpPath $p -Nombre 'phalcon' -Force).Ok | Should Be $false
+                [IO.File]::ReadAllText((Join-Path $p 'ext\php_phalcon.dll')) | Should Be 'la de antes'
+                Test-Path -LiteralPath (Join-Path $p 'ext\php_phalcon.dll.anterior') | Should Be $false
+            }
+            finally { $script:Carga = [PSCustomObject]@{ Cargada = $true; Version = '5.24.1'; Error = $null } }
+        }
+
+        It "una DLL que no vale (de 32 bits) no se pone" {
+            $p = PhpDeMentira 'x86'; $script:ZipArch = 'x86'
+            try {
+                (Install-PhpExtension -PhpPath $p -Nombre 'phalcon').Error | Should Match 'no es una DLL de 64 bits'
+                Test-Path -LiteralPath (Join-Path $p 'ext\php_phalcon.dll') | Should Be $false
+                [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Not Match 'extension=phalcon'
+            }
+            finally { $script:ZipArch = 'x64' }
+        }
+
+        It "sin build para su PHP: para que lineas si la hay, y que instalar" {
+            $p = PhpDeMentira 'sin-build'
+            $script:Busqueda = [PSCustomObject]@{ Version = $null; Archivo = $null; Url = $null; Error = 'sin-build'; VersionMasNueva = '5.24.1'; Lineas = @('8.1', '8.4') }
+            try {
+                (Install-PhpExtension -PhpPath $p -Nombre 'phalcon').Error | Should Be 'No hay phalcon para PHP 8.3 (vs16, NTS x64). La 5.24.1 la hay para PHP 8.1, 8.4: instala una de esas con  .\bin\setup\Setup-PhpEnv.bat -PhpVersion <x.y>'
+            }
+            finally { $script:Busqueda = [PSCustomObject]@{ Version = '5.24.1'; Archivo = 'php_phalcon-5.24.1-8.3-nts-vs16-x64.zip'; Url = 'https://downloads.php.net/x.zip'; Error = $null; VersionMasNueva = '5.24.1'; Lineas = @('8.1', '8.3') } }
+        }
+
+        It "lo que no se pone por aqui: Xdebug (85), opcache, un nombre que no vale y un PHP con hilos (TS)" {
+            $p = PhpDeMentira 'no'
+            (Install-PhpExtension -PhpPath $p -Nombre 'xdebug').Error | Should Match '85'
+            (Install-PhpExtension -PhpPath $p -Nombre 'opcache').Error | Should Match 'zend_extension'
+            (Install-PhpExtension -PhpPath $p -Nombre 'php-cs').Error | Should Match 'no es un nombre de extension'
+            $ts = PhpDeMentira 'ts' 'windows.php.net php-8.3.37-Win32-vs16-x64.zip'
+            (Install-PhpExtension -PhpPath $ts -Nombre 'phalcon').Error | Should Match 'NTS de 64 bits'
+        }
+
+        It "quitarla: la del kit, fuera su DLL y del marcador; la de PHP, solo se apaga; la que no estaba, nada" {
+            $p = PhpDeMentira 'quitar'
+            [void](Install-PhpExtension -PhpPath $p -Nombre 'phalcon'); [void](Install-PhpExtension -PhpPath $p -Nombre 'pdo_pgsql')
+            (Uninstall-PhpExtension -PhpPath $p -Nombre 'phalcon').Accion | Should Be 'quitada'
+            Test-Path -LiteralPath (Join-Path $p 'ext\php_phalcon.dll') | Should Be $false
+            @(Get-PhpExtensionesKit -PhpPath $p).Count | Should Be 0
+            (Uninstall-PhpExtension -PhpPath $p -Nombre 'pdo_pgsql').Accion | Should Be 'apagada'
+            Test-Path -LiteralPath (Join-Path $p 'ext\php_pdo_pgsql.dll') | Should Be $true
+            [IO.File]::ReadAllText((Join-Path $p 'php.ini')) | Should Not Match '(?m)^extension='
+            (Uninstall-PhpExtension -PhpPath $p -Nombre 'gd').Accion | Should Be 'no-estaba'
+        }
     }
 }
 # Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se

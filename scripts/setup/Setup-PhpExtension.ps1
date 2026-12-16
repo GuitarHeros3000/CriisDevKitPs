@@ -1,0 +1,118 @@
+<#
+.SYNOPSIS
+    Setup-PhpExtension.ps1 - Pone en un PHP del kit una extension que no viene con el (Phalcon, redis...), o activa una que viene apagada.
+.DESCRIPTION
+    Una extension que no viene con PHP (phalcon, redis, apcu...) la compila
+    para Windows el propio equipo de PHP, una por linea de PHP y por
+    compilador. Esto busca la que encaja con TU PHP (su linea, su compilador,
+    NTS y 64 bits): por defecto la version estable mas nueva que la tenga; con
+    -Version, esa. La baja de downloads.php.net, la deja en ext\ y la activa en
+    su php.ini.
+
+    Ese servidor no publica el SHA-256 de lo que sirve, asi que se comprueba lo
+    que se puede: que el zip esta entero, que la DLL es de 64 bits y esta hecha
+    para esa linea de PHP, y que PHP la carga. Si no la carga, todo vuelve a
+    como estaba. Lo que se baja se apunta (version y SHA-256) junto a ese PHP,
+    y se conserva al actualizarlo.
+
+    Una que ya viene con PHP pero apagada (pdo_pgsql, gd...) solo se activa.
+
+    Cada extension es de una linea de PHP: con varias instaladas, va a la mas
+    reciente salvo que digas otra con -PhpVersion.
+.PARAMETER Nombre
+    La extension, como la llama PECL y el php.ini: phalcon, redis, pdo_pgsql...
+.PARAMETER Version
+    La version de la extension (p. ej. 5.9.3). Por defecto, la estable mas
+    nueva que haya para tu PHP.
+.PARAMETER PhpVersion
+    En que PHP del kit (su linea, p. ej. 8.3). Por defecto, el mas reciente.
+.PARAMETER Quitar
+    La apaga en el php.ini; si la puso el kit, borra tambien su DLL.
+.PARAMETER Force
+    Vuelve a bajarla aunque su DLL ya este.
+.PARAMETER Lista
+    Las extensiones que puso el kit en cada PHP, con su version.
+.EXAMPLE
+    .\Setup-PhpExtension.ps1 phalcon
+.EXAMPLE
+    .\Setup-PhpExtension.ps1 -Nombre phalcon -Version 5.9.3 -PhpVersion 8.3
+.EXAMPLE
+    .\Setup-PhpExtension.ps1 pdo_pgsql
+.EXAMPLE
+    .\Setup-PhpExtension.ps1 -Lista
+#>
+#Requires -Version 5.1
+
+param(
+    [Parameter(Position = 0)][string]$Nombre,
+
+    [string]$Version,
+
+    [string]$PhpVersion,
+
+    [switch]$Quitar,
+
+    [switch]$Force,
+
+    [switch]$Lista
+)
+
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Php.ps1")
+
+Write-KitTitulo -Registro "Extensiones de PHP"
+
+if ($Lista) {
+    $phps = @(Get-InstalledPhp | Sort-Object { [version]($_.Name -replace '^php-', '') } -Descending)
+    if ($PhpVersion) { $phps = @($phps | Where-Object { $_.Name -eq "php-$($PhpVersion.Trim())" }) }
+    if (-not $phps.Count) { Write-Log "No hay PHP$(if ($PhpVersion) { " $PhpVersion" }) instalado." "WARN"; exit 0 }
+    foreach ($p in $phps) {
+        $ext = @(Get-PhpExtensionesKit -PhpPath $p.FullName)
+        $v = Get-PhpFullVersion -Php $p
+        if ($ext.Count) { Write-Log ("PHP {0}: {1}" -f $v, (($ext | ForEach-Object { "$($_.Nombre) $($_.Version)" }) -join ', ')) "SUCCESS" }
+        else { Write-Log "PHP $($v): ninguna puesta por el kit" }
+    }
+    exit 0
+}
+
+if ([string]::IsNullOrWhiteSpace($Nombre)) {
+    Write-Log "Di que extension:  .\bin\setup\Setup-PhpExtension.bat phalcon   (o -Lista, para ver las que puso el kit)" "ERROR"
+    exit 1
+}
+$Nombre = $Nombre.Trim().ToLowerInvariant()
+
+$sel = Select-KitPhp -Version $PhpVersion
+if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
+$php = $sel.Php
+$linea = $php.Name -replace '^php-', ''
+Write-Log "PHP $($sel.Version) ($($php.FullName))"
+if (@($sel.Todos).Count -gt 1 -and -not $PhpVersion) {
+    Write-Log "  Es el mas reciente de los $(@($sel.Todos).Count) instalados; para otro:  -PhpVersion <x.y>"
+}
+
+if ($Quitar) {
+    $q = Uninstall-PhpExtension -PhpPath $php.FullName -Nombre $Nombre
+    switch ($q.Accion) {
+        'quitada' { Write-Log "$Nombre quitada de PHP $($sel.Version): apagada en su php.ini y su DLL borrada." "SUCCESS" }
+        'apagada' { Write-Log "$Nombre apagada en el php.ini de PHP $($sel.Version) (viene con PHP: su DLL se queda)." "SUCCESS" }
+        default   { Write-Log "$Nombre no estaba activa en PHP $($sel.Version): nada que quitar." "SUCCESS" }
+    }
+    exit 0
+}
+
+$r = Install-PhpExtension -PhpPath $php.FullName -Nombre $Nombre -Version $Version -Force:$Force
+if (-not $r.Ok) { Write-Log $r.Error "ERROR"; exit 1 }
+$v = if ($r.Version) { " $($r.Version)" } else { '' }
+switch ($r.Accion) {
+    'instalada' {
+        Write-Log "$Nombre$v instalada y activa en PHP $($sel.Version)." "SUCCESS"
+        Write-Log "  downloads.php.net no publica su SHA-256: se comprobo que el zip esta entero, que la DLL es de 64 bits para PHP $linea y que PHP la carga."
+    }
+    'activada' { Write-Log "$Nombre$v activada en el php.ini de PHP $($sel.Version) (su DLL ya estaba)." "SUCCESS" }
+    default    { Write-Log "$Nombre$v ya estaba activa en PHP $($sel.Version)." "SUCCESS" }
+}
+Write-Log "  Es de la linea $linea de PHP: para otra, repitelo con  -PhpVersion <x.y>"
+exit 0

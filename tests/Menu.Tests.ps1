@@ -146,7 +146,7 @@ Describe "Menu: las pantallas" {
         $t | Should Match 'Instalado: python 3\.12'
         $t | Should Match '(?m)^     0  Empezar en un equipo nuevo$'
         $t | Should Match '(?m)^     a  Android +la app.* 60-77$'
-        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-94$'
+        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-95$'
         $t | Should Match '(?m)^     i  Instalar +Python, Java, Node y 6 mas +1-9$'
         $t | Should Not Match 'Compilar y probar una app'
         # Cabe en una consola: eran 80 lineas.
@@ -566,8 +566,18 @@ public static class EcoMenu { public static void Main(string[] a) {
         # La lista de apps del telefono ('l' en la 69, 76 y 77): sin telefono de verdad.
         Mock Select-AppDelTelefono { 'com.elegida.app' }
 
-        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid, [string]$UltimoWifi, [string[]]$Avds = @(), [string]$UltimaVariante)
+        function Opcion { param([int]$Num, [string[]]$Contesta = @(), [hashtable]$Estado = @{}, [string]$UltimoAndroid, [string]$UltimoWifi, [string[]]$Avds = @(), [string]$UltimaVariante, [AllowEmptyCollection()][string[]]$Php)
             $script:Respuestas = @($Contesta); $script:Avisos = @(); $script:BatPedido = $null; $script:Linea = $null
+            # Los PHP instalados (sus lineas), de mentira, en una carpeta de trabajo
+            # aparte: los que haya en el equipo de quien pasa las pruebas no cuentan.
+            # Las librerias que carga la opcion leen $WorkspaceRoot al cargarse.
+            if ($PSBoundParameters.ContainsKey('Php')) {
+                $WorkspaceRoot = Join-Path $RaizTmp ('ws-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+                foreach ($l in $Php) {
+                    New-Item -ItemType Directory -Path (Join-Path $WorkspaceRoot "Php\php-$l") -Force | Out-Null
+                    [IO.File]::WriteAllText((Join-Path $WorkspaceRoot "Php\php-$l\php.exe"), 'x')
+                }
+            }
             Remove-Item -LiteralPath $ecoArch -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $lad -Recurse -Force -ErrorAction SilentlyContinue
             # Telefonos virtuales de mentira: su .ini, que es lo que lee Get-AndroidAvds.
@@ -719,7 +729,9 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 77; R = @('com.empresa.app', '10', 's'); E = '-Paquete|com.empresa.app|-Veces|10|-Fluidez' }
             @{ N = 77; R = @('com.empresa.app', '50'); E = 'CANCELA'; Aviso = 'Entre 1 y 20 veces' }
             @{ N = 77; R = @('LISTA', '', '');  E = '-Paquete|com.elegida.app' }
-            @{ N = 80 }
+            @{ N = 80; R = @('') }
+            @{ N = 80; R = @('8.3');            E = '-PhpVersion|8.3' }
+            @{ N = 80; R = @('ocho');           E = 'CANCELA'; Aviso = "'ocho' no es una linea de PHP" }
             @{ N = 81 }
             # Las de proyecto PHP, sin uno de la ultima vez: la carpeta hay que darla
             # (Intro no ejecuta nada). Con la de la ultima vez, en Php.Tests.
@@ -764,6 +776,17 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 94; R = @('I', '"C:\d d\v.sql"', 'C:\p'); E = '-Importar|C:\d d\v.sql|-Path|C:\p' }
             @{ N = 94; R = @('i', '');          E = 'CANCELA' }
             @{ N = 94; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, b, c, e, i o p" }
+            # Con un PHP no pregunta en cual; con varios, Intro es el mas reciente.
+            @{ N = 95; R = @('phalcon', '');    Php = @('8.3');        E = '-Nombre|phalcon' }
+            @{ N = 95; R = @('Phalcon', '5.9.3', ''); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Version|5.9.3|-PhpVersion|8.4' }
+            @{ N = 95; R = @('pdo_pgsql', '', '8.3'); Php = @('8.4', '8.3'); E = '-Nombre|pdo_pgsql|-PhpVersion|8.3' }
+            @{ N = 95; R = @('q phalcon', '8.3'); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Quitar|-PhpVersion|8.3' }
+            @{ N = 95; R = @('l');              Php = @('8.3');        E = '-Lista' }
+            @{ N = 95; R = @('') ;              Php = @('8.3');        E = 'CANCELA' }
+            @{ N = 95; R = @('php-cs');         Php = @('8.3');        E = 'CANCELA'; Aviso = "'php-cs' no es un nombre de extension" }
+            @{ N = 95; R = @('phalcon', 'cinco'); Php = @('8.3');      E = 'CANCELA'; Aviso = "'cinco' no es una version" }
+            @{ N = 95; R = @('phalcon', '');    Php = @();             E = 'CANCELA'; Aviso = 'No hay PHP instalado' }
+            @{ N = 95; R = @('phalcon', '', '7.4'); Php = @('8.3', '8.4'); E = 'CANCELA'; Aviso = 'No hay PHP 7.4 instalado' }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })
@@ -772,7 +795,8 @@ public static class EcoMenu { public static void Main(string[] a) {
             $esperado = if ($c.ContainsKey('E')) { $c.E } else { '' }
             $resp = @(if ($c.ContainsKey('R')) { $c.R })
             It "la $($c.N) con [$($resp -join '][')]: $(if ($esperado -eq 'CANCELA') { 'no ejecuta nada' } else { "'$esperado'" })" {
-                $r = Opcion -Num $c.N -Contesta $resp -Estado $(if ($c.Estado) { $c.Estado } else { @{} }) -Avds @($(if ($c.Avds) { $c.Avds }))
+                $conPhp = @{}; if ($c.ContainsKey('Php')) { $conPhp.Php = @($c.Php) }
+                $r = Opcion -Num $c.N -Contesta $resp -Estado $(if ($c.Estado) { $c.Estado } else { @{} }) -Avds @($(if ($c.Avds) { $c.Avds })) @conPhp
                 # Que pregunto tantas veces como respuestas hay: ni una mas ni una menos.
                 $r.Sobran | Should Be 0
                 if ($esperado -eq 'CANCELA') {

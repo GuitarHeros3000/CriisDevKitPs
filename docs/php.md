@@ -7,14 +7,17 @@ la empresa.
 
 ## Como se usa
 
-Menu (`Menu.bat`), opciones **80** (instalar) y **81** (abrir el shell). O desde una
-consola:
+Menu (`Menu.bat`), opciones **80** (instalar: pregunta la version, Intro = la por
+defecto) y **81** (abrir el shell). O desde una consola:
 
 ```powershell
 .\bin\setup\Setup-PhpEnv.bat               la ultima estable de la linea por defecto
 .\bin\setup\Setup-PhpEnv.bat -PhpVersion 8.3
 .\bin\start\Start-PhpEnv.bat               abre una consola con PHP y Composer
 ```
+
+Otra linea (p. ej. la 8.3 que pide un proyecto) se instala **al lado** de las que ya
+tengas: cada una en su carpeta (`Php\php-8.3`), con su `php.ini` y sus extensiones.
 
 En el menu, las opciones de un proyecto (82 a 92, y crear su base con la 94) preguntan
 su carpeta y **ofrecen la de la ultima vez**: `Carpeta del proyecto [C:\proyectos\mi-api]`,
@@ -70,6 +73,42 @@ posteriores usan SQLite por defecto, y con MariaDB (93 y 94) hacen falta pdo_mys
 mysqli. Un PHP instalado antes se pone al dia **volviendo a pasar por la 80** (activa las
 que falten sin reinstalar ni tocar lo demas del `php.ini`), o con el Diagnostico y
 reparar (31).
+
+## Extensiones que no vienen con PHP: Phalcon y las demas (95)
+
+Algunos proyectos necesitan una extension que PHP no trae, como **Phalcon** (el
+framework es la propia extension), o una que trae apagada, como **pdo_pgsql** para
+PostgreSQL. Menu, opcion **95**, o desde una consola:
+
+```powershell
+.\bin\setup\Setup-PhpExtension.bat phalcon                      la mas nueva para tu PHP
+.\bin\setup\Setup-PhpExtension.bat phalcon -Version 5.9.3       una version concreta
+.\bin\setup\Setup-PhpExtension.bat phalcon -PhpVersion 8.3      en otro de tus PHP
+.\bin\setup\Setup-PhpExtension.bat pdo_pgsql                    una que viene apagada: la activa
+.\bin\setup\Setup-PhpExtension.bat phalcon -Quitar
+.\bin\setup\Setup-PhpExtension.bat -Lista                       las que puso el kit en cada PHP
+```
+
+Una extension se compila para **una linea de PHP y un compilador** concretos: la de PHP
+8.3 no carga en PHP 8.4. El equipo de PHP las compila para Windows y las sirve en
+`downloads.php.net`, y el kit busca la que encaja con **tu** PHP (su linea, su
+compilador, NTS y 64 bits): por defecto, la version estable mas nueva que la tenga (la
+lista de versiones sale de PECL). Si para tu linea no hay ninguna, dice para cuales si
+(p. ej. Phalcon 4 solo existe para PHP 7.3 y 7.4), y esa linea se instala con la 80.
+
+| | De donde | Como se comprueba |
+|---|---|---|
+| Extensiones (Phalcon, apcu...) | `downloads.php.net` (las builds de PECL para Windows) | ese servidor **no publica SHA-256**: el zip entero, la DLL de 64 bits y hecha para tu linea de PHP (su recurso de version), y que **PHP la carga** (`php --ri`) |
+
+Si PHP no la carga, el `php.ini` y `ext\` vuelven a como estaban: una extension que no
+carga haria que PHP avisara en cada comando. Lo que pone el kit se apunta junto a ese
+PHP (`.criisdevkit-extensiones`: version, el zip de donde salio y el SHA-256 de la DLL)
+y **se conserva al actualizarlo** a su ultimo parche (35 y 36), como Xdebug: una
+extension es de la linea, no del parche. Quitar una que puso el kit borra su DLL; una que
+viene con PHP solo se apaga.
+
+No se ponen por aqui las que traen otras DLL que necesitan junto a `php.exe` (imagick, por
+ejemplo): el kit lo dice y no toca nada. Xdebug la pone la opcion 85.
 
 ## La CA de la empresa
 

@@ -35,7 +35,7 @@ function Get-PantallaAyuda {
     <#
         Que hace una opcion, sin ejecutarla (?77): su ayuda, la del comando que
         lanza (la misma que da Get-Help), y como se escribe en una consola. Son
-        66 comandos y el texto de una linea no siempre basta para saber si es la
+        decenas de comandos y el texto de una linea no siempre basta para saber si es la
         que se busca. Despues, escribir su numero la ejecuta.
     #>
     param($Op, $Grupos)

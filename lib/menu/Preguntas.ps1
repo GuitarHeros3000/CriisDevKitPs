@@ -137,6 +137,20 @@ function Read-CarpetaPhp {
     return @('-Path', (Read-Ruta -Prompt 'Carpeta del proyecto' -PorDefecto (Get-PhpLastProject) -Obligatoria))
 }
 
+function Read-LineaPhpInstalada {
+    <#
+        En que PHP del kit, si hay mas de uno: su linea, como -PhpVersion (Intro
+        = el mas reciente, el que usan los comandos si no se les dice otro). Con
+        uno solo no pregunta nada. Sin ninguno, la opcion no se ejecuta.
+    #>
+    $lineas = @(Get-InstalledPhp | ForEach-Object { $_.Name -replace '^php-', '' } | Sort-Object { [version]$_ } -Descending)
+    if (-not $lineas.Count) { Stop-Pregunta 'No hay PHP instalado: instalalo con la 80.' }
+    if ($lineas.Count -eq 1) { return }
+    $l = Read-Texto -Prompt "En que PHP ($($lineas -join ', '))" -PorDefecto $lineas[0]
+    if ($lineas -notcontains $l) { Stop-Pregunta "No hay PHP $l instalado: hay $($lineas -join ', ')." }
+    return @('-PhpVersion', $l)
+}
+
 function Read-OpcionVcRuntime {
     <#
         La 51. Vaciar la ruta descargaba todo en verde y parecia que el programa

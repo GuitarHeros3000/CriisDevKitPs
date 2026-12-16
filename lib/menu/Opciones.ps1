@@ -242,7 +242,16 @@ function Get-Opciones {
     # Grupo propio y no INSTALAR, como Android: PHP no sale del catalogo de
     # runtimes (lleva su propio Composer y su CA en php.ini). Las de proyecto
     # preguntan la carpeta con Read-CarpetaPhp: la de la ultima vez por defecto.
-    $ops += Nueva 80 'PHP' 'Instalar y abrir' 'Instalar PHP y Composer'                      'Setup-PhpEnv.bat'     'instalar composer'
+    $ops += Nueva 80 'PHP' 'Instalar y abrir' 'Instalar PHP y Composer'                      'Setup-PhpEnv.bat'     'instalar composer version' {
+        # La version se elegia solo por consola (-PhpVersion): desde el menu era
+        # siempre la por defecto, y un proyecto que pide otra no tenia como.
+        Write-Ayuda "Version: Intro = la $PhpLineaPorDefecto. O la linea que pida tu proyecto (p. ej. 8.3): va al lado de las que ya tengas."
+        $v = Read-Texto -Prompt 'Version de PHP'
+        if ($v) {
+            if ($v -notmatch '^\d+\.\d+$') { Stop-Pregunta "'$v' no es una linea de PHP (como 8.3)." }
+            '-PhpVersion', $v
+        }
+    }
     $ops += Nueva 81 'PHP' 'Instalar y abrir' 'Abrir PHP (shell)'                            'Start-PhpEnv.bat'     'consola terminal'
     $ops += Nueva 82 'PHP' 'El proyecto'      'Preparar un proyecto (composer)'              'Start-PhpProject.bat' 'composer install laravel symfony slim nuevo' {
         Write-Ayuda "Intro = 'composer install' en un proyecto que ya tiene composer.json." 'O escribe un framework para empezar uno nuevo: laravel, symfony o slim.'
@@ -318,6 +327,27 @@ function Get-Opciones {
         if ($e -in @('e', 'exportar')) { '-Exportar'; Read-CarpetaPhp; return }
         if ($e -in @('i', 'importar')) { '-Importar', (Read-Ruta -Prompt 'El .sql que cargar' -Obligatoria); Read-CarpetaPhp; return }
         Stop-Pregunta "'$e' no es ninguna: Intro, b, c, e, i o p."
+    }
+    # Las extensiones que no vienen con PHP (Phalcon...) son de una linea de PHP:
+    # con varias instaladas, se pregunta en cual (Read-LineaPhpInstalada).
+    $ops += Nueva 95 'PHP' 'Instalar y abrir' 'Extensiones (Phalcon, pdo_pgsql...)'          'Setup-PhpExtension.bat' 'extension extensiones phalcon pecl apcu pgsql postgres postgresql dll' {
+        Write-Ayuda 'Una extension que no viene con PHP (phalcon, redis, apcu...): la que encaja con tu PHP.' "O una que viene apagada (pdo_pgsql, gd): solo la activa. 'l' = las que puso el kit; 'q phalcon' = quitarla."
+        $r = Read-Texto -Prompt 'Extension' -Obligatoria
+        if ($r -in @('l', 'lista')) { return @('-Lista') }
+        $quitar = $r -match '^q\s+(\S+)$'
+        if ($quitar) { $r = $Matches[1] }
+        $r = $r.ToLowerInvariant()
+        if (-not (Test-PhpExtensionNombre -Nombre $r)) { Stop-Pregunta "'$r' no es un nombre de extension (como phalcon o pdo_pgsql)." }
+        $a = @('-Nombre', $r)
+        if ($quitar) { $a += '-Quitar' }
+        else {
+            $v = Read-Texto -Prompt 'Version (Intro = la mas nueva que haya para tu PHP)'
+            if ($v) {
+                if ($v -notmatch '^\d+(\.\d+)+$') { Stop-Pregunta "'$v' no es una version (como 5.9.3)." }
+                $a += @('-Version', $v)
+            }
+        }
+        $a + @(Read-LineaPhpInstalada)
     }
 
     return $ops
