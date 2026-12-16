@@ -34,7 +34,7 @@ lo que propondra Intro en sus opciones, para no compilar el que no era.
 
 ```
   ============================================================
-   CriisDevKit v2.11.0   -   entornos de desarrollo sin admin
+   CriisDevKit v2.12.0   -   entornos de desarrollo sin admin
   ============================================================
 
    Instalado: python 3.12
@@ -74,7 +74,7 @@ grupo, y si encuentra una sola, Intro la abre:
 
 ```
   ============================================================
-   CriisDevKit v2.11.0   >   buscar 'log'
+   CriisDevKit v2.12.0   >   buscar 'log'
   ============================================================
 
     63  Ver el registro de la app                     Android
@@ -87,7 +87,7 @@ La `t` las ensena todas:
 
 ```
   ============================================================
-   CriisDevKit v2.11.0   -   todas las opciones
+   CriisDevKit v2.12.0   -   todas las opciones
   ============================================================
 
      0  Empezar en un equipo nuevo

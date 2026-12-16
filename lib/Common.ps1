@@ -62,7 +62,7 @@ function Get-KitCarpeta {
 # no es cosmetico: Export-Env estampa este numero en cada bundle e Import-Env
 # avisa si no coincide con el suyo, asi que un bundle de hoy y uno de hace meses
 # decian ser lo mismo y ese aviso no podia funcionar.
-$KitVersion = "2.11.0"
+$KitVersion = "2.12.0"
 
 # Los protocolos de TLS de las descargas: ver Get-KitProtocolosTls (lib\Download.ps1),
 # que se aplica en cuanto se cargan los modulos, abajo.
