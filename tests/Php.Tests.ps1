@@ -4423,6 +4423,56 @@ Describe "PHP: que Phalcon pide el codigo (83)" {
     }
 }
 
+Describe "PHP: lo comentado no cuenta, y 'dblib:' (83)" {
+
+    $dir = Join-Path $RaizTmp 'comentado-dblib'
+    function Proyecto { param([string]$Nombre, [hashtable]$Archivos)
+        $p = Join-Path $dir $Nombre
+        foreach ($k in $Archivos.Keys) {
+            $f = Join-Path $p $k
+            New-Item -ItemType Directory -Path (Split-Path -Parent $f) -Force | Out-Null
+            [IO.File]::WriteAllText($f, $Archivos[$k])
+        }
+        return $p
+    }
+
+    It "una linea comentada: //, #, * (dentro de un /** */) y /*; lo que va detras de codigo, no" {
+        $t = "<?php`r`n// a`r`n  # b`r`n * c`r`n/* d`r`n`$x = 1; // e`r`nf"
+        foreach ($c in @(@{ S = 'a'; C = $true }, @{ S = 'b'; C = $true }, @{ S = 'c'; C = $true }, @{ S = 'd'; C = $true }, @{ S = '$x'; C = $false }, @{ S = 'e'; C = $false }, @{ S = 'f'; C = $false }, @{ S = '<?php'; C = $false })) {
+            "$($c.S)=$(Test-PhpLineaComentada -Texto $t -Indice $t.IndexOf($c.S))" | Should Be "$($c.S)=$($c.C)"
+        }
+    }
+
+    It "lo comentado no es lo que usa el proyecto: se busca la siguiente que no lo este" {
+        $codigo = "<?php`r`n// `$a = new PDO('pgsql:host=x');`r`n/*`r`n * new PDO('mysql:host=x');`r`n */`r`n`$b = new PDO('sqlite:x.db');`r`n# new SoapClient('x');`r`n`$c = new SoapClient('y');`r`n"
+        (@(Get-PhpExtensionesDelCodigo -Carpeta (Proyecto 'coment' @{ 'a.php' = $codigo })) | ForEach-Object { "$($_.Nombre):$($_.Linea)" }) -join ' ' | Should Be 'pdo_sqlite:6 soap:8'
+    }
+
+    # Como un proyecto de verdad: la de Linux, con la de Windows comentada al lado.
+    $modulo = "<?php`r`nclass Module {`r`n  function s() {`r`n    return new \PDO(`"dblib:host=`$host;dbname=`$dbname`",`r`n    //return new \PDO(`"sqlsrv:server=`$host;Database=`$dbname`",`r`n      `$u, `$p);`r`n  }`r`n}`r`n"
+    $modelo = "<?php`r`n`$dbc = new \PDO(`r`n    //`"sqlsrv:server={`$config->host};Database={`$config->dbname};`",`r`n    `"dblib:host={`$host}:`$config->port;dbname={`$config->dbname}`",`r`n    `$u, `$p);`r`n// `$x = new PDO(`"dblib:host=viejo`");`r`n`$y = new PDO(`"dblib:host=solo;dbname=x`");`r`n"
+
+    It "dblib: donde esta, si lleva puerto, y la de sqlsrv comentada que tenga cerca; la comentada no cuenta" {
+        $d = @(Get-PhpDblibDelCodigo -Carpeta (Proyecto 'dblib' @{ 'Module.php' = $modulo; 'models\Api.php' = $modelo }))
+        ($d | ForEach-Object { "$($_.Archivo):$($_.Linea)|$($_.ConPuerto)|$($_.Comentada)" }) -join ' ; ' |
+            Should Be 'Module.php:4|False|Module.php:5 ; models\Api.php:4|True|models\Api.php:3 ; models\Api.php:7|False|'
+        # Una de sqlsrv de verdad al lado (otra conexion) no es "la comentada que usar".
+        $dos = "<?php`r`n`$a = new PDO(`"sqlsrv:server=otra`");`r`n`$b = new PDO(`"dblib:host=x;dbname=y`");`r`n"
+        (@(Get-PhpDblibDelCodigo -Carpeta (Proyecto 'dos' @{ 'a.php' = $dos }))[0]).Comentada | Should BeNullOrEmpty
+    }
+
+    It "la 83: dblib cuenta como pdo_sqlsrv (no la sqlsrv comentada), y se lo dice" {
+        $n = Get-PhpProyectoNecesita -Carpeta (Proyecto 'necesita' @{ 'Module.php' = $modulo })
+        (@($n.Extensiones | Where-Object { $_.Nombre -eq 'pdo_sqlsrv' })[0].Motivos) -join ';' | Should Be 'Module.php:4 (dblib:)'
+        @($n.Dblib).Count | Should Be 1
+        @((Get-PhpProyectoNecesita -Carpeta (Proyecto 'sin-dblib' @{ 'a.php' = "<?php`r`n`$a = new PDO('sqlsrv:server=x');`r`n" })).Dblib).Count | Should Be 0
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw
+        $t | Should Match '(?s)if \(@\(\$nec\.Dblib\)\.Count\) \{\s+\$problemas\+\+'
+        $t | Should Match 'ya tiene la de ''sqlsrv:'' comentada en \$\(\$d\.Comentada\)'
+        $t | Should Match 'if \(\$d\.ConPuerto\) \{ Write-Host "    Lleva el puerto \(host:puerto\): en ''sqlsrv:'' va con coma, server=host,puerto\."'
+    }
+}
+
 Describe "PHP: las credenciales de Composer para los repositorios privados (98)" {
 
     # Cifradas con la cuenta de Windows y fuera de Php\; a Composer le llegan en

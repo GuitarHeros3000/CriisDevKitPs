@@ -203,6 +203,21 @@ else {
     }
 }
 
+# SQL Server con 'dblib:' (FreeTDS, la de Linux): en PHP para Windows no hay
+# pdo_dblib. Se conecta con 'sqlsrv:', y muchos proyectos ya traen esa linea
+# comentada al lado. Es un cambio en el codigo: lo hace el desarrollador, en su copia.
+if (@($nec.Dblib).Count) {
+    $problemas++
+    Write-Host ""
+    Write-Host "SQL Server con 'dblib:' (FreeTDS), que no existe en PHP para Windows: en tu copia, conecta con 'sqlsrv:' (pdo_sqlsrv)." -ForegroundColor Red
+    foreach ($d in @($nec.Dblib)) {
+        $alternativa = if ($d.Comentada) { ": ya tiene la de 'sqlsrv:' comentada en $($d.Comentada)" } else { '' }
+        Write-Host "  $($d.Archivo):$($d.Linea)$alternativa" -ForegroundColor Gray
+        if ($d.ConPuerto) { Write-Host "    Lleva el puerto (host:puerto): en 'sqlsrv:' va con coma, server=host,puerto." -ForegroundColor Gray }
+    }
+    Write-Host "  Ese cambio, solo en tu equipo (no lo subas): en un servidor Linux 'dblib:' si funciona." -ForegroundColor Gray
+}
+
 # SQL Server: su driver de PHP necesita ademas el ODBC Driver de Microsoft, que no
 # se puede poner sin admin. Si el proyecto lo usa, se dice si esta y cual usara.
 if (@($necesita | Where-Object { $_ -in @('pdo_sqlsrv', 'sqlsrv') }).Count) {

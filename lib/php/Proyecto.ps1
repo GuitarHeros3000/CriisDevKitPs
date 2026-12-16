@@ -285,6 +285,51 @@ function Get-PhpArchivosDelProyecto {
     return $archivos.ToArray()
 }
 
+function Test-PhpLineaComentada {
+    <#
+        Si la linea de -Texto en la que cae -Indice es un comentario: empieza por
+        //, #, * (dentro de un /** ... */) o /*. Lo comentado no es lo que usa el
+        proyecto: un "//return new PDO('sqlsrv:...')" junto al "dblib:" de verdad
+        hacia creer a la 83 que conectaba con sqlsrv.
+    #>
+    param([Parameter(Mandatory=$true)][AllowEmptyString()][string]$Texto, [Parameter(Mandatory=$true)][int]$Indice)
+    $inicio = if ($Indice -le 0) { 0 } else { $Texto.LastIndexOf("`n", $Indice - 1) + 1 }
+    return ($Texto.Substring($inicio, $Indice - $inicio) -match '^\s*(//|#|\*|/\*)')
+}
+
+function Get-PhpDblibDelCodigo {
+    <#
+        Las conexiones a SQL Server con 'dblib:' (FreeTDS, la de Linux) del
+        codigo del proyecto, sin las comentadas. En PHP para Windows no hay
+        pdo_dblib (ni en 7.4 ni en 8.x: comprobado), y ahi se conecta con
+        'sqlsrv:' (pdo_sqlsrv). De cada una: Archivo, Linea, ConPuerto (lleva
+        host:puerto, que en sqlsrv va con coma: server=host,puerto) y Comentada
+        (la linea con 'sqlsrv:' comentada que tenga a 3 lineas como mucho: la
+        que usar en Windows, que muchos proyectos ya traen).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [int]$Max = 5000)
+    $raiz = $Carpeta.TrimEnd('\')
+    $r = @()
+    foreach ($f in @(Get-PhpArchivosDelProyecto -Carpeta $Carpeta -Max $Max)) {
+        $lineas = try { @([IO.File]::ReadAllLines($f)) } catch { @() }
+        for ($i = 0; $i -lt $lineas.Count; $i++) {
+            if ($lineas[$i] -notmatch '[''"]dblib:' -or $lineas[$i] -match '^\s*(//|#|\*|/\*)') { continue }
+            $comentada = $null
+            for ($j = [Math]::Max(0, $i - 3); $j -le [Math]::Min($lineas.Count - 1, $i + 3); $j++) {
+                if ($j -ne $i -and $lineas[$j] -match '^\s*(//|#|\*|/\*)' -and $lineas[$j] -match '[''"]sqlsrv:') { $comentada = $j + 1; break }
+            }
+            $rel = $f.Substring($raiz.Length + 1)
+            $r += [PSCustomObject]@{
+                Archivo   = $rel
+                Linea     = $i + 1
+                ConPuerto = ($lineas[$i] -match 'dblib:host=[^;''"]*:')
+                Comentada = $(if ($comentada) { "$($rel):$comentada" })
+            }
+        }
+    }
+    return $r
+}
+
 function Get-PhpExtensionesDelCodigo {
     <#
         Las extensiones que usa el propio proyecto aunque no lo declare en su
@@ -331,7 +376,9 @@ function Get-PhpExtensionesDelCodigo {
         if (-not $texto) { continue }
         foreach ($p in $pistas) {
             if ($vistas.Contains($p.E)) { continue }
+            # La primera que no este comentada (Test-PhpLineaComentada).
             $m = [regex]::Match($texto, $p.P, 'IgnoreCase')
+            while ($m.Success -and (Test-PhpLineaComentada -Texto $texto -Indice $m.Index)) { $m = $m.NextMatch() }
             if ($m.Success) {
                 $linea = [regex]::Matches($texto.Substring(0, $m.Index), "`n").Count + 1
                 $vistas[$p.E] = [PSCustomObject]@{ Nombre = $p.E; Archivo = $f.Substring($raiz.Length + 1); Linea = $linea }
@@ -449,11 +496,12 @@ function Get-PhpProyectoNecesita {
         version de PHP que acepta cada dependencia. Devuelve Extensiones (Nombre
         y Motivos: "composer.json", "mpdf/mpdf (composer.lock)", "Module.php:62"),
         PhpDependencias (Paquete, Restriccion), Phalcon (si necesita Phalcon: cual,
-        Get-PhpPhalconQuePide) y Error (si el composer.json o el composer.lock no
-        se pueden leer).
+        Get-PhpPhalconQuePide), Dblib (sus conexiones 'dblib:', que en Windows
+        son 'sqlsrv:': Get-PhpDblibDelCodigo; cuentan como pdo_sqlsrv) y Error
+        (si el composer.json o el composer.lock no se pueden leer).
     #>
     param([Parameter(Mandatory=$true)][string]$Carpeta)
-    $r = [ordered]@{ Extensiones = @(); PhpDependencias = @(); Phalcon = $null; Error = $null }
+    $r = [ordered]@{ Extensiones = @(); PhpDependencias = @(); Phalcon = $null; Dblib = @(); Error = $null }
     $motivos = [ordered]@{}
     $poner = { param($n, $m) if (-not $motivos.Contains($n)) { $motivos[$n] = @() }; if ($motivos[$n] -notcontains $m) { $motivos[$n] += $m } }
 
@@ -475,6 +523,8 @@ function Get-PhpProyectoNecesita {
         $r.PhpDependencias = @($req.Php)
     }
     foreach ($e in @(Get-PhpExtensionesDelCodigo -Carpeta $Carpeta)) { & $poner $e.Nombre "$($e.Archivo):$($e.Linea)" }
+    $r.Dblib = @(Get-PhpDblibDelCodigo -Carpeta $Carpeta)
+    foreach ($d in $r.Dblib) { & $poner 'pdo_sqlsrv' "$($d.Archivo):$($d.Linea) (dblib:)" }
 
     $r.Extensiones = @($motivos.Keys | ForEach-Object { [PSCustomObject]@{ Nombre = $_; Motivos = @($motivos[$_]) } })
     if ($motivos.Contains('phalcon')) { $r.Phalcon = Get-PhpPhalconQuePide -Carpeta $Carpeta }
