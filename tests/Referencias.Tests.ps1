@@ -38,8 +38,9 @@ function Get-ArchivosDelKit {
         # Todos los .md y no solo README.md: al partir la documentacion en
         # docs\, quedarse con el README dejaria sin vigilar justo las paginas
         # que mas comandos citan. Es el mismo descuido que el -Recurse de bin\.
+        # Sin las carpetas locales que git no sube (ver Documentacion.Tests).
         (Get-ChildItem -LiteralPath $KitRoot -Filter *.md -File -Recurse |
-            Where-Object { $_.FullName -notlike "*\softwares_locked\*" })
+            Where-Object { $_.FullName.Substring($KitRoot.Length) -notmatch '^\\(softwares_locked|dist|data)\\' })
     ) | ForEach-Object { $_ } | Where-Object { $_.Name -ne 'Referencias.Tests.ps1' }
 }
 
