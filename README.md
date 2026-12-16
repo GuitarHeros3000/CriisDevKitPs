@@ -235,8 +235,11 @@ CriisDevKitPs/
 │   │                        telefono, ajustes, informe, depurar: un archivo por tema
 │   ├── Php.ps1              PHP: carga las partes de php/ (lo cargan los
 │   │                        comandos de PHP y Doctor)
-│   └── php/                 Instalar PHP y Composer, el proyecto, pruebas,
-│                            Xdebug, analisis, estilo...: un archivo por tema
+│   ├── php/                 Instalar PHP y Composer, el proyecto, pruebas,
+│   │                        Xdebug, analisis, estilo...: un archivo por tema
+│   ├── Menu.ps1             El menu: carga las partes de menu/ (solo lo carga Menu)
+│   └── menu/                Las opciones, las pantallas, las preguntas, ejecutar:
+│                            un archivo por tema
 ├── sources.json.ejemplo         Espejo interno (opcional)
 ├── devenv.json.ejemplo          Manifiesto de entorno (para tus proyectos)
 ├── scripts/                  La implementacion, agrupada por lo que hace

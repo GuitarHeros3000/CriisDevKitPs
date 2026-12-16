@@ -36,14 +36,12 @@ function Get-PantallasDelMenu {
         todas las opciones (la "t"), con Python 3.12 instalado, que es lo que
         dibuja el README. Y las opciones, para las demas pruebas.
 
-        No se puede hacer dot-source del script entero: al final tiene el bucle
-        que pinta y pide una tecla, y la prueba se quedaria colgada. Asi que se
-        sacan solo sus funciones (Get-TextoDeFunciones) y se ejecutan: los Setup
-        no estan escritos en Menu.ps1, los numera un bucle sobre el catalogo.
+        No se carga el script (es el bucle que pinta y pide una tecla, y la
+        prueba se quedaria colgada) sino sus funciones, las de lib\menu\, y se
+        ejecutan: los Setup no estan escritos en ningun sitio, los numera un
+        bucle sobre el catalogo.
     #>
-    # Todas las del menu: con una lista a mano, una funcion nueva que usan las
-    # pantallas (la de la r) rompia esta prueba sin tocarla.
-    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres (Get-FuncionesDeScript -Script 'Menu.ps1'))))
+    . (Join-Path $KitRoot 'lib\Menu.ps1')
     $o = @(Get-Opciones); $g = @(Get-Grupos); $e = @{ python = '3.12' }
     return [PSCustomObject]@{
         Principal = Get-MenuTexto (Get-PantallaMenu -Opciones $o -Grupos $g -Estado $e)

@@ -2936,10 +2936,9 @@ Describe "PHP: la libreria, por partes" {
 
 Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
 
-    # Del menu, las funciones de verdad (el menu entero no se puede cargar: al
-    # final se queda preguntando).
-    . (Join-Path $PSScriptRoot 'Helpers.ps1')
-    . ([scriptblock]::Create((Get-TextoDeFunciones -Script 'Menu.ps1' -Nombres (Get-FuncionesDeScript -Script 'Menu.ps1'))))
+    # Del menu, las funciones de verdad (las de lib\menu\; el script no se puede
+    # cargar: es el bucle, y se queda preguntando).
+    . (Join-Path $KitRoot 'lib\Menu.ps1')
 
     $dir  = Join-Path $RaizTmp 'menu'
     $arch = Join-Path $dir 'php-proyecto.txt'

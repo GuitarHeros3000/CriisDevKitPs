@@ -159,7 +159,7 @@ El nombre del zip es un contrato entre el flujo y `Update-Kit`, y hay una prueba
 
 ## Anadir una opcion al menu
 
-Una fila en `Get-Opciones` (`scripts\kit\Menu.ps1`), y nada mas: numero, grupo,
+Una fila en `Get-Opciones` (`lib\menu\Opciones.ps1`), y nada mas: numero, grupo,
 seccion, texto, el `.bat`, palabras para buscarla y, al final, sus argumentos.
 Ninguno; unos fijos (`@('-Fix')`); o un bloque que pregunta lo que haga falta y
 devuelve los argumentos:
@@ -173,11 +173,11 @@ $ops += Nueva 84 'PHP' 'El proyecto' 'Servidor web de desarrollo (php -S)' 'Star
 }
 ```
 
-Para preguntar, los de la seccion "Preguntar y ejecutar" del mismo archivo:
-`Read-Ruta` (quita las comillas de una ruta copiada del Explorador), `Read-SiNo`
-(NO por defecto), `Read-Numero`, `Read-CarpetaPhp` y `Read-ProyectoAndroid` (la
-carpeta de la ultima vez por defecto), `Select-RuntimeInstalado`, y `Write-Ayuda`
-para explicar antes. Con `-Obligatoria`, dejar vacia una pregunta no ejecuta nada;
+Para preguntar, los de `lib\menu\Preguntas.ps1` (y los de Android, en
+`lib\menu\Android.ps1`): `Read-Ruta` (quita las comillas de una ruta copiada del
+Explorador), `Read-SiNo` (NO por defecto), `Read-Numero`, `Read-CarpetaPhp` y
+`Read-ProyectoAndroid` (la carpeta de la ultima vez por defecto),
+`Select-RuntimeInstalado`, y `Write-Ayuda` para explicar antes. Con `-Obligatoria`, dejar vacia una pregunta no ejecuta nada;
 `Stop-Pregunta 'por que'` hace lo mismo desde cualquier punto. `Invoke-Opcion` no
 sabe de ninguna opcion: solo pregunta lo que dice la fila y llama al `.bat`.
 
@@ -233,13 +233,27 @@ la lectura de versiones sin ejecutar `ng`, que bajaron Doctor de 13-17 s a 3-4 s
 
 ### Las librerias partidas: un cargador y una carpeta
 
-`lib\Doctor.ps1`, `lib\Php.ps1`, `lib\Android.ps1` y `lib\Catalog.ps1` solo cargan sus
-partes, una por tema, de la carpeta con su nombre **en minusculas** (`lib\doctor\`,
-`lib\php\`, `lib\android\`, `lib\catalog\`): es donde las busca
-`tools\Build-PaqueteAndroid.ps1` para meter en el paquete solo las funciones que usa.
-`Base.ps1` va la primera (lo que las demas leen al cargarse). Una parte nueva va en la
-lista de su cargador, y una prueba por libreria vigila que la lista y la carpeta
-coincidan. `lib\Catalog.ps1` es el unico de los cuatro que carga `Common.ps1`.
+`lib\Doctor.ps1`, `lib\Php.ps1`, `lib\Android.ps1`, `lib\Catalog.ps1` y `lib\Menu.ps1`
+solo cargan sus partes, una por tema, de la carpeta con su nombre **en minusculas**
+(`lib\doctor\`, `lib\php\`, `lib\android\`, `lib\catalog\`, `lib\menu\`): es donde las
+busca `tools\Build-PaqueteAndroid.ps1` para meter en el paquete solo las funciones que
+usa. `Base.ps1`, si la hay, va la primera (lo que las demas leen al cargarse). Una
+parte nueva va en la lista de su cargador, y una prueba por libreria vigila que la
+lista y la carpeta coincidan. `lib\Catalog.ps1` es el unico de los cinco que carga
+`Common.ps1`.
+
+### El menu: el bucle en `Menu.ps1`, lo demas en `lib\menu\`
+
+`scripts\kit\Menu.ps1` es solo el bucle: pintar la pantalla, leer lo que se escribe y
+hacerlo. Lo demas esta en `lib\menu\` (lo carga `lib\Menu.ps1`): lo instalado
+(`Estado`), los grupos y la tabla de opciones (`Opciones`), las pantallas
+(`Pantallas`), la ayuda de una opcion (`Ayuda`), lo que se escribe y la busqueda
+(`Elegir`), las preguntas (`Preguntas` y `Android`) y ejecutar una opcion
+(`Ejecutar`). Como con Doctor, las pruebas cargan `lib\Menu.ps1` y prueban las
+funciones de verdad; una funcion nueva va en su parte, nunca en el script (lo vigila
+una prueba). Las pruebas que miran como esta escrito algo del menu leen
+`Get-TextoDelMenu` (`tests\Helpers.ps1`), el bucle y todas sus partes, y no un archivo
+concreto.
 
 ### Convencion: las funciones no llaman a `exit`
 

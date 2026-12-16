@@ -581,10 +581,13 @@ Describe "Cobertura del catalogo" {
 
     # El menu construye sus opciones de instalacion recorriendo el catalogo. Si
     # alguien las escribiera a mano, un runtime nuevo no apareceria y nadie se
-    # enteraria hasta echarlo en falta.
-    It "el menu saca los runtimes del catalogo" {
-        $txt = Get-Content (Resolve-KitScript -Nombre "Menu.ps1") -Raw
-        $txt | Should Match 'Get-RuntimeCatalog'
+    # enteraria hasta echarlo en falta. Con sus opciones de verdad (las de
+    # lib\Menu.ps1), y no buscando un nombre en su texto: Get-RuntimeCatalog
+    # sale en el menu en mas sitios que ese.
+    It "el menu ofrece instalar cada runtime del catalogo, y en su orden" {
+        $kit = Split-Path -Parent $PSScriptRoot
+        $instalar = & { . (Join-Path $kit 'lib\Menu.ps1'); @(Get-Opciones | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { "$($_.Clave)=$($_.Bat)" }) }
+        ($instalar -join ' ') | Should Be (@(Get-RuntimeCatalog | ForEach-Object { "$($_.Clave)=Setup-$($_.Carpeta)Env.bat" }) -join ' ')
     }
 
     # Que todos los .bat que invoca el menu existan se prueba en Menu.Tests.ps1,

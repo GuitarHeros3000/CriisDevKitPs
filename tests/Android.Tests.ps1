@@ -2425,7 +2425,7 @@ Describe "Ajustes del telefono para probar (opcion 68)" {
     }
 
     It "el menu (68) usa la misma eleccion que se prueba aqui" {
-        $menu = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Menu.ps1') -Raw
+        $menu = Get-TextoDelMenu
         $menu | Should Match "Nueva 68 [^\r\n]*\{ Read-OpcionAjustesAndroid \}"
         $menu | Should Match "function Read-OpcionAjustesAndroid \{[\s\S]*?Get-AndroidAjustesMenu[\s\S]*?\`$el = ConvertFrom-AndroidAjustesEleccion -Texto"
     }
@@ -2900,7 +2900,7 @@ Describe "Una APK ya hecha desde la opcion 60 (en -Path)" {
     }
 
     It "el menu (60) dice que vale tambien una .apk" {
-        (Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Menu.ps1') -Raw) | Should Match "Nueva 60 [^\r\n]*\{\s*Read-ProyectoAndroid [^\r\n]*\.apk ya hecha"
+        Get-TextoDelMenu | Should Match "Nueva 60 [^\r\n]*\{\s*Read-ProyectoAndroid [^\r\n]*\.apk ya hecha"
     }
 }
 
