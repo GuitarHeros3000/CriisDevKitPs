@@ -362,6 +362,19 @@ function Get-Opciones {
         if ($r -notmatch '^\d+\.\d+$') { Stop-Pregunta "'$r' no es una linea de PHP (como 8.3)." }
         '-Version', $r
     }
+    # Lo que la app lee con getenv() (la ruta de su config, sus claves), fuera de
+    # su repositorio. El valor lo pregunta el propio comando: una clave, sin que se vea.
+    $ops += Nueva 97 'PHP' 'El proyecto'      'Variables de entorno de un proyecto'          'Set-PhpVariables.bat' 'variables entorno env getenv setenv config clave secreto' {
+        Read-CarpetaPhp
+        Write-Ayuda "Intro = ver las suyas. Un NOMBRE = darle valor (lo pregunta; las claves, cifradas y sin que se vean)." "'c NOMBRE' = guardarla cifrada aunque no lo parezca; 'q NOMBRE' = quitarla; 'l' = las de todos los proyectos."
+        $r = Read-Texto -Prompt 'Variable'
+        if (-not $r) { return }
+        if ($r -in @('l', 'lista')) { return @('-Lista') }
+        $a = @()
+        if ($r -match '^([cq])\s+(\S+)$') { $a += $(if ($Matches[1] -eq 'q') { '-Quitar' } else { '-Secreta' }); $r = $Matches[2] }
+        if (-not (Test-PhpVariableNombre -Nombre $r)) { Stop-Pregunta "'$r' no vale como nombre de variable (letras, numeros y _, como APP_CONFIG)." }
+        @('-Nombre', $r) + $a
+    }
 
     return $ops
 }

@@ -146,7 +146,7 @@ Describe "Menu: las pantallas" {
         $t | Should Match 'Instalado: python 3\.12'
         $t | Should Match '(?m)^     0  Empezar en un equipo nuevo$'
         $t | Should Match '(?m)^     a  Android +la app.* 60-77$'
-        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-96$'
+        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-97$'
         $t | Should Match '(?m)^     i  Instalar +Python, Java, Node y 6 mas +1-9$'
         $t | Should Not Match 'Compilar y probar una app'
         # Cabe en una consola: eran 80 lineas.
@@ -795,6 +795,15 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 96; R = @('C:\p', '8.3');    Php = @('8.3', '8.4'); E = '-Path|C:\p|-Version|8.3' }
             @{ N = 96; R = @('C:\p', 'Q');      Php = @('8.3');        E = '-Path|C:\p|-Quitar' }
             @{ N = 96; R = @('C:\p', 'ocho');   Php = @('8.3');        E = 'CANCELA'; Aviso = "'ocho' no es una linea de PHP" }
+            # Intro = ver las suyas; un nombre = darle valor (lo pregunta el comando); c = cifrada; q = quitarla.
+            @{ N = 97; R = @('');               E = 'CANCELA' }
+            @{ N = 97; R = @('C:\p', '');       E = '-Path|C:\p' }
+            @{ N = 97; R = @('C:\p', 'APP_CONFIG'); E = '-Path|C:\p|-Nombre|APP_CONFIG' }
+            @{ N = 97; R = @('C:\p', 'q APP_CONFIG'); E = '-Path|C:\p|-Nombre|APP_CONFIG|-Quitar' }
+            @{ N = 97; R = @('C:\p', 'C MI_DATO'); E = '-Path|C:\p|-Nombre|MI_DATO|-Secreta' }
+            @{ N = 97; R = @('C:\p', 'L');      E = '-Path|C:\p|-Lista' }
+            @{ N = 97; R = @('C:\p', 'APP-CONFIG'); E = 'CANCELA'; Aviso = "'APP-CONFIG' no vale como nombre de variable" }
+            @{ N = 97; R = @('C:\p', 'q PATH'); E = 'CANCELA'; Aviso = "'PATH' no vale como nombre de variable" }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })

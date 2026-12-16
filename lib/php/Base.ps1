@@ -52,6 +52,12 @@ $PhpUltimoProyecto  = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-proyecto.txt'
 # lo que pida el composer.json y sobre "la mas reciente" (Select-KitPhp).
 $PhpLineasProyectos = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-lineas.txt'
 
+# Las variables de entorno de cada proyecto (Set-PhpVariables, opcion 97): una por
+# linea, carpeta<TAB>NOMBRE<TAB>valor. Como las lineas fijadas, fuera del proyecto:
+# en su repositorio no entra nada (y alguna es una clave). Las claves van cifradas
+# con la cuenta de Windows (DPAPI): "dpapi:" y lo que da ConvertFrom-SecureString.
+$PhpVariablesProyectos = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-variables.txt'
+
 # Xdebug (depurar paso a paso en VS Code): la DLL se baja de xdebug.org, que sirve
 # el .dll directo y publica su SHA-256 en el title de cada enlace de la pagina de
 # descargas. El nombre depende de la build de PHP (linea, compilador vs16/vs17,

@@ -9,6 +9,16 @@
 
     El servidor embebido de PHP es SOLO para desarrollo: atiende de uno en uno y
     no esta pensado para produccion.
+
+    php -S no lee el .htaccess. Si el proyecto lo tiene, el kit hace lo que
+    haria Apache con el (con su router, lib\php\servidor-router.php): lo que no
+    es un archivo va a su index.php (con _url=/... si lo pide, como Phalcon), los
+    archivos que no deja servir dan 404, y pone sus SetEnv y php_value. Nunca
+    sirve nada que empiece por punto (.git, .env). Al arrancar dice que imita
+    y que no.
+
+    Pone tambien las variables de entorno del proyecto (opcion 97), que la app
+    lee con getenv() o en $_SERVER.
 .PARAMETER Path
     La carpeta del proyecto. Por defecto, la actual.
 .PARAMETER Direccion
@@ -23,6 +33,9 @@
     encaje con el composer.json del proyecto (o la mas reciente si no pide nada).
 .PARAMETER SinNavegador
     No abrir el navegador al arrancar (por defecto se abre en la URL del servidor).
+.PARAMETER SinHtaccess
+    No imitar el .htaccess del proyecto: php -S tal cual. Las variables del
+    proyecto se ponen igual.
 .EXAMPLE
     .\Start-PhpServer.ps1
 .EXAMPLE
@@ -36,7 +49,8 @@ param(
     [int]$Puerto = 8000,
     [string]$Docroot,
     [string]$Version,
-    [switch]$SinNavegador
+    [switch]$SinNavegador,
+    [switch]$SinHtaccess
 )
 
 $ErrorActionPreference = "Stop"
@@ -80,9 +94,38 @@ $bind = "${Direccion}:$Puerto"
 $urlHost = if ($Direccion -eq '0.0.0.0') { 'localhost' } else { $Direccion }
 $url = "http://${urlHost}:$Puerto"
 
+# --------------------------------------------------------------------------
+# Lo que haria Apache: las variables del proyecto y su .htaccess
+# --------------------------------------------------------------------------
+# Las guardadas (97) mandan sobre las SetEnv del .htaccess, que son las de serie.
+$variables = @(Use-PhpVariablesDelProyecto -Proyecto $carpeta)
+$ht = if ($SinHtaccess) { $null } else { Get-PhpHtaccess -Docroot $raiz }
+$argsPhp = @()
+if ($ht) {
+    foreach ($k in @($ht.Variables.Keys)) {
+        if ($variables -contains $k) { continue }
+        [Environment]::SetEnvironmentVariable($k, $ht.Variables[$k], 'Process')
+        $variables += $k
+    }
+    foreach ($k in @($ht.Ini.Keys)) { $argsPhp += @('-d', "$k=$($ht.Ini[$k])") }
+}
+$argsPhp += @('-S', $bind, '-t', $raiz)
+$plan = Get-PhpServidorPlan -Htaccess $ht -Variables $variables
+if ($plan) {
+    $env:CRIISDEVKIT_SERVIDOR = ConvertTo-Json -InputObject $plan -Compress -Depth 5
+    $argsPhp += $PhpServidorRouter
+}
+
 Write-Host "PHP      : $($elegido.Name)" -ForegroundColor Gray
 Write-Host "Sirviendo: $raiz" -ForegroundColor Gray
 if ($raiz -ne $carpeta) { Write-Host "           (la subcarpeta public del proyecto)" -ForegroundColor DarkGray }
+if ($ht) {
+    Write-Host ".htaccess: php -S no lo lee; el kit hace lo que haria Apache:" -ForegroundColor Gray
+    foreach ($l in @(Get-PhpHtaccessResumen -Htaccess $ht)) { Write-Host "           - $l" -ForegroundColor DarkGray }
+}
+elseif ($SinHtaccess -and (Test-Path -LiteralPath (Join-Path $raiz '.htaccess'))) {
+    Write-Host ".htaccess: sin imitar (-SinHtaccess): php -S tal cual." -ForegroundColor Yellow
+}
 Write-Host ""
 Write-Host "Abre en el navegador:" -ForegroundColor Yellow
 Write-Host "  $url" -ForegroundColor White
@@ -98,6 +141,7 @@ if (-not $SinNavegador) {
 }
 
 # En primer plano: php se queda sirviendo hasta Ctrl+C. Usa el php.ini de al lado
-# de php.exe, que es el que preparo el kit (extensiones y CA).
-& $phpExe '-S' $bind '-t' $raiz
+# de php.exe, que es el que preparo el kit (extensiones y CA); los php_value del
+# .htaccess van con -d, solo para este servidor.
+& $phpExe @argsPhp
 exit $LASTEXITCODE

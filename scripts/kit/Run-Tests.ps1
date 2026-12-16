@@ -106,13 +106,14 @@ if ($archivos.Count -gt 1 -and $Paralelo) {
                                       -AlTerminar {
         param($r)
         $estado = if ($r.Failed -gt 0) { 'ERROR' } else { 'SUCCESS' }
-        Write-Log ("{0,-28} {1,4} ok / {2} fallos" -f $r.Archivo, $r.Passed, $r.Failed) $estado
+        Write-Log ("{0,-28} {1,4} ok / {2} fallos{3}" -f $r.Archivo, $r.Passed, $r.Failed, $(if ([int]$r.Saltadas) { " / $($r.Saltadas) saltadas" })) $estado
         foreach ($f in $r.Fallidos) { Write-Host "      - $f" -ForegroundColor Red }
     }
 
     $agg = Merge-PesterResults -Resultados $perFile
     $passed = $agg.Passed
     $failed = $agg.Failed
+    $saltadas = $agg.Saltadas
 }
 else {
     $parametros = @{
@@ -136,6 +137,7 @@ else {
     }
     $passed = [int]$resultado.PassedCount
     $failed = [int]$resultado.FailedCount
+    $saltadas = [int]$resultado.SkippedCount
 }
 
 Write-Host ""
@@ -147,5 +149,10 @@ if ($failed -gt 0) {
 }
 
 Write-KitTitulo "$passed pruebas OK" -Color Green
+# Las que necesitan algo que esta maquina no tiene (un php.exe, las del router
+# del servidor): no fallan, pero se dice, para que no pasen por probadas.
+if ($saltadas -gt 0) {
+    Write-Host "  y $saltadas saltadas: les falta algo de esta maquina (ver docs\desarrollo.md, 'Pruebas que se saltan')." -ForegroundColor Yellow
+}
 Write-Host ""
 exit 0

@@ -54,6 +54,8 @@ $sel = Select-KitPhp -Version $Version -Proyecto $carpeta
 if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
 $elegido = $sel.Php
 $phpExe = Join-Path $elegido.FullName 'php.exe'
+# Las que la app lee con getenv() (su config, sus claves), guardadas con la 97.
+$null = Use-PhpVariablesDelProyecto -Proyecto $carpeta
 # Sin Xdebug mientras dura (va mas rapido); si tienes XDEBUG_MODE puesto, el tuyo.
 # Con -Cobertura, al reves: Xdebug en modo cobertura (cargado solo para esta vez
 # si el php.ini no lo carga).

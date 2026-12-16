@@ -37,6 +37,26 @@ Describe "Merge-PesterResults" {
         $m.Passed | Should Be 4
         $m.Failed | Should Be 0
     }
+
+    # Las del router del servidor necesitan un php.exe: sin el se saltan, y
+    # Run-Tests lo dice en vez de darlas por probadas.
+    It "suma las saltadas, para que Run-Tests las diga" {
+        $m = Merge-PesterResults -Resultados @(
+            [PSCustomObject]@{ Passed = 4; Failed = 0; Fallidos = @(); Saltadas = 3 }
+            [PSCustomObject]@{ Passed = 2; Failed = 0; Fallidos = @() }
+            [PSCustomObject]@{ Passed = 1; Failed = 0; Fallidos = @(); Saltadas = 2 })
+        $m.Saltadas | Should Be 5
+        $m.Passed | Should Be 7
+    }
+
+    It "Run-Tests dice las saltadas, en paralelo y en serie" {
+        $t = Get-Content -LiteralPath (Join-Path $KitRoot 'scripts\kit\Run-Tests.ps1') -Raw
+        $t | Should Match '\$saltadas = \$agg\.Saltadas'
+        $t | Should Match '\$saltadas = \[int\]\$resultado\.SkippedCount'
+        $t | Should Match 'if \(\$saltadas -gt 0\)'
+        $r = Get-Content -LiteralPath (Join-Path $KitRoot 'lib\TestRunner.ps1') -Raw
+        ([regex]::Matches($r, 'Saltadas = \[int\]\$r\.SkippedCount')).Count | Should Be 2
+    }
 }
 
 Describe "Las pruebas no dejan nada en %TEMP%" {

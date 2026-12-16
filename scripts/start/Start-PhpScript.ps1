@@ -86,6 +86,8 @@ $phar = Join-Path $sel.Php.FullName 'composer.phar'
 if (-not (Test-Path -LiteralPath $phar)) { Write-Host "No esta Composer (composer.phar) en $($sel.Php.Name). Reinstala:  .\bin\setup\Setup-PhpEnv.bat" -ForegroundColor Red; exit 1 }
 $ce = Get-ComposerEntorno -PhpPath $sel.Php.FullName -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
 foreach ($k in $ce.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $ce[$k] }
+# Las que la app lee con getenv() (su config, sus claves), guardadas con la 97.
+$null = Use-PhpVariablesDelProyecto -Proyecto $carpeta
 # Uno que llama a npm o npx (el "dev" de Laravel lanza "npm run dev"): la Node del kit.
 $null = Add-KitNodeAlPath -Proyecto $carpeta
 # Un script que llama a "php" a secas (no "@php") usa el del PATH: que sea este.
