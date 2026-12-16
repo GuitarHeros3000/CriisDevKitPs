@@ -53,7 +53,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $GradleRoot = Get-RuntimeRoot gradle
 
-Write-KitTitulo -Registro "Gradle Setup"
+Write-KitTitulo -Registro "Gradle, sin admin"
 Write-Log ""
 
 function Get-InstalledGradleVersion {

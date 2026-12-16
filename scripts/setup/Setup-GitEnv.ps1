@@ -41,7 +41,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $GitRoot = Get-RuntimeRoot git
 
-Write-KitTitulo -Registro "Git Environment Setup (portable)"
+Write-KitTitulo -Registro "Git portable, sin admin"
 Write-Log ""
 
 function Get-InstalledGitVersion {

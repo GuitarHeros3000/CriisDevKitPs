@@ -43,7 +43,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $DotnetRoot = Get-RuntimeRoot dotnet
 
-Write-KitTitulo -Registro ".NET SDK Setup"
+Write-KitTitulo -Registro ".NET SDK, sin admin"
 Write-Log ""
 
 function Get-InstalledDotnetVersion {

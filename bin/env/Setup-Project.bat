@@ -1,9 +1,4 @@
 @echo off
-echo ============================================
-echo   Setup-Project
-echo   Dejar listo un proyecto
-echo ============================================
-echo.
 powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\env\Setup-Project.ps1" %*
 
 rem El codigo de salida se guarda ANTES del pause. El de un .bat es el del

@@ -30,7 +30,7 @@ function Get-AngularVersions {
 }
 
 Write-Host ""
-Write-KitTitulo "Angular Development Environment"
+Write-KitTitulo "Consola de Angular"
 Write-Host ""
 
 $versions = @(Get-AngularVersions | Sort-Object { [int]$_.Version } -Descending)

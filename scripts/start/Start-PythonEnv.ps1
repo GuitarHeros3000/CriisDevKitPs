@@ -32,7 +32,7 @@ function Get-PythonVersions {
 }
 
 Write-Host ""
-Write-KitTitulo "Python Development Environment"
+Write-KitTitulo "Consola de Python"
 Write-Host ""
 
 $versions = @(Get-PythonVersions | Sort-Object { [version]$_.Version } -Descending)

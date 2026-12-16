@@ -1,9 +1,4 @@
 @echo off
-echo ============================================
-echo   Start-AndroidCapture
-echo   Foto o video de la pantalla del telefono
-echo ============================================
-echo.
 powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\start\Start-AndroidCapture.ps1" %*
 
 rem El codigo de salida se guarda ANTES del pause. El de un .bat es el del

@@ -1,9 +1,4 @@
 @echo off
-echo ============================================
-echo   Update-Kit
-echo   Actualizar el kit
-echo ============================================
-echo.
 powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\kit\Update-Kit.ps1" %*
 
 rem El codigo de salida se guarda ANTES del pause. El de un .bat es el del

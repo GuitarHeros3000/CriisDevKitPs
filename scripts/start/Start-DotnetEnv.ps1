@@ -42,7 +42,7 @@ function Get-DotnetVersions {
 }
 
 Write-Host ""
-Write-KitTitulo ".NET SDK Environment"
+Write-KitTitulo "Consola de .NET SDK"
 Write-Host ""
 
 $versions = @(Get-DotnetVersions | Sort-Object { [version]$_.Canal } -Descending)

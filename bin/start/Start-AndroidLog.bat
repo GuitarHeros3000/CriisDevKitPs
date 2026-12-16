@@ -1,9 +1,4 @@
 @echo off
-echo ============================================
-echo   Start-AndroidLog
-echo   Lo que escribe tu app en el telefono
-echo ============================================
-echo.
 powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\start\Start-AndroidLog.ps1" %*
 
 rem El codigo de salida se guarda ANTES del pause. El de un .bat es el del

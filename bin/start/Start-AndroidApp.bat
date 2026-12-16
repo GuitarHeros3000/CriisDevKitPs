@@ -1,9 +1,4 @@
 @echo off
-echo ============================================
-echo   Start-AndroidApp
-echo   Compilar y probar una app de Android
-echo ============================================
-echo.
 powershell -ExecutionPolicy Bypass -File "%~dp0..\..\scripts\start\Start-AndroidApp.ps1" %*
 
 rem El codigo de salida se guarda ANTES del pause. El de un .bat es el del

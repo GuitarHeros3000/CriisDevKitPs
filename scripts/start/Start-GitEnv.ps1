@@ -56,7 +56,7 @@ function Get-GitVersions {
 }
 
 Write-Host ""
-Write-KitTitulo "Git Development Environment"
+Write-KitTitulo "Consola de Git"
 Write-Host ""
 
 $versions = @(Get-GitVersions | Sort-Object { [version]$_.Linea } -Descending)

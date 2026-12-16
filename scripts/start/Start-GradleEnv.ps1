@@ -41,7 +41,7 @@ function Get-GradleVersions {
 }
 
 Write-Host ""
-Write-KitTitulo "Gradle Environment"
+Write-KitTitulo "Consola de Gradle"
 Write-Host ""
 
 $versions = @(Get-GradleVersions | Sort-Object { [version]$_.Linea } -Descending)
