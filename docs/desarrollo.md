@@ -39,29 +39,29 @@ porque la sintaxis de asercion cambio (`Should Be` paso a `Should -Be`).
 
 | Archivo | Que prueba |
 |---|---|
-| `Android.Tests.ps1` | Leer el indice del SDK de Google (y descartar lo de desarrollo, las `-rc`, las `-ext` y las beta), dejar el `package.xml` que dejaria `sdkmanager`, la aceptacion de la licencia solo si su texto es el fijado, el telefono virtual ligero, y la seccion de Android de `Doctor` |
+| `Android.Tests.ps1` | El SDK sin `sdkmanager` (el indice de Google, que instalar, el `package.xml`, la licencia), el telefono virtual y por USB, compilar (lo que pide cada AGP, `--offline`, la cache de compilacion, los errores de Gradle, limpiar su cache), el registro y el ultimo crash, depurar en VS Code, las opciones del telefono (enlace, ajustes, informe, traer un archivo, Wi-Fi, permisos, medir) y la seccion de Android de `Doctor` |
 | `Arch.Tests.ps1` | x64 y arm64: como llama cada fuente a cada arquitectura, y que ningun patron se quede en x64 |
-| `Catalog.Tests.ps1` | El catalogo, `devenv.json` y el lockfile, y que ningun comando se quede sin un runtime |
-| `CorpNet.Tests.ps1` | Lo que se escribe en la configuracion del usuario: el `settings.xml` de Maven, el `pip.ini`, el PEM de la CA |
-| `Doctor.Tests.ps1` | La tuberia de `-Json`, que la red se compruebe a la vez (y en orden), y leer la version de `ng` y `npm` sin ejecutarlos |
-| `Documentacion.Tests.ps1` | Que la documentacion no contradiga al codigo: el menu del README letra a letra, que cada "opcion N" sea la de su comando, cuenta de comandos y enlaces |
+| `Catalog.Tests.ps1` | El catalogo y las rutas que salen de el (la carpeta y el shell de cada runtime, `Get-KitCarpeta`), `devenv.json` y el lockfile, `VCRuntime\` y `Apps\` en el bundle, y que ningun comando se quede sin un runtime |
+| `CorpNet.Tests.ps1` | Lo que se escribe en la configuracion del usuario (el `settings.xml` de Maven, el `pip.ini`, el PEM de la CA, el proxy de Composer), encontrar la CA de la empresa en una cadena o un PEM, la cache de los certificados de cada JDK, y que se nieguen a actuar si falta `keytool` o `git.exe` |
+| `Doctor.Tests.ps1` | La tuberia de `-Json`, que la red se compruebe a la vez (y en orden) y como se lee cada error, la CA caducada, el informe anonimizado para tickets, lo que el kit guarda en `%LOCALAPPDATA%`, leer la version de `ng` y `npm` sin ejecutarlos, y que una etiqueta larga no se pegue a su valor |
+| `Documentacion.Tests.ps1` | Que la documentacion no contradiga al codigo: el menu del README letra a letra, que cada "opcion N" sea la de su comando, los parametros que cita, cuenta de comandos, el formato del bundle y enlaces; que cada comando tenga una ayuda que `Get-Help` lea; y una sola cabecera por comando, en espanol, con todos los `.bat` iguales |
 | `Download.Tests.ps1` | El diagnostico de un 407, los cuatro estados de la firma Authenticode, y descargas de verdad contra un servidor local que se corta, ignora `Range`, cambia el archivo o hace de proxy con clave; y la cache |
 | `InstallNoAdmin.Tests.ps1` | El ambito de una instalacion y si de verdad se evito el admin |
 | `Installers.Tests.ps1` | Leer un `.exe` (32, 64 bits y arm64), abrir un bundle Burn con la firma original en medio, sacar los archivos de un MSI sin msiexec, y sacar un zip sin salirse de la carpeta ni dejarla a medias |
 | `Locks.Tests.ps1` | Parsear netstat (el respaldo) y filtrar por puerto, para decir que tiene ocupado un archivo o un puerto |
-| `Menu.Tests.ps1` | El menu por grupos: que hace cada cosa que se escribe en cada pantalla, numeros unicos y seguidos por grupo, y que cada opcion llama a un `.bat` que existe |
+| `Menu.Tests.ps1` | El menu por grupos: que hace cada cosa que se escribe en cada pantalla (buscar, la ayuda `?77`, repetir con la `r`), numeros unicos y seguidos por grupo, lo que pregunta y ejecuta cada opcion (con un `.bat` de mentira), lo instalado, MariaDB al salir, Ctrl+C, y el menu de verdad con lo que se escribe por la entrada |
 | `KitUpdate.Tests.ps1` | Poner una version nueva del kit sin tocar lo del usuario, dejar pendientes los `.bat` en marcha, volver atras, y que el zip que publica el CI sea el que busca `Update-Kit` y salga como borrador |
-| `Project.Tests.ps1` | Que pide un proyecto: la linea de Python de un `requires-python`, las dependencias de `pyproject.toml` (con corchetes dentro), el JDK de un `pom.xml` y un `.venv` roto |
+| `Project.Tests.ps1` | Que pide un proyecto: la linea de Python de un `requires-python`, las dependencias de `pyproject.toml` (con corchetes dentro), el JDK de un `pom.xml`, un `.venv` roto, la Node del kit, y de una app de Android su AGP y sus sabores (product flavors) |
 | `PaqueteAndroid.Tests.ps1` | Que el zip de Android para repartir (`tools\Build-PaqueteAndroid.ps1`) se genere, arranque y lleve solo lo de Android: ni Doctor, ni Update-Kit, ni las demas librerias enteras, ni el menu del kit |
-| `Php.Tests.ps1` | Elegir la build NTS x64 de PHP y el Composer estable del indice, preparar el `php.ini` (descomentar extensiones y poner la CA), y anadir la CA de la empresa al bundle sin duplicarla |
+| `Php.Tests.ps1` | Elegir la build de PHP y el Composer del indice, el `php.ini` (extensiones, la CA), actualizar sin perder lo tuyo, Xdebug, que PHP pide cada proyecto, el lint, las pruebas y su cobertura, el analisis y el estilo, la consola del framework y los scripts de Composer, el registro en vivo, MariaDB (instalarla, exportar e importar, el `.env`) y llevar PHP y MariaDB a otra maquina |
 | `Proxy.Tests.ps1` | Enmascarado de la clave, reglas de espejo y la URL del proxy |
-| `Referencias.Tests.ps1` | Que ningun archivo mencione un comando que no esta donde dice |
+| `Referencias.Tests.ps1` | Que ningun archivo mencione un comando que no esta donde dice, ni un documento o un comentario una funcion que ya no existe, y que ninguna variable se llame como un parametro escrito con otras mayusculas |
 | `RunTests.Tests.ps1` | Sumar los resultados por archivo al correr la suite en paralelo, sin tragarse ningun fallo |
-| `Runtimes.Tests.ps1` | Resolver la version de Git y de los JDK, y el shell por cada JDK |
+| `Runtimes.Tests.ps1` | Resolver la version de Git y de los JDK, las URL de descarga, el Python de python-build-standalone y el shell por cada JDK |
 | `Semver.Tests.ps1` | `Test-SemverRange` contra los `engines` reales del CLI |
 | `Shells.Tests.ps1` | Que el `.bat` generado **funciona al ejecutarlo en cmd**, incluso con una ruta hostil, y que `Use-Env` recupera de el la ruta exacta |
-| `Uninstall.Tests.ps1` | `Uninstall-Env -Everything` y `%LOCALAPPDATA%\CriisDevKit`: que pregunta (con "no" por defecto), que se borra en cada caso, y que nunca (la clave de firma, las copias del PATH, lo de Use-Env si cmd lo llama, lo de detras de un enlace); lo tuyo (telefonos, bases de MariaDB, copias del estilo) siempre aparte, y las bases no con MariaDB en marcha (con un `mariadbd.exe` de mentira) |
-| `UpdateEnv.Tests.ps1` | Que el comando que `-Apply` ejecuta sea el mismo que se imprime |
+| `Uninstall.Tests.ps1` | `Uninstall-Env -Everything` y `%LOCALAPPDATA%\CriisDevKit`: que pregunta (con "no" por defecto), que se borra en cada caso, y que nunca (la clave de firma, las copias del PATH, lo de Use-Env si cmd lo llama, lo de detras de un enlace); lo tuyo (telefonos, bases de MariaDB, copias del estilo) siempre aparte, y las bases no con MariaDB en marcha (con un `mariadbd.exe` de mentira); y quitar PHP, MariaDB y Android con su propio `-Quitar` |
+| `UpdateEnv.Tests.ps1` | Que el comando que `-Apply` ejecuta sea el mismo que se imprime, tambien el de PHP, Composer y MariaDB |
 | `UseEnv.Tests.ps1` | Que `Use-Env` no enganche el perfil de PowerShell cuando la politica de ejecucion no lo dejaria cargar |
 | `UserPath.Tests.ps1` | `Add-UserPathEntry` y `Remove-UserPathEntry` |
 | `VCRuntime.Tests.ps1` | Que version y que DLL de Visual C++ necesita un programa, siguiendo la cadena, y que nunca se pise una de la otra arquitectura (ni las de ARM que trae el redistribuible x64); y por que no arranca un programa (`Doctor-App`) |
@@ -202,8 +202,11 @@ lo vigila en todos.
 
 El patron esta pensado para crecer (Java, Go, .NET, Git portable...):
 
-1. Crear `scripts\Setup-<Runtime>Env.ps1`.
-2. Empezar con `. (Join-Path (Split-Path -Parent $PSScriptRoot) "lib\Common.ps1")`.
+1. Crear `scripts\setup\Setup-<Runtime>Env.ps1` y `scripts\start\Start-<Runtime>Env.ps1`
+   (su consola): el catalogo pide los dos, y una prueba lo vigila.
+2. Empezar cada uno con `. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")`
+   y su cabecera con `Write-KitTitulo`, en espanol como las demas ("Gradle, sin admin",
+   "Consola de Gradle"): una prueba vigila que no vuelva el ingles.
 3. Anadirlo al catalogo (`Get-RuntimeCatalog`, con su `Carpeta`, su `Patron` y el
    nombre de su `Shell`) y sacar de ahi sus rutas: `Get-RuntimeRoot`,
    `Get-RuntimeInstallPath` y `Get-RuntimeShellPath`. Las demas carpetas del kit
@@ -211,7 +214,9 @@ El patron esta pensado para crecer (Java, Go, .NET, Git portable...):
    escribe a mano (`Join-Path $WorkspaceRoot 'Java\...'`): una prueba de
    `Catalog.Tests.ps1` lo vigila. Usar `Invoke-Download` para bajar,
    `Test-ZipIntegrity` antes de extraer y `Add-UserPathEntry` para el PATH.
-4. Copiar un `.bat` existente de la raiz y cambiarle el nombre del `.ps1`.
+4. Copiar un `.bat` de `bin\setup\` y otro de `bin\start\` y cambiarles el nombre del
+   `.ps1`. Todos tienen el mismo codigo y ninguno escribe su cabecera, que ya la
+   escribe el script (lo vigila `Documentacion.Tests.ps1`).
 5. Anadir una comprobacion en la parte de `lib\doctor\` que le toque (`Runtimes.ps1`
    para un runtime), llamarla desde el cuerpo de `Doctor-Env.ps1`, y el archivo a la
    lista `$expected` de `Test-KitIntegrity` (en `lib\doctor\Entorno.ps1`).

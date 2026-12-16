@@ -544,7 +544,7 @@ PowerShell.
 ```powershell
 .\bin\env\Use-Env.bat                                  Ver estado
 .\bin\env\Use-Env.bat -Runtime Angular -Version 22     Activar
-.\bin\env\Use-Env.bat -Runtime Git -Version 2.55       Vale para los cinco runtimes
+.\bin\env\Use-Env.bat -Runtime Git -Version 2.55       Vale para los nueve runtimes
 .\bin\env\Use-Env.bat -Off -Runtime Angular            Desactivar una
 .\bin\env\Use-Env.bat -Off                             Desactivar todo
 ```

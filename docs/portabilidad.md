@@ -111,9 +111,11 @@ del `env.json` y decide si el bundle se puede importar, y `kitVersion` identific
 kit que lo genero. La segunda es informativa: si no coincide, `Import-Env` lo dice
 pero no bloquea. `Doctor` muestra la version del kit de esta maquina.
 
-`manifestVersion` va por la **2** desde que el bundle cubre los nueve runtimes. Un
-kit viejo rechaza un bundle nuevo en vez de importarlo a medias sin decir nada; un
-kit nuevo sigue leyendo los bundles v1, a los que simplemente les falta esa seccion.
+`manifestVersion` es el formato mas bajo que sirve para lo que lleva el bundle: **2**
+con los nueve runtimes, **3** si lleva `extras/` (VCRuntime y Apps) y **4** si lleva
+`componentes/` (PHP y MariaDB). Un kit viejo rechaza un bundle de un formato que no
+conoce en vez de importarlo a medias sin decir nada; un kit nuevo sigue leyendo los
+de antes, desde el v1, a los que simplemente les faltan esas secciones.
 
 ## Dejar listo un proyecto: `Setup-Project`
 

@@ -666,7 +666,7 @@ function Expand-Installer {
                 }
             }
             'NSIS' {
-                # Ya se comprobo en Test-CanExtract, asi que aqui esta o se bajo.
+                # Ya se comprobo en Test-ExtractionSupported, asi que aqui esta o se bajo.
                 $sevenZip = Get-SevenZip
                 Write-Log "Extrayendo NSIS con 7-Zip..."
                 $run = Invoke-NativeCommand -FilePath $sevenZip `

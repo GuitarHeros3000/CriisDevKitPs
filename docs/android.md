@@ -963,13 +963,13 @@ Studio, por ejemplo) no lo cambia; con `-Force` si.
 ```
 
 Deja `dist\CriisDevKit Android <version>.zip` con lo justo para lo de esta pagina:
-un menu (`Android.bat`) con tres opciones (compilar y probar una app, abrir el
-telefono, y quitar todo, Java incluido), un `LEEME.md` para quien lo recibe, y los
-comandos de Android.
+un menu (`Android.bat`) con sus opciones (compilar y probar una app, el telefono, el
+registro, depurar, firmar y medir la app... y quitar todo, Java incluido), un
+`LEEME.md` para quien lo recibe, y los comandos de Android.
 
 De la libreria va **solo lo que esos comandos usan**: el generador sigue las llamadas
-desde los scripts que van dentro, con el analizador de PowerShell, y copia unas 107
-funciones de las 265 del kit (unas 4.000 lineas de 25.000). Los demas runtimes,
+desde los scripts que van dentro, con el analizador de PowerShell, y copia solo esas
+funciones (al acabar dice cuantas, de cuantas, y cuantas lineas). Los demas runtimes,
 Doctor, Use-Env, Export e Import, Visual C++, Update-Kit, las pruebas y esta
 documentacion no van. Se recalcula cada vez: si el kit cambia, el paquete sigue
 llevando justo lo necesario.

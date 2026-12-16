@@ -7,7 +7,7 @@ que se tomaron a proposito para no volver a discutirlas cada vez.
 
 ## Comprobaciones que necesitan otra maquina
 
-La suite cubre lo que se puede comprobar sin salir de un equipo. Estas siete no:
+La suite cubre lo que se puede comprobar sin salir de un equipo. Estas no:
 necesitan hardware o una red que aqui no hay. Estan **sin verificar**, y eso no es
 lo mismo que estar mal.
 
@@ -38,15 +38,16 @@ responde "no hay credenciales disponibles en el paquete de seguridad". El kit ya
 traduce ese error, pero nadie ha visto todavia el camino bueno.
 
 **Lo que ya no depende de esto:** `lib\CorpNet.ps1` estuvo sin una sola prueba
-durante mucho tiempo, siendo las 635 lineas que escriben dentro de la configuracion
-del usuario. Ahora tiene 30, y cubren 13 de sus 19 funciones: el `settings.xml` de
-Maven, el `pip.ini`, el PEM de la CA, y que las demas se nieguen a actuar cuando
-falta `keytool` o `git.exe` en vez de reventar.
+durante mucho tiempo, siendo el codigo que escribe dentro de la configuracion del
+usuario. Ahora `CorpNet.Tests.ps1` prueba casi todas sus funciones: el `settings.xml`
+de Maven, el `pip.ini`, el PEM de la CA, encontrar la CA en una cadena, el estado de
+la red, rehacer los shells con el proxy nuevo, y que las demas se nieguen a actuar
+cuando falta `keytool` o `git.exe` en vez de reventar.
 
-Las **seis que siguen sin cubrir** son justo las que necesitan esta maquina:
-`Get-TlsChainRoot`, `Find-CorpCa`, `Get-CorpNetStatus`, `Update-GeneratedShells`,
-`Sync-CorpNet` y `Sync-JdkCertificates`. Necesitan red que intercepte TLS, o un JDK
-con su `keytool`, o las dos cosas.
+Las que **siguen sin probarse de verdad** son justo las que necesitan esta maquina:
+`Get-TlsChainRoot` (leer la cadena de una conexion que la red intercepta),
+`Sync-JdkCertificates` (meter la CA en un JDK con su `keytool`) y `Sync-CorpNet`, que
+junta todo. Las pruebas las sustituyen por versiones de mentira.
 
 ### 3. VS Code respetando `java.configuration.runtimes`
 
