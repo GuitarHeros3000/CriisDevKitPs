@@ -131,6 +131,36 @@ elseif (@($nec.PhpDependencias).Count) {
     Write-Host ""
 }
 
+# Phalcon: la 4 solo existe para PHP 7.x y la 5 para PHP 8.0 en adelante, y un
+# codigo de una no arranca con la otra (\Phalcon\DI::getDefault() no existe en la
+# 5). Lo dice su codigo (Get-PhpPhalconQuePide); con -Arreglar se baja esa.
+$phalcon = $nec.Phalcon
+if ($phalcon -and ($phalcon.Mayor -or $phalcon.Conflicto)) {
+    if ($phalcon.Conflicto) { $problemas++; Write-Host "Phalcon: $($phalcon.Conflicto)." -ForegroundColor Red }
+    if ($phalcon.Mayor) {
+        $mas = if (@($phalcon.Pistas).Count -gt 1) { " (y $(@($phalcon.Pistas).Count - 1) mas)" } else { '' }
+        Write-Host "Phalcon $($phalcon.Mayor): lo pide su codigo ($(@($phalcon.Pistas)[0])$mas)." -ForegroundColor Gray
+        $lineaPhp = [version](($ver -split '\.')[0..1] -join '.')
+        $encaja = if ($phalcon.Mayor -eq 4) { $lineaPhp -lt [version]'8.0' } else { $lineaPhp -ge [version]'8.0' }
+        if (-not $encaja) {
+            $problemas++
+            $pide = if ($phalcon.Mayor -eq 4) { 'PHP 7.4 (Phalcon 4 solo existe para PHP 7.x)' } else { 'PHP 8.0 o mas nueva' }
+            $l = if ($phalcon.Mayor -eq 4) { '7.4' } else { '<8.x>' }
+            Write-Host "  Phalcon $($phalcon.Mayor) necesita $pide, y este es PHP $ver." -ForegroundColor Red
+            Write-Host "  Fija su linea:  .\bin\env\Use-PhpVersion.bat -Path `"$carpeta`" -Version $l   (si no la tienes:  .\bin\setup\Setup-PhpEnv.bat -PhpVersion $l)" -ForegroundColor Gray
+        }
+        else {
+            # El que tiene este PHP, si tiene alguno: de la misma.
+            $c = Test-PhpExtensionCarga -PhpPath $elegido.FullName -Nombre 'phalcon'
+            if ($c.Cargada -and $c.Version -and "$($c.Version)" -notmatch "^$($phalcon.Mayor)\.") {
+                $problemas++
+                Write-Host "  Este PHP tiene Phalcon $($c.Version), y el codigo es de Phalcon $($phalcon.Mayor): quitala (95, 'q phalcon') y pon la suya (aqui con -Arreglar)." -ForegroundColor Red
+            }
+        }
+    }
+    Write-Host ""
+}
+
 # Las extensiones: las del composer.json, las de sus dependencias y las de su codigo.
 if ($necesita.Count -eq 0) {
     Write-Host "No necesita ninguna extension aparte: ni la pide su composer.json, ni sus dependencias, ni se ve en su codigo." -ForegroundColor Green
@@ -152,7 +182,11 @@ else {
     }
     elseif ($Arreglar) {
         foreach ($n in ($faltan | Sort-Object)) {
-            $r = Install-PhpExtension -PhpPath $elegido.FullName -Nombre $n
+            # Phalcon, la que pide su codigo: 4 (hasta la 4.x) o 5 (desde la 5.0).
+            $acotar = @{}
+            if ($n -eq 'phalcon' -and $phalcon -and $phalcon.Mayor -eq 4) { $acotar.Maxima = [version]'4.9999' }
+            elseif ($n -eq 'phalcon' -and $phalcon -and $phalcon.Mayor -eq 5) { $acotar.Minima = [version]'5.0' }
+            $r = Install-PhpExtension -PhpPath $elegido.FullName -Nombre $n @acotar
             if ($r.Ok) { Write-Host ("  {0}: {1}{2}{3}" -f $n, $(if ($r.Accion -eq 'instalada') { 'bajada y activa' } else { 'activada' }), $(if ($r.Version) { " ($($r.Version))" }), $(if ($r.Tambien) { "; y $($r.Tambien), que necesita cargada antes" })) -ForegroundColor Green }
             else { $problemas++; Write-Host "  ${n}: $($r.Error)" -ForegroundColor Red }
         }
@@ -162,7 +196,8 @@ else {
         Write-Host ("Faltan {0}:" -f $faltan.Count) -ForegroundColor Red
         foreach ($n in ($faltan | Sort-Object)) {
             $deTrae = Test-Path -LiteralPath (Join-Path $elegido.FullName "ext\php_$n.dll")
-            Write-Host ("  - {0}: {1}" -f $n, $(if ($deTrae) { 'viene con PHP, apagada' } else { 'no viene con PHP (se baja)' })) -ForegroundColor Gray
+            $cual = if ($n -eq 'phalcon' -and $phalcon -and $phalcon.Mayor) { ", la $($phalcon.Mayor).x" } else { '' }
+            Write-Host ("  - {0}: {1}{2}" -f $n, $(if ($deTrae) { 'viene con PHP, apagada' } else { 'no viene con PHP (se baja)' }), $cual) -ForegroundColor Gray
         }
         Write-Host "Para ponerlas todas:  .\bin\start\Start-PhpCheck.bat -Path `"$carpeta`" -Arreglar   (o una a una con la 95)" -ForegroundColor White
     }

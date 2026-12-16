@@ -167,8 +167,9 @@ function Get-ComposerLockRequisitos {
         cada paquete, con el paquete que la pide) y la version de PHP que acepta
         cada uno. El composer.json solo dice lo del propio proyecto: lo que pide
         un paquete (mpdf: gd; phalcon/devtools: phalcon) se veia al fallar.
-        Devuelve Extensiones (Nombre, Paquete) y Php (Paquete, Restriccion); sin
-        texto, las dos vacias; $null si no es JSON valido.
+        Devuelve Extensiones (Nombre, Paquete y Restriccion: la version de la
+        extension que acepta, como "ext-phalcon": "^4.0") y Php (Paquete,
+        Restriccion); sin texto, las dos vacias; $null si no es JSON valido.
     #>
     param([AllowEmptyString()][string]$Json)
     $r = [PSCustomObject]@{ Extensiones = @(); Php = @() }
@@ -178,7 +179,7 @@ function Get-ComposerLockRequisitos {
     foreach ($p in @(@($obj.packages) + @($obj.'packages-dev') | Where-Object { $_ -and $_.require })) {
         foreach ($q in $p.require.PSObject.Properties) {
             $m = [regex]::Match($q.Name, '^(?i)ext-(.+)$')
-            if ($m.Success) { $r.Extensiones += [PSCustomObject]@{ Nombre = $m.Groups[1].Value.ToLowerInvariant(); Paquete = "$($p.name)" } }
+            if ($m.Success) { $r.Extensiones += [PSCustomObject]@{ Nombre = $m.Groups[1].Value.ToLowerInvariant(); Paquete = "$($p.name)"; Restriccion = "$($q.Value)" } }
             elseif ($q.Name -eq 'php') { $r.Php += [PSCustomObject]@{ Paquete = "$($p.name)"; Restriccion = "$($q.Value)" } }
         }
     }

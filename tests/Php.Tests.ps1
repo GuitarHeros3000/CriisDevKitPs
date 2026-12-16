@@ -3509,6 +3509,11 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
             (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Maxima ([version]'5.20')).Version | Should Be '5.9.3'
             (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Maxima ([version]'5.20') -Version '5.24.1').Version | Should Be '5.24.1'
         }
+        It "-Minima: ninguna mas vieja que esa (un codigo de Phalcon 5 no se queda con una 4)" {
+            (Find-PeclBuild -Paquete 'phalcon' -Linea '8.0' -Compilador 'vs16' -Minima ([version]'5.10')).Error | Should Be 'sin-build'
+            (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Minima ([version]'5.10')).Version | Should Be '5.24.1'
+            (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Minima ([version]'9.0')).Error | Should Be 'sin-versiones'
+        }
         # Como Phalcon de verdad: muchas 5.x (desde PHP 8.0), y PHP 7.4 solo en la 4.x.
         # Una a una eran 57 carpetas a casi un segundo cada una.
         It "una linea mas vieja que las de las mas nuevas (7.4): hacia atras partiendo en dos, sin mirarlas todas" {
@@ -3749,6 +3754,15 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
             [void](Install-PhpExtension -PhpPath $p -Nombre 'phalcon')
             Assert-MockCalled Find-PeclBuild -Scope It -Times 1 -Exactly -ParameterFilter { $Paquete -eq 'phalcon' -and $null -eq $Maxima }
             (Install-PhpExtension -PhpPath $p -Nombre 'pdo_pgsql').Aviso | Should BeNullOrEmpty
+            # La minima y la maxima pedidas (la 83, para Phalcon) llegan a la busqueda; con
+            # la del ODBC, la mas baja de las dos maximas.
+            [void](Install-PhpExtension -PhpPath (PhpDeMentira 'acotada') -Nombre 'phalcon' -Minima ([version]'5.0') -Maxima ([version]'5.20'))
+            Assert-MockCalled Find-PeclBuild -Scope It -Times 1 -Exactly -ParameterFilter { $Paquete -eq 'phalcon' -and $Minima -eq [version]'5.0' -and $Maxima -eq [version]'5.20' }
+            [void](Install-PhpExtension -PhpPath (PhpDeMentira 'acotada-sql') -Nombre 'pdo_sqlsrv' -Maxima ([version]'5.20'))
+            # La de arriba y esta: las dos, hasta la 5.12 del ODBC 13.
+            Assert-MockCalled Find-PeclBuild -Scope It -Times 2 -Exactly -ParameterFilter { $Paquete -eq 'pdo_sqlsrv' -and $Maxima -eq [version]'5.12.9999' }
+            [void](Install-PhpExtension -PhpPath (PhpDeMentira 'acotada-sql2') -Nombre 'pdo_sqlsrv' -Maxima ([version]'5.10'))
+            Assert-MockCalled Find-PeclBuild -Scope It -Times 1 -Exactly -ParameterFilter { $Paquete -eq 'pdo_sqlsrv' -and $Maxima -eq [version]'5.10' }
         }
     }
 
@@ -4330,6 +4344,83 @@ Describe "PHP: el router del servidor (84), con un PHP de verdad" {
     }
 
     foreach ($s in $servidores.Values) { if ($s.Proc) { Stop-Process -Id $s.Proc.Id -Force -ErrorAction SilentlyContinue } }
+}
+
+Describe "PHP: que Phalcon pide el codigo (83)" {
+
+    # La 4 solo existe para PHP 7.x y la 5 para 8.0 en adelante, y un codigo de una
+    # no arranca con la otra: en la 5, Phalcon\Di paso a Phalcon\Di\Di y
+    # registerNamespaces a setNamespaces.
+    $dir = Join-Path $RaizTmp 'phalcon-mayor'
+    function Proyecto { param([string]$Nombre, [hashtable]$Archivos)
+        $p = Join-Path $dir $Nombre
+        foreach ($k in $Archivos.Keys) {
+            $f = Join-Path $p $k
+            New-Item -ItemType Directory -Path (Split-Path -Parent $f) -Force | Out-Null
+            [IO.File]::WriteAllText($f, $Archivos[$k])
+        }
+        return $p
+    }
+    $cuatro = "<?php`r`nnamespace App;`r`nuse Phalcon\Mvc\Micro\Collection;`r`nclass Module {`r`n  public function registerLoader(`$loader) {`r`n    `$loader->registerNamespaces(['App' => __DIR__], true);`r`n  }`r`n  public function registerServices() {`r`n    `$di = \Phalcon\DI::getDefault();`r`n  }`r`n}`r`n"
+    $cinco = "<?php`r`nnamespace App;`r`nuse Phalcon\DI\DI;`r`nclass Module {`r`n  public function registerLoader(`$loader) {`r`n    `$loader->setNamespaces(['App' => __DIR__], true);`r`n  }`r`n}`r`n"
+
+    It "un codigo de Phalcon 4 (\Phalcon\DI::getDefault, registerNamespaces) y uno de Phalcon 5 (Phalcon\Di\Di, setNamespaces)" {
+        $r = Get-PhpPhalconQuePide -Carpeta (Proyecto 'cuatro' @{ 'Module.php' = $cuatro })
+        "$($r.Mayor)|$(@($r.Pistas) -join ';')|$($r.Conflicto)" | Should Be '4|Module.php:6 ->registerNamespaces|'
+        $r = Get-PhpPhalconQuePide -Carpeta (Proyecto 'cinco' @{ 'Module.php' = $cinco })
+        "$($r.Mayor)|$(@($r.Pistas) -join ';')|$($r.Conflicto)" | Should Be '5|Module.php:3 Phalcon\DI\DI|'
+        # Cada pista sola tambien vale.
+        foreach ($c in @(
+            @{ T = 'use Phalcon\Di;'; M = 4 }, @{ T = '$v = \Phalcon\Version::get();'; M = 4 }, @{ T = 'new \Phalcon\Escaper();'; M = 4 }
+            @{ T = 'new \Phalcon\Autoload\Loader();'; M = 5 }, @{ T = 'use Phalcon\Support\Version;'; M = 5 }, @{ T = 'new \Phalcon\Html\Escaper();'; M = 5 }
+            @{ T = 'use Phalcon\Di\FactoryDefault;'; M = '' })) {
+            $p = Proyecto ('una-' + [Guid]::NewGuid().ToString('N').Substring(0, 6)) @{ 'a.php' = "<?php`r`n$($c.T)`r`n" }
+            "$($c.T)=$((Get-PhpPhalconQuePide -Carpeta $p).Mayor)" | Should Be "$($c.T)=$($c.M)"
+        }
+    }
+
+    It "lo comentado no cuenta; si el codigo mezcla las dos, no se decide y se dice" {
+        $comentado = $cinco + "// `$di = \Phalcon\DI::getDefault();`r`n/*`r`n * Antes: `$loader->registerNamespaces(`$x);`r`n */`r`n# \Phalcon\Version::get();`r`n"
+        $r = Get-PhpPhalconQuePide -Carpeta (Proyecto 'comentado' @{ 'Module.php' = $comentado })
+        "$($r.Mayor)|$($r.Conflicto)" | Should Be '5|'
+        $r = Get-PhpPhalconQuePide -Carpeta (Proyecto 'mezcla' @{ 'Module.php' = $cinco; 'viejo\Otro.php' = $cuatro })
+        $r.Mayor | Should BeNullOrEmpty
+        $r.Conflicto | Should Match '^su codigo tiene cosas de Phalcon 4 \(viejo\\Otro\.php:6 ->registerNamespaces\) y de Phalcon 5 \(Module\.php:3 Phalcon\\DI\\DI\)$'
+    }
+
+    It "sin pistas en el codigo, lo que acepten su composer.json y su composer.lock (ext-phalcon), si es solo una" {
+        $r = Get-PhpPhalconQuePide -Carpeta (Proyecto 'json4' @{ 'composer.json' = '{"require":{"ext-phalcon":"^4.0"}}' })
+        "$($r.Mayor)|$(@($r.Pistas) -join ';')" | Should Be "4|composer.json pide ext-phalcon '^4.0'"
+        $lock = '{"packages":[{"name":"vendor/marco","require":{"ext-phalcon":"~5.0","php":">=8.0"}}]}'
+        (Get-PhpPhalconQuePide -Carpeta (Proyecto 'lock5' @{ 'composer.lock' = $lock })).Mayor | Should Be 5
+        # ">4.0" (el de phalcon/devtools) vale para las dos: no decide.
+        (Get-PhpPhalconQuePide -Carpeta (Proyecto 'mayor' @{ 'composer.json' = '{"require-dev":{"ext-phalcon":">4.0"}}' })).Mayor | Should BeNullOrEmpty
+        (Get-PhpPhalconQuePide -Carpeta (Proyecto 'nada' @{ 'composer.json' = '{}' })).Mayor | Should BeNullOrEmpty
+    }
+
+    It "si una dependencia no acepta la del codigo, lo dice" {
+        $lock = '{"packages":[{"name":"vendor/marco","require":{"ext-phalcon":"^5.0"}},{"name":"phalcon/devtools","require":{"ext-phalcon":">4.0"}}]}'
+        $r = Get-PhpPhalconQuePide -Carpeta (Proyecto 'choca' @{ 'Module.php' = $cuatro; 'composer.lock' = $lock })
+        "$($r.Mayor)|$($r.Conflicto)" | Should Be "4|su codigo es de Phalcon 4, y vendor/marco pide ext-phalcon '^5.0'"
+        @($r.Restricciones).Count | Should Be 2
+    }
+
+    It "la 83 lo recibe solo si el proyecto necesita Phalcon; el composer.lock da la restriccion de cada extension" {
+        # (No "con": en Windows es un nombre reservado, la consola.)
+        (Get-PhpProyectoNecesita -Carpeta (Proyecto 'con-phalcon' @{ 'Module.php' = $cuatro })).Phalcon.Mayor | Should Be 4
+        $null -eq (Get-PhpProyectoNecesita -Carpeta (Proyecto 'sin' @{ 'a.php' = "<?php`r`n`$x = new PDO('pgsql:host=x');`r`n" })).Phalcon | Should Be $true
+        (@((Get-ComposerLockRequisitos -Json '{"packages":[{"name":"a/b","require":{"ext-gd":"*","ext-phalcon":"^4.0"}}]}').Extensiones) | ForEach-Object { "$($_.Nombre)=$($_.Restriccion)" }) -join ',' | Should Be 'gd=*,phalcon=^4.0'
+    }
+
+    It "la 83: lo dice, es un problema si el PHP no vale para esa Phalcon (o tiene la otra), y -Arreglar baja la suya" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw
+        $t | Should Match '\$encaja = if \(\$phalcon\.Mayor -eq 4\) \{ \$lineaPhp -lt \[version\]''8\.0'' \} else \{ \$lineaPhp -ge \[version\]''8\.0'' \}'
+        $t | Should Match '(?s)if \(-not \$encaja\) \{\s+\$problemas\+\+'
+        $t | Should Match '(?s)-notmatch "\^\$\(\$phalcon\.Mayor\)\\\."\) \{\s+\$problemas\+\+'
+        $t | Should Match "\`$acotar\.Maxima = \[version\]'4\.9999'"
+        $t | Should Match "\`$acotar\.Minima = \[version\]'5\.0'"
+        $t | Should Match 'Install-PhpExtension -PhpPath \$elegido\.FullName -Nombre \$n @acotar'
+    }
 }
 
 Describe "PHP: las credenciales de Composer para los repositorios privados (98)" {

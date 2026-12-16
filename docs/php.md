@@ -280,6 +280,26 @@ defecto): entonces pone las que falten, como la 95: las que vienen con PHP (`pdo
 Mira tambien la **version de PHP que acepta cada dependencia** (su `composer.lock`): si
 alguna no acepta la de este proyecto, la nombra y cuenta como problema.
 
+**Que Phalcon pide el codigo**, si usa Phalcon: la **4** (que solo existe para PHP 7.x; la
+3 no esta en PECL y la 4 es lo mas cerca) o la **5** (PHP 8.0 en adelante). Un codigo de
+una no arranca con la otra: en la 5, `Phalcon\Di` paso a `Phalcon\Di\Di` y
+`registerNamespaces` a `setNamespaces`. Lo dice su codigo (`\Phalcon\DI::getDefault()`,
+`use Phalcon\Di;`, `Phalcon\Loader`, `->registerNamespaces(` son de la 4; `Phalcon\Di\Di`,
+`Phalcon\Autoload\Loader`, `Phalcon\Support\...`, `->setNamespaces(` de la 5), sin contar
+las lineas comentadas; sin pistas en el codigo, el `ext-phalcon` de su `composer.json` y
+su `composer.lock`, si solo acepta una de las dos.
+
+```
+Phalcon 4: lo pide su codigo (Module.php:16 ->registerNamespaces).
+  Phalcon 4 necesita PHP 7.4 (Phalcon 4 solo existe para PHP 7.x), y este es PHP 8.3.37.
+  Fija su linea:  .\bin\env\Use-PhpVersion.bat -Path "C:\proyectos\mi-api" -Version 7.4
+```
+
+Si el PHP del proyecto no vale para esa Phalcon (o tiene la otra activa), o el codigo
+mezcla las dos, o una dependencia pide la otra, cuenta como problema. Con `-Arreglar`
+baja **esa**: hasta la 4.x o desde la 5.0 (con la 4, tambien `psr`, que necesita).
+Comprobado con PHP 7.4.33 y 8.3.37 de verdad.
+
 Tambien comprueba la **version de PHP** que pide el proyecto (la clave `"php"`, p. ej.
 `">=8.2"`, `"^8.1"`, `"8.*"`, con `||`) y avisa si la linea del kit no encaja, para no
 chocar con Composer luego. Entiende `^`, `~`, los comparadores y el comodin; lo que no

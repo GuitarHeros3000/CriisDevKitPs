@@ -356,6 +356,91 @@ function Get-PhpExtensionesDelCodigo {
     return @($vistas.Values)
 }
 
+# Lo que dice que un codigo es de Phalcon 5 o de antes (4; o 3, que no esta en
+# PECL: la 4 es lo mas cerca). En la 5 se movieron Phalcon\Di a Phalcon\Di\Di,
+# Phalcon\Loader a Phalcon\Autoload\Loader (y su registerNamespaces paso a ser
+# setNamespaces), y Version, Text, Escaper y Crypt a Phalcon\Support\,
+# Phalcon\Html\ y Phalcon\Encryption\. Sin distinguir mayusculas, como PHP con
+# los nombres de clase: \Phalcon\DI::getDefault() es Phalcon\Di.
+$PhpPhalconPistas = @(
+    @{ Mayor = 5; P = '\bPhalcon\\Di\\Di\b' }
+    @{ Mayor = 5; P = '\bPhalcon\\Autoload\\Loader\b' }
+    @{ Mayor = 5; P = '\bPhalcon\\(Support|Encryption)\\' }
+    @{ Mayor = 5; P = '\bPhalcon\\Html\\Escaper\b' }
+    @{ Mayor = 5; P = '->setNamespaces(?=\s*\()' }
+    @{ Mayor = 4; P = '\bPhalcon\\Di(?=\s*(::|;|\())' }
+    @{ Mayor = 4; P = '\bPhalcon\\(Loader|Version|Text|Escaper|Crypt)\b(?!\\)' }
+    @{ Mayor = 4; P = '->registerNamespaces(?=\s*\()' }
+)
+
+function Get-PhpPhalconQuePide {
+    <#
+        Que Phalcon necesita un proyecto: 4 (que solo existe para PHP 7.x) o 5
+        (PHP 8.0 en adelante). Por su codigo ($PhpPhalconPistas, sin contar las
+        lineas comentadas) y por lo que piden su composer.json y su
+        composer.lock ("ext-phalcon"). Manda el codigo: es lo que falla al
+        ejecutarse. Sin pistas en el codigo, lo que acepten todas las
+        restricciones, si es solo una de las dos.
+
+        Devuelve Mayor (4, 5 o $null), Pistas ("Module.php:51
+        \Phalcon\DI::", la primera de cada una), Restricciones (Paquete y
+        Restriccion de ext-phalcon) y Conflicto (por que no se puede decidir, o
+        que dependencia no acepta la que pide el codigo).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [int]$Max = 5000)
+    $raiz = $Carpeta.TrimEnd('\')
+    $vistas = [ordered]@{}
+    foreach ($f in @(Get-PhpArchivosDelProyecto -Carpeta $Carpeta -Max $Max)) {
+        $lineas = try { @([IO.File]::ReadAllLines($f)) } catch { @() }
+        for ($i = 0; $i -lt $lineas.Count; $i++) {
+            # Lo comentado no cuenta: un "// $di = \Phalcon\DI::getDefault();" de antes
+            # no hace de Phalcon 4 a un proyecto que ya es de la 5.
+            if ($lineas[$i] -match '^\s*(//|#|\*|/\*)') { continue }
+            foreach ($p in $PhpPhalconPistas) {
+                # Las claves, como texto: con un numero, [ordered] busca por posicion.
+                if ($vistas.Contains("$($p.Mayor)")) { continue }
+                $m = [regex]::Match($lineas[$i], $p.P, 'IgnoreCase')
+                if ($m.Success) { $vistas["$($p.Mayor)"] = "$($f.Substring($raiz.Length + 1)):$($i + 1) $($m.Value.Trim())" }
+            }
+        }
+        if ($vistas.Count -eq 2) { break }
+    }
+    $restricciones = @()
+    $cj = Join-Path $Carpeta 'composer.json'
+    if (Test-Path -LiteralPath $cj -PathType Leaf) {
+        try { $o = [IO.File]::ReadAllText($cj) | ConvertFrom-Json } catch { $o = $null }
+        foreach ($s in @('require', 'require-dev')) {
+            if ($o -and $o.$s -and $o.$s.PSObject.Properties['ext-phalcon']) { $restricciones += [PSCustomObject]@{ Paquete = 'composer.json'; Restriccion = "$($o.$s.'ext-phalcon')" } }
+        }
+    }
+    $lock = Join-Path $Carpeta 'composer.lock'
+    if (Test-Path -LiteralPath $lock -PathType Leaf) {
+        $req = Get-ComposerLockRequisitos -Json ([IO.File]::ReadAllText($lock))
+        if ($req) { $restricciones += @($req.Extensiones | Where-Object { $_.Nombre -eq 'phalcon' -and $_.Restriccion } | ForEach-Object { [PSCustomObject]@{ Paquete = $_.Paquete; Restriccion = $_.Restriccion } }) }
+    }
+    # Una de cada: la ultima 4 y una 5 cualquiera.
+    $acepta = { param($r, $mayor) Test-PhpVersionSatisface -Version $(if ($mayor -eq 4) { '4.1.2' } else { '5.9.3' }) -Restriccion $r.Restriccion }
+
+    $res = [ordered]@{ Mayor = $null; Pistas = @(); Restricciones = $restricciones; Conflicto = $null }
+    if ($vistas.Count -eq 2) {
+        $res.Conflicto = "su codigo tiene cosas de Phalcon 4 ($($vistas['4'])) y de Phalcon 5 ($($vistas['5']))"
+        return [PSCustomObject]$res
+    }
+    if ($vistas.Count -eq 1) {
+        $res.Mayor = [int]@($vistas.Keys)[0]
+        $res.Pistas = @($vistas.Values)
+        $no = @($restricciones | Where-Object { -not (& $acepta $_ $res.Mayor) })
+        if ($no.Count) { $res.Conflicto = "su codigo es de Phalcon $($res.Mayor), y $(($no | ForEach-Object { "$($_.Paquete) pide ext-phalcon '$($_.Restriccion)'" }) -join '; ')" }
+        return [PSCustomObject]$res
+    }
+    $valen = @(4, 5 | Where-Object { $mayor = $_; -not @($restricciones | Where-Object { -not (& $acepta $_ $mayor) }).Count })
+    if ($restricciones.Count -and $valen.Count -eq 1) {
+        $res.Mayor = $valen[0]
+        $res.Pistas = @($restricciones | ForEach-Object { "$($_.Paquete) pide ext-phalcon '$($_.Restriccion)'" })
+    }
+    return [PSCustomObject]$res
+}
+
 function Get-PhpProyectoNecesita {
     <#
         Todo lo que necesita un proyecto de PHP, cada cosa con su porque: las
@@ -363,11 +448,12 @@ function Get-PhpProyectoNecesita {
         de sus dependencias) y las que se ven en su codigo y en sus .env; y la
         version de PHP que acepta cada dependencia. Devuelve Extensiones (Nombre
         y Motivos: "composer.json", "mpdf/mpdf (composer.lock)", "Module.php:62"),
-        PhpDependencias (Paquete, Restriccion) y Error (si el composer.json o el
-        composer.lock no se pueden leer).
+        PhpDependencias (Paquete, Restriccion), Phalcon (si necesita Phalcon: cual,
+        Get-PhpPhalconQuePide) y Error (si el composer.json o el composer.lock no
+        se pueden leer).
     #>
     param([Parameter(Mandatory=$true)][string]$Carpeta)
-    $r = [ordered]@{ Extensiones = @(); PhpDependencias = @(); Error = $null }
+    $r = [ordered]@{ Extensiones = @(); PhpDependencias = @(); Phalcon = $null; Error = $null }
     $motivos = [ordered]@{}
     $poner = { param($n, $m) if (-not $motivos.Contains($n)) { $motivos[$n] = @() }; if ($motivos[$n] -notcontains $m) { $motivos[$n] += $m } }
 
@@ -391,6 +477,7 @@ function Get-PhpProyectoNecesita {
     foreach ($e in @(Get-PhpExtensionesDelCodigo -Carpeta $Carpeta)) { & $poner $e.Nombre "$($e.Archivo):$($e.Linea)" }
 
     $r.Extensiones = @($motivos.Keys | ForEach-Object { [PSCustomObject]@{ Nombre = $_; Motivos = @($motivos[$_]) } })
+    if ($motivos.Contains('phalcon')) { $r.Phalcon = Get-PhpPhalconQuePide -Carpeta $Carpeta }
     return [PSCustomObject]$r
 }
 
