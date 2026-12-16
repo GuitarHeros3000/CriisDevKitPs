@@ -25,9 +25,11 @@ $KitRoot = Split-Path -Parent $PSScriptRoot
 
 function Get-DocumentosDelKit {
     # Todos los .md, no solo README.md: si algun dia la documentacion se parte
-    # en docs\, estas pruebas siguen encontrandola sin que nadie las toque.
+    # en docs\, estas pruebas siguen encontrandola sin que nadie las toque. Sin
+    # las carpetas locales que git no sube (softwares_locked, dist, data): el
+    # README de un paquete dejado en data\ (con sus enlaces) no es del kit.
     return @(Get-ChildItem -LiteralPath $KitRoot -Filter *.md -File -Recurse |
-        Where-Object { $_.FullName -notlike "*\softwares_locked\*" })
+        Where-Object { $_.FullName.Substring($KitRoot.Length) -notmatch '^\\(softwares_locked|dist|data)\\' })
 }
 
 function Get-PantallasDelMenu {
