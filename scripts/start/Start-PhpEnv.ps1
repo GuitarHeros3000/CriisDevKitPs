@@ -40,6 +40,9 @@ if (-not (Test-Path -LiteralPath $shell)) {
 Write-Host ""
 # El shell hereda el PATH de aqui: con la Node del kit, npm y npx funcionan en el.
 $null = Add-KitNodeAlPath
+# Y el entorno: las credenciales de Composer (98) le llegan en memoria, sin pasar
+# por el disco. Abierto con doble clic, sin la 81, Composer no las tiene y las pide.
+$null = Use-ComposerCredenciales
 Write-Host "Abriendo shell de $($elegido.Name)..." -ForegroundColor Cyan
 Write-Host ""
 Start-Process cmd -ArgumentList "/k", """$shell"""

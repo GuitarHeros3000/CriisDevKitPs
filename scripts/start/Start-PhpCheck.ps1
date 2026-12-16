@@ -183,6 +183,31 @@ if (@($necesita | Where-Object { $_ -in @('pdo_sqlsrv', 'sqlsrv') }).Count) {
     }
 }
 
+# Repositorios privados (un Nexus, un GitLab): Composer les pide usuario y clave.
+# Se dice cuales tienen credenciales (98) y si Composer necesitara git para leerlos.
+# Sin credenciales no es un problema (Composer las pide); sin git, si (no instala).
+$privados = @(Get-ComposerRepositoriosEstado -Proyecto $carpeta)
+if ($privados.Count) {
+    Write-Host ""
+    Write-Host "Repositorios privados:" -ForegroundColor Yellow
+    foreach ($r in $privados) {
+        $estado = switch ($r.Credencial) {
+            'cifrada'  { 'credenciales guardadas (98)' }
+            'en-claro' { 'credenciales EN CLARO en el auth.json de Composer: pasalas a cifradas (Set-ComposerAuth -Importar)' }
+            default    { 'sin credenciales guardadas: Composer las pedira' }
+        }
+        Write-Host "  $($r.Servidor) ($($r.Tipo)): $estado" -ForegroundColor $(if ($r.Credencial -eq 'cifrada') { 'Green' } else { 'Yellow' })
+        if ($r.Http) { Write-Host "    Va por http, sin cifrar: el usuario y la clave viajan en claro por la red." -ForegroundColor Yellow }
+        if ($r.Git -and -not $r.HayGit) {
+            $problemas++
+            Write-Host "    Composer lo lee con git, y git no esta en el PATH: no podra instalarlo.  .\bin\setup\Setup-GitEnv.bat" -ForegroundColor Red
+        }
+    }
+    if (@($privados | Where-Object { -not $_.Credencial }).Count) {
+        Write-Host "  Para guardarlas cifradas:  .\bin\env\Set-ComposerAuth.bat -Path `"$carpeta`"" -ForegroundColor White
+    }
+}
+
 # --------------------------------------------------------------------------
 # Lo que va a la red, solo si se pide: vulnerabilidades conocidas (-Audit) y
 # dependencias con version nueva (-Outdated). Las dos con el Composer del PHP
@@ -196,6 +221,8 @@ if (($Outdated -or $Audit) -and -not (Test-Path -LiteralPath $phar)) {
 elseif ($Outdated -or $Audit) {
     $ce = Get-ComposerEntorno -PhpPath $elegido.FullName -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
     foreach ($k in $ce.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $ce[$k] }
+    # Las de los repositorios privados (98), en memoria.
+    $null = Use-ComposerCredenciales
 }
 
 if ($Audit -and (Test-Path -LiteralPath $phar)) {

@@ -545,6 +545,20 @@ el equipo del trabajo, con un proyecto de verdad y sus dependencias instaladas:
 - Que una variable cifrada (DPAPI) se descifra alli: misma cuenta de Windows, mismo equipo.
 - Lo que diga el arranque en "no se imita" con su `.htaccess` real.
 
+### 31. Las credenciales de Composer con los repositorios privados de verdad (98)
+
+Probado en casa con Composer 2.11.4 contra un repositorio Composer de mentira que pide
+usuario y clave (un `php -S` que da 401 sin ellas): sin credenciales, la 82 avisa y
+Composer da 401; con las de la 98 (cifradas), las recibe por `COMPOSER_AUTH`, baja el
+`packages.json` y el zip, instala, y no queda ningun `auth.json` en claro. Falta en el
+equipo del trabajo, con un proyecto de verdad:
+
+- El Nexus de la empresa con su usuario y clave: `composer install` (82) entero.
+- El GitLab de la empresa (repositorio `vcs`): Composer lo lee con git, con el usuario y
+  un token personal (`read_repository`) como clave. Que git esta en el PATH (la 83 lo
+  dice) y que el clone pasa por el proxy.
+- La 83 con ese proyecto: que lista los dos servidores con "credenciales guardadas".
+
 
 ## Decisiones tomadas
 

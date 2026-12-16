@@ -375,6 +375,25 @@ function Get-Opciones {
         if (-not (Test-PhpVariableNombre -Nombre $r)) { Stop-Pregunta "'$r' no vale como nombre de variable (letras, numeros y _, como APP_CONFIG)." }
         @('-Nombre', $r) + $a
     }
+    # Las de un Nexus o un GitLab de la empresa: cifradas, fuera de Php\. La clave la
+    # pregunta el propio comando, sin que se vea (aqui saldria en la linea que se ejecuta).
+    $ops += Nueva 98 'PHP' 'El proyecto'      'Credenciales de Composer (repos privados)'    'Set-ComposerAuth.bat' 'credenciales usuario clave token nexus gitlab github privado auth.json 401 403' {
+        Write-Ayuda "Intro = las que pide un proyecto (las que falten, las pregunta). Un servidor (o la URL de su composer.json) = darle usuario y clave." "'github' = un token de GitHub; 'q servidor' = quitarla; 'l' = las guardadas; 'i' = cifrar las que Composer guardo en claro."
+        $r = Read-Texto -Prompt 'Servidor'
+        if (-not $r) { return (Read-CarpetaPhp) }
+        if ($r -in @('l', 'lista')) { return @('-Lista') }
+        if ($r -in @('i', 'importar')) { return @('-Importar') }
+        $quitar = $r -match '^q\s+(\S+)$'
+        if ($quitar) { $r = $Matches[1] }
+        if ($r -eq 'github') { $a = @('-Tipo', 'github') }
+        else {
+            $s = ConvertTo-ComposerServidor -Texto $r
+            if (-not $s) { Stop-Pregunta "'$r' no es un servidor (como repo.empresa.com, o la URL de su composer.json)." }
+            $a = @('-Servidor', $s)
+        }
+        if ($quitar) { $a += '-Quitar' }
+        $a
+    }
 
     return $ops
 }

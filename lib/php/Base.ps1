@@ -58,6 +58,13 @@ $PhpLineasProyectos = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-lineas.txt'
 # con la cuenta de Windows (DPAPI): "dpapi:" y lo que da ConvertFrom-SecureString.
 $PhpVariablesProyectos = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-variables.txt'
 
+# Las credenciales de Composer para los repositorios privados (Set-ComposerAuth,
+# opcion 98): tipo<TAB>servidor<TAB>usuario<TAB>dpapi:clave, una por servidor. Cifradas
+# con la cuenta de Windows y fuera de Php\ (que puede estar en OneDrive): Composer
+# las guardaria en claro en el auth.json de su COMPOSER_HOME. Le llegan en memoria,
+# en COMPOSER_AUTH (Use-ComposerCredenciales).
+$ComposerCredencialesArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\composer-credenciales.txt'
+
 # Xdebug (depurar paso a paso en VS Code): la DLL se baja de xdebug.org, que sirve
 # el .dll directo y publica su SHA-256 en el title de cada enlace de la pagina de
 # descargas. El nombre depende de la build de PHP (linea, compilador vs16/vs17,
