@@ -53,10 +53,10 @@ porque la sintaxis de asercion cambio (`Should Be` paso a `Should -Be`).
 | `KitUpdate.Tests.ps1` | Poner una version nueva del kit sin tocar lo del usuario, dejar pendientes los `.bat` en marcha, volver atras, y que el zip que publica el CI sea el que busca `Update-Kit` y salga como borrador |
 | `Project.Tests.ps1` | Que pide un proyecto: la linea de Python de un `requires-python`, las dependencias de `pyproject.toml` (con corchetes dentro), el JDK de un `pom.xml`, un `.venv` roto, la Node del kit, y de una app de Android su AGP y sus sabores (product flavors) |
 | `PaqueteAndroid.Tests.ps1` | Que el zip de Android para repartir (`tools\Build-PaqueteAndroid.ps1`) se genere, arranque y lleve solo lo de Android: ni Doctor, ni Update-Kit, ni las demas librerias enteras, ni el menu del kit |
-| `Php.Tests.ps1` | Elegir la build de PHP y el Composer del indice, el `php.ini` (extensiones, la CA), actualizar sin perder lo tuyo, Xdebug, que PHP pide cada proyecto, el lint, las pruebas y su cobertura, el analisis y el estilo, la consola del framework y los scripts de Composer, el registro en vivo, MariaDB (instalarla, exportar e importar, el `.env`) y llevar PHP y MariaDB a otra maquina |
+| `Php.Tests.ps1` | Elegir la build de PHP y el Composer del indice, el `php.ini` (extensiones, la CA), actualizar sin perder lo tuyo, Xdebug, que PHP pide cada proyecto, el lint, las pruebas y su cobertura, el analisis y el estilo, la consola del framework y los scripts de Composer, el registro en vivo, MariaDB (instalarla, exportar e importar, el `.env`), llevar PHP y MariaDB a otra maquina, las variables de entorno de un proyecto (las claves, cifradas) y el servidor con el `.htaccess` (su router, con un `php -S` de verdad: ver *Pruebas que se saltan*) |
 | `Proxy.Tests.ps1` | Enmascarado de la clave, reglas de espejo y la URL del proxy |
 | `Referencias.Tests.ps1` | Que ningun archivo mencione un comando que no esta donde dice, ni un documento o un comentario una funcion que ya no existe, y que ninguna variable se llame como un parametro escrito con otras mayusculas |
-| `RunTests.Tests.ps1` | Sumar los resultados por archivo al correr la suite en paralelo, sin tragarse ningun fallo |
+| `RunTests.Tests.ps1` | Sumar los resultados por archivo al correr la suite en paralelo, sin tragarse ningun fallo, y contar las saltadas |
 | `Runtimes.Tests.ps1` | Resolver la version de Git y de los JDK, las URL de descarga, el Python de python-build-standalone y el shell por cada JDK |
 | `Semver.Tests.ps1` | `Test-SemverRange` contra los `engines` reales del CLI |
 | `Shells.Tests.ps1` | Que el `.bat` generado **funciona al ejecutarlo en cmd**, incluso con una ruta hostil, y que `Use-Env` recupera de el la ruta exacta |
@@ -82,6 +82,19 @@ Las descargas se prueban contra `Start-ServidorDePrueba`, un servidor HTTP minim
 proposito: corta a mitad, cierra sin avisar, ignora `Range`, cambia de ETag o pide
 credenciales de proxy. Los zips con nombres que `Compress-Archive` no deja crear
 (`..\fuera.txt`) salen de `New-ZipDePrueba`.
+
+### Pruebas que se saltan
+
+Las del router del servidor de PHP (`lib\php\servidor-router.php`, opcion 84) son PHP:
+solo se prueban arrancando un `php -S` de verdad y pidiendole cosas por un socket. Usan
+el `php.exe` de `CRIISDEVKIT_PRUEBAS_PHP` o, si no, el del PATH; sin ninguno, **se
+saltan**, no fallan. `Run-Tests` lo dice al final ("y 7 saltadas") y por archivo, para
+que no pasen por probadas. Para correrlas con un PHP del kit:
+
+```powershell
+$env:CRIISDEVKIT_PRUEBAS_PHP = 'C:\...\Php\php-8.3\php.exe'
+.\bin\kit\Run-Tests.bat -Name Php
+```
 
 ### En cada push: un Windows que nadie ha tocado
 

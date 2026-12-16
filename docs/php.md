@@ -19,7 +19,7 @@ defecto) y **81** (abrir el shell). O desde una consola:
 Otra linea (p. ej. la 8.3 que pide un proyecto) se instala **al lado** de las que ya
 tengas: cada una en su carpeta (`Php\php-8.3`), con su `php.ini` y sus extensiones.
 
-En el menu, las opciones de un proyecto (82 a 92, y crear su base con la 94) preguntan
+En el menu, las opciones de un proyecto (82 a 92, 96 y 97, y crear su base con la 94) preguntan
 su carpeta y **ofrecen la de la ultima vez**: `Carpeta del proyecto [C:\proyectos\mi-api]`,
 y con Intro se usa esa. Se apunta la que se da en cualquiera de ellas (tambien la de un
 proyecto nuevo de la 82, una vez creado) en `%LOCALAPPDATA%\CriisDevKit\php-proyecto.txt`;
@@ -724,6 +724,73 @@ uno y no vale para produccion.
 Si el puerto esta ocupado, usa el **siguiente libre** en vez de fallar al arrancar
 (`Get-PuertoLibre`/`Test-PuertoOcupado`), y al empezar **abre el navegador** solo en la
 URL (`-SinNavegador` para no abrirlo).
+
+### Apps hechas para Apache: su `.htaccess`
+
+`php -S` **no lee el `.htaccess`**. Una app hecha para Apache (Phalcon, Slim, un
+framework propio) manda todo a `index.php` con una regla de `mod_rewrite`, y sin ella
+cada ruta da 404; peor, el servidor sirve lo que el `.htaccess` escondia: el
+`config.json` con la clave de la base, el `.env`, el `.git`. Si el proyecto tiene
+`.htaccess`, el kit lo lee al arrancar (`Get-PhpHtaccess`) y su router
+(`lib\php\servidor-router.php`) hace en cada peticion lo que haria Apache:
+
+| Del `.htaccess` | Lo que hace el kit |
+|---|---|
+| `RewriteRule ^((?s).*)$ index.php?_url=/$1 [QSA,L]` (Phalcon) | lo que no es un archivo va a `index.php` con `_url=/<ruta>` y la consulta original detras (`QSA`); `SCRIPT_NAME` y `PHP_SELF` son `/index.php`, sin `PATH_INFO`, y corre en su carpeta (los `require './...'` funcionan) |
+| `RewriteRule ^ index.php [L]` con `!-d` (Laravel), `%{ENV:BASE}/index.php` (Symfony), `[NC]`, un patron negado (`!\.css$`) | igual, con su patron, sin consulta, y sin tocar las carpetas que existen si lleva `!-d` |
+| `<FilesMatch "...">` o `<Files "...">` con `RedirectMatch 404`, `Require all denied` o `Deny from all` | esos archivos dan **404** |
+| `SetEnv NOMBRE valor` | la variable, en `getenv()` y en `$_SERVER` |
+| `php_value` / `php_flag` | `-d nombre=valor` al arrancar `php -S`, solo para ese servidor |
+| `RewriteRule .* - [E=HTTP_AUTHORIZATION:...]` | nada: `php -S` ya pasa la cabecera `Authorization` |
+
+Lo que existe se sirve siempre tal cual (es el `RewriteCond %{REQUEST_FILENAME} !-f` que
+llevan todos). Y, haya `.htaccess` o no, el router **nunca sirve nada que empiece por
+punto** (`.git`, `.env`, el propio `.htaccess`; `.well-known` si). Para saber como se
+llama de verdad lo pedido usa `realpath()`: en Windows `Config.JSON` y `CONFIG~1.JSO` son
+el mismo `config.json`, y `config.json::$DATA` es su contenido; `php -S` a secas los
+sirve los tres (comprobado con PHP 8.3).
+
+Al arrancar dice que imita y que no (una redireccion `[R=301]`, `Header`...):
+
+```
+.htaccess: php -S no lo lee; el kit hace lo que haria Apache:
+           - lo que no es un archivo va a index.php?_url=/$1  (^((?s).*)$)
+           - no sirve (404) los archivos que encajan con: (\.(bak|config|ini|log|json)|~)$
+           - no sirve nada que empiece por punto (.git, .env, el propio .htaccess)
+           - no se imita: Header
+```
+
+Un `404` del router sale tambien en la consola del servidor (`[kit] /config.json: 404,
+el .htaccess no deja servirlo`). Con `-SinHtaccess`, `php -S` tal cual.
+
+## Variables de entorno de un proyecto (97)
+
+Menu, opcion **97**, o `Set-PhpVariables.bat`. Una app que lee su configuracion con
+`getenv()` (la ruta de su `config.json`, la cadena de la base, una clave) la espera del
+servidor: el `SetEnv` de Apache, el `-e` de Docker. Aqui se guardan **por proyecto** y se
+las ponen el servidor (84), la consola del framework (86), los scripts de Composer (87) y
+las pruebas (88), solo a ellos: el entorno de tu usuario no cambia.
+
+```powershell
+.\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api -Nombre APP_CONFIG -Valor C:\config\mi-api.json
+.\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api -Nombre DB_PASSWORD     la pregunta, sin que se vea
+.\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api                         las suyas
+.\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api -Nombre APP_CONFIG -Quitar
+.\bin\env\Set-PhpVariables.bat -Lista
+```
+
+- Se guardan en el kit (`%LOCALAPPDATA%\CriisDevKit\php-variables.txt`), **nunca en el
+  proyecto**: en su repositorio no entra nada.
+- Las que son **claves** (su nombre lleva `PASSWORD`, `SECRET`, `TOKEN`, `KEY`, `PASS`...,
+  o su valor es una URL con usuario y clave, `pgsql://usuario:clave@...`) van **cifradas
+  con tu cuenta de Windows** (DPAPI: solo tu usuario, en este equipo, las descifra) y
+  nunca se ensenan; sin `-Valor`, se preguntan sin que se vea lo que escribes. `-Secreta`
+  (en el menu, `c NOMBRE`) cifra cualquier otra.
+- Al arrancar, cada comando dice **cuales** pone (`Variables del proyecto (97):
+  APP_CONFIG, DB_PASSWORD`), nunca sus valores.
+- En el servidor, las guardadas mandan sobre las `SetEnv` del `.htaccess` (que son las de
+  serie del repositorio), y tambien van a `$_SERVER`, como con `SetEnv`.
+- Si apuntas una ruta que no existe, lo avisa: la app no la encontrara.
 
 ## Si algo falla
 

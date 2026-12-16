@@ -16,6 +16,8 @@ New-Item -ItemType Directory -Path $RaizTmp -Force | Out-Null
 # Las lineas de PHP fijadas por proyecto (Use-PhpVersion), en la temporal: Select-KitPhp
 # las lee, y ninguna prueba debe ver (ni tocar) las de quien pasa las pruebas.
 $PhpLineasProyectos = Join-Path $RaizTmp 'php-lineas.txt'
+# Y las variables de entorno de cada proyecto (Set-PhpVariables), igual.
+$PhpVariablesProyectos = Join-Path $RaizTmp 'php-variables.txt'
 
 Describe "PHP: elegir del indice" {
 
@@ -3128,11 +3130,11 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
         Get-PhpLastProject -Archivo $arch | Should BeNullOrEmpty
     }
 
-    It "las 13 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
+    It "las 14 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
         # La 80 (que version de PHP) y la 95 (que extension) preguntan, pero instalan en
         # PHP: no trabajan sobre un proyecto.
         $preguntan = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Argumentos -is [scriptblock] -and $_.Num -notin @(80, 95) })
-        $preguntan.Count | Should Be 13
+        $preguntan.Count | Should Be 14
         foreach ($o in $preguntan) {
             $b = "$($o.Argumentos)"
             "$($o.Num)=$($b -match 'Read-CarpetaPhp')|$($b -match 'Read-(Texto|Ruta) -Prompt [''\x22]Carpeta del proyecto')" | Should Be "$($o.Num)=True|False"
@@ -3689,6 +3691,441 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
         }
     }
 }
+Describe "PHP: las variables de entorno de un proyecto (97)" {
+
+    # Lo que la app lee con getenv() (la ruta de su config, sus claves), guardado
+    # fuera del proyecto. (Aqui, el archivo es el de la temporal: ver la cabecera.)
+    AfterEach { Remove-Item -LiteralPath $PhpVariablesProyectos -Force -ErrorAction SilentlyContinue }
+
+    It "el nombre: letras, numeros y _; ni PATH ni las del kit" {
+        foreach ($n in 'APP_CONFIG', '_X', 'db_host2') { "$n=$(Test-PhpVariableNombre -Nombre $n)" | Should Be "$n=True" }
+        foreach ($n in '', '2X', 'APP-CONFIG', 'A B', 'PATH', 'Path', 'CRIISDEVKIT_SERVIDOR', 'criisdevkit_x') { "$n=$(Test-PhpVariableNombre -Nombre $n)" | Should Be "$n=False" }
+    }
+
+    It "una clave se reconoce por un trozo de su nombre, o por ser una URL con usuario y clave" {
+        foreach ($n in 'DB_PASSWORD', 'APP_KEY', 'API_TOKEN', 'MAIL_PASS', 'jwt_secret', 'CLAVE') { "$n=$(Test-PhpVariableSecreta -Nombre $n)" | Should Be "$n=True" }
+        foreach ($n in 'APP_CONFIG', 'KEYBOARD', 'PASSPORT_URL', 'DB_HOST') { "$n=$(Test-PhpVariableSecreta -Nombre $n)" | Should Be "$n=False" }
+        Test-PhpVariableSecreta -Nombre 'DATABASE_URL' -Valor 'pgsql://app:s3cr3t@db:5432/x' | Should Be $true
+        Test-PhpVariableSecreta -Nombre 'DATABASE_URL' -Valor 'pgsql://db:5432/x' | Should Be $false
+        Test-PhpVariableSecreta -Nombre 'APP_CONFIG' -Valor 'C:\config\app.json' | Should Be $false
+    }
+
+    It "se guarda por carpeta (sin la barra del final, sin distinguir mayusculas), se sustituye y se quita" {
+        Set-PhpVariableDelProyecto -Proyecto 'C:\proy\uno\' -Nombre 'APP_CONFIG' -Valor 'C:\c\uno.json' | Should Be $false
+        [void](Set-PhpVariableDelProyecto -Proyecto 'C:\proy\dos' -Nombre 'APP_CONFIG' -Valor 'C:\c\dos.json')
+        [void](Set-PhpVariableDelProyecto -Proyecto 'C:\PROY\UNO' -Nombre 'app_config' -Valor 'C:\c\nuevo.json')
+        [void](Set-PhpVariableDelProyecto -Proyecto 'C:\proy\uno' -Nombre 'APP_ENTORNO' -Valor 'desarrollo')
+        (@(Get-PhpVariablesDelProyecto -Proyecto 'c:\proy\uno\') | ForEach-Object { "$($_.Nombre)=$($_.Guardado)" }) -join '|' | Should Be 'app_config=C:\c\nuevo.json|APP_ENTORNO=desarrollo'
+        @(Get-PhpVariablesDelProyecto -Proyecto 'C:\proy\dos').Count | Should Be 1
+        [void](Set-PhpVariableDelProyecto -Proyecto 'C:\proy\uno' -Nombre 'APP_CONFIG' -Quitar)
+        (@(Get-PhpVariablesDelProyecto -Proyecto 'C:\proy\uno') | ForEach-Object { $_.Nombre }) -join '|' | Should Be 'APP_ENTORNO'
+        # Sin -Nombre, todas las del proyecto; las de otro se quedan.
+        [void](Set-PhpVariableDelProyecto -Proyecto 'C:\proy\uno' -Quitar)
+        @(Get-PhpVariablesDelProyecto -Proyecto 'C:\proy\uno').Count | Should Be 0
+        @(Get-PhpVariablesDelProyecto -Proyecto 'C:\proy\dos').Count | Should Be 1
+        # Sin ninguna, el archivo se va.
+        [void](Set-PhpVariableDelProyecto -Proyecto 'C:\proy\dos' -Quitar)
+        Test-Path -LiteralPath $PhpVariablesProyectos | Should Be $false
+    }
+
+    It "una clave va cifrada (DPAPI): en el archivo no esta, y se descifra igual" {
+        Set-PhpVariableDelProyecto -Proyecto 'C:\p' -Nombre 'DB_PASSWORD' -Valor 'S3cr3t+%x' | Should Be $true
+        Set-PhpVariableDelProyecto -Proyecto 'C:\p' -Nombre 'MI_DATO' -Valor 'otro-secreto' -Secreta | Should Be $true
+        Set-PhpVariableDelProyecto -Proyecto 'C:\p' -Nombre 'DATABASE_URL' -Valor 'pgsql://u:clave1@h/db' | Should Be $true
+        Set-PhpVariableDelProyecto -Proyecto 'C:\p' -Nombre 'OTRA' -ValorSeguro (ConvertTo-SecureString 'tecleada' -AsPlainText -Force) | Should Be $true
+        [IO.File]::ReadAllText($PhpVariablesProyectos) | Should Not Match 'S3cr3t|otro-secreto|clave1|tecleada'
+        $v = @(Get-PhpVariablesDelProyecto -Proyecto 'C:\p')
+        ($v | ForEach-Object { "$($_.Secreta)" }) -join '|' | Should Be 'True|True|True|True'
+        ($v | ForEach-Object { Get-PhpVariableValor -Guardado $_.Guardado }) -join '|' | Should Be 'S3cr3t+%x|otro-secreto|pgsql://u:clave1@h/db|tecleada'
+    }
+
+    It "lo que no se puede descifrar (de otro usuario u otro equipo) es null; lo normal, tal cual" {
+        $null -eq (Get-PhpVariableValor -Guardado 'dpapi:0102abcd') | Should Be $true
+        Get-PhpVariableValor -Guardado 'C:\x y\z.json' | Should Be 'C:\x y\z.json'
+    }
+
+    It "no guarda un nombre que no vale, un valor vacio ni uno de varias lineas" {
+        { Set-PhpVariableDelProyecto -Proyecto 'C:\p' -Nombre 'PATH' -Valor 'x' } | Should Throw 'no vale como nombre'
+        { Set-PhpVariableDelProyecto -Proyecto 'C:\p' -Nombre 'A' -Valor '' } | Should Throw 'vacio'
+        { Set-PhpVariableDelProyecto -Proyecto 'C:\p' -Nombre 'A' -Valor "uno`r`ndos" } | Should Throw 'en una linea'
+        { Set-PhpVariableDelProyecto -Proyecto 'C:\p' -Nombre 'A' -Valor "uno`tdos" } | Should Throw 'en una linea'
+        { Set-PhpVariableDelProyecto -Proyecto 'C:\p' -Nombre 'A' -ValorSeguro (New-Object Security.SecureString) } | Should Throw 'vacio'
+        Test-Path -LiteralPath $PhpVariablesProyectos | Should Be $false
+    }
+
+    It "un valor con = y tildes sobrevive al archivo; lo que no tiene su forma se ignora" {
+        [void](Set-PhpVariableDelProyecto -Proyecto "C:\a$([char]0xF1)o" -Nombre 'CADENA' -Valor "host=x;user=y;nota=a$([char]0xF1)o")
+        Add-Content -LiteralPath $PhpVariablesProyectos -Value "basura`r`nC:\x`tMAL-NOMBRE`tv`r`nC:\x`tSIN_VALOR`t" -Encoding UTF8
+        $g = @(Get-PhpVariablesGuardadas)
+        $g.Count | Should Be 1
+        "$($g[0].Proyecto)|$($g[0].Guardado)" | Should Be "C:\a$([char]0xF1)o|host=x;user=y;nota=a$([char]0xF1)o"
+    }
+
+    It "la ponen el servidor (84), la consola (86), los scripts de Composer (87) y las pruebas (88): sabido el proyecto, antes de lanzar php" {
+        foreach ($n in 'Start-PhpServer', 'Start-PhpConsole', 'Start-PhpScript', 'Start-PhpTest') {
+            $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "$n.ps1") -Raw
+            $pone = $t.IndexOf('Use-PhpVariablesDelProyecto -Proyecto $carpeta')
+            $proy = $t.IndexOf('$carpeta = Resolve-PhpProyecto')
+            $lanza = [regex]::Match($t, '& \$phpExe|-FilePath \$phpExe').Index
+            "$n=$($proy -gt 0 -and $pone -gt $proy -and $lanza -gt $pone)" | Should Be "$n=True"
+        }
+    }
+
+    Context "puestas en el proceso, y con eso en el php que se lance" {
+        Mock Write-Host { }
+        $proy = Join-Path $RaizTmp 'vars-proy'
+
+        It "las pone (descifradas), dice sus nombres y nunca sus valores" {
+            try {
+                [void](Set-PhpVariableDelProyecto -Proyecto $proy -Nombre 'KITPRUEBA_CFG' -Valor 'C:\cfg.json')
+                [void](Set-PhpVariableDelProyecto -Proyecto $proy -Nombre 'KITPRUEBA_PASSWORD' -Valor 'muy-secreta')
+                (@(Use-PhpVariablesDelProyecto -Proyecto $proy) -join '|') | Should Be 'KITPRUEBA_CFG|KITPRUEBA_PASSWORD'
+                "$env:KITPRUEBA_CFG|$env:KITPRUEBA_PASSWORD" | Should Be 'C:\cfg.json|muy-secreta'
+                Assert-MockCalled Write-Host -Scope It -Times 1 -Exactly -ParameterFilter { "$Object" -eq 'Variables del proyecto (97): KITPRUEBA_CFG, KITPRUEBA_PASSWORD' }
+                Assert-MockCalled Write-Host -Scope It -Times 0 -Exactly -ParameterFilter { "$Object" -match 'muy-secreta|cfg\.json' }
+            }
+            finally { Remove-Item Env:\KITPRUEBA_CFG, Env:\KITPRUEBA_PASSWORD -ErrorAction SilentlyContinue }
+        }
+
+        It "la que no se puede descifrar no se pone, y lo dice" {
+            try {
+                [IO.File]::WriteAllText($PhpVariablesProyectos, "$proy`tKITPRUEBA_TOKEN`tdpapi:0102abcd`r`n$proy`tKITPRUEBA_CFG`tok`r`n")
+                (@(Use-PhpVariablesDelProyecto -Proyecto $proy) -join '|') | Should Be 'KITPRUEBA_CFG'
+                Test-Path Env:\KITPRUEBA_TOKEN | Should Be $false
+                Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match '^No pude descifrar KITPRUEBA_TOKEN: .*Vuelve a darlas con la 97' }
+            }
+            finally { Remove-Item Env:\KITPRUEBA_CFG, Env:\KITPRUEBA_TOKEN -ErrorAction SilentlyContinue }
+        }
+
+        It "sin ninguna, ni pone ni dice nada" {
+            @(Use-PhpVariablesDelProyecto -Proyecto (Join-Path $RaizTmp 'otro')).Count | Should Be 0
+            Assert-MockCalled Write-Host -Scope It -Times 0 -Exactly
+        }
+    }
+
+    It "el comando: guarda, ensena (la clave, sin su valor), lista y quita; en el %LOCALAPPDATA% que le toca" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Set-PhpVariables.ps1'
+        $p = Join-Path $RaizTmp 'vars-cmd'
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        $lad = Join-Path $RaizTmp 'vars-lad'
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = $lad
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Nombre APP_CONFIG -Valor 'C:\no\existe.json' 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'APP_CONFIG guardada\.'
+            $o | Should Match 'Esa ruta no existe'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Nombre DB_PASSWORD -Valor 'nadie-la-ve' 2>&1 | Out-String
+            $o | Should Match 'DB_PASSWORD guardada, cifrada'
+            $o | Should Match 'APP_CONFIG  = C:\\no\\existe\.json'
+            $o | Should Match 'DB_PASSWORD = \(cifrada; no se ensena\)'
+            $o | Should Not Match 'nadie-la-ve'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Lista 2>&1 | Out-String
+            $o | Should Match ([regex]::Escape("$($p): APP_CONFIG, DB_PASSWORD (cifrada)"))
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Nombre 'MAL-NOMBRE' -Valor x 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match "'MAL-NOMBRE' no vale como nombre"
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Quitar 2>&1 | Out-String
+            $o | Should Match 'Quitadas: APP_CONFIG, DB_PASSWORD\.'
+            Test-Path -LiteralPath (Join-Path $lad 'CriisDevKit\php-variables.txt') | Should Be $false
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+    }
+}
+
+Describe "PHP: el servidor (84) hace lo que haria Apache con el .htaccess" {
+
+    $dir = Join-Path $RaizTmp 'htaccess'
+    function Htaccess { param([string]$Nombre, [string]$Texto)
+        $d = Join-Path $dir $Nombre
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+        if ($Texto) { [IO.File]::WriteAllText((Join-Path $d '.htaccess'), $Texto) }
+        return $d
+    }
+
+    It "sin .htaccess, nada" {
+        Get-PhpHtaccess -Docroot (Htaccess 'sin' '') | Should BeNullOrEmpty
+    }
+
+    It "el de Phalcon: todo a index.php con _url=/... y la consulta detras; lo que no deja servir; la cabecera Authorization ya la pasa php -S" {
+        $h = Get-PhpHtaccess -Docroot (Htaccess 'phalcon' @'
+RewriteCond %{HTTP:Authorization} ^(.*)
+RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^((?s).*)$ index.php?_url=/$1 [QSA,L]
+</IfModule>
+
+<FilesMatch "(\.(bak|config|ini|log|json|sql)|~)$">
+    RedirectMatch 404 $
+</FilesMatch>
+'@)
+        $r = @($h.Reglas)
+        $r.Count | Should Be 1
+        "$($r[0].Patron)|$($r[0].Negado)|$($r[0].NoMayusculas)|$($r[0].Front)|$($r[0].Consulta)|$($r[0].Qsa)|$($r[0].NoCarpetas)" | Should Be '^((?s).*)$|False|False|index.php|_url=/$1|True|False'
+        @($h.Bloqueos) -join ' ' | Should Be '(\.(bak|config|ini|log|json|sql)|~)$'
+        "$(@($h.NoImitado).Count)|$($h.Variables.Count)|$($h.Ini.Count)" | Should Be '0|0|0'
+    }
+
+    It "el de Laravel: sin consulta y sin tocar las carpetas que existen; su redireccion de la barra final no se imita, y se dice" {
+        $h = Get-PhpHtaccess -Docroot (Htaccess 'laravel' @'
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Redirect Trailing Slashes If Not A Folder...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # Send Requests To Front Controller...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+'@)
+        $r = @($h.Reglas)
+        $r.Count | Should Be 1
+        "$($r[0].Patron)|$($r[0].Front)|$($r[0].Consulta)|$($r[0].Qsa)|$($r[0].NoCarpetas)" | Should Be '^|index.php||False|True'
+        @($h.NoImitado) -join ';' | Should Be 'RewriteRule ^ %1 [L,R=301]'
+    }
+
+    It "el de Symfony (%{ENV:BASE}/index.php), un patron negado con NC, y <Files> con comodines; una redireccion a un .php no es el front" {
+        $h = Get-PhpHtaccess -Docroot (Htaccess 'varios' @'
+RewriteRule ^viejo$ /nuevo.php [R=301,L]
+RewriteRule !\.(js|css|png)$ %{ENV:BASE}/index.php [NC,L]
+<Files ".env">
+    Require all denied
+</Files>
+<Files "*.ini">
+    Order allow,deny
+    Deny from all
+</Files>
+<FilesMatch "\.(css|js)$">
+    Header set Cache-Control "max-age=3600"
+</FilesMatch>
+'@)
+        @($h.Reglas).Count | Should Be 1
+        $r = @($h.Reglas)[0]
+        "$($r.Patron)|$($r.Negado)|$($r.NoMayusculas)|$($r.Front)" | Should Be '\.(js|css|png)$|True|True|index.php'
+        @($h.Bloqueos) -join ' ' | Should Be '^\.env$ ^.*\.ini$'
+        @($h.NoImitado) -join ';' | Should Be 'RewriteRule ^viejo$ /nuevo.php [R=301,L];Header'
+    }
+
+    It "SetEnv y php_value / php_flag (on/off como 1/0); lo que no sabe hacer, se dice una vez" {
+        $h = Get-PhpHtaccess -Docroot (Htaccess 'env' @'
+SetEnv APP_ENV "desarrollo"
+SetEnv APP_DEBUG
+php_value memory_limit 512M
+php_value error_log "C:\logs\app log.txt"
+php_flag display_errors On
+php_admin_flag log_errors off
+Header set X-Uno 1
+Header set X-Dos 2
+ErrorDocument 404 /404.html
+'@)
+        (@($h.Variables.Keys) | ForEach-Object { "$_=$($h.Variables[$_])" }) -join '|' | Should Be 'APP_ENV=desarrollo|APP_DEBUG='
+        (@($h.Ini.Keys) | ForEach-Object { "$_=$($h.Ini[$_])" }) -join '|' | Should Be 'memory_limit=512M|error_log=C:\logs\app log.txt|display_errors=1|log_errors=0'
+        @($h.NoImitado) -join ';' | Should Be 'Header;ErrorDocument'
+    }
+
+    $h = [PSCustomObject]@{
+        Reglas    = @([PSCustomObject]@{ Patron = '^(.*)$'; Negado = $false; NoMayusculas = $true; Front = 'index.php'; Consulta = 'r=$1'; Qsa = $true; NoCarpetas = $true })
+        Bloqueos  = @('\.ini$', '^\.env$')
+        Variables = [ordered]@{ APP_ENV = 'dev' }
+        Ini       = [ordered]@{ memory_limit = '512M' }
+        NoImitado = @('Header')
+    }
+
+    It "lo que recibe el router: nada sin .htaccess ni variables (php -S como siempre)" {
+        Get-PhpServidorPlan -Htaccess $null -Variables @() | Should BeNullOrEmpty
+        Get-PhpServidorPlan -Htaccess $null | Should BeNullOrEmpty
+        ConvertTo-Json -InputObject (Get-PhpServidorPlan -Htaccess $null -Variables @('A_B', '')) -Compress | Should Be '{"reglas":[],"bloqueo":"","variables":["A_B"]}'
+    }
+
+    It "lo que recibe el router: las reglas en una lista aunque sea una, y los bloqueos en una sola expresion" {
+        ConvertTo-Json -InputObject (Get-PhpServidorPlan -Htaccess $h -Variables @('X')) -Compress -Depth 5 |
+            Should Be '{"reglas":[{"patron":"^(.*)$","negado":false,"nc":true,"front":"index.php","consulta":"r=$1","qsa":true,"noCarpetas":true}],"bloqueo":"(?:\\.ini$)|(?:^\\.env$)","variables":["X"]}'
+    }
+
+    It "al arrancar dice que hace y que no" {
+        (Get-PhpHtaccessResumen -Htaccess $h) -join "`n" | Should Be (@(
+            'lo que no es un archivo ni una carpeta va a index.php?r=$1  (^(.*)$)'
+            'no sirve (404) los archivos que encajan con: \.ini$  ^\.env$'
+            'no sirve nada que empiece por punto (.git, .env, el propio .htaccess)'
+            'SetEnv: APP_ENV'
+            'php_value: memory_limit=512M'
+            'no se imita: Header') -join "`n")
+    }
+
+    It "Start-PhpServer: sus variables mandan sobre las SetEnv, los php_value van con -d, y el router solo si hace falta (-SinHtaccess, sin el .htaccess)" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServer.ps1') -Raw
+        $t | Should Match '\$ht = if \(\$SinHtaccess\) \{ \$null \} else \{ Get-PhpHtaccess -Docroot \$raiz \}'
+        $t | Should Match 'if \(\$variables -contains \$k\) \{ continue \}'
+        $t | Should Match "argsPhp \+= @\('-d', `"\`$k=\`$\(\`$ht\.Ini\[\`$k\]\)`"\)"
+        $t | Should Match '(?s)\$plan = Get-PhpServidorPlan -Htaccess \$ht -Variables \$variables\s+if \(\$plan\) \{\s+\$env:CRIISDEVKIT_SERVIDOR = ConvertTo-Json -InputObject \$plan -Compress -Depth 5\s+\$argsPhp \+= \$PhpServidorRouter'
+        $t | Should Match '& \$phpExe @argsPhp'
+        Test-Path -LiteralPath $PhpServidorRouter | Should Be $true
+        Split-Path -Parent $PhpServidorRouter | Should Be (Join-Path $KitRoot 'lib\php')
+    }
+}
+
+Describe "PHP: el router del servidor (84), con un PHP de verdad" {
+
+    # Lo que hace el router (lib\php\servidor-router.php) solo se prueba con un
+    # php.exe: el de CRIISDEVKIT_PRUEBAS_PHP, o el del PATH. Sin ninguno, estas se
+    # saltan, y Run-Tests lo dice (ver docs\desarrollo.md).
+    $phpReal = $env:CRIISDEVKIT_PRUEBAS_PHP
+    if (-not $phpReal) { $phpReal = @(Get-Command php.exe -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })[0] }
+    $sin = -not ($phpReal -and (Test-Path -LiteralPath $phpReal -PathType Leaf))
+
+    # Una app de las de Apache: index.php (front) que dice lo que ve, y lo que no
+    # se debe servir nunca.
+    $app = Join-Path $RaizTmp 'router-app'
+    foreach ($d in 'lib', 'css', 'sub', '.git', '.well-known') { New-Item -ItemType Directory -Path (Join-Path $app $d) -Force | Out-Null }
+    $ve = '"kit" => count(array_filter(array_keys(get_defined_vars()), function ($n) { return strpos($n, "__kit") === 0; }))'
+    $archivos = @{
+        'index.php'        = "<?php require_once './lib/x.php'; header('Content-Type: application/json'); echo json_encode(['app' => 'index', 'x' => X_OK, 'get' => `$_GET, 'script' => `$_SERVER['SCRIPT_NAME'], 'sf' => `$_SERVER['SCRIPT_FILENAME'], 'self' => `$_SERVER['PHP_SELF'], 'pi' => isset(`$_SERVER['PATH_INFO']) ? `$_SERVER['PATH_INFO'] : null, 'cwd' => basename(getcwd()), 'auth' => isset(`$_SERVER['HTTP_AUTHORIZATION']) ? `$_SERVER['HTTP_AUTHORIZATION'] : null, 'cfg' => isset(`$_SERVER['KITPRUEBA_CFG']) ? `$_SERVER['KITPRUEBA_CFG'] : null, $ve]);"
+        'api.php'          = "<?php echo json_encode(['app' => 'api', 'get' => `$_GET, 'script' => `$_SERVER['SCRIPT_NAME']]);"
+        'info.php'         = "<?php echo json_encode(['app' => 'info', 'cfg' => isset(`$_SERVER['KITPRUEBA_CFG']) ? `$_SERVER['KITPRUEBA_CFG'] : null, $ve]);"
+        'lib\x.php'        = "<?php define('X_OK', true);"
+        'sub\index.php'    = '<?php echo "SUB";'
+        'css\estilo.css'   = 'body{color:red}'
+        'config.json'      = '{"clave":"NO-DEBE-VERSE"}'
+        'DATOS.JSON'       = '{"clave":"NO-DEBE-VERSE"}'
+        '.env'             = 'DB_PASSWORD=NO-DEBE-VERSE'
+        '.git\config'      = '[core] NO-DEBE-VERSE'
+        '.well-known\x.txt' = 'conocido'
+        '.htaccess'        = "RewriteCond %{REQUEST_FILENAME} !-f`r`nRewriteRule ^((?s).*)$ index.php?_url=/`$1 [QSA,L]`r`n<FilesMatch `"(\.(ini|log|json)|~)$`">`r`n    RedirectMatch 404 `$`r`n</FilesMatch>`r`n"
+    }
+    foreach ($k in $archivos.Keys) { [IO.File]::WriteAllText((Join-Path $app $k), $archivos[$k]) }
+
+    # Dos servidores: el del .htaccess (como lo pone Start-PhpServer) y uno con
+    # reglas a mano (NC, sin QSA, !-d, y una que no encaja con todo).
+    $planA = Get-PhpServidorPlan -Htaccess (Get-PhpHtaccess -Docroot $app) -Variables @('KITPRUEBA_CFG')
+    $planB = [ordered]@{
+        reglas    = @(
+            [ordered]@{ patron = '^api/(.*)$'; negado = $false; nc = $true; front = 'api.php'; consulta = 'r=$1'; qsa = $false; noCarpetas = $false }
+            [ordered]@{ patron = '^([a-z/]*)$'; negado = $false; nc = $false; front = 'index.php'; consulta = ''; qsa = $false; noCarpetas = $true })
+        bloqueo   = ''
+        variables = @('KITPRUEBA_CFG')
+    }
+    $servidores = @{}
+    if (-not $sin) {
+        # Desde un puerto al azar: con dos copias de la suite a la vez (las
+        # mutaciones), cada una habla con su servidor y no con el de la otra.
+        $desde = Get-Random -Minimum 20000 -Maximum 60000
+        foreach ($n in 'A', 'B') {
+            $puerto = Get-PuertoLibre -Desde $desde -Max 200
+            $desde = $puerto + 1
+            $env:KITPRUEBA_CFG = 'C:\cfg\app.json'
+            $env:CRIISDEVKIT_SERVIDOR = ConvertTo-Json -InputObject $(if ($n -eq 'A') { $planA } else { $planB }) -Compress -Depth 5
+            try {
+                $proc = Start-Process -FilePath $phpReal -ArgumentList @('-n', '-S', "127.0.0.1:$puerto", '-t', "`"$app`"", "`"$PhpServidorRouter`"") -PassThru -WindowStyle Hidden
+            }
+            finally { Remove-Item Env:\CRIISDEVKIT_SERVIDOR, Env:\KITPRUEBA_CFG -ErrorAction SilentlyContinue }
+            $servidores[$n] = @{ Puerto = $puerto; Proc = $proc }
+        }
+        foreach ($s in $servidores.Values) {
+            for ($i = 0; $i -lt 50 -and -not (Test-PuertoOcupado -Puerto $s.Puerto); $i++) { Start-Sleep -Milliseconds 100 }
+        }
+    }
+
+    # La peticion tal cual, por un socket: sin proxy, y sin que .NET arregle la
+    # ruta (quita el punto final, por ejemplo).
+    function Pide { param([string]$Servidor, [string]$Ruta, [string[]]$Cabeceras = @())
+        $c = New-Object Net.Sockets.TcpClient('127.0.0.1', $servidores[$Servidor].Puerto)
+        try {
+            $s = $c.GetStream()
+            $b = [Text.Encoding]::ASCII.GetBytes("GET $Ruta HTTP/1.0`r`nHost: 127.0.0.1`r`n$((@($Cabeceras) | ForEach-Object { "$_`r`n" }) -join '')`r`n")
+            $s.Write($b, 0, $b.Length)
+            $r = (New-Object IO.StreamReader($s)).ReadToEnd()
+        }
+        finally { $c.Close() }
+        $partes = $r -split "`r`n`r`n", 2
+        return [PSCustomObject]@{ Estado = [int](($partes[0] -split ' ')[1]); Cuerpo = "$($partes[1])" }
+    }
+    function Json { param([string]$Servidor, [string]$Ruta, [string[]]$Cabeceras = @())
+        $r = Pide $Servidor $Ruta $Cabeceras
+        # Lo que suelte el Should no puede salir con el resultado: con un array,
+        # $j.get seria el metodo Get del array y no la propiedad.
+        $null = $r.Estado | Should Be 200
+        return ($r.Cuerpo | ConvertFrom-Json)
+    }
+
+    It "lo que no es un archivo va a index.php con _url=/<ruta> y la consulta detras, como si lo hubieran pedido a el" -Skip:$sin {
+        $j = Json 'A' '/api/v1/pedidos?pagina=2' @('Authorization: Bearer abc')
+        "$($j.app)|$($j.get._url)|$($j.get.pagina)|$($j.script)|$($j.self)|$($j.pi)|$($j.cwd)|$($j.x)|$($j.auth)" | Should Be 'index|/api/v1/pedidos|2|/index.php|/index.php||router-app|True|Bearer abc'
+        # Con la ruta de verdad (realpath): en el CI, %TEMP% viene con nombres cortos (RUNNER~1).
+        "$($j.sf -match '\\router-app\\index\.php$')|$(Test-Path -LiteralPath $j.sf -PathType Leaf)" | Should Be 'True|True'
+        # Una carpeta que existe tambien va al front (sin !-d), no a su index.php.
+        "$((Json 'A' '/sub/').app)|$((Json 'A' '/sub/').get._url)|$((Json 'A' '/').get._url)" | Should Be 'index|/sub/|/'
+    }
+
+    It "lo que existe se sirve tal cual: un estatico, y un .php que no es el front" -Skip:$sin {
+        $r = Pide 'A' '/css/estilo.css'
+        "$($r.Estado)|$($r.Cuerpo)" | Should Be '200|body{color:red}'
+        (Json 'A' '/info.php').app | Should Be 'info'
+    }
+
+    It "lo que su FilesMatch no deja servir da 404, se pida como se pida" -Skip:$sin {
+        # DATOS.JSON se llama asi de verdad: su FilesMatch (\.json$) lo coge sin distinguir
+        # mayusculas, que en Windows da igual como se escriba un nombre.
+        $rutas = @('/config.json', '/CONFIG.JSON', '/./config.json', '/sub/../config.json', '/config.json::$DATA', '/config.json%3a%3a$DATA', '/DATOS.JSON', '/datos.json')
+        $corto = (New-Object -ComObject Scripting.FileSystemObject).GetFile((Join-Path $app 'config.json')).ShortName
+        if ($corto -ne 'config.json') { $rutas += "/$corto" }
+        foreach ($ruta in $rutas) {
+            $r = Pide 'A' $ruta
+            "$ruta=$($r.Cuerpo -match 'NO-DEBE-VERSE')" | Should Be "$ruta=False"
+        }
+        (Pide 'A' '/config.json').Estado | Should Be 404
+        (Pide 'A' '/CONFIG.JSON').Estado | Should Be 404
+        # Uno que no existe no es un archivo: va a la app, como en Apache.
+        (Json 'A' '/no/existe.json').get._url | Should Be '/no/existe.json'
+    }
+
+    It "nunca sirve lo que empieza por punto (.env, .git, el .htaccess); .well-known si" -Skip:$sin {
+        foreach ($ruta in '/.env', '/.git/config', '/.htaccess', '/css/../.env', '/.ENV') {
+            $r = Pide 'A' $ruta
+            "$ruta=$($r.Estado)|$($r.Cuerpo -match 'NO-DEBE-VERSE|RewriteRule')" | Should Be "$ruta=404|False"
+        }
+        (Pide 'A' '/.well-known/x.txt').Cuerpo | Should Be 'conocido'
+    }
+
+    It "las variables del proyecto, tambien en `$_SERVER; y la app no ve nada del router" -Skip:$sin {
+        $j = Json 'A' '/x'
+        "$($j.cfg)|$($j.kit)" | Should Be 'C:\cfg\app.json|0'
+        $i = Json 'A' '/info.php'
+        "$($i.cfg)|$($i.kit)" | Should Be 'C:\cfg\app.json|0'
+    }
+
+    It "reglas a mano: NC; sin QSA la consulta original se va; sin consulta se queda; !-d deja la carpeta a php -S" -Skip:$sin {
+        $a = Json 'B' '/API/uno?y=1'
+        "$($a.app)|$($a.get.r)|$($a.get.y)|$($a.script)" | Should Be 'api|uno||/api.php'
+        $o = Json 'B' '/otra/cosa?z=2'
+        "$($o.app)|$($o.get.z)|$($o.get._url)" | Should Be 'index|2|'
+        (Pide 'B' '/sub/').Cuerpo | Should Be 'SUB'
+    }
+
+    It "sin .htaccess que lo bloquee, el archivo se sirve; con ':' y sin regla que lo coja, 404 (no llega al disco)" -Skip:$sin {
+        (Pide 'B' '/config.json').Cuerpo | Should Match 'NO-DEBE-VERSE'
+        $r = Pide 'B' '/config.json::$DATA'
+        "$($r.Estado)|$($r.Cuerpo -match 'NO-DEBE-VERSE')" | Should Be '404|False'
+        (Json 'B' '/info.php').kit | Should Be 0
+    }
+
+    foreach ($s in $servidores.Values) { if ($s.Proc) { Stop-Process -Id $s.Proc.Id -Force -ErrorAction SilentlyContinue } }
+}
+
 # Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se
 # quedaba en %TEMP% una por ejecucion (250 en ocho meses, con las mutaciones).
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

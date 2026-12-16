@@ -34,6 +34,8 @@ foreach ($partePhp in @(
     'Base.ps1',          # rutas y fuentes
     'Instalar.ps1',      # PHP, Composer, php.ini, el shell
     'Proyecto.ps1',      # la carpeta del proyecto y su PHP
+    'Variables.ps1',     # las variables de entorno del proyecto (97)
+    'Servidor.ps1',      # el servidor (84) y el .htaccess
     'Composer.ps1',      # lo que pide el composer.json, el proxy
     'Revisar.ps1',       # pruebas (88) y lint (89)
     'Xdebug.ps1',        # depurar (85)

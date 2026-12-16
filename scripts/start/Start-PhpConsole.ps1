@@ -67,6 +67,8 @@ if ($op.ConProxy) { $proxy = Resolve-DownloadProxy -Uri ([Uri]"https://repo.pack
 $entorno = Get-PhpConsolaEntorno -ConProxy:$op.ConProxy -Proxy $proxy
 if ($op.ConProxy -and -not $entorno.Count) { Write-Host "No hay proxy de la empresa configurado: la app sale a internet directa." -ForegroundColor DarkGray }
 foreach ($k in $entorno.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $entorno[$k] }
+# Las que la app lee con getenv() (su config, sus claves), guardadas con la 97.
+$null = Use-PhpVariablesDelProyecto -Proyecto $carpeta
 # Comandos del framework que lanzan npm (los instaladores de Breeze o Jetstream, p. ej.).
 $null = Add-KitNodeAlPath -Proyecto $carpeta
 

@@ -530,6 +530,21 @@ un nombre que no existe. Falta en el equipo del trabajo:
   servidor que no existe lo dice: `[ODBC Driver 17 for SQL Server]`); sin servidor no se
   ha podido ver el login ni el cifrado.
 
+### 30. El servidor con el `.htaccess` y las variables, con una app de verdad (84 y 97)
+
+Probado en casa con PHP 8.3.37 de verdad (`Start-PhpServer` entero, en un sandbox): una
+app con el `.htaccess` de Phalcon recibe `_url=/<ruta>` y la consulta detras, la cabecera
+`Authorization`, sus `SetEnv` y `php_value`, y sus variables guardadas con la 97 (una
+cifrada) en `getenv()` y `$_SERVER`; y su `config.json`, `.env` y `.git` dan 404 pedidos
+de todas las formas (mayusculas, nombre corto `CONFIG~1.JSO`, `::$DATA`, `..`). Falta en
+el equipo del trabajo, con un proyecto de verdad y sus dependencias instaladas:
+
+- Que la app arranca con la 84 y responde en sus rutas: con la variable de su
+  configuracion (la que lee su framework con `getenv()`; su nombre y su formato estan en
+  el codigo del framework, dentro de `vendor`) guardada con la 97.
+- Que una variable cifrada (DPAPI) se descifra alli: misma cuenta de Windows, mismo equipo.
+- Lo que diga el arranque en "no se imita" con su `.htaccess` real.
+
 
 ## Decisiones tomadas
 

@@ -15,19 +15,22 @@
 function Merge-PesterResults {
     <#
         Suma los resultados por archivo (lo que devuelve Invoke-TestsEnParalelo)
-        en uno solo: Passed, Failed y Fallidos (los nombres). Puro. Si CUALQUIER
-        archivo tuvo fallos, el total los refleja: un runner que se tragara un
-        archivo fallido seria peor que no tenerlo.
+        en uno solo: Passed, Failed, Fallidos (los nombres) y Saltadas (las que
+        no se corrieron porque a esta maquina le falta algo: el php.exe de las
+        del router del servidor). Puro. Si CUALQUIER archivo tuvo fallos, el
+        total los refleja: un runner que se tragara un archivo fallido seria
+        peor que no tenerlo. Y las saltadas se cuentan, para que se vean.
     #>
     param([AllowEmptyCollection()][object[]]$Resultados = @())
-    $passed = 0; $failed = 0; $fallidos = @()
+    $passed = 0; $failed = 0; $fallidos = @(); $saltadas = 0
     foreach ($r in $Resultados) {
         if (-not $r) { continue }
         $passed += [int]$r.Passed
         $failed += [int]$r.Failed
         $fallidos += @($r.Fallidos)
+        $saltadas += [int]$r.Saltadas
     }
-    return [PSCustomObject]@{ Passed = $passed; Failed = $failed; Fallidos = @($fallidos) }
+    return [PSCustomObject]@{ Passed = $passed; Failed = $failed; Fallidos = @($fallidos); Saltadas = $saltadas }
 }
 
 function Invoke-UnArchivoDePrueba {
@@ -46,6 +49,7 @@ function Invoke-UnArchivoDePrueba {
             Passed   = [int]$r.PassedCount
             Failed   = [int]$r.FailedCount
             Fallidos = @($r.TestResult | Where-Object { -not $_.Passed } | ForEach-Object { "$($_.Describe) > $($_.Name)" })
+            Saltadas = [int]$r.SkippedCount
         }
     }
     catch {
@@ -79,6 +83,7 @@ function Invoke-TestsEnParalelo {
             Passed   = [int]$r.PassedCount
             Failed   = [int]$r.FailedCount
             Fallidos = @($r.TestResult | Where-Object { -not $_.Passed } | ForEach-Object { "$($_.Describe) > $($_.Name)" })
+            Saltadas = [int]$r.SkippedCount
         }
     }
 
