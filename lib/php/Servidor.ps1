@@ -131,6 +131,112 @@ function Get-PhpServidorPlan {
     return [ordered]@{ reglas = $reglas; bloqueo = $bloqueo; variables = $nombres }
 }
 
+# --------------------------------------------------------------------------
+# Un sistema hecho de varios servicios (cuatro APIs que usa un mismo frontal):
+# se levantan a la vez (Start-PhpServicios, opcion 99), cada uno en su ventana,
+# con su puerto, con la 84 de siempre: su PHP fijado, sus variables y su
+# .htaccess.
+# --------------------------------------------------------------------------
+
+function Get-PhpServicios {
+    <#
+        Los servicios guardados: Sistema, Proyecto (su carpeta) y Puerto, en el
+        orden en que se apuntaron; con -Sistema, solo los de ese. Lo que no tenga
+        su forma se ignora.
+    #>
+    param([string]$Sistema, [string]$Archivo = $PhpServiciosArchivo)
+    if (-not (Test-Path -LiteralPath $Archivo -PathType Leaf)) { return @() }
+    return @([IO.File]::ReadAllLines($Archivo) | ForEach-Object {
+        $c = @($_ -split "`t")
+        if ($c.Count -eq 3 -and $c[0].Trim() -and $c[1].Trim() -and $c[2].Trim() -match '^\d{1,5}$' -and [int]$c[2] -ge 1 -and [int]$c[2] -le 65535) {
+            [PSCustomObject]@{ Sistema = $c[0].Trim(); Proyecto = $c[1].Trim(); Puerto = [int]$c[2] }
+        }
+    } | Where-Object { -not $Sistema -or $_.Sistema -eq $Sistema.Trim() })
+}
+
+function Set-PhpServicio {
+    <#
+        Apunta la carpeta -Proyecto como servicio de -Sistema en -Puerto (si ya
+        estaba, en el sistema que fuera, se sustituye: un proyecto, un
+        servicio), o la quita con -Quitar. Dos del mismo sistema no pueden ir en
+        el mismo puerto. Sin ninguno, el archivo se borra.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [int]$Puerto,
+        [string]$Sistema = 'principal',
+        [switch]$Quitar,
+        [string]$Archivo = $PhpServiciosArchivo
+    )
+    $k = $Proyecto.Trim().Trim('"').TrimEnd('\')
+    $s = "$Sistema".Trim()
+    if (-not $Quitar) {
+        if ($Puerto -lt 1 -or $Puerto -gt 65535) { throw "El puerto va de 1 a 65535 (y es $Puerto)." }
+        if ($s -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._-]*$') { throw "'$Sistema' no vale como nombre de sistema: letras, numeros, espacios, . _ y -." }
+        $otro = @(Get-PhpServicios -Sistema $s -Archivo $Archivo | Where-Object { $_.Puerto -eq $Puerto -and $_.Proyecto.TrimEnd('\') -ne $k })[0]
+        if ($otro) { throw "El puerto $Puerto ya es de $($otro.Proyecto), en '$s'." }
+    }
+    $lineas = @(Get-PhpServicios -Archivo $Archivo | Where-Object { $_.Proyecto.TrimEnd('\') -ne $k } |
+        ForEach-Object { "$($_.Sistema)`t$($_.Proyecto)`t$($_.Puerto)" })
+    if (-not $Quitar) { $lineas += "$s`t$k`t$Puerto" }
+    if (-not $lineas.Count) { Remove-Item -LiteralPath $Archivo -Force -ErrorAction SilentlyContinue; return }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::WriteAllText($Archivo, (($lineas -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Get-PhpServiciosPlan {
+    <#
+        Lo que pasaria al levantar los servicios de -Sistema. De cada uno:
+        Proyecto, Puerto, Php (la version con la que iria: la fijada, la de su
+        composer.json o la mas reciente; Select-KitPhp) y Estado: 'listo',
+        'ocupado' (algo ya escucha en su puerto: ya esta levantado, o es de
+        otro), 'no-existe' (su carpeta ya no esta) o 'sin-php' (y Error: por
+        que). -Ocupado dice si un puerto lo esta, para probarlo sin sockets.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Sistema,
+        [string]$Archivo = $PhpServiciosArchivo,
+        [scriptblock]$Ocupado = { param($p) Test-PuertoOcupado -Puerto $p }
+    )
+    foreach ($s in @(Get-PhpServicios -Sistema $Sistema -Archivo $Archivo)) {
+        $e = [ordered]@{ Proyecto = $s.Proyecto; Puerto = $s.Puerto; Php = $null; Estado = 'listo'; Error = $null }
+        if (-not (Test-Path -LiteralPath $s.Proyecto -PathType Container)) { $e.Estado = 'no-existe' }
+        else {
+            $sel = Select-KitPhp -Proyecto $s.Proyecto
+            if ($sel.Error -or -not $sel.Php) {
+                $e.Estado = 'sin-php'
+                $e.Error = if ($sel.Error -eq 'fijada-no-instalada') { "tiene fijado PHP $($sel.Fijada), que no esta instalado:  .\bin\setup\Setup-PhpEnv.bat -PhpVersion $($sel.Fijada)" }
+                           else { 'no hay ningun PHP instalado (la 80)' }
+            }
+            else {
+                $e.Php = $sel.Version
+                if (& $Ocupado $s.Puerto) { $e.Estado = 'ocupado' }
+            }
+        }
+        [PSCustomObject]$e
+    }
+}
+
+function Get-PhpServidoresParaParar {
+    <#
+        De -Procesos (los de Win32_Process: ProcessId, ParentProcessId, Name,
+        ExecutablePath y CommandLine), los "php -S" del kit (su php.exe esta en
+        -PhpRoot) que escuchan en alguno de -Puertos: Php. Y la ventana de
+        PowerShell de cada uno (la de su Start-PhpServer), para cerrarla
+        tambien: Ventanas. Nada que no sea del kit: un php de otro sitio en ese
+        puerto no se toca.
+    #>
+    param([object[]]$Procesos, [int[]]$Puertos, [string]$PhpRoot = $PhpRoot)
+    $raiz = $PhpRoot.TrimEnd('\') + '\'
+    $php = @($Procesos | Where-Object {
+        $_.Name -eq 'php.exe' -and "$($_.ExecutablePath)".StartsWith($raiz, [StringComparison]::OrdinalIgnoreCase) -and
+        "$($_.CommandLine)" -match '\s-S\s+"?[^\s"]*:(\d+)' -and $Puertos -contains [int]$Matches[1]
+    })
+    $padres = @($php | ForEach-Object { $_.ParentProcessId })
+    $ventanas = @($Procesos | Where-Object { $_.Name -eq 'powershell.exe' -and "$($_.CommandLine)" -match 'Start-PhpServer\.ps1' -and $padres -contains $_.ProcessId })
+    return [PSCustomObject]@{ Php = $php; Ventanas = $ventanas }
+}
+
 function Get-PhpHtaccessResumen {
     <# Lo que el kit hace del .htaccess (-Htaccess), en lineas para ensenarlo al arrancar. #>
     param([Parameter(Mandatory=$true)]$Htaccess)

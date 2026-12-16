@@ -146,7 +146,7 @@ Describe "Menu: las pantallas" {
         $t | Should Match 'Instalado: python 3\.12'
         $t | Should Match '(?m)^     0  Empezar en un equipo nuevo$'
         $t | Should Match '(?m)^     a  Android +la app.* 60-77$'
-        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-98$'
+        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-99$'
         $t | Should Match '(?m)^     i  Instalar +Python, Java, Node y 6 mas +1-9$'
         $t | Should Not Match 'Compilar y probar una app'
         # Cabe en una consola: eran 80 lineas.
@@ -393,7 +393,7 @@ Describe "Menu: lo que se escribe" {
             "[$t] $($r.Accion)|$($r.Opcion.Num)" | Should Be "[$t] ayuda|77"
         }
         "$((Eleccion '?').Accion)|$((Eleccion 'ayuda' 'ANDROID').Accion)" | Should Be 'ayudamenu|ayudamenu'
-        (Eleccion '?99').Mensaje | Should Be 'No hay opcion 99.'
+        (Eleccion '?79').Mensaje | Should Be 'No hay opcion 79.'
         (Eleccion '?37').Mensaje | Should Match '^La 37 .*ya no esta en el menu'
     }
 
@@ -407,7 +407,7 @@ Describe "Menu: lo que se escribe" {
     }
 
     It "lo que no existe: error, con el porque" {
-        (Eleccion '99').Mensaje | Should Be 'No hay opcion 99.'
+        (Eleccion '79').Mensaje | Should Be 'No hay opcion 79.'
         # La 37 se fue del menu: quien se la sabe de memoria se entera de donde esta.
         $r = Eleccion '037'
         "$($r.Accion)|$($r.Mensaje)" | Should Match '^error\|La 37 .*ya no esta en el menu.*Update-Kit\.bat$'
@@ -814,6 +814,15 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 98; R = @('L');              E = '-Lista' }
             @{ N = 98; R = @('i');              E = '-Importar' }
             @{ N = 98; R = @('no vale!');       E = 'CANCELA'; Aviso = "'no vale!' no es un servidor" }
+            # Intro = levantarlos; a = agregar (carpeta y puerto); q; l; p.
+            @{ N = 99; R = @('') }
+            @{ N = 99; R = @('L');              E = '-Lista' }
+            @{ N = 99; R = @('p');              E = '-Parar' }
+            @{ N = 99; R = @('q', 'C:\p');      E = '-Quitar|-Path|C:\p' }
+            @{ N = 99; R = @('a', 'C:\p', '8081'); E = '-Agregar|-Path|C:\p|-Puerto|8081' }
+            @{ N = 99; R = @('a', 'C:\p', '');  E = 'CANCELA'; Aviso = 'Falta el puerto' }
+            @{ N = 99; R = @('a', '');          E = 'CANCELA' }
+            @{ N = 99; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, a, q, l o p" }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })
@@ -1313,8 +1322,8 @@ Describe "Menu: de verdad, con lo que se escribe por la entrada" {
     }
 
     It "un error deja en la misma pantalla, y la t ensena todas" {
-        Pantallas @('p', '99', '', 't', 'q') | Should Be '- entornos de desarrollo sin admin | > PHP | > PHP | - entornos de desarrollo sin admin | - todas las opciones'
-        $script:Salida | Should Match 'No hay opcion 99\.'
+        Pantallas @('p', '79', '', 't', 'q') | Should Be '- entornos de desarrollo sin admin | > PHP | > PHP | - entornos de desarrollo sin admin | - todas las opciones'
+        $script:Salida | Should Match 'No hay opcion 79\.'
     }
 
     # Tras cancelar con Intro (la 44 sin ruta) se vuelve al menu sin pausa: la

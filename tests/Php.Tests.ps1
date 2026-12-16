@@ -3132,11 +3132,11 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
         Get-PhpLastProject -Archivo $arch | Should BeNullOrEmpty
     }
 
-    It "las 15 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
+    It "las 16 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
         # La 80 (que version de PHP) y la 95 (que extension) preguntan, pero instalan en
         # PHP: no trabajan sobre un proyecto.
         $preguntan = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Argumentos -is [scriptblock] -and $_.Num -notin @(80, 95) })
-        $preguntan.Count | Should Be 15
+        $preguntan.Count | Should Be 16
         foreach ($o in $preguntan) {
             $b = "$($o.Argumentos)"
             "$($o.Num)=$($b -match 'Read-CarpetaPhp')|$($b -match 'Read-(Texto|Ruta) -Prompt [''\x22]Carpeta del proyecto')" | Should Be "$($o.Num)=True|False"
@@ -4525,6 +4525,118 @@ Describe "PHP: lo comentado no cuenta, y 'dblib:' (83)" {
         $t | Should Match '(?s)if \(@\(\$nec\.Dblib\)\.Count\) \{\s+\$problemas\+\+'
         $t | Should Match 'ya tiene la de ''sqlsrv:'' comentada en \$\(\$d\.Comentada\)'
         $t | Should Match 'if \(\$d\.ConPuerto\) \{ Write-Host "    Lleva el puerto \(host:puerto\): en ''sqlsrv:'' va con coma, server=host,puerto\."'
+    }
+}
+
+Describe "PHP: varios servicios a la vez, un sistema (99)" {
+
+    # La lista, en la temporal: nunca la de quien pasa las pruebas.
+    $PhpServiciosArchivo = Join-Path $RaizTmp 'php-servicios.txt'
+    AfterEach { Remove-Item -LiteralPath $PhpServiciosArchivo -Force -ErrorAction SilentlyContinue }
+    $dir = Join-Path $RaizTmp 'servicios'
+    $uno = Join-Path $dir 'api-uno'; $dos = Join-Path $dir 'api-dos'; $tres = Join-Path $dir 'api-tres'
+    foreach ($d in $uno, $dos, $tres) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+
+    It "se apuntan con su puerto (uno por carpeta), en un sistema; se sustituyen y se quitan" {
+        Set-PhpServicio -Proyecto "$uno\" -Puerto 8081
+        Set-PhpServicio -Proyecto $dos -Puerto 8082
+        Set-PhpServicio -Proyecto $tres -Puerto 9000 -Sistema 'otro sistema'
+        (@(Get-PhpServicios) | ForEach-Object { "$($_.Sistema)|$(Split-Path -Leaf $_.Proyecto)|$($_.Puerto)" }) -join ' ; ' | Should Be 'principal|api-uno|8081 ; principal|api-dos|8082 ; otro sistema|api-tres|9000'
+        (@(Get-PhpServicios -Sistema 'principal') | ForEach-Object { $_.Puerto }) -join ',' | Should Be '8081,8082'
+        # Otra vez la misma carpeta: se sustituye (puerto y sistema).
+        Set-PhpServicio -Proyecto $uno -Puerto 9001 -Sistema 'otro sistema'
+        (@(Get-PhpServicios -Sistema 'otro sistema') | ForEach-Object { "$(Split-Path -Leaf $_.Proyecto)=$($_.Puerto)" }) -join ',' | Should Be 'api-tres=9000,api-uno=9001'
+        Set-PhpServicio -Proyecto $uno -Quitar
+        Set-PhpServicio -Proyecto $dos -Quitar
+        Set-PhpServicio -Proyecto $tres -Quitar
+        Test-Path -LiteralPath $PhpServiciosArchivo | Should Be $false
+    }
+
+    It "dos del mismo sistema no van en el mismo puerto (de dos sistemas, si); puerto y nombre que no valen; lo mal escrito se ignora" {
+        Set-PhpServicio -Proyecto $uno -Puerto 8081
+        { Set-PhpServicio -Proyecto $dos -Puerto 8081 } | Should Throw 'El puerto 8081 ya es de'
+        Set-PhpServicio -Proyecto $dos -Puerto 8081 -Sistema 'otro'
+        { Set-PhpServicio -Proyecto $tres -Puerto 70000 } | Should Throw 'de 1 a 65535'
+        { Set-PhpServicio -Proyecto $tres -Puerto 8083 -Sistema "con`ttab" } | Should Throw 'no vale como nombre de sistema'
+        Add-Content -LiteralPath $PhpServiciosArchivo -Value "basura`r`nprincipal`tC:\x`tochenta`r`nprincipal`tC:\y`t0" -Encoding UTF8
+        @(Get-PhpServicios).Count | Should Be 2
+    }
+
+    It "el plan: con que PHP ira cada uno, y si no puede (puerto ocupado, sin carpeta, sin PHP)" {
+        Mock Select-KitPhp {
+            switch (Split-Path -Leaf $Proyecto) {
+                'api-uno' { [PSCustomObject]@{ Php = 'x'; Version = '7.4.33'; Error = $null; Fijada = '7.4' } }
+                'api-dos' { [PSCustomObject]@{ Php = $null; Version = $null; Error = 'fijada-no-instalada'; Fijada = '7.4' } }
+                default   { [PSCustomObject]@{ Php = 'y'; Version = '8.2.36'; Error = $null; Fijada = $null } }
+            }
+        }
+        Set-PhpServicio -Proyecto $uno -Puerto 8081
+        Set-PhpServicio -Proyecto $dos -Puerto 8082
+        Set-PhpServicio -Proyecto $tres -Puerto 8083
+        Set-PhpServicio -Proyecto (Join-Path $dir 'ya-no-esta') -Puerto 8084
+        $plan = @(Get-PhpServiciosPlan -Sistema 'principal' -Ocupado { param($p) $p -eq 8083 })
+        ($plan | ForEach-Object { "$($_.Puerto)=$($_.Estado)/$($_.Php)" }) -join ' ' | Should Be '8081=listo/7.4.33 8082=sin-php/ 8083=ocupado/8.2.36 8084=no-existe/'
+        $plan[1].Error | Should Be 'tiene fijado PHP 7.4, que no esta instalado:  .\bin\setup\Setup-PhpEnv.bat -PhpVersion 7.4'
+        @(Get-PhpServiciosPlan -Sistema 'no-hay').Count | Should Be 0
+    }
+
+    It "para parar: solo los php -S del kit en esos puertos, y la ventana de su Start-PhpServer" {
+        $kitPhp = Join-Path $PhpRoot 'php-8.3\php.exe'
+        $procesos = @(
+            [PSCustomObject]@{ ProcessId = 10; ParentProcessId = 1;  Name = 'powershell.exe'; ExecutablePath = 'C:\Windows\powershell.exe'; CommandLine = 'powershell -NoExit -File "C:\kit\scripts\start\Start-PhpServer.ps1" -Path "C:\p\uno" -Puerto 8081' }
+            [PSCustomObject]@{ ProcessId = 11; ParentProcessId = 10; Name = 'php.exe'; ExecutablePath = $kitPhp; CommandLine = "`"$kitPhp`" -S 127.0.0.1:8081 -t C:\p\uno C:\kit\lib\php\servidor-router.php" }
+            [PSCustomObject]@{ ProcessId = 20; ParentProcessId = 2;  Name = 'powershell.exe'; ExecutablePath = 'C:\Windows\powershell.exe'; CommandLine = 'powershell -File Start-PhpServer.ps1 -Puerto 8082' }
+            [PSCustomObject]@{ ProcessId = 21; ParentProcessId = 20; Name = 'php.exe'; ExecutablePath = $kitPhp; CommandLine = "`"$kitPhp`" -d memory_limit=1G -S `"0.0.0.0:8082`" -t C:\p\dos" }
+            [PSCustomObject]@{ ProcessId = 30; ParentProcessId = 3;  Name = 'php.exe'; ExecutablePath = 'C:\xampp\php\php.exe'; CommandLine = 'C:\xampp\php\php.exe -S 127.0.0.1:8081' }
+            [PSCustomObject]@{ ProcessId = 40; ParentProcessId = 4;  Name = 'php.exe'; ExecutablePath = $kitPhp; CommandLine = "`"$kitPhp`" -S 127.0.0.1:9000" }
+            [PSCustomObject]@{ ProcessId = 50; ParentProcessId = 5;  Name = 'php.exe'; ExecutablePath = $kitPhp; CommandLine = "`"$kitPhp`" composer.phar install" }
+            [PSCustomObject]@{ ProcessId = 60; ParentProcessId = 6;  Name = 'powershell.exe'; ExecutablePath = 'C:\Windows\powershell.exe'; CommandLine = 'powershell -File Otra.ps1' }
+            # La 84 de otro servicio (el de :9000): su ventana no se cierra.
+            [PSCustomObject]@{ ProcessId = 70; ParentProcessId = 7;  Name = 'powershell.exe'; ExecutablePath = 'C:\Windows\powershell.exe'; CommandLine = 'powershell -File Start-PhpServer.ps1 -Puerto 9000' })
+        $procesos[5].ParentProcessId = 70
+        $r = Get-PhpServidoresParaParar -Procesos $procesos -Puertos @(8081, 8082)
+        "$(@($r.Php | ForEach-Object { $_.ProcessId }) -join ',')|$(@($r.Ventanas | ForEach-Object { $_.ProcessId }) -join ',')" | Should Be '11,21|10,20'
+    }
+
+    It "levantar: solo los que estan listos, cada uno en su ventana con la 84, que se queda abierta si no arranca" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t | Should Match "(?s)if \(\`$e\.Estado -eq 'listo'\) \{\s+Start-Process -FilePath 'powershell\.exe' -ArgumentList @\('-NoProfile', '-NoExit',"
+        $t | Should Match "\`$servidor = Join-Path \`$PSScriptRoot 'Start-PhpServer\.ps1'"
+        $t | Should Match "'-Puerto', `"\`$\(\`$e\.Puerto\)`", '-SinNavegador'"
+    }
+
+    It "la 84 titula su ventana con el puerto y el proyecto (y la deja como estaba)" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServer.ps1') -Raw
+        $t | Should Match '\$Host\.UI\.RawUI\.WindowTitle = "php -S :\$Puerto  \$\(Split-Path -Leaf \$carpeta\)"'
+        $t | Should Match 'if \(\$tituloAntes\) \{ try \{ \$Host\.UI\.RawUI\.WindowTitle = \$tituloAntes \}'
+    }
+
+    It "el comando: agrega, lista y quita en el %LOCALAPPDATA% que le toca; sin puerto no agrega" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpServicios.ps1'
+        $lad = Join-Path $RaizTmp 'servicios-lad'
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = $lad
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Lista 2>&1 | Out-String
+            $o | Should Match 'Todavia no hay servicios apuntados'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $uno 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'Falta su puerto'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $uno -Puerto 8081 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match ([regex]::Escape("Agregado a 'principal': $uno, en el puerto 8081."))
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $dos -Puerto 8081 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'El puerto 8081 ya es de'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Lista 2>&1 | Out-String
+            $o | Should Match "Sistema 'principal':"
+            $o | Should Match ([regex]::Escape(":8081   $uno"))
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Quitar -Path $uno 2>&1 | Out-String
+            $o | Should Match 'Quitado:'
+            Test-Path -LiteralPath (Join-Path $lad 'CriisDevKit\php-servicios.txt') | Should Be $false
+        }
+        finally { $env:LOCALAPPDATA = $antes }
     }
 }
 

@@ -394,6 +394,24 @@ function Get-Opciones {
         if ($quitar) { $a += '-Quitar' }
         $a
     }
+    # Un sistema de varios servicios (las APIs de un mismo frontal): todos a la vez,
+    # cada uno en su ventana, con su PHP y su puerto (la 84 de siempre, por dentro).
+    $ops += Nueva 99 'PHP' 'El proyecto'      'Varios servicios a la vez (un sistema)'       'Start-PhpServicios.bat' 'servicios sistema varios apis microservicios levantar todos puertos' {
+        Write-Ayuda 'Intro = levantarlos todos (cada uno en su ventana, con su PHP y su puerto).' "a = agregar un proyecto, con su puerto;  q = quitar uno;  l = la lista (y cuales estan en marcha);  p = pararlos."
+        $e = "$(Read-Texto -Prompt 'Que hacer')".ToLowerInvariant()
+        if (-not $e) { return }
+        if ($e -in @('l', 'lista')) { return '-Lista' }
+        if ($e -in @('p', 'parar')) { return '-Parar' }
+        if ($e -in @('q', 'quitar')) { '-Quitar'; Read-CarpetaPhp; return }
+        if ($e -in @('a', 'agregar')) {
+            '-Agregar'; Read-CarpetaPhp
+            $p = Read-Numero -Prompt 'Su puerto (el de produccion, si lo sabes)'
+            if (-not $p) { Stop-Pregunta 'Falta el puerto (un numero).' }
+            '-Puerto', $p
+            return
+        }
+        Stop-Pregunta "'$e' no es ninguna: Intro, a, q, l o p."
+    }
 
     return $ops
 }

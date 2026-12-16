@@ -65,6 +65,10 @@ $PhpVariablesProyectos = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-variables.
 # en COMPOSER_AUTH (Use-ComposerCredenciales).
 $ComposerCredencialesArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\composer-credenciales.txt'
 
+# Los servicios de un sistema (Start-PhpServicios, opcion 99): varios proyectos que
+# se levantan a la vez, cada uno en su puerto. sistema<TAB>carpeta<TAB>puerto.
+$PhpServiciosArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-servicios.txt'
+
 # Xdebug (depurar paso a paso en VS Code): la DLL se baja de xdebug.org, que sirve
 # el .dll directo y publica su SHA-256 en el title de cada enlace de la pagina de
 # descargas. El nombre depende de la build de PHP (linea, compilador vs16/vs17,
