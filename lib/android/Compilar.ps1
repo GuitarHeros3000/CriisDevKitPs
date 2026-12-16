@@ -110,16 +110,29 @@ function Get-AndroidApiForApp {
     return "$(if ($MinSdk -gt 26) { $MinSdk } else { 26 })"
 }
 
+function Get-GradleUserHome {
+    <#
+        La carpeta de Gradle del usuario, la de su cache: GRADLE_USER_HOME si
+        esta puesta (Gradle y Android Studio la respetan), y si no
+        %USERPROFILE%\.gradle. En un solo sitio: limpiar la cache (74) usaba
+        siempre la segunda, y con GRADLE_USER_HOME en otra carpeta borraba una
+        cache que Gradle no usaba y dejaba la rota donde estaba.
+    #>
+    if (-not [string]::IsNullOrWhiteSpace($env:GRADLE_USER_HOME)) { return $env:GRADLE_USER_HOME }
+    return (Join-Path $env:USERPROFILE '.gradle')
+}
+
 function Get-AndroidGradleCacheTargets {
     <#
         Las carpetas que "limpiar la cache de Gradle" borraria, de las que
-        existen. Por defecto solo lo que se corrompe o se atasca:
-        ~/.gradle/caches y ~/.gradle/daemon. Con -Proyecto, ademas el .gradle\ y
-        los build\ (del proyecto y de sus modulos). Con -ConGradle, tambien
-        ~/.gradle/wrapper/dists (las distribuciones de Gradle) -que NO se tocan
-        por defecto: volver a bajar Gradle por el proxy de la empresa es lento-.
+        existen. Por defecto solo lo que se corrompe o se atasca: caches\ y
+        daemon\ de la carpeta de Gradle (Get-GradleUserHome). Con -Proyecto,
+        ademas el .gradle\ y los build\ (del proyecto y de sus modulos). Con
+        -ConGradle, tambien wrapper\dists (las distribuciones de Gradle) -que NO
+        se tocan por defecto: volver a bajar Gradle por el proxy de la empresa
+        es lento-.
     #>
-    param([string]$Proyecto, [switch]$ConGradle, [string]$GradleHome = (Join-Path $env:USERPROFILE '.gradle'))
+    param([string]$Proyecto, [switch]$ConGradle, [string]$GradleHome = (Get-GradleUserHome))
 
     $t = New-Object System.Collections.Generic.List[string]
     foreach ($sub in 'caches', 'daemon') {
@@ -144,14 +157,22 @@ function Get-AndroidGradleCacheTargets {
     return $t.ToArray()
 }
 
+function Get-GradleDaemons {
+    <#
+        Los daemon de Gradle en marcha: java.exe cuya linea de comandos es la de
+        un daemon de Gradle. Todos, tambien los de Android Studio: por eso
+        limpiar la cache lo dice antes de preguntar.
+    #>
+    return @(Get-CimInstance Win32_Process -Filter "Name='java.exe' or Name='javaw.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -match 'GradleDaemon|org\.gradle\.launcher\.daemon' })
+}
+
 function Stop-GradleDaemons {
     <#
-        Para los daemon de Gradle en marcha: bloquean los archivos de la cache y
-        no dejarian borrarla. Son java.exe cuya linea de comandos es la de un
-        daemon de Gradle. Devuelve cuantos cerro.
+        Para los daemon de Gradle en marcha (Get-GradleDaemons): bloquean los
+        archivos de la cache y no dejarian borrarla. Devuelve cuantos cerro.
     #>
-    $procs = @(Get-CimInstance Win32_Process -Filter "Name='java.exe' or Name='javaw.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -match 'GradleDaemon|org\.gradle\.launcher\.daemon' })
+    $procs = @(Get-GradleDaemons)
     foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
     if ($procs.Count) { Wait-Process -Id @($procs | ForEach-Object { $_.ProcessId }) -Timeout 10 -ErrorAction SilentlyContinue }
     return @($procs).Count
@@ -170,7 +191,7 @@ function Clear-AndroidGradleCache {
         Borra tambien las notas de --offline (-NotasOffline): sin la cache, lo
         que decian que ya estaba bajado ya no lo esta.
     #>
-    param([string]$Proyecto, [switch]$ConGradle, [string]$GradleHome = (Join-Path $env:USERPROFILE '.gradle'),
+    param([string]$Proyecto, [switch]$ConGradle, [string]$GradleHome = (Get-GradleUserHome),
           [string]$NotasOffline = $AndroidOfflineNotas)
     Remove-Item -LiteralPath $NotasOffline -Force -ErrorAction SilentlyContinue
 
@@ -464,7 +485,7 @@ function Get-AndroidGradleAceleracion {
         dos existen en todos los Gradle que pide un AGP del kit (3.2 o mas).
     #>
     param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$GradleHome)
-    if (-not $GradleHome) { $GradleHome = $(if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $env:USERPROFILE '.gradle' }) }
+    if (-not $GradleHome) { $GradleHome = Get-GradleUserHome }
     $texto = ''
     foreach ($f in @((Join-Path $Proyecto 'gradle.properties'), (Join-Path $GradleHome 'gradle.properties'))) {
         if (Test-Path -LiteralPath $f -PathType Leaf) { $texto += [IO.File]::ReadAllText($f) + "`n" }

@@ -196,7 +196,7 @@ Ninguno es un error; el telefono arranca igual.
 | SDK de Android y emulador | `Android\`, junto a esta carpeta |
 | El JDK que pide el proyecto | `Java\`, junto a esta carpeta |
 | Los telefonos virtuales | `%LOCALAPPDATA%\CriisDevKit\android-avd` |
-| La version de Gradle del proyecto | `%USERPROFILE%\.gradle` (la baja el propio proyecto) |
+| La version de Gradle del proyecto | `%USERPROFILE%\.gradle`, o la carpeta de `GRADLE_USER_HOME` si la tienes (la baja el propio proyecto) |
 
 Tus programas de siempre no cambian: si ya tienes Java instalado, `java` sigue
 siendo el tuyo.
