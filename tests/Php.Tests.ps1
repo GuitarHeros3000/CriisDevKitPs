@@ -20,6 +20,8 @@ $PhpLineasProyectos = Join-Path $RaizTmp 'php-lineas.txt'
 $PhpVariablesProyectos = Join-Path $RaizTmp 'php-variables.txt'
 # Y las credenciales de Composer (Set-ComposerAuth).
 $ComposerCredencialesArchivo = Join-Path $RaizTmp 'composer-credenciales.txt'
+# Y las copias de paquetes recordadas (Start-PhpProject -Copia).
+$ComposerCopiasArchivo = Join-Path $RaizTmp 'composer-copias.txt'
 
 Describe "PHP: elegir del indice" {
 
@@ -4853,6 +4855,303 @@ Describe "PHP: las credenciales de Composer para los repositorios privados (98)"
             Test-Path -LiteralPath (Join-Path $lad 'CriisDevKit\composer-credenciales.txt') | Should Be $false
         }
         finally { $env:LOCALAPPDATA = $antes }
+    }
+}
+
+Describe "PHP: instalar con una copia de paquetes (82, -Copia) y los avisos de seguridad" {
+
+    # Un paquete de una copia, como los da Get-ComposerCopiaPaquetes.
+    function Paq {
+        param([string]$N, [string]$V, [hashtable]$Req = @{}, [switch]$NoUsable)
+        [PSCustomObject]@{ Nombre = $N; Version = $V; Carpeta = "C:\copia\vendor\$($N.ToLowerInvariant().Replace('/', '\'))"; Requiere = $Req; Usable = -not $NoUsable }
+    }
+    # Lo de la casa (casa/*) no esta en Packagist; lo demas, si. Cada pregunta se apunta.
+    $script:Preguntas = @()
+    $enPackagist = { param($n) $script:Preguntas += $n; $n -notlike 'casa/*' }
+    # Dos copias: casa/marco en dos versiones; casa/rota sin composer.json; red/http
+    # la piden dos (a Packagist se le pregunta una vez); casa/puerta pide una que
+    # no encaja con lo que pide el proyecto y otra que no le vale a ella.
+    $copia = @(
+        (Paq 'Casa/Marco' '2.0.0' @{ 'red/http' = '^7.4'; 'casa/util' = '^1.0' })
+        (Paq 'casa/marco' '1.5.0')
+        (Paq 'casa/util' '1.3.0' @{ 'casa/hondo' = '^1'; 'red/http' = '^7' })
+        (Paq 'casa/hondo' '1.0.0')
+        (Paq 'red/http' '7.4.1')
+        (Paq 'pub/log' '1.2.1')
+        (Paq 'casa/vieja' '1.0.0')
+        (Paq 'casa/puerta' '1.0.0' @{ 'casa/vieja' = '^1'; 'casa/lejos' = '^5' })
+        (Paq 'casa/lejos' '1.0.0')
+        (Paq 'casa/rota' '1.0.0' -NoUsable)
+    )
+    $proyecto = '{"name":"yo/app","require":{"php":">=8.1","ext-json":"*","casa/marco":"^2.0","pub/log":"^1.2"},"require-dev":{"nuevo/cosa":"^3","casa/rota":"^1"},"autoload":{"psr-4":{"":"src/"}},"config":{"secure-http":false},"repositories":[{"packagist":false},{"type":"composer","url":"https://nexus.ejemplo.com/r/"},{"type":"vcs","url":"https://gitlab.ejemplo.com/g/marco.git"},{"type":"path","url":"../libs/x"}]}'
+
+    It "la copia es la carpeta vendor (con su composer\installed.json) o la que la tiene; entre comillas tambien" {
+        $c = Join-Path $RaizTmp 'copia-resolver\otro proyecto'
+        New-Item -ItemType Directory -Path (Join-Path $c 'vendor\composer') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $c 'vendor\composer\installed.json'), '{"packages":[]}')
+        Resolve-ComposerCopia -Path "`"$c`"" | Should Be (Join-Path $c 'vendor')
+        Resolve-ComposerCopia -Path ((Join-Path $c 'vendor') + '\') | Should Be (Join-Path $c 'vendor')
+        Resolve-ComposerCopia -Path (Join-Path $RaizTmp 'copia-resolver') | Should BeNullOrEmpty
+        Resolve-ComposerCopia -Path '' | Should BeNullOrEmpty
+    }
+
+    It "sus paquetes, del installed.json de Composer 2 (con install-path y claves vacias) o de Composer 1" {
+        $r = Join-Path $RaizTmp 'copia-paquetes'
+        $v = Join-Path $r 'vendor'
+        foreach ($d in 'composer', 'casa\marco', 'casa\sin-json') { New-Item -ItemType Directory -Path (Join-Path $v $d) -Force | Out-Null }
+        New-Item -ItemType Directory -Path (Join-Path $r 'libs\sitio') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $v 'casa\marco\composer.json'), '{"name":"casa/marco"}')
+        [IO.File]::WriteAllText((Join-Path $r 'libs\sitio\composer.json'), '{"name":"otro/sitio"}')
+        # El "" de psr-4: ConvertFrom-Json de PowerShell 5.1 no lo lee.
+        [IO.File]::WriteAllText((Join-Path $v 'composer\installed.json'), '{"packages":[{"name":"Casa/Marco","version":"2.0.0","type":"library","require":{"php":">=8.0","ext-json":"*","Red/Http":"^7.4"},"autoload":{"psr-4":{"":"src/"}},"install-path":"../casa/marco"},{"name":"meta/todo","version":"1.0.0","type":"metapackage","install-path":null},{"name":"casa/sin-json","version":"0.1.0","type":"library","install-path":"../casa/sin-json"},{"name":"otro/sitio","version":"3.0.0","type":"library","install-path":"../../libs/sitio"}],"dev":true}')
+        $p = @(Get-ComposerCopiaPaquetes -Vendor $v)
+        ($p | ForEach-Object { "$($_.Nombre) $($_.Version) $($_.Usable)" }) -join '|' | Should BeExactly 'Casa/Marco 2.0.0 True|casa/sin-json 0.1.0 False|otro/sitio 3.0.0 True'
+        $p[0].Carpeta | Should Be (Join-Path $v 'casa\marco')
+        $p[2].Carpeta | Should Be (Join-Path $r 'libs\sitio')
+        (@($p[0].Requiere.Keys) -join ',') | Should BeExactly 'red/http'
+        $p[0].Requiere['red/http'] | Should Be '^7.4'
+        # Composer 1: una lista, y la carpeta es vendor\<nombre>.
+        [IO.File]::WriteAllText((Join-Path $v 'composer\installed.json'), '[{"name":"casa/marco","version":"1.0.0"}]')
+        $p = @(Get-ComposerCopiaPaquetes -Vendor $v)
+        "$($p.Count) $($p[0].Carpeta) $($p[0].Usable)" | Should Be "1 $(Join-Path $v 'casa\marco') True"
+        [IO.File]::WriteAllText((Join-Path $v 'composer\installed.json'), '{ roto')
+        @(Get-ComposerCopiaPaquetes -Vendor $v).Count | Should Be 0
+    }
+
+    It "si una version de la copia encaja: como Composer (una version suelta es esa; | y || son O; lo que no sabe leer, vale)" {
+        $casos = @(
+            @('2.0.0', '^2.0.0', $true), @('2.0.0', '^2.1.0', $false), @('0.2.20', '^1.0.0', $false),
+            @('6.4.4', 'v6.8.0', $false), @('6.8.0', 'v6.8.0', $true), @('v8.0.17', '*', $true),
+            @('1.0.0', '^2.0|^1.0', $true), @('3.0.0', '^1.0|^2.0', $false), @('3.0.0', '^1.0 || ^2.0', $false), @('1.2.3', '>=1.0 <2.0', $true),
+            @('dev-master', '^2.0', $true), @('2.0.0', '', $true))
+        foreach ($c in $casos) {
+            "$($c[0]) $($c[1]) = $(Test-ComposerCopiaEncaja -Version $c[0] -Restriccion $c[1])" | Should Be "$($c[0]) $($c[1]) = $($c[2])"
+        }
+    }
+
+    It "los repositorios: se quedan los locales; los de fuera y el 'packagist: false' no (en lista o en objeto)" {
+        $r = Split-ComposerCopiaRepositorios -Composer (ConvertFrom-ComposerJsonTexto -Texto '{"repositories":{"packagist.org":false,"casa":{"type":"composer","url":"https://nexus.ejemplo.com/r/"},"local":{"type":"path","url":"../x"},"pkg":{"type":"package","package":{"name":"a/b","version":"1.0"}},"oficial":{"type":"composer","url":"https://repo.packagist.org"}}}')
+        "$($r.Quitados -join ',') $($r.PackagistApagado) $(@($r.Quedan | ForEach-Object { $_['type'] }) -join ',')" | Should Be 'https://nexus.ejemplo.com/r/ True path,package'
+        $r = Split-ComposerCopiaRepositorios -Composer (ConvertFrom-ComposerJsonTexto -Texto '{"repositories":[{"packagist":false},{"type":"vcs","url":"git@gitlab.ejemplo.com:g/r.git"},{"type":"artifact","url":"zips/"},{"type":"vcs"}]}')
+        "$($r.Quitados -join ',') $($r.PackagistApagado) $(@($r.Quedan | ForEach-Object { $_['type'] }) -join ',')" | Should Be 'git@gitlab.ejemplo.com:g/r.git,(vcs) True artifact'
+        $r = Split-ComposerCopiaRepositorios -Composer (ConvertFrom-ComposerJsonTexto -Texto '{"name":"a/b"}')
+        "$(@($r.Quitados).Count) $($r.PackagistApagado) $(@($r.Quedan).Count)" | Should Be '0 False 0'
+    }
+
+    It "de la copia, solo lo que no esta en Packagist (y lo que eso necesita); lo publico, de Packagist; una pregunta por nombre" {
+        $script:Preguntas = @()
+        $plan = Get-ComposerCopiaPlan -Json $proyecto -Paquetes $copia -EnPackagist $enPackagist
+        ($plan.DeLaCopia | ForEach-Object { "$($_.Nombre) $($_.Version) [$($_.Pide)] <$($_.Por)> $($_.Forzada)" }) -join '|' |
+            Should BeExactly 'Casa/Marco 2.0.0 [^2.0] <> False|casa/util 1.3.0 [] <Casa/Marco> False|casa/hondo 1.0.0 [] <casa/util> False'
+        ($plan.DePackagist | ForEach-Object { "$($_.Nombre) $($_.EnLaCopia)" }) -join '|' | Should Be 'pub/log True|nuevo/cosa False|casa/rota False'
+        "$(@($plan.NoEncajan).Count) $($plan.SinRed) $($plan.PackagistApagado) $($plan.Relevante)" | Should Be '0 False True True'
+        $plan.Quitados -join ',' | Should Be 'https://nexus.ejemplo.com/r/,https://gitlab.ejemplo.com/g/marco.git'
+        (@($script:Preguntas | Sort-Object) -join ',') | Should Be 'casa/hondo,casa/marco,casa/util,pub/log,red/http'
+    }
+
+    It "de cada nombre, la version mas alta que encaje; y la que no encaja no se usa, salvo -Forzar (sin preguntar a Packagist por ella)" {
+        $plan = Get-ComposerCopiaPlan -Json '{"require":{"casa/marco":"^1.0"}}' -Paquetes $copia -EnPackagist $enPackagist
+        ($plan.DeLaCopia | ForEach-Object { "$($_.Nombre) $($_.Version)" }) -join '|' | Should Be 'casa/marco 1.5.0'
+        $plan = Get-ComposerCopiaPlan -Json '{"require":{"casa/marco":"^2.1"}}' -Paquetes $copia -EnPackagist $enPackagist
+        "$(@($plan.DeLaCopia).Count) $($plan.Relevante)" | Should Be '0 True'
+        ($plan.NoEncajan | ForEach-Object { "$($_.Nombre) [$($_.Trae)] $($_.Pide)" }) -join '|' | Should BeExactly 'Casa/Marco [2.0.0, 1.5.0] ^2.1'
+        $script:Preguntas = @()
+        $plan = Get-ComposerCopiaPlan -Json '{"require":{"casa/marco":"^2.1"}}' -Paquetes $copia -Forzar ' CASA/marco ', 'x/y' -EnPackagist $enPackagist
+        ($plan.DeLaCopia | Where-Object { $_.Pide } | ForEach-Object { "$($_.Nombre) $($_.Version) $($_.Forzada)" }) -join '|' | Should Be 'Casa/Marco 2.0.0 True'
+        "$(@($plan.NoEncajan).Count) $($plan.NoForzados -join ',')" | Should Be '0 x/y'
+        $script:Preguntas -contains 'casa/marco' | Should Be $false
+    }
+
+    It "lo que no encaja no entra por detras: ni lo que pide el proyecto (aunque otro de la copia lo acepte) ni lo que no le vale a quien lo necesita" {
+        $plan = Get-ComposerCopiaPlan -Json '{"require":{"casa/puerta":"^1","casa/vieja":"^2"}}' -Paquetes $copia -EnPackagist $enPackagist
+        ($plan.DeLaCopia | ForEach-Object { $_.Nombre }) -join ',' | Should Be 'casa/puerta'
+        ($plan.NoEncajan | ForEach-Object { $_.Nombre }) -join ',' | Should Be 'casa/vieja'
+    }
+
+    It "si esta en Packagist: 200 si, 404 no; sin respuesta (sin red, el proxy, un 500) no se sabe" {
+        if (-not ('KitPruebaWebEx' -as [type])) {
+            Add-Type -TypeDefinition 'public class KitPruebaRespuesta { public int StatusCode; } public class KitPruebaWebEx : System.Exception { public KitPruebaRespuesta Response; public KitPruebaWebEx(int c) : base("http " + c) { Response = new KitPruebaRespuesta(); Response.StatusCode = c; } }'
+        }
+        Mock Resolve-KitUrl { $Uri }
+        Mock Invoke-WebRequest { }
+        Test-ComposerEnPackagist -Nombre 'Pub/Log' | Should Be $true
+        Assert-MockCalled Invoke-WebRequest -Times 1 -Exactly -Scope It -ParameterFilter { $Uri -eq 'https://repo.packagist.org/p2/pub/log.json' -and $Method -eq 'Head' }
+        Mock Invoke-WebRequest { throw (New-Object KitPruebaWebEx 404) }
+        Test-ComposerEnPackagist -Nombre 'casa/marco' | Should Be $false
+        Mock Invoke-WebRequest { throw (New-Object KitPruebaWebEx 500) }
+        Test-ComposerEnPackagist -Nombre 'casa/marco' | Should BeNullOrEmpty
+        Mock Invoke-WebRequest { throw 'sin red' }
+        Test-ComposerEnPackagist -Nombre 'casa/marco' | Should BeNullOrEmpty
+    }
+
+    It "si Packagist no responde: no se le vuelve a preguntar, y sale de la copia todo lo que tenga" {
+        $script:Preguntas = @()
+        $plan = Get-ComposerCopiaPlan -Json $proyecto -Paquetes $copia -EnPackagist { param($n) $script:Preguntas += $n; $null }
+        @($script:Preguntas).Count | Should Be 1
+        $plan.SinRed | Should Be $true
+        (@($plan.DeLaCopia | ForEach-Object { "$($_.Nombre.ToLowerInvariant()) $($_.Version)" } | Sort-Object) -join ',') | Should Be 'casa/hondo 1.0.0,casa/marco 2.0.0,casa/util 1.3.0,pub/log 1.2.1,red/http 7.4.1'
+        ($plan.DePackagist | ForEach-Object { $_.Nombre }) -join ',' | Should Be 'nuevo/cosa,casa/rota'
+    }
+
+    It "sin nada de la casa que pida el proyecto, la copia no pinta nada (Relevante); y un composer.json roto, nada" {
+        $plan = Get-ComposerCopiaPlan -Json '{"require":{"pub/log":"^1"}}' -Paquetes $copia -EnPackagist $enPackagist
+        "$($plan.Relevante) $(@($plan.DeLaCopia).Count)" | Should Be 'False 0'
+        Get-ComposerCopiaPlan -Json '{ roto' -Paquetes $copia -EnPackagist $enPackagist | Should BeNullOrEmpty
+    }
+
+    It "el composer.json temporal: primero la copia (path, copiada, con su version), los locales, nada de fuera; lo forzado en su version" {
+        $json = '{"name":"yo/app","require":{"pub/log":"^1.2"},"require-dev":{"casa/marco":"^2.1"},"autoload":{"psr-4":{"":"src/"}},"config":{"secure-http":false},"repositories":[{"packagist":false},{"type":"composer","url":"https://nexus.ejemplo.com/r/"},{"type":"path","url":"../libs/x"}]}'
+        $plan = Get-ComposerCopiaPlan -Json $json -Paquetes $copia -Forzar 'casa/marco' -EnPackagist $enPackagist
+        $o = ConvertFrom-ComposerJsonTexto -Texto (ConvertTo-ComposerJsonConCopia -Json $json -Plan $plan)
+        (@($o['repositories']) | ForEach-Object { "$($_['type']) $($_['url'])" }) -join '|' |
+            Should Be 'path C:/copia/vendor/casa/marco|path C:/copia/vendor/casa/util|path C:/copia/vendor/casa/hondo|path ../libs/x'
+        $r = @($o['repositories'])[0]
+        "$($r['options']['symlink']) $($r['options']['versions']['Casa/Marco'])" | Should Be 'False 2.0.0'
+        "$($o['require-dev']['casa/marco']) $($o['require']['pub/log'])" | Should Be '2.0.0 ^1.2'
+        "$($o['autoload']['psr-4']['']) $($o['config']['secure-http']) $($o['name'])" | Should Be 'src/ False yo/app'
+        ConvertTo-ComposerJsonConCopia -Json '{ roto' -Plan $plan | Should BeNullOrEmpty
+    }
+
+    It "Composer lo lee por COMPOSER mientras dura, y despues se borra (con su .lock) y COMPOSER queda como estaba, aunque falle" {
+        $p = Join-Path $RaizTmp 'copia-invoke'
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        $antes = $env:COMPOSER
+        try {
+            $env:COMPOSER = 'el-de-antes.json'
+            Invoke-ComposerConCopia -Proyecto $p -Json '{"a":1}' -Comando {
+                $script:Visto = "$env:COMPOSER|" + [IO.File]::ReadAllText((Join-Path $p $ComposerCopiaJson))
+                [IO.File]::WriteAllText((Join-Path $p 'composer.criisdevkit-copia.lock'), 'x')
+            }
+            $script:Visto | Should Be 'composer.criisdevkit-copia.json|{"a":1}'
+            @(Get-ChildItem -LiteralPath $p).Count | Should Be 0
+            $env:COMPOSER | Should Be 'el-de-antes.json'
+            Remove-Item -LiteralPath Env:\COMPOSER
+            { Invoke-ComposerConCopia -Proyecto $p -Json '{}' -Comando { throw 'Composer se corto' } } | Should Throw 'Composer se corto'
+            @(Get-ChildItem -LiteralPath $p).Count | Should Be 0
+            Test-Path -LiteralPath Env:\COMPOSER | Should Be $false
+        }
+        finally { if ($null -eq $antes) { Remove-Item -LiteralPath Env:\COMPOSER -ErrorAction SilentlyContinue } else { $env:COMPOSER = $antes } }
+    }
+
+    It "las copias recordadas: la ultima la primera, sin repetir (ni por mayusculas ni por la barra final); y se olvidan" {
+        $a = Join-Path $RaizTmp 'copias-recordadas\composer-copias.txt'
+        Add-ComposerCopia -Vendor 'C:\uno\vendor\' -Archivo $a
+        Add-ComposerCopia -Vendor 'C:\dos\vendor' -Archivo $a
+        Add-ComposerCopia -Vendor 'c:\UNO\vendor' -Archivo $a
+        (Get-ComposerCopias -Archivo $a) -join '|' | Should BeExactly 'c:\UNO\vendor|C:\dos\vendor'
+        Add-ComposerCopia -Vendor 'C:\dos\vendor\' -Archivo $a
+        (Get-ComposerCopias -Archivo $a) -join '|' | Should BeExactly 'C:\dos\vendor|c:\UNO\vendor'
+        Clear-ComposerCopias -Archivo $a
+        Test-Path -LiteralPath $a | Should Be $false
+        @(Get-ComposerCopias -Archivo $a).Count | Should Be 0
+    }
+
+    It "los avisos de seguridad: que paquetes bloqueo Composer, leido de su salida (una vez cada uno); sin bloqueo, nada" {
+        $salida = @"
+Your requirements could not be resolved to an installable set of packages.
+
+  Problem 1
+    - Root composer.json requires pdf/hojas ^6.8.2, found pdf/hojas[6.8.2, ..., 6.11.4] but these were not loaded, because they are affected by security advisories ("PKSA-aaaa-1111-bbbb"). Go to https://packagist.org/security-advisories/ to find advisory details.
+  Problem 2
+    - casa/marco 2.0.0 requires red/http ^7.4 -> found red/http[7.4.1] but these were not loaded, because they are affected by security advisories ("PKSA-x", "PKSA-y").
+  Problem 3
+    - Root composer.json requires PDF/hojas ^6.8.2, found PDF/hojas[6.8.2] but these were not loaded, because they are affected by security advisories ("PKSA-aaaa-1111-bbbb").
+  Problem 4
+    - Root composer.json requires otro/paquete ^2, it could not be found in any version
+"@
+        (@(ConvertFrom-ComposerBloqueados -Salida $salida) | ForEach-Object { "$($_.Paquete) ($($_.Versiones))" }) -join '|' | Should BeExactly 'pdf/hojas (6.8.2, ..., 6.11.4)|red/http (7.4.1)'
+        @(ConvertFrom-ComposerBloqueados -Salida '  Problem 1 - Root composer.json requires a/b ^2, it could not be found in any version').Count | Should Be 0
+        @(ConvertFrom-ComposerBloqueados -Salida '').Count | Should Be 0
+    }
+
+    It "instalarlas igual: las dos variables (la de ahora y la de Composer 2.9), en este proceso" {
+        $antes = @($env:COMPOSER_NO_BLOCKING, $env:COMPOSER_NO_SECURITY_BLOCKING)
+        try {
+            Remove-Item -LiteralPath Env:\COMPOSER_NO_BLOCKING, Env:\COMPOSER_NO_SECURITY_BLOCKING -ErrorAction SilentlyContinue
+            Use-ComposerSinBloqueo
+            "$env:COMPOSER_NO_BLOCKING $env:COMPOSER_NO_SECURITY_BLOCKING" | Should Be '1 1'
+        }
+        finally { $env:COMPOSER_NO_BLOCKING = $antes[0]; $env:COMPOSER_NO_SECURITY_BLOCKING = $antes[1] }
+    }
+
+    It "la 82: un solo install para los dos caminos; lo de los avisos, solo si falla, y sin bloqueo solo con -PermitirVulnerables o diciendo que si" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpProject.ps1') -Raw
+        $t | Should Match 'if \(\$temporal\) \{ Invoke-ComposerConCopia -Proyecto \$carpeta -Json \$temporal -Comando \$instalar \}\s+else \{ & \$instalar \}'
+        $i = $t.IndexOf('$instalar = {')
+        $t.IndexOf('Get-ComposerBloqueados -PhpExe') | Should BeGreaterThan $t.IndexOf("& `$phpExe `$phar 'install'", $i)
+        $t | Should Match 'if \(\$script:rcInstalar -eq 0 -or \$PermitirVulnerables\) \{ return \}'
+        @([regex]::Matches($t, 'Use-ComposerSinBloqueo')).Count | Should Be 2
+        $t | Should Match 'if \(\$PermitirVulnerables\) \{ Use-ComposerSinBloqueo \}'
+        $t | Should Match '(?s)if \(-not \(Read-SiNoProyecto "  Instalarlas igual, solo en este equipo\? \[s/N\]"\)\) \{.*?return\s+\}\s+Use-ComposerSinBloqueo'
+        # Con la copia, los repositorios del proyecto no se usan: no se piden sus credenciales.
+        $t | Should Match 'if \(\$sinCredenciales\.Count -and -not \$temporal\)'
+    }
+
+    It "el comando: olvida las copias; una carpeta que no es una copia, o con -Nuevo, no (y en el %LOCALAPPDATA% que le toca)" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpProject.ps1'
+        $lad = Join-Path $RaizTmp 'copia-lad'
+        $arch = Join-Path $lad 'CriisDevKit\composer-copias.txt'
+        Add-ComposerCopia -Vendor 'C:\una\vendor' -Archivo $arch
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = $lad
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -OlvidarCopias 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'Olvidadas las copias de paquetes'
+            Test-Path -LiteralPath $arch | Should Be $false
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Copia (Join-Path $RaizTmp 'no-es-una-copia') -Path $RaizTmp 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'No es una copia de paquetes'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Copia $RaizTmp -Nuevo laravel -Path (Join-Path $RaizTmp 'nuevo') 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'no para empezar uno'
+            Test-Path -LiteralPath $arch | Should Be $false
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+    }
+
+    # Con un Composer de verdad: el php.exe de CRIISDEVKIT_PRUEBAS_PHP (o el del
+    # PATH) con su composer.phar al lado, como los del kit. Sin red
+    # (COMPOSER_DISABLE_NETWORK): si el repositorio privado siguiera en el
+    # temporal, Composer fallaria al leerlo.
+    $phpReal = $env:CRIISDEVKIT_PRUEBAS_PHP
+    if (-not $phpReal) { $phpReal = @(Get-Command php.exe -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })[0] }
+    $pharReal = if ($phpReal) { Join-Path (Split-Path -Parent $phpReal) 'composer.phar' } else { '' }
+    $sinComposer = -not ($phpReal -and (Test-Path -LiteralPath $phpReal -PathType Leaf) -and (Test-Path -LiteralPath $pharReal -PathType Leaf))
+
+    It "con un Composer de verdad: instala lo de la casa desde la copia (copiado, no enlazado), forzado, sin su repositorio, y no deja nada" -Skip:$sinComposer {
+        $r = Join-Path $RaizTmp 'copia-composer'
+        $v = Join-Path $r 'otro\vendor'
+        $js = New-ComposerJsonSerializer
+        foreach ($d in @(@{ N = 'casa/marco'; C = 'Marco'; Req = @{ 'casa/util' = '^1.0' } }, @{ N = 'casa/util'; C = 'Util'; Req = @{} })) {
+            $dir = Join-Path $v ($d.N.Replace('/', '\'))
+            New-Item -ItemType Directory -Path (Join-Path $dir 'src') -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $dir 'composer.json'), $js.Serialize([ordered]@{ name = $d.N; require = $d.Req; autoload = @{ 'psr-4' = @{ "Casa\$($d.C)\" = 'src/' } } }))
+            [IO.File]::WriteAllText((Join-Path $dir 'src\Hola.php'), "<?php namespace Casa\$($d.C); class Hola { static function di() { return '$($d.N)'; } }")
+        }
+        New-Item -ItemType Directory -Path (Join-Path $v 'composer') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $v 'composer\installed.json'), '{"packages":[{"name":"casa/marco","version":"2.0.0","require":{"casa/util":"^1.0"},"install-path":"../casa/marco"},{"name":"casa/util","version":"1.3.0","install-path":"../casa/util"}]}')
+        $proy = Join-Path $r 'proyecto'
+        New-Item -ItemType Directory -Path $proy -Force | Out-Null
+        $json = '{"name":"yo/app","require":{"casa/marco":"^2.1"},"repositories":[{"packagist":false},{"type":"composer","url":"https://nexus.ejemplo.invalid/r/"}]}'
+        [IO.File]::WriteAllText((Join-Path $proy 'composer.json'), $json)
+        $plan = Get-ComposerCopiaPlan -Json $json -Paquetes @(Get-ComposerCopiaPaquetes -Vendor (Resolve-ComposerCopia -Path (Join-Path $r 'otro'))) -Forzar 'casa/marco' -EnPackagist { param($n) $false }
+        $guardadas = @{}
+        foreach ($k in 'COMPOSER_HOME', 'COMPOSER_CACHE_DIR', 'COMPOSER_DISABLE_NETWORK') { $guardadas[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
+        try {
+            $env:COMPOSER_HOME = Join-Path $r 'home'; $env:COMPOSER_CACHE_DIR = Join-Path $r 'cache'; $env:COMPOSER_DISABLE_NETWORK = '1'
+            Invoke-ComposerConCopia -Proyecto $proy -Json (ConvertTo-ComposerJsonConCopia -Json $json -Plan $plan) -Comando {
+                $script:ComposerReal = Invoke-NativeCommand -FilePath $phpReal -Arguments @($pharReal, 'install', '--working-dir', $proy, '--no-interaction', '--no-progress') -Quiet
+            }
+        }
+        finally { foreach ($k in $guardadas.Keys) { [Environment]::SetEnvironmentVariable($k, $guardadas[$k], 'Process') } }
+        $script:ComposerReal.ExitCode | Should Be 0
+        (@(Get-ChildItem -LiteralPath $proy -Name | Sort-Object) -join ',') | Should Be 'composer.json,vendor'
+        [IO.File]::ReadAllText((Join-Path $proy 'composer.json')) | Should BeExactly $json
+        ((Get-Item -LiteralPath (Join-Path $proy 'vendor\casa\marco')).Attributes -band [IO.FileAttributes]::ReparsePoint) | Should Be 0
+        $autoload = (Join-Path $proy 'vendor\autoload.php').Replace('\', '/')
+        (& $phpReal -r "require '$autoload'; echo Casa\Marco\Hola::di(), ' ', Casa\Util\Hola::di(), ' ', Composer\InstalledVersions::getPrettyVersion('casa/marco');") | Should Be 'casa/marco casa/util 2.0.0'
     }
 }
 

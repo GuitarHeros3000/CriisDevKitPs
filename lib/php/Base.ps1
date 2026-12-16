@@ -65,6 +65,15 @@ $PhpVariablesProyectos = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-variables.
 # en COMPOSER_AUTH (Use-ComposerCredenciales).
 $ComposerCredencialesArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\composer-credenciales.txt'
 
+# Las copias de paquetes (Start-PhpProject -Copia, opcion 82): carpetas vendor de
+# otro equipo o proyecto, de donde sale lo que pide un proyecto cuyos repositorios
+# privados no responden. Una por linea, la ultima que se dio la primera. Y el
+# composer.json temporal (con su .lock) que se escribe junto al del proyecto
+# mientras Composer instala con ellas, y se borra al terminar: el del proyecto no
+# se toca (ver lib\php\Copia.ps1).
+$ComposerCopiasArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\composer-copias.txt'
+$ComposerCopiaJson     = 'composer.criisdevkit-copia.json'
+
 # Los servicios de un sistema (Start-PhpServicios, opcion 99): varios proyectos que
 # se levantan a la vez, cada uno en su puerto. sistema<TAB>carpeta<TAB>puerto.
 $PhpServiciosArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-servicios.txt'

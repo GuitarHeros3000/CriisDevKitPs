@@ -1,0 +1,374 @@
+#Requires -Version 5.1
+<#
+    PHP: instalar las dependencias de un proyecto con una COPIA de paquetes (82,
+    -Copia): la carpeta vendor de otro equipo o de otro proyecto, para cuando los
+    repositorios privados del proyecto (un Nexus, un GitLab) no responden o ya no
+    existen, y lo que solo estaba alli (el framework de la casa) no se puede bajar.
+
+    Parte de lib\Php.ps1, que es quien la carga (ver alli el orden).
+
+    De la copia sale SOLO lo que no esta en Packagist (lo de la casa): lo publico
+    se baja de Packagist, al dia. Probado: las versiones viejas de una copia
+    traen avisos de seguridad y el Composer de ahora se niega a instalarlas, y
+    alguna (mpdf 8.0) ya no va con el PHP de ahora. A Packagist se le pregunta
+    por cada nombre; si no responde, sale de la copia todo lo que tenga (sin
+    red, los avisos no se pueden mirar y se instala igual).
+
+    El composer.json del proyecto NO se toca: Composer lee uno temporal
+    ($ComposerCopiaJson, junto al del proyecto, por la variable COMPOSER) que se
+    borra al terminar, con su .lock. En el temporal:
+      - un repositorio "path" por cada paquete que sale de la copia, con su
+        version (options.versions) y copiado, no enlazado (symlink false): el
+        vendor que queda no depende de la copia. Salen de la copia los que pide
+        el proyecto, si encajan con lo que pide, y los que esos necesitan;
+      - ninguno de los repositorios de fuera (composer, vcs...) y Packagist
+        encendido aunque el proyecto lo apagara;
+      - el que se pidio usar aunque no encaje (-Forzar) se pide en esa version
+        exacta: Composer instala la de la copia y el vendor dice cual es.
+
+    Los JSON se leen con el JavaScriptSerializer de .NET y no con ConvertFrom-Json:
+    el de PowerShell 5.1 no lee una clave vacia ("psr-4": {"": "src/"}, normal en
+    un composer.json) ni dos que solo cambian en mayusculas.
+#>
+
+function New-ComposerJsonSerializer {
+    <# El lector y escritor de JSON de .NET, sin el limite de tamano (2 MB) de serie. #>
+    Add-Type -AssemblyName System.Web.Extensions
+    $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+    $js.MaxJsonLength = [int]::MaxValue
+    return $js
+}
+
+function ConvertFrom-ComposerJsonTexto {
+    <#
+        Un JSON como diccionarios (las claves tal cual, con las vacias) y listas
+        (object[]); $null si no es JSON. Una lista de un elemento sigue siendo
+        una lista.
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    if ([string]::IsNullOrWhiteSpace($Texto)) { return $null }
+    try { return , (New-ComposerJsonSerializer).DeserializeObject($Texto) } catch { return $null }
+}
+
+function Resolve-ComposerCopia {
+    <#
+        La carpeta vendor de una copia de paquetes: -Path es la propia vendor o la
+        carpeta que la tiene (el proyecto de otro). Se reconoce por su
+        composer\installed.json, que es lo que dice que hay dentro. $null si no lo es.
+    #>
+    param([AllowEmptyString()][string]$Path)
+    $p = "$Path".Trim().Trim('"').Trim()
+    if (-not $p) { return $null }
+    foreach ($c in @($p, (Join-Path $p 'vendor'))) {
+        if (Test-Path -LiteralPath (Join-Path $c 'composer\installed.json') -PathType Leaf) {
+            return (Resolve-Path -LiteralPath $c).ProviderPath.TrimEnd('\')
+        }
+    }
+    return $null
+}
+
+function Get-ComposerCopiaPaquetes {
+    <#
+        Los paquetes de una copia (-Vendor, una carpeta vendor), de su
+        composer\installed.json: el de Composer 2 ({"packages": [...]}, con la
+        carpeta de cada uno en install-path) o el de Composer 1 (una lista; la
+        carpeta es vendor\<nombre>). Nombre, Version, Carpeta, Requiere (los
+        paquetes que pide, en minusculas -> restriccion; sin php ni ext-*) y
+        Usable ($false si su carpeta no tiene composer.json: Composer no lo podria
+        leer). Los metapaquetes, que no tienen carpeta, no salen. Lista vacia si
+        no se puede leer.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Vendor)
+    $f = Join-Path $Vendor 'composer\installed.json'
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return @() }
+    $j = ConvertFrom-ComposerJsonTexto -Texto ([IO.File]::ReadAllText($f))
+    $uno = $j -is [array]
+    $lista = if ($uno) { $j } elseif ($j -is [System.Collections.IDictionary] -and $j['packages'] -is [array]) { $j['packages'] } else { @() }
+    $r = @()
+    foreach ($p in $lista) {
+        if ($p -isnot [System.Collections.IDictionary] -or -not "$($p['name'])" -or "$($p['type'])" -eq 'metapackage') { continue }
+        $rel = if (-not $uno -and $p['install-path']) { "$($p['install-path'])" } else { "../$($p['name'])" }
+        $carpeta = [IO.Path]::GetFullPath((Join-Path (Join-Path $Vendor 'composer') $rel)).TrimEnd('\')
+        $req = @{}
+        if ($p['require'] -is [System.Collections.IDictionary]) {
+            foreach ($k in @($p['require'].Keys)) { if ($k -like '*/*') { $req[$k.ToLowerInvariant()] = "$($p['require'][$k])" } }
+        }
+        $r += [PSCustomObject]@{
+            Nombre   = "$($p['name'])"
+            Version  = "$($p['version'])"
+            Carpeta  = $carpeta
+            Requiere = $req
+            Usable   = Test-Path -LiteralPath (Join-Path $carpeta 'composer.json') -PathType Leaf
+        }
+    }
+    return $r
+}
+
+function Test-ComposerCopiaEncaja {
+    <#
+        Si la version de un paquete de la copia cumple lo que pide el proyecto.
+        Como Test-PhpVersionSatisface (lo que no sabe leer, dev-main o @dev, le
+        vale: lo dira Composer), pero una version suelta (v6.8.0) es exactamente
+        esa, como en Composer, y no "no se"; y "|" es O, como "||".
+    #>
+    param([AllowEmptyString()][string]$Version, [AllowEmptyString()][string]$Restriccion)
+    $grupos = @("$Restriccion" -replace '(?<!\|)\|(?!\|)', '||' -split '\|\|' | ForEach-Object {
+        @($_ -split '[\s,]+' | Where-Object { $_ } | ForEach-Object { if ($_ -match '^v?\d+(\.\d+){0,2}$') { '=' + $_.TrimStart('v') } else { $_ } }) -join ' '
+    } | Where-Object { $_ })
+    if (-not $grupos.Count -or -not "$Version") { return $true }
+    return (Test-PhpVersionSatisface -Version $Version -Restriccion ($grupos -join ' || '))
+}
+
+function Test-ComposerEnPackagist {
+    <#
+        Si un paquete esta en Packagist: $true (su p2/<nombre>.json existe), $false
+        (404: no esta, es de un repositorio privado) o $null si no se pudo
+        preguntar (sin red, el proxy...). Con HEAD: no se baja nada.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Nombre, [int]$TimeoutSec = 15)
+    $uri = Resolve-KitUrl -Uri ('https://repo.packagist.org/p2/{0}.json' -f $Nombre.ToLowerInvariant()) -Quiet
+    $params = @{ Uri = $uri; Method = 'Head'; UseBasicParsing = $true; TimeoutSec = $TimeoutSec }
+    Add-ProxyToRequest -Params $params -Uri ([Uri]$uri)
+    try { Invoke-WebRequest @params | Out-Null; return $true }
+    catch {
+        $resp = $_.Exception.Response
+        if ($resp -and [int]$resp.StatusCode -eq 404) { return $false }
+        return $null
+    }
+}
+
+function Split-ComposerCopiaRepositorios {
+    <#
+        Los repositorios de un composer.json (-Composer, ya leido con
+        ConvertFrom-ComposerJsonTexto), en lo que se queda con la copia (Quedan:
+        los de una carpeta, path y artifact, y los package escritos en el propio
+        composer.json) y lo que no: Quitados (la URL de cada uno de fuera:
+        composer, vcs, git...) y PackagistApagado ("packagist": false o
+        "packagist.org": false, en lista o en objeto). Packagist mismo, si esta
+        escrito, ni se queda ni se dice: va encendido igual.
+    #>
+    param([Parameter(Mandatory=$true)]$Composer)
+    $r = [PSCustomObject]@{ Quedan = @(); Quitados = @(); PackagistApagado = $false }
+    $repos = $Composer['repositories']
+    $elementos = @()
+    if ($repos -is [System.Collections.IDictionary]) {
+        foreach ($k in @($repos.Keys)) {
+            if ($repos[$k] -is [bool]) {
+                if (-not $repos[$k] -and $k -in @('packagist', 'packagist.org')) { $r.PackagistApagado = $true }
+                continue
+            }
+            $elementos += , $repos[$k]
+        }
+    }
+    elseif ($repos -is [array]) { $elementos = $repos }
+    foreach ($e in $elementos) {
+        if ($e -isnot [System.Collections.IDictionary]) { continue }
+        $claves = @($e.Keys)
+        if ($claves.Count -eq 1 -and $claves[0] -in @('packagist', 'packagist.org') -and $e[$claves[0]] -eq $false) { $r.PackagistApagado = $true; continue }
+        $tipo = "$($e['type'])"
+        if ($tipo -in @('path', 'artifact', 'package')) { $r.Quedan += , $e; continue }
+        $url = "$($e['url'])"
+        if ($url -match '^(https?://)?(repo\.)?packagist\.org(/|$)') { continue }
+        $r.Quitados += $(if ($url) { $url } else { "($tipo)" })
+    }
+    return $r
+}
+
+function Get-ComposerCopiaPlan {
+    <#
+        Que sale de la copia al instalar un proyecto (-Json, el texto de su
+        composer.json) con los paquetes de una o varias copias (-Paquetes, de
+        Get-ComposerCopiaPaquetes; los no Usable no cuentan):
+
+          DeLaCopia    los que salen de ella: Nombre, Version, Carpeta, Pide (lo
+                       que pide el proyecto; '' si no lo pide el), Por (el de la
+                       copia que lo necesita, si no lo pide el proyecto) y Forzada
+                       (no encaja y se pide en su version). De cada nombre, la
+                       version mas alta que encaje.
+          NoEncajan    los que no estan en Packagist y la copia trae en versiones
+                       que no encajan (Nombre, Trae, Pide). Con -Forzar, salen de
+                       la copia igual (la mas alta, Forzada).
+          DePackagist  los que pide el proyecto y se bajan de Packagist (Nombre,
+                       Pide, EnLaCopia): no estan en la copia, o estan pero
+                       Packagist los tiene, al dia.
+          NoForzados   lo de -Forzar que no esta en la copia.
+          SinRed       Packagist no respondio: de la copia, todo lo que tenga.
+          Quitados, PackagistApagado   ver Split-ComposerCopiaRepositorios.
+          Relevante    si la copia tiene algo que no este en Packagist y pida el
+                       proyecto (aunque no encaje): sin eso, usarla solo quitaria
+                       sus repositorios.
+
+        Lo que necesita uno que sale de la copia (su require) sale tambien de
+        ella si no esta en Packagist y encaja con lo que pide ese; si no, de
+        Packagist. Lo de -Forzar sale siempre de la copia. -EnPackagist pregunta
+        por un nombre ($true, $false o $null = no responde; ver
+        Test-ComposerEnPackagist): una vez por nombre, y ni una mas desde que no
+        responde. $null si -Json no se puede leer.
+    #>
+    param(
+        [AllowEmptyString()][string]$Json,
+        [object[]]$Paquetes = @(),
+        [string[]]$Forzar = @(),
+        [scriptblock]$EnPackagist = { param($n) Test-ComposerEnPackagist -Nombre $n }
+    )
+    $j = ConvertFrom-ComposerJsonTexto -Texto $Json
+    if ($j -isnot [System.Collections.IDictionary]) { return $null }
+
+    # Lo que pide el proyecto: los paquetes (vendor/nombre) de require y require-dev.
+    $pide = @{}; $orden = @()
+    foreach ($sec in 'require', 'require-dev') {
+        $s = $j[$sec]
+        if ($s -isnot [System.Collections.IDictionary]) { continue }
+        foreach ($k in @($s.Keys)) {
+            $n = $k.ToLowerInvariant()
+            if ($k -like '*/*' -and -not $pide.ContainsKey($n)) { $pide[$n] = "$($s[$k])"; $orden += $n }
+        }
+    }
+
+    # De la copia, por nombre, de la version mas alta a la mas baja.
+    $porNombre = @{}
+    foreach ($p in @($Paquetes | Where-Object { $_ -and $_.Usable })) {
+        $n = $p.Nombre.ToLowerInvariant()
+        if (-not $porNombre.ContainsKey($n)) { $porNombre[$n] = @() }
+        $porNombre[$n] += $p
+    }
+    foreach ($n in @($porNombre.Keys)) {
+        $porNombre[$n] = @($porNombre[$n] | Sort-Object -Descending -Property @{ Expression = {
+            $v = ConvertTo-PhpVersionParts -Version $_.Version
+            if ($v) { '{0:D9}.{1:D9}.{2:D9}' -f $v[0], $v[1], $v[2] } else { '' } } })
+    }
+
+    function filaCopia { param($Paquete, [string]$Pedido, [bool]$EsForzada, [string]$NecesitadoPor)
+        [PSCustomObject]@{ Nombre = $Paquete.Nombre; Version = $Paquete.Version; Carpeta = $Paquete.Carpeta; Pide = $Pedido; Por = $NecesitadoPor; Forzada = $EsForzada } }
+
+    # Si esta en Packagist: una pregunta por nombre, y ninguna mas si no responde
+    # (sin red, cada una esperaria su tiempo de espera).
+    $preguntas = @{ '|sin-red|' = $false }
+    function estaEnPackagist { param([string]$Nombre)
+        if ($preguntas['|sin-red|']) { return $null }
+        if (-not $preguntas.ContainsKey($Nombre)) {
+            $preguntas[$Nombre] = & $EnPackagist $Nombre
+            if ($null -eq $preguntas[$Nombre]) { $preguntas['|sin-red|'] = $true }
+        }
+        return $preguntas[$Nombre] }
+
+    $aForzar = @($Forzar | Where-Object { "$_".Trim() } | ForEach-Object { "$_".Trim().ToLowerInvariant() })
+    $usados = [ordered]@{}; $origen = @{}
+    $noEncajan = @(); $dePackagist = @()
+    foreach ($n in $orden) {
+        $hay = $porNombre[$n]
+        if (-not $hay) { $dePackagist += [PSCustomObject]@{ Nombre = $n; Pide = $pide[$n]; EnLaCopia = $false }; continue }
+        $forzado = $aForzar -contains $n
+        if (-not $forzado -and (estaEnPackagist $n) -eq $true) { $dePackagist += [PSCustomObject]@{ Nombre = $hay[0].Nombre; Pide = $pide[$n]; EnLaCopia = $true }; continue }
+        $vale = @($hay | Where-Object { Test-ComposerCopiaEncaja -Version $_.Version -Restriccion $pide[$n] })[0]
+        if ($vale) { $usados[$n] = filaCopia $vale $pide[$n] $false ''; $origen[$n] = $vale }
+        elseif ($forzado) { $usados[$n] = filaCopia $hay[0] $pide[$n] $true ''; $origen[$n] = $hay[0] }
+        else { $noEncajan += [PSCustomObject]@{ Nombre = $hay[0].Nombre; Trae = (@($hay | ForEach-Object { $_.Version }) -join ', '); Pide = $pide[$n] } }
+    }
+
+    # Lo que necesitan los que salen de la copia, y lo que necesitan esos.
+    $pendientes = New-Object System.Collections.Queue
+    foreach ($n in @($usados.Keys)) { $pendientes.Enqueue($n) }
+    while ($pendientes.Count) {
+        $de = $origen[$pendientes.Dequeue()]
+        foreach ($dep in @($de.Requiere.Keys)) {
+            # Lo que pide el proyecto ya se decidio arriba.
+            if ($usados.Contains($dep) -or $pide.ContainsKey($dep) -or -not $porNombre.ContainsKey($dep)) { continue }
+            if ((estaEnPackagist $dep) -eq $true) { continue }
+            $vale = @($porNombre[$dep] | Where-Object { Test-ComposerCopiaEncaja -Version $_.Version -Restriccion $de.Requiere[$dep] })[0]
+            if (-not $vale) { continue }
+            $usados[$dep] = filaCopia $vale '' $false $de.Nombre
+            $origen[$dep] = $vale
+            $pendientes.Enqueue($dep)
+        }
+    }
+
+    $rep = Split-ComposerCopiaRepositorios -Composer $j
+    return [PSCustomObject]@{
+        DeLaCopia        = @($usados.Values)
+        NoEncajan        = $noEncajan
+        DePackagist      = $dePackagist
+        NoForzados       = @($aForzar | Where-Object { -not $porNombre.ContainsKey($_) })
+        SinRed           = [bool]$preguntas['|sin-red|']
+        Quitados         = $rep.Quitados
+        PackagistApagado = $rep.PackagistApagado
+        Relevante        = [bool](@($usados.Values | Where-Object { $_.Pide }).Count + $noEncajan.Count)
+    }
+}
+
+function ConvertTo-ComposerJsonConCopia {
+    <#
+        El composer.json temporal (texto) para instalar -Json con el plan de
+        Get-ComposerCopiaPlan: primero un repositorio path por cada paquete de la
+        copia (por eso mandan sobre Packagist), luego los repositorios locales que
+        ya tenia; ni los de fuera ni el "packagist": false. Lo forzado se pide en
+        la version de la copia, en require o require-dev, donde estuviera. Lo
+        demas, igual. $null si -Json no se puede leer.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Json, [Parameter(Mandatory=$true)]$Plan)
+    $j = ConvertFrom-ComposerJsonTexto -Texto $Json
+    if ($j -isnot [System.Collections.IDictionary]) { return $null }
+    $repos = @()
+    foreach ($p in @($Plan.DeLaCopia)) {
+        $repos += , ([ordered]@{ type = 'path'; url = $p.Carpeta.Replace('\', '/'); options = [ordered]@{ symlink = $false; versions = @{ ($p.Nombre) = $p.Version } } })
+    }
+    $repos += @((Split-ComposerCopiaRepositorios -Composer $j).Quedan)
+    if ($repos.Count) { $j['repositories'] = $repos } else { [void]$j.Remove('repositories') }
+    foreach ($p in @($Plan.DeLaCopia | Where-Object { $_.Forzada })) {
+        foreach ($sec in 'require', 'require-dev') {
+            $s = $j[$sec]
+            if ($s -isnot [System.Collections.IDictionary]) { continue }
+            foreach ($k in @($s.Keys)) { if ($k -ieq $p.Nombre) { $s[$k] = $p.Version } }
+        }
+    }
+    return (New-ComposerJsonSerializer).Serialize($j)
+}
+
+function Invoke-ComposerConCopia {
+    <#
+        Lanza -Comando (lo que llama a Composer en -Proyecto) con el composer.json
+        temporal (-Json, el texto) junto al del proyecto y COMPOSER apuntandole.
+        Despues lo borra, con el .lock que haya escrito Composer, y deja COMPOSER
+        como estaba, aunque Composer falle o se corte.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [Parameter(Mandatory=$true)][string]$Json,
+        [Parameter(Mandatory=$true)][scriptblock]$Comando
+    )
+    $f = Join-Path $Proyecto $ComposerCopiaJson
+    $lock = [IO.Path]::ChangeExtension($f, '.lock')
+    $antes = $env:COMPOSER
+    [IO.File]::WriteAllText($f, $Json, (New-Object System.Text.UTF8Encoding($false)))
+    try {
+        $env:COMPOSER = $ComposerCopiaJson
+        & $Comando
+    }
+    finally {
+        if ($null -eq $antes) { Remove-Item -LiteralPath Env:\COMPOSER -ErrorAction SilentlyContinue } else { $env:COMPOSER = $antes }
+        Remove-Item -LiteralPath $f, $lock -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Get-ComposerCopias {
+    <# Las copias de paquetes guardadas (82, -Copia): sus carpetas vendor, la ultima que se dio la primera. #>
+    param([string]$Archivo = $ComposerCopiasArchivo)
+    if (-not (Test-Path -LiteralPath $Archivo -PathType Leaf)) { return @() }
+    return @([IO.File]::ReadAllLines($Archivo) | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
+function Add-ComposerCopia {
+    <# Guarda una copia (su carpeta vendor) la primera; si ya estaba, sube (sin mirar mayusculas). #>
+    param([Parameter(Mandatory=$true)][string]$Vendor, [string]$Archivo = $ComposerCopiasArchivo)
+    $nueva = $Vendor.TrimEnd('\')
+    $resto = @(Get-ComposerCopias -Archivo $Archivo | Where-Object { $_.TrimEnd('\') -ne $nueva })
+    $dir = Split-Path -Parent $Archivo
+    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    [IO.File]::WriteAllLines($Archivo, [string[]](@($nueva) + $resto), (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Clear-ComposerCopias {
+    <# Olvida las copias guardadas (las carpetas no se tocan). #>
+    param([string]$Archivo = $ComposerCopiasArchivo)
+    Remove-Item -LiteralPath $Archivo -Force -ErrorAction SilentlyContinue
+}

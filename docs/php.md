@@ -353,6 +353,53 @@ Sin `-Nuevo`, hace `composer install` en un proyecto que ya tiene `composer.json
 `-Nuevo <framework>`, empieza uno nuevo con `composer create-project` en la carpeta
 `-Path`; los frameworks que conoce son **laravel**, **symfony** y **slim**.
 
+**Avisos de seguridad.** Composer, desde la 2.9, no instala versiones con
+vulnerabilidades conocidas, y un proyecto viejo pide a veces justo esas. Si
+`composer install` falla por eso, la 82 lo repite de prueba (`--dry-run`, sin
+instalar) para saber que paquetes fueron, los dice y pregunta si instalarlas igual,
+**solo en este equipo** (`[s/N]`). Lo seguro es subirlas en el `composer.json`; para
+tener en desarrollo lo mismo que en produccion, se puede decir que si. Con
+`-PermitirVulnerables` no pregunta. No se recuerda: cada vez lo decides tu.
+
+### Sin acceso a un repositorio privado: una copia de paquetes
+
+Si el repositorio privado del proyecto (un Nexus, un GitLab) no responde, ya no existe o
+no te dan acceso, lo que solo estaba alli (el framework de la casa) no se puede bajar.
+Si tienes la carpeta `vendor` de otro equipo o de otro proyecto que lo tenga, sale de
+ahi:
+
+```powershell
+.\bin\start\Start-PhpProject.bat -Path C:\proyectos\mi-api -Copia C:\copias\vendor
+.\bin\start\Start-PhpProject.bat -Path C:\proyectos\mi-api -Copia C:\copias\vendor -Forzar casa/marco
+.\bin\start\Start-PhpProject.bat -Path C:\proyectos\mi-api -SinCopia
+.\bin\start\Start-PhpProject.bat -OlvidarCopias
+```
+
+En el menu, en la 82, `c` (y la carpeta de la copia) o `sin`.
+
+- **De la copia sale solo lo que no esta en Packagist** (el kit le pregunta por cada
+  nombre) y lo que eso necesite; lo demas se baja de Packagist, **al dia**. Las
+  versiones de una copia suelen ser viejas: con avisos de seguridad, o de antes del PHP
+  que usas. Si Packagist no responde, sale de la copia todo lo que tenga.
+- **Si la version de la copia no encaja** con lo que pide el proyecto (la copia trae
+  la 2.0 y pide la 2.1), lo dice y pregunta si usarla igual; con `-Forzar
+  vendor/paquete`, sin preguntar. Si le faltara algo, se veria al probar el proyecto.
+- **Tu `composer.json` no se toca.** Composer lee uno temporal
+  (`composer.criisdevkit-copia.json`, junto al tuyo, por la variable `COMPOSER`) con
+  los paquetes de la copia, sin los repositorios del proyecto y con Packagist, y al
+  terminar se borra, con su `.lock`. Los paquetes se **copian** al `vendor` del
+  proyecto: despues, la copia se puede borrar.
+- **Se recuerda** (en `%LOCALAPPDATA%\CriisDevKit\composer-copias.txt`): la proxima
+  vez, la 82 la usa sola en los proyectos con repositorios privados en los que tenga
+  algo que no este en Packagist. `-SinCopia`, esa vez no; `-OlvidarCopias`, nunca mas.
+- La copia es la carpeta `vendor` (con su `composer\installed.json`, que es lo que dice
+  que hay dentro) o la carpeta que la tiene. Puede haber varias: de cada paquete, la
+  version mas alta que encaje.
+
+Comprobado con Composer 2.11.4 y una copia real: el framework de la casa sale de la
+copia, forzado en el proyecto que pedia una version mas nueva, y lo demas (39 paquetes)
+de Packagist.
+
 ## Repositorios privados: las credenciales de Composer (98)
 
 Un proyecto que saca sus dependencias de un repositorio privado (un Nexus, un Satis, un
@@ -940,6 +987,13 @@ las pruebas (88), solo a ellos: el entorno de tu usuario no cambia.
   dos veces. Diagnostico y reparar (31), o vuelve a pasar por la 80.
 - **No descarga (proxy):** el kit usa el proxy que tengas configurado; si pide usuario y
   clave, ponlo en `HTTPS_PROXY` antes de instalar.
+- **"curl error 35 ... unexpected eof" con un repositorio privado:** el servidor corta
+  la conexion antes de empezar; suele ser que tu usuario no tiene acceso a el (o ya no
+  existe), aunque `Test-NetConnection` diga que el puerto responde (un tunel de acceso
+  privado lo acepta en tu propio equipo). Si tienes la carpeta `vendor` de otro equipo:
+  la 82 con `-Copia` (ver "Sin acceso a un repositorio privado").
+- **"affected by security advisories":** Composer no instala esas versiones; la 82
+  pregunta si instalarlas igual (ver "Avisos de seguridad").
 
 ## Quitarlo
 

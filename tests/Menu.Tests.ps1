@@ -739,6 +739,11 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 82; R = @('', 'C:\p');       E = '-Path|C:\p' }
             @{ N = 82; R = @('Laravel', '"C:\n n"'); E = '-Nuevo|laravel|-Path|C:\n n' }
             @{ N = 82; R = @('laravel', '');    E = 'CANCELA' }
+            # c = con una copia de paquetes (y la carpeta del proyecto); sin = sin la recordada.
+            @{ N = 82; R = @('C', '"C:\otro\vendor"', 'C:\p'); E = '-Copia|C:\otro\vendor|-Path|C:\p' }
+            @{ N = 82; R = @('c', '');          E = 'CANCELA' }
+            @{ N = 82; R = @('c', 'C:\v', '');  E = 'CANCELA' }
+            @{ N = 82; R = @('SIN', 'C:\p');    E = '-SinCopia|-Path|C:\p' }
             @{ N = 83; R = @('');               E = 'CANCELA' }
             @{ N = 83; R = @('C:\p', 'n', '');  E = '-Path|C:\p' }
             @{ N = 83; R = @('C:\p', '', '');   E = '-Path|C:\p|-Audit' }

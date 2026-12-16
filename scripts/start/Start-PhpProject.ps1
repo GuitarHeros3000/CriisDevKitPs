@@ -9,6 +9,16 @@
     Sin -Nuevo: 'composer install' en un proyecto que ya tiene composer.json.
     Con -Nuevo <framework>: 'composer create-project' del framework (laravel,
     symfony o slim) en la carpeta -Path.
+
+    Si los repositorios privados del proyecto (un Nexus, un GitLab) no responden,
+    lo que solo estaba alli se puede sacar de una COPIA (-Copia): la carpeta
+    vendor de otro equipo o de otro proyecto. De la copia sale lo que no esta en
+    Packagist; lo demas, de Packagist, al dia. El composer.json del proyecto no
+    se toca (ver lib\php\Copia.ps1). La copia se recuerda: la proxima vez se usa
+    sola en los proyectos con repositorios privados.
+
+    Si Composer no instala versiones porque tienen avisos de seguridad (Composer
+    2.9 o mas), lo dice y pregunta si instalarlas igual, solo en este equipo.
 .PARAMETER Path
     Con install, la carpeta del proyecto (por defecto la actual). Con -Nuevo, la
     carpeta NUEVA donde crear el proyecto.
@@ -18,10 +28,25 @@
     Usa esa linea de PHP (ej: -Version 8.3). Sin ella, para instalar, la mas alta
     instalada que encaje con el composer.json del proyecto; con -Nuevo (aun no
     hay composer.json), la mas reciente.
+.PARAMETER Copia
+    Una copia de paquetes: la carpeta vendor (con su composer\installed.json), o
+    la carpeta que la tiene. Se usa ahora y se recuerda.
+.PARAMETER SinCopia
+    Esta vez, sin las copias recordadas.
+.PARAMETER Forzar
+    Paquetes de la copia que se usan aunque su version no encaje con lo que pide
+    el proyecto (ej: -Forzar vendor/paquete). Sin esto, se pregunta.
+.PARAMETER OlvidarCopias
+    Olvida las copias recordadas (las carpetas no se tocan).
+.PARAMETER PermitirVulnerables
+    Instalar aunque las versiones tengan avisos de seguridad, sin preguntar. Solo
+    para un equipo de desarrollo que tiene que tener lo mismo que produccion.
 .EXAMPLE
     .\Start-PhpProject.ps1
 .EXAMPLE
     .\Start-PhpProject.ps1 -Path C:\proyectos\mi-api
+.EXAMPLE
+    .\Start-PhpProject.ps1 -Path C:\proyectos\mi-api -Copia C:\copias\vendor
 .EXAMPLE
     .\Start-PhpProject.ps1 -Nuevo laravel -Path C:\proyectos\blog
 #>
@@ -30,7 +55,12 @@
 param(
     [string]$Path,
     [string]$Nuevo,
-    [string]$Version
+    [string]$Version,
+    [string]$Copia,
+    [switch]$SinCopia,
+    [string[]]$Forzar,
+    [switch]$OlvidarCopias,
+    [switch]$PermitirVulnerables
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,6 +72,58 @@ $ProgressPreference = "SilentlyContinue"
 Write-Host ""
 Write-KitTitulo "Preparar un proyecto PHP (Composer)"
 Write-Host ""
+
+function Read-SiNoProyecto {
+    <# Una pregunta de si o no; sin nadie delante (o con -NonInteractive), no. #>
+    param([string]$Pregunta)
+    try { return ("$(Read-Host $Pregunta)".Trim() -match '^(s|si)$') } catch { return $false }
+}
+
+function Write-ComposerCopiaPlan {
+    <# Lo que sale de la copia y lo que no (Get-ComposerCopiaPlan), antes de instalar. #>
+    param($Plan, [string[]]$Carpetas, [string]$Proyecto)
+    Write-Host "Con la copia de paquetes:" -ForegroundColor Yellow
+    foreach ($c in $Carpetas) { Write-Host "  $c" -ForegroundColor White }
+    foreach ($p in @($Plan.DeLaCopia | Where-Object { $_.Pide })) {
+        if ($p.Forzada) { Write-Host "  de la copia: $($p.Nombre) $($p.Version), aunque el proyecto pide $($p.Pide)" -ForegroundColor Yellow }
+        else { Write-Host "  de la copia: $($p.Nombre) $($p.Version)" -ForegroundColor Green }
+    }
+    $debajo = @($Plan.DeLaCopia | Where-Object { -not $_.Pide })
+    if ($debajo.Count) { Write-Host "  y lo que esos necesitan: $(($debajo | ForEach-Object { "$($_.Nombre) $($_.Version)" }) -join ', ')" -ForegroundColor Gray }
+    foreach ($x in @($Plan.NoEncajan)) {
+        Write-Host "  NO encaja: $($x.Nombre) (el proyecto pide $($x.Pide); la copia trae $($x.Trae)). Para usarla igual:  -Forzar $($x.Nombre)" -ForegroundColor Red
+    }
+    if (@($Plan.DePackagist).Count) { Write-Host "  de Packagist, al dia: $((@($Plan.DePackagist) | ForEach-Object { $_.Nombre }) -join ', ')" -ForegroundColor Gray }
+    if ($Plan.SinRed) { Write-Host "  Packagist no respondio: de la copia sale todo lo que tenga." -ForegroundColor Yellow }
+    $sin = @($Plan.Quitados)
+    if ($Plan.PackagistApagado) { $sin += 'y con Packagist, que el proyecto apagaba' }
+    if ($sin.Count) { Write-Host "  sin los repositorios del proyecto: $($sin -join ', ')" -ForegroundColor Gray }
+    foreach ($n in @($Plan.NoForzados)) { Write-Host "  -Forzar $n : no esta en la copia" -ForegroundColor Yellow }
+    Write-Host "  Tu composer.json no se toca: Composer lee uno temporal ($ComposerCopiaJson) que se borra al terminar." -ForegroundColor DarkGray
+    if (Test-Path -LiteralPath (Join-Path $Proyecto 'composer.lock')) { Write-Host "  Tu composer.lock no se usa: con la copia, las versiones se eligen otra vez." -ForegroundColor DarkGray }
+    Write-Host ""
+}
+
+# --------------------------------------------------------------------------
+# Las copias de paquetes: olvidarlas, o la que se da ahora (se recuerda)
+# --------------------------------------------------------------------------
+if ($OlvidarCopias) {
+    Clear-ComposerCopias
+    Write-Log "Olvidadas las copias de paquetes (las carpetas siguen donde estaban)." "SUCCESS"
+    Write-Host ""
+    exit 0
+}
+if ($Copia) {
+    if (-not [string]::IsNullOrWhiteSpace($Nuevo)) { Write-Host "-Copia es para instalar las dependencias de un proyecto, no para empezar uno (-Nuevo)." -ForegroundColor Red; Write-Host ""; exit 1 }
+    $copiaDada = Resolve-ComposerCopia -Path $Copia
+    if (-not $copiaDada) {
+        Write-Host "No es una copia de paquetes: $Copia" -ForegroundColor Red
+        Write-Host "  Tiene que ser una carpeta vendor (con su composer\installed.json), o la carpeta que la tiene." -ForegroundColor White
+        Write-Host ""
+        exit 1
+    }
+    Add-ComposerCopia -Vendor $copiaDada
+}
 
 # --------------------------------------------------------------------------
 # El PHP y su Composer
@@ -71,6 +153,7 @@ $ce = Get-ComposerEntorno -PhpPath $elegido.FullName -Proxy (Resolve-DownloadPro
 foreach ($k in $ce.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $ce[$k] }
 # Las de los repositorios privados (98), en memoria.
 $null = Use-ComposerCredenciales
+if ($PermitirVulnerables) { Use-ComposerSinBloqueo }
 
 # --------------------------------------------------------------------------
 # Crear uno nuevo, o instalar las dependencias
@@ -91,7 +174,8 @@ if (-not [string]::IsNullOrWhiteSpace($Nuevo)) {
     $rc = $LASTEXITCODE
 }
 else {
-    if (-not (Test-Path -LiteralPath (Join-Path $carpeta 'composer.json'))) {
+    $composerJson = Join-Path $carpeta 'composer.json'
+    if (-not (Test-Path -LiteralPath $composerJson)) {
         Write-Host "No hay composer.json en:" -ForegroundColor Red
         Write-Host "  $carpeta"
         Write-Host ""
@@ -99,19 +183,90 @@ else {
         Write-Host ""
         exit 1
     }
+    $privados = @(Get-ComposerRepositoriosEstado -Proyecto $carpeta)
+
+    # Con una copia de paquetes, si se dio ahora o el proyecto tiene repositorios
+    # privados, y si en ella hay algo de lo que pide y no esta en Packagist: sin
+    # eso, usarla solo le quitaria sus repositorios.
+    $temporal = $null
+    $copias = @()
+    if (-not $SinCopia -and ($Copia -or $privados.Count)) {
+        foreach ($c in @(Get-ComposerCopias)) {
+            if (Resolve-ComposerCopia -Path $c) { $copias += $c }
+            else { Write-Host "La copia de paquetes recordada ya no esta: $c  (para olvidarlas: -OlvidarCopias)" -ForegroundColor Yellow }
+        }
+    }
+    if ($copias.Count) {
+        $paquetes = @(foreach ($c in $copias) { Get-ComposerCopiaPaquetes -Vendor $c })
+        $textoJson = [IO.File]::ReadAllText($composerJson)
+        # Una pregunta a Packagist por nombre, aunque el plan se haga dos veces.
+        $respuestasPackagist = @{}
+        $preguntarPackagist = { param($n) if (-not $respuestasPackagist.ContainsKey($n)) { $respuestasPackagist[$n] = Test-ComposerEnPackagist -Nombre $n }; $respuestasPackagist[$n] }
+        Write-Host "Mirando que paquetes de la copia estan en Packagist..." -ForegroundColor Gray
+        $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar $Forzar -EnPackagist $preguntarPackagist
+        if (-not $plan) { Write-Host "No pude leer el composer.json (no es JSON valido): $composerJson" -ForegroundColor Red; Write-Host ""; exit 1 }
+        # Los que no encajan: si hay alguien delante, si usar igual la de la copia.
+        $aceptados = @()
+        foreach ($x in @($plan.NoEncajan)) {
+            Write-Host ""
+            Write-Host "La copia trae $($x.Nombre) $($x.Trae), y el proyecto pide $($x.Pide)." -ForegroundColor Yellow
+            if (Read-SiNoProyecto "  La uso igual? Si le falta algo, se vera al probar el proyecto [s/N]") { $aceptados += $x.Nombre }
+        }
+        if ($aceptados.Count) { $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar (@($Forzar) + $aceptados) -EnPackagist $preguntarPackagist }
+        Write-Host ""
+        if ($plan.Relevante) {
+            Write-ComposerCopiaPlan -Plan $plan -Carpetas $copias -Proyecto $carpeta
+            $temporal = ConvertTo-ComposerJsonConCopia -Json $textoJson -Plan $plan
+        }
+        elseif ($Copia) {
+            Write-Host "En la copia no hay nada de lo que pide el proyecto y no esta en Packagist: instalo sin ella." -ForegroundColor Yellow
+            Write-Host ""
+        }
+    }
+
     # Un repositorio privado sin credenciales: Composer las pedira, y si le dices
-    # que si a guardarlas, quedan EN CLARO en su auth.json.
-    $sinCredenciales = @(Get-ComposerRepositoriosEstado -Proyecto $carpeta | Where-Object { -not $_.Credencial })
-    if ($sinCredenciales.Count) {
+    # que si a guardarlas, quedan EN CLARO en su auth.json. (Con la copia, los
+    # repositorios del proyecto no se usan.)
+    $sinCredenciales = @($privados | Where-Object { -not $_.Credencial })
+    if ($sinCredenciales.Count -and -not $temporal) {
         Write-Host "Repositorios privados sin credenciales guardadas: $(($sinCredenciales | ForEach-Object { $_.Servidor }) -join ', ')." -ForegroundColor Yellow
         Write-Host "  Composer te las pedira. Para no darlas cada vez, guardalas cifradas:  .\bin\env\Set-ComposerAuth.bat -Path `"$carpeta`"" -ForegroundColor Yellow
+        Write-Host "  Si no responden, y tienes la carpeta vendor de otro equipo:  -Copia <esa carpeta>" -ForegroundColor Yellow
         Write-Host ""
     }
     Write-Host "Instalando las dependencias (composer install) en:" -ForegroundColor Yellow
     Write-Host "  $carpeta" -ForegroundColor White
     Write-Host ""
-    & $phpExe $phar 'install' '--working-dir' $carpeta
-    $rc = $LASTEXITCODE
+
+    # El install sale como siempre, sin capturar (si Composer pregunta algo, se
+    # ve). Si falla, se mira por que: si fue por avisos de seguridad, se dice y
+    # se pregunta si instalarlas igual.
+    $script:rcInstalar = 0
+    $instalar = {
+        & $phpExe $phar 'install' '--working-dir' $carpeta
+        $script:rcInstalar = $LASTEXITCODE
+        if ($script:rcInstalar -eq 0 -or $PermitirVulnerables) { return }
+        Write-Host ""
+        Write-Host "Mirando por que fallo..." -ForegroundColor Gray
+        $bloqueados = @(Get-ComposerBloqueados -PhpExe $phpExe -Phar $phar -Proyecto $carpeta)
+        if (-not $bloqueados.Count) { return }
+        Write-Host ""
+        Write-Host "Composer no instalo estas versiones porque tienen avisos de seguridad (vulnerabilidades conocidas):" -ForegroundColor Yellow
+        foreach ($b in $bloqueados) { Write-Host "  $($b.Paquete)  ($($b.Versiones))" -ForegroundColor White }
+        Write-Host "  Son las que pide el proyecto. Lo seguro es subirlas en su composer.json; para tener en este" -ForegroundColor Gray
+        Write-Host "  equipo lo mismo que en produccion, se pueden instalar igual." -ForegroundColor Gray
+        if (-not (Read-SiNoProyecto "  Instalarlas igual, solo en este equipo? [s/N]")) {
+            Write-Host "  Sin instalar. Para no preguntar:  -PermitirVulnerables" -ForegroundColor Gray
+            return
+        }
+        Use-ComposerSinBloqueo
+        Write-Host ""
+        & $phpExe $phar 'install' '--working-dir' $carpeta
+        $script:rcInstalar = $LASTEXITCODE
+    }
+    if ($temporal) { Invoke-ComposerConCopia -Proyecto $carpeta -Json $temporal -Comando $instalar }
+    else { & $instalar }
+    $rc = $script:rcInstalar
 }
 
 Write-Host ""
