@@ -69,6 +69,8 @@ if (-not (Test-Path -LiteralPath $phar)) {
 # proxy del entorno, asi que se le pone aqui al vuelo.
 $ce = Get-ComposerEntorno -PhpPath $elegido.FullName -Proxy (Resolve-DownloadProxy -Uri ([Uri]"https://repo.packagist.org"))
 foreach ($k in $ce.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $ce[$k] }
+# Las de los repositorios privados (98), en memoria.
+$null = Use-ComposerCredenciales
 
 # --------------------------------------------------------------------------
 # Crear uno nuevo, o instalar las dependencias
@@ -97,6 +99,14 @@ else {
         Write-Host ""
         exit 1
     }
+    # Un repositorio privado sin credenciales: Composer las pedira, y si le dices
+    # que si a guardarlas, quedan EN CLARO en su auth.json.
+    $sinCredenciales = @(Get-ComposerRepositoriosEstado -Proyecto $carpeta | Where-Object { -not $_.Credencial })
+    if ($sinCredenciales.Count) {
+        Write-Host "Repositorios privados sin credenciales guardadas: $(($sinCredenciales | ForEach-Object { $_.Servidor }) -join ', ')." -ForegroundColor Yellow
+        Write-Host "  Composer te las pedira. Para no darlas cada vez, guardalas cifradas:  .\bin\env\Set-ComposerAuth.bat -Path `"$carpeta`"" -ForegroundColor Yellow
+        Write-Host ""
+    }
     Write-Host "Instalando las dependencias (composer install) en:" -ForegroundColor Yellow
     Write-Host "  $carpeta" -ForegroundColor White
     Write-Host ""
@@ -107,5 +117,10 @@ else {
 Write-Host ""
 if ($rc -eq 0) { Write-Log "Listo." "SUCCESS" }
 else { Write-Log "Composer termino con error (codigo $rc). Arriba esta el detalle." "ERROR" }
+# Si Composer pidio una clave y la guardo, esta en claro: que se sepa.
+$enClaro = @(Get-ComposerAuthEnClaro)
+if ($enClaro.Count) {
+    Write-Log "Composer tiene credenciales EN CLARO en su auth.json ($(($enClaro | ForEach-Object { $_.Servidor }) -join ', ')): pasalas a cifradas con  .\bin\env\Set-ComposerAuth.bat -Importar" "WARN"
+}
 Write-Host ""
 exit $rc

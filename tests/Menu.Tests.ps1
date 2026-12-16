@@ -146,7 +146,7 @@ Describe "Menu: las pantallas" {
         $t | Should Match 'Instalado: python 3\.12'
         $t | Should Match '(?m)^     0  Empezar en un equipo nuevo$'
         $t | Should Match '(?m)^     a  Android +la app.* 60-77$'
-        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-97$'
+        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-98$'
         $t | Should Match '(?m)^     i  Instalar +Python, Java, Node y 6 mas +1-9$'
         $t | Should Not Match 'Compilar y probar una app'
         # Cabe en una consola: eran 80 lineas.
@@ -804,6 +804,16 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 97; R = @('C:\p', 'L');      E = '-Path|C:\p|-Lista' }
             @{ N = 97; R = @('C:\p', 'APP-CONFIG'); E = 'CANCELA'; Aviso = "'APP-CONFIG' no vale como nombre de variable" }
             @{ N = 97; R = @('C:\p', 'q PATH'); E = 'CANCELA'; Aviso = "'PATH' no vale como nombre de variable" }
+            # Intro = las del proyecto; un servidor o su URL = darle credenciales; github; q; l; i.
+            @{ N = 98; R = @('', '');           E = 'CANCELA' }
+            @{ N = 98; R = @('', 'C:\p');       E = '-Path|C:\p' }
+            @{ N = 98; R = @('https://Nexus.Ejemplo.com:443/repository/composer/'); E = '-Servidor|Nexus.Ejemplo.com:443' }
+            @{ N = 98; R = @('q nexus.ejemplo.com'); E = '-Servidor|nexus.ejemplo.com|-Quitar' }
+            @{ N = 98; R = @('github');         E = '-Tipo|github' }
+            @{ N = 98; R = @('q github');       E = '-Tipo|github|-Quitar' }
+            @{ N = 98; R = @('L');              E = '-Lista' }
+            @{ N = 98; R = @('i');              E = '-Importar' }
+            @{ N = 98; R = @('no vale!');       E = 'CANCELA'; Aviso = "'no vale!' no es un servidor" }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })

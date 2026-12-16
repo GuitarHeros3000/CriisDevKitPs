@@ -18,6 +18,8 @@ New-Item -ItemType Directory -Path $RaizTmp -Force | Out-Null
 $PhpLineasProyectos = Join-Path $RaizTmp 'php-lineas.txt'
 # Y las variables de entorno de cada proyecto (Set-PhpVariables), igual.
 $PhpVariablesProyectos = Join-Path $RaizTmp 'php-variables.txt'
+# Y las credenciales de Composer (Set-ComposerAuth).
+$ComposerCredencialesArchivo = Join-Path $RaizTmp 'composer-credenciales.txt'
 
 Describe "PHP: elegir del indice" {
 
@@ -3130,11 +3132,11 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
         Get-PhpLastProject -Archivo $arch | Should BeNullOrEmpty
     }
 
-    It "las 14 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
+    It "las 15 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
         # La 80 (que version de PHP) y la 95 (que extension) preguntan, pero instalan en
         # PHP: no trabajan sobre un proyecto.
         $preguntan = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Argumentos -is [scriptblock] -and $_.Num -notin @(80, 95) })
-        $preguntan.Count | Should Be 14
+        $preguntan.Count | Should Be 15
         foreach ($o in $preguntan) {
             $b = "$($o.Argumentos)"
             "$($o.Num)=$($b -match 'Read-CarpetaPhp')|$($b -match 'Read-(Texto|Ruta) -Prompt [''\x22]Carpeta del proyecto')" | Should Be "$($o.Num)=True|False"
@@ -4134,6 +4136,222 @@ Describe "PHP: el router del servidor (84), con un PHP de verdad" {
     }
 
     foreach ($s in $servidores.Values) { if ($s.Proc) { Stop-Process -Id $s.Proc.Id -Force -ErrorAction SilentlyContinue } }
+}
+
+Describe "PHP: las credenciales de Composer para los repositorios privados (98)" {
+
+    # Cifradas con la cuenta de Windows y fuera de Php\; a Composer le llegan en
+    # memoria (COMPOSER_AUTH). (Aqui, el archivo es el de la temporal, ver la
+    # cabecera; y el COMPOSER_HOME con su auth.json en claro, tambien.)
+    $ComposerHome = Join-Path $RaizTmp 'composer-home'
+    AfterEach {
+        Remove-Item -LiteralPath $ComposerCredencialesArchivo -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $ComposerHome -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    function Clave { param([string]$Texto) ConvertTo-SecureString -String $Texto -AsPlainText -Force }
+    function AuthEnClaro { param([string]$Json)
+        New-Item -ItemType Directory -Path $ComposerHome -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $ComposerHome 'auth.json'), $Json)
+    }
+
+    # Composer busca la credencial por el host de la URL tal cual (con sus mayusculas
+    # y su puerto, aunque sea el 443): asi tiene que guardarse.
+    It "el servidor, como lo busca Composer: el host y el puerto de la URL tal cual, sin el usuario" {
+        $casos = [ordered]@{
+            'https://Nexus.Ejemplo.com/repository/composer/' = 'Nexus.Ejemplo.com'
+            'http://127.0.0.1:8813/'                         = '127.0.0.1:8813'
+            'https://repo.ejemplo.com:443/x'                 = 'repo.ejemplo.com:443'
+            'https://usuario:clave@repo.ejemplo.com/x'       = 'repo.ejemplo.com'
+            ' "repo.ejemplo.com/" '                          = 'repo.ejemplo.com'
+            'gitlab.ejemplo.com:8443'                        = 'gitlab.ejemplo.com:8443'
+        }
+        foreach ($k in $casos.Keys) { "$k=$(ConvertTo-ComposerServidor -Texto $k)" | Should BeExactly "$k=$($casos[$k])" }
+        foreach ($k in '', 'no vale!', 'git@gitlab.ejemplo.com:g/r.git', 'repo..x/y') { "$k=$(ConvertTo-ComposerServidor -Texto $k)" | Should Be "$k=" }
+    }
+
+    It "una por servidor, cifrada (en el archivo no esta), se sustituye y se quita; sin ninguna, el archivo se va" {
+        Set-ComposerCredencial -Servidor 'https://Nexus.Ejemplo.com/repository/x/' -Usuario 'mi.usuario' -Clave (Clave 'primera') | Should BeExactly 'Nexus.Ejemplo.com'
+        [void](Set-ComposerCredencial -Servidor 'nexus.ejemplo.com' -Usuario ' otro ' -Clave (Clave 'segunda'))
+        [void](Set-ComposerCredencial -Servidor 'github.com' -Tipo github -Usuario 'no-cuenta' -Clave (Clave 'ghp_token'))
+        [IO.File]::ReadAllText($ComposerCredencialesArchivo) | Should Not Match 'primera|segunda|ghp_token'
+        (@(Get-ComposerCredenciales) | ForEach-Object { "$($_.Tipo) $($_.Servidor) [$($_.Usuario)]" }) -join '|' | Should Be 'basic nexus.ejemplo.com [otro]|github github.com []'
+        [void](Set-ComposerCredencial -Servidor 'NEXUS.ejemplo.com' -Quitar)
+        (@(Get-ComposerCredenciales) | ForEach-Object { $_.Servidor }) -join '|' | Should Be 'github.com'
+        [void](Set-ComposerCredencial -Servidor 'github.com' -Quitar)
+        Test-Path -LiteralPath $ComposerCredencialesArchivo | Should Be $false
+    }
+
+    It "no guarda un servidor que no lo es, ni sin usuario (basic) ni sin clave" {
+        { Set-ComposerCredencial -Servidor 'no vale!' -Usuario u -Clave (Clave 'x') } | Should Throw 'no es un servidor'
+        { Set-ComposerCredencial -Servidor 'repo.ejemplo.com' -Clave (Clave 'x') } | Should Throw 'Falta el usuario'
+        { Set-ComposerCredencial -Servidor 'repo.ejemplo.com' -Usuario u } | Should Throw 'Falta la clave'
+        { Set-ComposerCredencial -Servidor 'repo.ejemplo.com' -Usuario u -Clave (New-Object Security.SecureString) } | Should Throw 'Falta la clave'
+        { Set-ComposerCredencial -Servidor 'repo.ejemplo.com' -Usuario "u`tv" -Clave (Clave 'x') } | Should Throw 'tabuladores'
+        Test-Path -LiteralPath $ComposerCredencialesArchivo | Should Be $false
+    }
+
+    It "COMPOSER_AUTH: el auth.json de Composer (http-basic y github-oauth), con la clave entera aunque lleve comillas" {
+        [void](Set-ComposerCredencial -Servidor 'nexus.ejemplo.com' -Usuario 'mi.usuario' -Clave (Clave 'p@ss"w<o>rd\1'))
+        [void](Set-ComposerCredencial -Servidor 'github.com' -Tipo github -Clave (Clave 'ghp_token'))
+        $a = Get-ComposerAuth
+        $j = $a.Json | ConvertFrom-Json
+        "$($j.'http-basic'.'nexus.ejemplo.com'.username)|$($j.'http-basic'.'nexus.ejemplo.com'.password)|$($j.'github-oauth'.'github.com')" | Should Be 'mi.usuario|p@ss"w<o>rd\1|ghp_token'
+        (@($j.PSObject.Properties) | ForEach-Object { $_.Name }) -join ',' | Should Be 'http-basic,github-oauth'
+        "$(@($a.Servidores) -join ',')|$(@($a.Rotas).Count)" | Should Be 'nexus.ejemplo.com,github.com|0'
+        # Sin ninguna, nada (y Composer no recibe un COMPOSER_AUTH vacio).
+        Remove-Item -LiteralPath $ComposerCredencialesArchivo
+        $null -eq (Get-ComposerAuth).Json | Should Be $true
+    }
+
+    It "la que no se puede descifrar (de otro usuario u otro equipo) no va, y se apunta" {
+        [void](Set-ComposerCredencial -Servidor 'nexus.ejemplo.com' -Usuario 'mi.usuario' -Clave (Clave 'buena'))
+        Add-Content -LiteralPath $ComposerCredencialesArchivo -Value "basic`trota.ejemplo.com`tu`tdpapi:0102abcd" -Encoding UTF8
+        $a = Get-ComposerAuth
+        "$(@($a.Servidores) -join ',')|$(@($a.Rotas) -join ',')|$($a.Json -match 'rota')" | Should Be 'nexus.ejemplo.com|rota.ejemplo.com|False'
+    }
+
+    Context "puestas en memoria (81, 82, 83 y 87)" {
+        Mock Write-Host { }
+
+        It "pone COMPOSER_AUTH en este proceso y dice los servidores, nunca las claves" {
+            $antes = $env:COMPOSER_AUTH
+            try {
+                Remove-Item Env:\COMPOSER_AUTH -ErrorAction SilentlyContinue
+                [void](Set-ComposerCredencial -Servidor 'nexus.ejemplo.com' -Usuario 'mi.usuario' -Clave (Clave 'muy-secreta'))
+                (@(Use-ComposerCredenciales) -join ',') | Should Be 'nexus.ejemplo.com'
+                ($env:COMPOSER_AUTH | ConvertFrom-Json).'http-basic'.'nexus.ejemplo.com'.password | Should Be 'muy-secreta'
+                Assert-MockCalled Write-Host -Scope It -Times 1 -Exactly -ParameterFilter { "$Object" -eq 'Credenciales de Composer (98): nexus.ejemplo.com' }
+                Assert-MockCalled Write-Host -Scope It -Times 0 -Exactly -ParameterFilter { "$Object" -match 'muy-secreta|mi.usuario' }
+            }
+            finally { $env:COMPOSER_AUTH = $antes }
+        }
+
+        It "si ya tienes tu COMPOSER_AUTH, manda el tuyo: no se toca, y se dice" {
+            $antes = $env:COMPOSER_AUTH
+            try {
+                $env:COMPOSER_AUTH = '{"bearer":{"x":"y"}}'
+                [void](Set-ComposerCredencial -Servidor 'nexus.ejemplo.com' -Usuario 'mi.usuario' -Clave (Clave 'muy-secreta'))
+                @(Use-ComposerCredenciales).Count | Should Be 0
+                $env:COMPOSER_AUTH | Should Be '{"bearer":{"x":"y"}}'
+                Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match '^Ya tienes COMPOSER_AUTH puesto: manda el tuyo, sin las credenciales de la 98 \(nexus\.ejemplo\.com\)' }
+            }
+            finally { $env:COMPOSER_AUTH = $antes }
+        }
+
+        It "sin ninguna, ni pone ni dice nada; la que no se descifra, se dice" {
+            $antes = $env:COMPOSER_AUTH
+            try {
+                Remove-Item Env:\COMPOSER_AUTH -ErrorAction SilentlyContinue
+                @(Use-ComposerCredenciales).Count | Should Be 0
+                Test-Path Env:\COMPOSER_AUTH | Should Be $false
+                Assert-MockCalled Write-Host -Scope It -Times 0 -Exactly
+                [IO.File]::WriteAllText($ComposerCredencialesArchivo, "basic`trota.ejemplo.com`tu`tdpapi:0102abcd`r`n")
+                @(Use-ComposerCredenciales).Count | Should Be 0
+                Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match '^No pude descifrar las credenciales de Composer de rota\.ejemplo\.com: .*la 98' }
+            }
+            finally { $env:COMPOSER_AUTH = $antes }
+        }
+    }
+
+    It "las ponen la consola (81), preparar (82), revisar (83) y los scripts (87), antes de lanzar Composer" {
+        $casos = [ordered]@{
+            'Start-PhpEnv'     = 'Start-Process cmd'
+            'Start-PhpProject' = "& `$phpExe `$phar 'create-project'"
+            'Start-PhpCheck'   = 'Invoke-ComposerAudit -Php'
+            'Start-PhpScript'  = '& $phpExe @(Get-ComposerScriptArgs'
+        }
+        foreach ($n in $casos.Keys) {
+            $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre "$n.ps1") -Raw
+            $pone = $t.IndexOf('$null = Use-ComposerCredenciales')
+            "$n=$($pone -gt 0 -and $pone -lt $t.IndexOf($casos[$n]))" | Should Be "$n=True"
+        }
+    }
+
+    It "las que guardo Composer EN CLARO en su auth.json se ven, y se pasan a cifradas (lo que no sabe guardar se queda)" {
+        AuthEnClaro '{"http-basic":{"Nexus.Ejemplo.com":{"username":"u","password":"en-claro"},"sin-clave.com":{"username":"u"}},"github-oauth":{"github.com":"ghp_claro"},"gitlab-token":{"gitlab.ejemplo.com":"t"}}'
+        (@(Get-ComposerAuthEnClaro) | ForEach-Object { "$($_.Tipo) $($_.Servidor)" }) -join '|' | Should Be 'http-basic Nexus.Ejemplo.com|http-basic sin-clave.com|github-oauth github.com|gitlab-token gitlab.ejemplo.com'
+        (@(Import-ComposerAuthEnClaro) -join ',') | Should BeExactly 'Nexus.Ejemplo.com,github.com'
+        (@(Get-ComposerCredenciales) | ForEach-Object { "$($_.Tipo) $($_.Servidor) [$($_.Usuario)]" }) -join '|' | Should BeExactly 'basic Nexus.Ejemplo.com [u]|github github.com []'
+        $queda = [IO.File]::ReadAllText((Join-Path $ComposerHome 'auth.json'))
+        $queda | Should Not Match 'en-claro|ghp_claro|github-oauth'
+        (@(Get-ComposerAuthEnClaro) | ForEach-Object { $_.Servidor }) -join '|' | Should Be 'sin-clave.com|gitlab.ejemplo.com'
+        (Get-ComposerAuth).Json | Should Match '"password":"en-claro"'
+    }
+
+    It "si no queda nada en el auth.json, se borra; sin auth.json (o roto), nada" {
+        AuthEnClaro '{"http-basic":{"nexus.ejemplo.com":{"username":"u","password":"p"}}}'
+        (@(Import-ComposerAuthEnClaro) -join ',') | Should Be 'nexus.ejemplo.com'
+        Test-Path -LiteralPath (Join-Path $ComposerHome 'auth.json') | Should Be $false
+        @(Import-ComposerAuthEnClaro).Count | Should Be 0
+        AuthEnClaro '{ roto'
+        @(Get-ComposerAuthEnClaro).Count | Should Be 0
+    }
+
+    It "los repositorios privados del proyecto: ni Packagist, ni carpetas, ni ssh; si van por http y si se leen con git" {
+        $p = Join-Path $RaizTmp 'repos-privados'
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"repositories":[{"packagist":false},{"type":"composer","url":"https://Nexus.Ejemplo.com/repository/composer/"},{"type":"vcs","url":"https://gitlab.ejemplo.com/grupo/marco"},{"type":"vcs","url":"https://github.com/alguien/paquete"},{"type":"composer","url":"http://satis.ejemplo.com"},{"type":"path","url":"../local"},{"type":"path","url":"libs"},{"type":"vcs","url":"git@gitlab.ejemplo.com:g/r.git"},{"type":"vcs","url":"ssh://git@ssh.ejemplo.com/g/r.git"},{"type":"composer","url":"https://repo.packagist.org"},{"type":"composer","url":"https://nexus.ejemplo.com/otra/"}]}')
+        (@(Get-ComposerRepositoriosPrivados -Proyecto $p) | ForEach-Object { "$($_.Tipo) $($_.Servidor) http=$($_.Http) git=$($_.Git)" }) -join '|' |
+            Should BeExactly 'composer Nexus.Ejemplo.com http=False git=False|vcs gitlab.ejemplo.com http=False git=True|vcs github.com http=False git=False|composer satis.ejemplo.com http=True git=False'
+        # "repositories" como objeto (nombre -> repositorio) tambien vale.
+        [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"repositories":{"marco":{"type":"vcs","url":"https://gitlab.ejemplo.com/g/m"}}}')
+        (@(Get-ComposerRepositoriosPrivados -Proyecto $p) | ForEach-Object { $_.Servidor }) -join '|' | Should Be 'gitlab.ejemplo.com'
+        [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"require":{"php":">=8.1"}}')
+        @(Get-ComposerRepositoriosPrivados -Proyecto $p).Count | Should Be 0
+    }
+
+    It "y con lo que tiene cada uno para entrar: cifrada, en claro o nada; si hay git, se mira una vez y solo si hace falta" {
+        $p = Join-Path $RaizTmp 'repos-estado'
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"repositories":[{"type":"composer","url":"https://nexus.ejemplo.com/r/"},{"type":"vcs","url":"https://gitlab.ejemplo.com/g/a"},{"type":"vcs","url":"https://gitlab.ejemplo.com/g/b"},{"type":"composer","url":"https://satis.ejemplo.com"}]}')
+        [void](Set-ComposerCredencial -Servidor 'nexus.ejemplo.com' -Usuario 'u' -Clave (Clave 'x'))
+        AuthEnClaro '{"http-basic":{"Satis.Ejemplo.com":{"username":"u","password":"p"}}}'
+        $script:VecesGit = 0
+        $e = @(Get-ComposerRepositoriosEstado -Proyecto $p -HayGit { $script:VecesGit++; $false })
+        ($e | ForEach-Object { "$($_.Servidor)=[$($_.Credencial)] git=$($_.Git)/$($_.HayGit)" }) -join '|' | Should Be 'nexus.ejemplo.com=[cifrada] git=False/|gitlab.ejemplo.com=[] git=True/False|satis.ejemplo.com=[en-claro] git=False/'
+        $script:VecesGit | Should Be 1
+        [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"repositories":[{"type":"composer","url":"https://nexus.ejemplo.com/r/"}]}')
+        [void](Get-ComposerRepositoriosEstado -Proyecto $p -HayGit { $script:VecesGit++; $true })
+        $script:VecesGit | Should Be 1
+    }
+
+    It "la 83 los dice (sin git es un problema), y la 82 avisa antes de instalar y si Composer guardo alguna en claro" {
+        $c = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw
+        $c | Should Match '\$privados = @\(Get-ComposerRepositoriosEstado -Proyecto \$carpeta\)'
+        $c | Should Match '(?s)if \(\$r\.Git -and -not \$r\.HayGit\) \{\s+\$problemas\+\+'
+        $c | Should Match 'Set-ComposerAuth\.bat -Path'
+        $p = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpProject.ps1') -Raw
+        $antes = $p.IndexOf('Get-ComposerRepositoriosEstado -Proyecto $carpeta')
+        "$($antes -gt 0)|$($antes -lt $p.IndexOf("& `$phpExe `$phar 'install'"))" | Should Be 'True|True'
+        $p.IndexOf('$enClaro = @(Get-ComposerAuthEnClaro)') | Should BeGreaterThan $p.IndexOf("& `$phpExe `$phar 'install'")
+    }
+
+    It "el comando: lista, ensena lo que pide un proyecto y quita; nunca la clave, y en el %LOCALAPPDATA% que le toca" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Set-ComposerAuth.ps1'
+        $lad = Join-Path $RaizTmp 'cred-lad'
+        $p = Join-Path $RaizTmp 'cred-proy'
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"repositories":[{"type":"composer","url":"https://nexus.ejemplo.com/r/"}]}')
+        [void](Set-ComposerCredencial -Servidor 'nexus.ejemplo.com' -Usuario 'mi.usuario' -Clave (Clave 'nadie-la-ve') -Archivo (Join-Path $lad 'CriisDevKit\composer-credenciales.txt'))
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = $lad
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Lista 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'nexus\.ejemplo\.com: usuario mi.usuario \(cifrada\)'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p 2>&1 | Out-String
+            $o | Should Match 'nexus\.ejemplo\.com \(composer\): guardada \(cifrada\)'
+            $o | Should Not Match 'nadie-la-ve'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Servidor 'no vale!' 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match "'no vale!' no es un servidor"
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Servidor 'https://NEXUS.ejemplo.com/r/' -Quitar 2>&1 | Out-String
+            $o | Should Match 'Quitada la de nexus\.ejemplo\.com\.'
+            Test-Path -LiteralPath (Join-Path $lad 'CriisDevKit\composer-credenciales.txt') | Should Be $false
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+    }
 }
 
 # Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se

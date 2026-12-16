@@ -19,7 +19,7 @@ defecto) y **81** (abrir el shell). O desde una consola:
 Otra linea (p. ej. la 8.3 que pide un proyecto) se instala **al lado** de las que ya
 tengas: cada una en su carpeta (`Php\php-8.3`), con su `php.ini` y sus extensiones.
 
-En el menu, las opciones de un proyecto (82 a 92, 96 y 97, y crear su base con la 94) preguntan
+En el menu, las opciones de un proyecto (82 a 92, 96 a 98, y crear su base con la 94) preguntan
 su carpeta y **ofrecen la de la ultima vez**: `Carpeta del proyecto [C:\proyectos\mi-api]`,
 y con Intro se usa esa. Se apunta la que se da en cualquiera de ellas (tambien la de un
 proyecto nuevo de la 82, una vez creado) en `%LOCALAPPDATA%\CriisDevKit\php-proyecto.txt`;
@@ -301,6 +301,54 @@ su CA y el proxy de la empresa si lo hay, puestos al vuelo) sin abrir antes el s
 Sin `-Nuevo`, hace `composer install` en un proyecto que ya tiene `composer.json`. Con
 `-Nuevo <framework>`, empieza uno nuevo con `composer create-project` en la carpeta
 `-Path`; los frameworks que conoce son **laravel**, **symfony** y **slim**.
+
+## Repositorios privados: las credenciales de Composer (98)
+
+Un proyecto que saca sus dependencias de un repositorio privado (un Nexus, un Satis, un
+GitLab de la empresa) necesita usuario y clave. Composer las pide la primera vez y, si
+le dices que si, las guarda **en claro** en el `auth.json` de su `COMPOSER_HOME`, que en
+el kit es `Php\composer-home` (y `Php\` puede estar en OneDrive). El kit no:
+
+- Las guarda **cifradas con tu cuenta de Windows** (DPAPI: solo tu usuario, en este
+  equipo, las descifra) en `%LOCALAPPDATA%\CriisDevKit\composer-credenciales.txt`; nunca
+  en el proyecto ni en la carpeta del kit.
+- Se las da a Composer **en memoria** (la variable `COMPOSER_AUTH`, con la forma de un
+  `auth.json`) cuando lo lanza el: la consola de PHP (81), preparar el proyecto (82),
+  revisarlo (83) y los scripts de Composer (87). Cada uno dice en una linea para que
+  servidores (`Credenciales de Composer (98): nexus.empresa.com`), nunca las claves. Si
+  ya tienes tu propio `COMPOSER_AUTH`, manda el tuyo.
+- La clave se **pregunta siempre sin que se vea**: no hay parametro para darla, asi no
+  queda en el historial de la consola.
+
+Menu, opcion **98**, o `Set-ComposerAuth.bat`:
+
+```powershell
+.\bin\env\Set-ComposerAuth.bat -Path C:\proyectos\mi-api        los que pide el proyecto; pregunta las que falten
+.\bin\env\Set-ComposerAuth.bat -Servidor https://nexus.empresa.com/repository/composer/ -Usuario mi.usuario
+.\bin\env\Set-ComposerAuth.bat -Tipo github                     un token de github.com
+.\bin\env\Set-ComposerAuth.bat                                  las guardadas (servidor y usuario)
+.\bin\env\Set-ComposerAuth.bat -Servidor nexus.empresa.com -Quitar
+.\bin\env\Set-ComposerAuth.bat -Importar                        cifrar las que Composer guardo en claro
+```
+
+El servidor se puede dar como la URL tal cual esta en el `composer.json`: el kit toma su
+host y su puerto **tal cual estan escritos** (mayusculas y `:443` incluidos), que es como
+los busca Composer; mejor copiarla de ahi que escribirla a mano. Una por servidor.
+
+**Un GitLab de la empresa** (un repositorio `vcs`): Composer lo lee con **git**, asi que
+hace falta Git en el PATH (`Setup-GitEnv.bat`). Como clave, un **token personal** de
+GitLab con permiso `read_repository`, y tu usuario; Composer los usa para el `git clone`.
+
+**La 83 lo revisa**: lista los repositorios privados del `composer.json`, si tienen
+credenciales (cifradas, en claro en el `auth.json` de Composer, o ninguna), si alguno va
+por `http` (la clave viajaria en claro) y si falta Git para los que se leen con git (eso
+si cuenta como problema: sin git, `composer install` no puede). La **82** avisa antes de
+instalar de los que no tienen credenciales y, al terminar, si Composer guardo alguna en
+claro (para pasarla a cifrada con `-Importar`).
+
+Comprobado con Composer 2.11.4 contra un repositorio privado que pide usuario y clave:
+sin ellas, `401`; con las de la 98, instala, y no queda ningun `auth.json` en claro.
+Abierto con doble clic (sin la 81), el shell de PHP no las tiene: Composer las pide.
 
 ## Ejecutar las pruebas (PHPUnit / Pest)
 

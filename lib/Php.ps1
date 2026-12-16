@@ -37,6 +37,7 @@ foreach ($partePhp in @(
     'Variables.ps1',     # las variables de entorno del proyecto (97)
     'Servidor.ps1',      # el servidor (84) y el .htaccess
     'Composer.ps1',      # lo que pide el composer.json, el proxy
+    'Credenciales.ps1',  # las de los repositorios privados de Composer (98)
     'Revisar.ps1',       # pruebas (88) y lint (89)
     'Xdebug.ps1',        # depurar (85)
     'Extensiones.ps1',   # las que no vienen con PHP: Phalcon... (95)
