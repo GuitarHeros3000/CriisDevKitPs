@@ -168,6 +168,21 @@ else {
     }
 }
 
+# SQL Server: su driver de PHP necesita ademas el ODBC Driver de Microsoft, que no
+# se puede poner sin admin. Si el proyecto lo usa, se dice si esta y cual usara.
+if (@($necesita | Where-Object { $_ -in @('pdo_sqlsrv', 'sqlsrv') }).Count) {
+    $plan = Get-SqlServerOdbcPlan -Drivers (Get-SqlServerOdbcDrivers)
+    Write-Host ""
+    if (-not $plan.Usara) {
+        $problemas++
+        Write-Host "SQL Server: $($plan.Aviso)" -ForegroundColor Red
+    }
+    else {
+        Write-Host "SQL Server: usara el $($plan.Usara)." -ForegroundColor $(if ($plan.Aviso) { 'Yellow' } else { 'Green' })
+        if ($plan.Aviso) { Write-Host "  $($plan.Aviso)" -ForegroundColor Yellow }
+    }
+}
+
 # --------------------------------------------------------------------------
 # Lo que va a la red, solo si se pide: vulnerabilidades conocidas (-Audit) y
 # dependencias con version nueva (-Outdated). Las dos con el Composer del PHP

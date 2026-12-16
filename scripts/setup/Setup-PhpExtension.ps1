@@ -104,6 +104,8 @@ if ($Quitar) {
 }
 
 $r = Install-PhpExtension -PhpPath $php.FullName -Nombre $Nombre -Version $Version -Force:$Force
+# Lo que hay que saber (el ODBC Driver de SQL Server), se haya puesto o no.
+if ($r.Aviso) { Write-Log $r.Aviso "WARN" }
 if (-not $r.Ok) { Write-Log $r.Error "ERROR"; exit 1 }
 $v = if ($r.Version) { " $($r.Version)" } else { '' }
 switch ($r.Accion) {

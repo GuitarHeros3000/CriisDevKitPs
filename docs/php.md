@@ -128,6 +128,22 @@ viene con PHP solo se apaga.
 No se ponen por aqui las que traen otras DLL que necesitan junto a `php.exe` (imagick, por
 ejemplo): el kit lo dice y no toca nada. Xdebug la pone la opcion 85.
 
+### SQL Server (`pdo_sqlsrv`)
+
+Se pone igual (`Setup-PhpExtension.bat pdo_sqlsrv`, o la 83 con `-Arreglar` si el proyecto
+conecta con `"sqlsrv:..."`), pero necesita ademas el **ODBC Driver for SQL Server** de
+Microsoft, y ese **se instala con admin**: Windows solo ve los drivers ODBC registrados para
+todo el equipo (registrarlo solo para tu usuario no funciona: se probo). El driver de PHP
+carga sin el, pero no conecta. El kit mira cual hay (del registro, sin admin) y lo dice en
+la 95, en la 83 (si el proyecto usa SQL Server) y en el Doctor:
+
+| Que hay | Que pasa |
+|---|---|
+| El 17 (con o sin el 18) | Lo usa el de PHP, que busca primero el 17. Sin pegas. |
+| Solo el 18 | Vale, pero **cifra la conexion por defecto**: un SQL Server con un certificado que el equipo no reconoce falla con *"The certificate chain was issued by an authority that is not trusted"*. Lo bueno es que IT haga confiar ese certificado; si no, `TrustServerCertificate=yes` en la conexion. |
+| Solo el 13 | El driver de PHP vale hasta su 5.12 (el kit la elige sola). |
+| Ninguno (o uno mas viejo) | No conectara: hay que pedir a IT el *Microsoft ODBC Driver 18 for SQL Server* (x64). |
+
 ## La CA de la empresa
 
 Para que el HTTPS funcione **dentro y fuera** de la red del trabajo, el kit baja el

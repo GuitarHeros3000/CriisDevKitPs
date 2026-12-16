@@ -49,6 +49,55 @@ function Get-PeclBuildsWindows {
     return $builds
 }
 
+function Get-SqlServerOdbcDrivers {
+    <#
+        Los ODBC Driver for SQL Server de Microsoft instalados en el equipo, del
+        mas nuevo al mas viejo: Nombre y Version. Del registro, sin admin. Solo
+        cuentan los registrados para todo el equipo: Windows no mira los de un
+        usuario (comprobado), y por eso instalarlo necesita admin. -Nombres, para
+        las pruebas (los nombres de la lista 'ODBC Drivers').
+    #>
+    param([string[]]$Nombres)
+    if (-not $PSBoundParameters.ContainsKey('Nombres')) {
+        $k = 'HKLM:\SOFTWARE\ODBC\ODBCINST.INI\ODBC Drivers'
+        $Nombres = @(if (Test-Path -LiteralPath $k) { (Get-Item -LiteralPath $k).Property })
+    }
+    return @($Nombres | ForEach-Object {
+        $m = [regex]::Match("$_", '^ODBC Driver (\d+)(\.\d+)? for SQL Server$')
+        if ($m.Success) { [PSCustomObject]@{ Nombre = "$_"; Version = [version]("$($m.Groups[1].Value)$(if ($m.Groups[2].Success) { $m.Groups[2].Value } else { '.0' })") } }
+    } | Sort-Object Version -Descending)
+}
+
+function Get-SqlServerOdbcPlan {
+    <#
+        Con los ODBC Driver de -Drivers (Get-SqlServerOdbcDrivers), cual usara el
+        driver de PHP para SQL Server (pdo_sqlsrv, sqlsrv), hasta que version de
+        este vale, y que hay que decir. Si la conexion no dice cual, el de PHP
+        busca el 17, luego el 18, luego el 13 (Microsoft).
+          - con el 17: ninguna pega;
+          - solo el 18: vale, pero cifra la conexion por defecto, y un SQL Server
+            con un certificado que el equipo no reconoce la corta;
+          - solo el 13: hasta la 5.12 del de PHP (las de despues no lo admiten);
+          - ninguno (o solo uno viejo): el de PHP carga pero no conecta.
+        Devuelve Usara (el nombre, o $null), Maxima ([version] o $null) y Aviso.
+    #>
+    param([AllowEmptyCollection()][object[]]$Drivers = @())
+    $mayores = @($Drivers | ForEach-Object { $_.Version.Major })
+    $usara = if ($mayores -contains 17) { 'ODBC Driver 17 for SQL Server' } elseif ($mayores -contains 18) { 'ODBC Driver 18 for SQL Server' } elseif ($mayores -contains 13) { 'ODBC Driver 13 for SQL Server' } else { $null }
+    $pedir = "Pidele a IT el 'Microsoft ODBC Driver 18 for SQL Server' (x64): se instala con admin, y Windows no admite ponerlo solo para tu usuario."
+    if (-not $usara) {
+        $hay = if (@($Drivers).Count) { " (solo hay: $(@($Drivers | ForEach-Object { $_.Nombre }) -join ', '))" } else { '' }
+        return [PSCustomObject]@{ Usara = $null; Maxima = $null; Aviso = "No hay un ODBC Driver for SQL Server que sirva$($hay): el driver de PHP carga, pero no podra conectar. $pedir" }
+    }
+    if ($usara -eq 'ODBC Driver 13 for SQL Server') {
+        return [PSCustomObject]@{ Usara = $usara; Maxima = [version]'5.12.9999'; Aviso = "Solo esta el ODBC Driver 13: el driver de PHP vale hasta su 5.12 (con el 17 o el 18, cualquiera). $pedir" }
+    }
+    if ($usara -eq 'ODBC Driver 18 for SQL Server') {
+        return [PSCustomObject]@{ Usara = $usara; Maxima = $null; Aviso = "Usara el ODBC Driver 18, que cifra la conexion por defecto: si el SQL Server tiene un certificado que este equipo no reconoce, fallara con 'The certificate chain was issued by an authority that is not trusted'. Lo bueno es que IT haga confiar ese certificado (o ponga el ODBC 17); si no, en la conexion: TrustServerCertificate=yes." }
+    }
+    return [PSCustomObject]@{ Usara = $usara; Maxima = $null; Aviso = $null }
+}
+
 function Find-PeclBuild {
     <#
         La build de -Paquete que encaja con un PHP: su -Linea y su -Compilador
@@ -60,12 +109,16 @@ function Find-PeclBuild {
         Devuelve Version, Archivo y Url; o Error ('sin-indice' | 'sin-versiones'
         | 'sin-windows' | 'sin-build') y, de la version mas nueva con builds,
         para que lineas de PHP si la hay (VersionMasNueva, Lineas).
+
+        -Maxima: sin -Version, ninguna mas nueva que esa (la de SQL Server con
+        solo el ODBC 13 llega hasta la 5.12).
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Paquete,
         [Parameter(Mandatory=$true)][string]$Linea,
         [Parameter(Mandatory=$true)][string]$Compilador,
         [string]$Version,
+        [version]$Maxima,
         [int]$Max = 15
     )
     $r = [ordered]@{ Version = $null; Archivo = $null; Url = $null; Error = $null; VersionMasNueva = $null; Lineas = @() }
@@ -73,7 +126,7 @@ function Find-PeclBuild {
     else {
         $xml = Get-WebText -Uri "$PeclRestBase$Paquete/allreleases.xml" -Quiet
         if (-not $xml) { $r.Error = 'sin-indice'; return [PSCustomObject]$r }
-        $versiones = @(Get-PeclVersionesEstables -Xml $xml | Select-Object -First $Max)
+        $versiones = @(Get-PeclVersionesEstables -Xml $xml | Where-Object { -not $Maxima -or [version]$_ -le $Maxima } | Select-Object -First $Max)
         if (-not $versiones.Count) { $r.Error = 'sin-versiones'; return [PSCustomObject]$r }
     }
     foreach ($v in $versiones) {
@@ -207,8 +260,12 @@ function Install-PhpExtension {
         vuelven a como estaban. Lo que se baja se apunta en el marcador de
         extensiones, con el SHA-256 de la DLL.
 
-        Devuelve Ok, Accion ('activada' | 'instalada' | 'ya-estaba'), Version y
-        Error.
+        La de SQL Server (pdo_sqlsrv, sqlsrv) necesita ademas el ODBC Driver de
+        Microsoft: su version se elige con el que haya (Get-SqlServerOdbcPlan), y
+        lo que haya que saber va en Aviso, se ponga o no.
+
+        Devuelve Ok, Accion ('activada' | 'instalada' | 'ya-estaba'), Version,
+        Error y Aviso.
     #>
     param(
         [Parameter(Mandatory=$true)][string]$PhpPath,
@@ -216,11 +273,13 @@ function Install-PhpExtension {
         [string]$Version,
         [switch]$Force
     )
-    $res = [ordered]@{ Ok = $false; Accion = $null; Version = $null; Error = $null }
+    $res = [ordered]@{ Ok = $false; Accion = $null; Version = $null; Error = $null; Aviso = $null }
     $Nombre = "$Nombre".Trim()
     if (-not (Test-PhpExtensionNombre -Nombre $Nombre)) { $res.Error = "'$Nombre' no es un nombre de extension (minusculas, numeros y _, como phalcon o pdo_pgsql)."; return [PSCustomObject]$res }
     if ($Nombre -eq 'xdebug') { $res.Error = 'Xdebug lo pone depurar (85):  .\bin\start\Start-PhpDebug.bat'; return [PSCustomObject]$res }
     if ($Nombre -eq 'opcache') { $res.Error = 'opcache viene con PHP y es una zend_extension: se activa a mano en el php.ini (zend_extension=opcache).'; return [PSCustomObject]$res }
+    $plan = if ($Nombre -in @('pdo_sqlsrv', 'sqlsrv')) { Get-SqlServerOdbcPlan -Drivers (Get-SqlServerOdbcDrivers) } else { $null }
+    if ($plan) { $res.Aviso = $plan.Aviso }
 
     $ini = Join-Path $PhpPath 'php.ini'
     if (-not (Test-Path -LiteralPath $ini -PathType Leaf)) { $res.Error = "Este PHP no tiene php.ini ($PhpPath): reinstalalo con la 80."; return [PSCustomObject]$res }
@@ -236,7 +295,7 @@ function Install-PhpExtension {
         if ($build.ThreadSafe -or $build.Arch -ne 'x86_64') { $res.Error = 'Solo se ponen extensiones en un PHP NTS de 64 bits, que es el que instala el kit.'; return [PSCustomObject]$res }
 
         Write-Log "Buscando $Nombre$(if ($Version) { " $Version" }) para PHP $($build.PhpLine) ($($build.Compiler), NTS x64)..."
-        $b = Find-PeclBuild -Paquete $Nombre -Linea $build.PhpLine -Compilador $build.Compiler -Version $Version
+        $b = Find-PeclBuild -Paquete $Nombre -Linea $build.PhpLine -Compilador $build.Compiler -Version $Version -Maxima $(if ($plan) { $plan.Maxima })
         if ($b.Error) {
             $res.Error = switch ($b.Error) {
                 'sin-indice'    { "No se pudo leer que versiones hay de '$Nombre' en PECL: no existe ese paquete, o falla la red o el proxy." }
