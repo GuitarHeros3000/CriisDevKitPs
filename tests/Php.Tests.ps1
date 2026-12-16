@@ -3959,7 +3959,7 @@ Describe "PHP: las variables de entorno de un proyecto (97)" {
         ($v | ForEach-Object { Get-PhpVariableValor -Guardado $_.Guardado }) -join '|' | Should Be 'S3cr3t+%x|otro-secreto|pgsql://u:clave1@h/db|tecleada'
     }
 
-    # Una PHP_APP_CONFIG puede ser el JSON entero de la configuracion, con la clave
+    # La variable de config de un framework puede ser el JSON entero, con la clave
     # de la base dentro: por su nombre no lo parece, por su valor si.
     It "un valor que LLEVA una clave dentro tambien es una clave: un JSON con password, una cadena de conexion" {
         $json = '{"db":{"host":"10.0.0.1","username":"app","password":"x"},"auth":"http://a/b"}'

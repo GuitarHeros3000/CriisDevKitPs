@@ -35,7 +35,7 @@ function Test-PhpVariableSecreta {
         $PhpVariablesSecretas), o por su valor: una URL con usuario y clave
         (pgsql://usuario:clave@servidor/base), o algo que LLEVA una clave
         dentro: el JSON de la configuracion de una app ("password": "...", que
-        es lo que puede ser una PHP_APP_CONFIG) o una cadena de conexion
+        es lo que puede ser la variable de config de un framework) o una cadena de conexion
         (Server=x;Password=y).
     #>
     param([Parameter(Mandatory=$true)][string]$Nombre, [AllowEmptyString()][string]$Valor)
@@ -78,7 +78,7 @@ function Get-PhpVariableDeArchivo {
         El valor de una variable leido de -Ruta. Un JSON (la configuracion de una
         app: un config.json en varias lineas) se deja en una
         (ConvertTo-PhpJsonEnUnaLinea); otra cosa tiene que ser ya una sola
-        linea. Asi se da una PHP_APP_CONFIG que sea el JSON entero: pegado en la
+        linea. Asi se da una variable de config que sea el JSON entero: pegado en la
         pregunta, la consola solo leia su primera linea.
     #>
     param([Parameter(Mandatory=$true)][string]$Ruta)
