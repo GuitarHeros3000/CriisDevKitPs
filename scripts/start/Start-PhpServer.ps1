@@ -142,6 +142,11 @@ if (-not $SinNavegador) {
 
 # En primer plano: php se queda sirviendo hasta Ctrl+C. Usa el php.ini de al lado
 # de php.exe, que es el que preparo el kit (extensiones y CA); los php_value del
-# .htaccess van con -d, solo para este servidor.
+# .htaccess van con -d, solo para este servidor. La ventana se titula con el
+# puerto y el proyecto: con varios a la vez (Start-PhpServicios) se distinguen.
+$tituloAntes = try { $Host.UI.RawUI.WindowTitle } catch { $null }
+try { $Host.UI.RawUI.WindowTitle = "php -S :$Puerto  $(Split-Path -Leaf $carpeta)" } catch { }
 & $phpExe @argsPhp
-exit $LASTEXITCODE
+$rc = $LASTEXITCODE
+if ($tituloAntes) { try { $Host.UI.RawUI.WindowTitle = $tituloAntes } catch { } }
+exit $rc

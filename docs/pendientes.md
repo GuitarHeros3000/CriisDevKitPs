@@ -548,6 +548,9 @@ el equipo del trabajo, con un proyecto de verdad y sus dependencias instaladas:
   archivo, `-Valor`; si es el JSON entero, `-DesdeArchivo` (va cifrado si lleva claves).
 - Que una variable cifrada (DPAPI) se descifra alli: misma cuenta de Windows, mismo equipo.
 - Lo que diga el arranque en "no se imita" con su `.htaccess` real.
+- Todos los servicios del sistema a la vez con la 99 (cada uno con su PHP y su puerto de
+  produccion), y el frontal llamandolos. En casa, dos a la vez (uno en PHP 8.3 y otro
+  fijado en 7.4), cada uno respondiendo con su PHP, y `-Parar` cerrandolos.
 
 ### 31. Las credenciales de Composer con los repositorios privados de verdad (98)
 

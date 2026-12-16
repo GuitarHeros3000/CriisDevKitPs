@@ -19,7 +19,7 @@ defecto) y **81** (abrir el shell). O desde una consola:
 Otra linea (p. ej. la 8.3 que pide un proyecto) se instala **al lado** de las que ya
 tengas: cada una en su carpeta (`Php\php-8.3`), con su `php.ini` y sus extensiones.
 
-En el menu, las opciones de un proyecto (82 a 92, 96 a 98, y crear su base con la 94) preguntan
+En el menu, las opciones de un proyecto (82 a 92, 96 a 99, y crear su base con la 94) preguntan
 su carpeta y **ofrecen la de la ultima vez**: `Carpeta del proyecto [C:\proyectos\mi-api]`,
 y con Intro se usa esa. Se apunta la que se da en cualquiera de ellas (tambien la de un
 proyecto nuevo de la 82, una vez creado) en `%LOCALAPPDATA%\CriisDevKit\php-proyecto.txt`;
@@ -861,6 +861,34 @@ Al arrancar dice que imita y que no (una redireccion `[R=301]`, `Header`...):
 
 Un `404` del router sale tambien en la consola del servidor (`[kit] /config.json: 404,
 el .htaccess no deja servirlo`). Con `-SinHtaccess`, `php -S` tal cual.
+
+### Varios servicios a la vez: un sistema (99)
+
+Un sistema hecho de varios proyectos (las APIs que usa un mismo frontal, cada una en su
+puerto) se levantaba de uno en uno con la 84. Menu, opcion **99**, o
+`Start-PhpServicios.bat`: se apunta cada proyecto **una vez** con su puerto y despues se
+levantan **todos de golpe**, cada uno en su ventana:
+
+```powershell
+.\bin\start\Start-PhpServicios.bat -Agregar -Path C:\proyectos\api-uno -Puerto 8081
+.\bin\start\Start-PhpServicios.bat -Agregar -Path C:\proyectos\api-dos -Puerto 8082
+.\bin\start\Start-PhpServicios.bat                 levantarlos todos
+.\bin\start\Start-PhpServicios.bat -Lista          cuales hay, con que PHP, y cuales estan en marcha
+.\bin\start\Start-PhpServicios.bat -Parar          pararlos
+```
+
+Cada ventana es la **84 de siempre** (`Start-PhpServer`), asi que cada servicio va con
+**su** PHP (el fijado con la 96 o el que pide su `composer.json`: uno en 7.4 y otro en
+8.2 a la vez, sin problema), sus variables de entorno (97) y su `.htaccess`. La ventana
+lleva en el titulo el puerto y el proyecto, para distinguirlas. Antes de abrir nada dice
+de cada uno con que PHP ira, y si su puerto ya esta ocupado (ya levantado: no se abre
+otra vez) o su carpeta ya no existe. Pon el **puerto de produccion** de cada uno, si lo
+sabes: asi el frontal no cambia.
+
+`-Parar` cierra solo los `php -S` **del kit** que escuchan en esos puertos (y su
+ventana); un PHP de otro sitio en ese puerto no se toca. La lista se guarda en el kit
+(`%LOCALAPPDATA%\CriisDevKit\php-servicios.txt`), no en los proyectos; puede haber varios
+sistemas (`-Sistema <nombre>`), y si solo hay uno no hace falta decirlo.
 
 ## Variables de entorno de un proyecto (97)
 
