@@ -260,7 +260,9 @@ compara con las que tiene activas su PHP:
   (`"pgsql:"`, `"sqlsrv:"`, `"mysql:"`...), Phalcon (`use Phalcon\...`) y algunas
   funciones y clases que solo existen con su extension (`imagecreate...`: gd; `new
   SoapClient`: soap; `new ZipArchive`: zip...). Sin entrar en `vendor\` (eso lo dice el
-  `composer.lock`), `node_modules\` ni las caches;
+  `composer.lock`), `node_modules\` ni las caches, y **sin contar lo comentado** (las
+  lineas que empiezan por `//`, `#`, `*` o `/*`): un `//return new \PDO("sqlsrv:...")`
+  dejado al lado del de verdad no es lo que usa el proyecto;
 - y la base de sus `.env` (`DB_CONNECTION=pgsql` en Laravel, `DATABASE_URL=postgresql://...`
   en Symfony).
 
@@ -279,6 +281,21 @@ defecto): entonces pone las que falten, como la 95: las que vienen con PHP (`pdo
 
 Mira tambien la **version de PHP que acepta cada dependencia** (su `composer.lock`): si
 alguna no acepta la de este proyecto, la nombra y cuenta como problema.
+
+**SQL Server con `dblib:`** (FreeTDS, la de Linux): en PHP para Windows no hay
+`pdo_dblib` (ni en 7.4 ni en 8.x), asi que un proyecto que conecta con
+`"dblib:host=..."` no conecta en tu equipo. La 83 lo dice como problema, con donde esta,
+y cuenta como `pdo_sqlsrv`, que es lo que hay en Windows:
+
+```
+SQL Server con 'dblib:' (FreeTDS), que no existe en PHP para Windows: en tu copia, conecta con 'sqlsrv:' (pdo_sqlsrv).
+  Module.php:178: ya tiene la de 'sqlsrv:' comentada en Module.php:179
+  models\ApiModel.php:76: ya tiene la de 'sqlsrv:' comentada en models\ApiModel.php:75
+    Lleva el puerto (host:puerto): en 'sqlsrv:' va con coma, server=host,puerto.
+```
+
+Ese cambio es del codigo y va **solo en tu copia** (no se sube): en un servidor Linux
+`dblib:` si funciona. El kit no toca el proyecto.
 
 **Que Phalcon pide el codigo**, si usa Phalcon: la **4** (que solo existe para PHP 7.x; la
 3 no esta en PECL y la 4 es lo mas cerca) o la **5** (PHP 8.0 en adelante). Un codigo de
