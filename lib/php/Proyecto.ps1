@@ -261,6 +261,139 @@ function Get-PhpMissingExtensions {
     return @($Necesita | Where-Object { -not $set.ContainsKey($_.ToLowerInvariant()) })
 }
 
+function Get-PhpArchivosDelProyecto {
+    <#
+        Los .php del propio proyecto, sin bajar a vendor\ (lo de las dependencias
+        lo dice el composer.lock), node_modules\, .git\, las caches ni los logs:
+        en un proyecto grande, vendor\ son decenas de miles. -Max como mucho.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [int]$Max = 5000)
+    $fuera = @('vendor', 'node_modules', '.git', '.idea', '.vscode', 'storage', 'var', 'cache', 'logs', 'log')
+    $pendientes = New-Object System.Collections.Generic.Queue[string]
+    $pendientes.Enqueue($Carpeta)
+    $archivos = New-Object System.Collections.Generic.List[string]
+    while ($pendientes.Count -and $archivos.Count -lt $Max) {
+        $d = $pendientes.Dequeue()
+        foreach ($f in @(Get-ChildItem -LiteralPath $d -File -Filter '*.php' -Force -ErrorAction SilentlyContinue)) {
+            if ($archivos.Count -ge $Max) { break }
+            $archivos.Add($f.FullName)
+        }
+        foreach ($s in @(Get-ChildItem -LiteralPath $d -Directory -Force -ErrorAction SilentlyContinue)) {
+            if ($fuera -notcontains $s.Name.ToLowerInvariant()) { $pendientes.Enqueue($s.FullName) }
+        }
+    }
+    return $archivos.ToArray()
+}
+
+function Get-PhpExtensionesDelCodigo {
+    <#
+        Las extensiones que usa el propio proyecto aunque no lo declare en su
+        composer.json: las de sus conexiones (el DSN de PDO: 'pgsql:',
+        'sqlsrv:'...), Phalcon (use Phalcon\...) y las de algunas funciones y
+        clases que solo existen con su extension (imagecreate: gd; new
+        SoapClient: soap...). Y la base de sus .env (DB_CONNECTION=pgsql en
+        Laravel, DATABASE_URL=postgresql://... en Symfony). Devuelve, por
+        extension, donde se vio la primera vez: Nombre, Archivo (relativo a
+        -Carpeta) y Linea.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [int]$Max = 5000)
+    $pistas = @(
+        @{ E = 'pdo_pgsql';  P = '[''"]pgsql:' }
+        @{ E = 'pdo_sqlsrv'; P = '[''"]sqlsrv:' }
+        @{ E = 'pdo_mysql';  P = '[''"]mysql:' }
+        @{ E = 'pdo_sqlite'; P = '[''"]sqlite:' }
+        @{ E = 'pdo_odbc';   P = '[''"]odbc:' }
+        @{ E = 'pgsql';      P = '\bpg_p?connect\s*\(' }
+        @{ E = 'sqlsrv';     P = '\bsqlsrv_connect\s*\(' }
+        @{ E = 'mysqli';     P = '\bmysqli_connect\s*\(|\bnew\s+\\?mysqli\b' }
+        @{ E = 'phalcon';    P = '\bPhalcon\\\w' }
+        @{ E = 'gd';         P = '\bimagecreate\w*\s*\(' }
+        @{ E = 'intl';       P = '\bnew\s+\\?(NumberFormatter|IntlDateFormatter|Collator)\b' }
+        @{ E = 'soap';       P = '\bnew\s+\\?Soap(Client|Server)\b' }
+        @{ E = 'ldap';       P = '\bldap_connect\s*\(' }
+        @{ E = 'zip';        P = '\bnew\s+\\?ZipArchive\b' }
+        @{ E = 'curl';       P = '\bcurl_init\s*\(' }
+        @{ E = 'mbstring';   P = '\bmb_(strlen|substr|strtoupper|strtolower|convert_encoding|str_pad)\s*\(' }
+        @{ E = 'bcmath';     P = '\bbc(add|sub|mul|div|mod|pow|sqrt|comp)\s*\(' }
+        @{ E = 'sodium';     P = '\bsodium_\w+\s*\(' }
+        @{ E = 'exif';       P = '\bexif_read_data\s*\(' }
+        @{ E = 'xsl';        P = '\bnew\s+\\?XSLTProcessor\b' }
+        @{ E = 'ftp';        P = '\bftp_(ssl_)?connect\s*\(' }
+        @{ E = 'fileinfo';   P = '\bfinfo_open\s*\(|\bnew\s+\\?finfo\b' }
+    )
+    $raiz = $Carpeta.TrimEnd('\')
+    $vistas = [ordered]@{}
+    # Cada archivo se lee una vez y cada pista se busca en el texto entero (la
+    # linea solo se cuenta si aparece): linea a linea, en un proyecto grande, eran
+    # millones de comprobaciones.
+    foreach ($f in @(Get-PhpArchivosDelProyecto -Carpeta $Carpeta -Max $Max)) {
+        $texto = try { [IO.File]::ReadAllText($f) } catch { '' }
+        if (-not $texto) { continue }
+        foreach ($p in $pistas) {
+            if ($vistas.Contains($p.E)) { continue }
+            $m = [regex]::Match($texto, $p.P, 'IgnoreCase')
+            if ($m.Success) {
+                $linea = [regex]::Matches($texto.Substring(0, $m.Index), "`n").Count + 1
+                $vistas[$p.E] = [PSCustomObject]@{ Nombre = $p.E; Archivo = $f.Substring($raiz.Length + 1); Linea = $linea }
+            }
+        }
+        if ($vistas.Count -eq $pistas.Count) { break }
+    }
+    # La base de sus .env: Laravel la dice en DB_CONNECTION, Symfony en el
+    # esquema de DATABASE_URL.
+    $esquemas = @{ pgsql = 'pdo_pgsql'; postgres = 'pdo_pgsql'; postgresql = 'pdo_pgsql'; mysql = 'pdo_mysql'; mariadb = 'pdo_mysql'; sqlite = 'pdo_sqlite'; sqlsrv = 'pdo_sqlsrv'; mssql = 'pdo_sqlsrv' }
+    foreach ($nombreEnv in @('.env', '.env.local', '.env.example', '.env.dist')) {
+        $ruta = Join-Path $Carpeta $nombreEnv
+        if (-not (Test-Path -LiteralPath $ruta -PathType Leaf)) { continue }
+        $lineas = @([IO.File]::ReadAllLines($ruta))
+        for ($i = 0; $i -lt $lineas.Count; $i++) {
+            $m = [regex]::Match($lineas[$i], '^\s*(?:DB_CONNECTION|DATABASE_URL)\s*=\s*["'']?([a-z]+)', 'IgnoreCase')
+            if (-not $m.Success) { continue }
+            $e = $esquemas[$m.Groups[1].Value.ToLowerInvariant()]
+            if ($e -and -not $vistas.Contains($e)) { $vistas[$e] = [PSCustomObject]@{ Nombre = $e; Archivo = $nombreEnv; Linea = $i + 1 } }
+        }
+    }
+    return @($vistas.Values)
+}
+
+function Get-PhpProyectoNecesita {
+    <#
+        Todo lo que necesita un proyecto de PHP, cada cosa con su porque: las
+        extensiones de su composer.json (las suyas), las de su composer.lock (las
+        de sus dependencias) y las que se ven en su codigo y en sus .env; y la
+        version de PHP que acepta cada dependencia. Devuelve Extensiones (Nombre
+        y Motivos: "composer.json", "mpdf/mpdf (composer.lock)", "Module.php:62"),
+        PhpDependencias (Paquete, Restriccion) y Error (si el composer.json o el
+        composer.lock no se pueden leer).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta)
+    $r = [ordered]@{ Extensiones = @(); PhpDependencias = @(); Error = $null }
+    $motivos = [ordered]@{}
+    $poner = { param($n, $m) if (-not $motivos.Contains($n)) { $motivos[$n] = @() }; if ($motivos[$n] -notcontains $m) { $motivos[$n] += $m } }
+
+    $cj = Join-Path $Carpeta 'composer.json'
+    if (Test-Path -LiteralPath $cj -PathType Leaf) {
+        $texto = [IO.File]::ReadAllText($cj)
+        # Si se puede leer, aparte: Get-ComposerRequiredExtensions devuelve una
+        # lista vacia si no pide ninguna, y al salir de la funcion eso llega como
+        # $null, igual que un JSON roto. La 83 decia "no se pudo leer" de todo
+        # composer.json sin ext-*.
+        try { [void]($texto | ConvertFrom-Json) } catch { $r.Error = 'El composer.json no se pudo leer (no es JSON valido).'; return [PSCustomObject]$r }
+        foreach ($e in @(Get-ComposerRequiredExtensions -Json $texto)) { & $poner $e 'composer.json' }
+    }
+    $lock = Join-Path $Carpeta 'composer.lock'
+    if (Test-Path -LiteralPath $lock -PathType Leaf) {
+        $req = Get-ComposerLockRequisitos -Json ([IO.File]::ReadAllText($lock))
+        if ($null -eq $req) { $r.Error = 'El composer.lock no se pudo leer (no es JSON valido).'; return [PSCustomObject]$r }
+        foreach ($e in $req.Extensiones) { & $poner $e.Nombre "$($e.Paquete) (composer.lock)" }
+        $r.PhpDependencias = @($req.Php)
+    }
+    foreach ($e in @(Get-PhpExtensionesDelCodigo -Carpeta $Carpeta)) { & $poner $e.Nombre "$($e.Archivo):$($e.Linea)" }
+
+    $r.Extensiones = @($motivos.Keys | ForEach-Object { [PSCustomObject]@{ Nombre = $_; Motivos = @($motivos[$_]) } })
+    return [PSCustomObject]$r
+}
+
 function Test-PuertoOcupado {
     <#
         Si algo ya escucha en ese puerto TCP de -Direccion, de modo que php -S no

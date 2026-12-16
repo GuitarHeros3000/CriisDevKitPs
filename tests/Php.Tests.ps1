@@ -702,6 +702,65 @@ Describe "PHP: las extensiones que pide un composer.json" {
     }
 }
 
+Describe "PHP: lo que necesita un proyecto aunque no lo declare (83)" {
+
+    # El composer.json solo dice lo del proyecto. Un proyecto con Phalcon y
+    # PostgreSQL no lo declaraba en ningun sitio: se veia al fallar.
+    $p = Join-Path $RaizTmp ('necesita-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+    foreach ($d in 'controllers', 'models', 'vendor\algo\src', 'node_modules\x', 'storage\logs', 'tests') { New-Item -ItemType Directory -Path (Join-Path $p $d) -Force | Out-Null }
+    [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{ "require": { "ext-intl": "*", "mpdf/mpdf": "*" } }')
+    [IO.File]::WriteAllText((Join-Path $p 'composer.lock'), '{ "packages": [ { "name": "mpdf/mpdf", "require": { "php": "^7.4 || ^8.0", "ext-gd": "*", "ext-mbstring": "*" } }, { "name": "otro/sin-require" } ], "packages-dev": [ { "name": "phalcon/devtools", "require": { "php": ">=7.3", "ext-phalcon": ">4.0", "ext-PDO": "*" } } ] }')
+    [IO.File]::WriteAllText((Join-Path $p 'Module.php'), "<?php`r`nnamespace App;`r`n`r`nuse phalcon\Di\Di;`r`n`r`nclass Module {`r`n  function a() { return new \PDO(`"pgsql:host=`$h;dbname=`$d`"); }`r`n  function b() { return new \PDO(`"sqlsrv:server=`$h`"); }`r`n}`r`n")
+    [IO.File]::WriteAllText((Join-Path $p 'models\Img.php'), "<?php`r`n`$i = imagecreatetruecolor(10, 10);`r`n")
+    # En vendor\, node_modules\ y storage\ no se mira: eso lo dice el composer.lock.
+    [IO.File]::WriteAllText((Join-Path $p 'vendor\algo\src\A.php'), "<?php new SoapClient('x');")
+    [IO.File]::WriteAllText((Join-Path $p 'node_modules\x\b.php'), "<?php ldap_connect('x');")
+    [IO.File]::WriteAllText((Join-Path $p 'storage\logs\c.php'), "<?php new ZipArchive();")
+    [IO.File]::WriteAllText((Join-Path $p '.env'), "APP_ENV=local`r`nDB_CONNECTION=mysql`r`n")
+    [IO.File]::WriteAllText((Join-Path $p '.env.example'), "DATABASE_URL=`"postgresql://u:p@127.0.0.1/db`"`r`n")
+
+    It "el composer.lock: las extensiones que piden las dependencias, y el PHP que acepta cada una" {
+        $r = Get-ComposerLockRequisitos -Json ([IO.File]::ReadAllText((Join-Path $p 'composer.lock')))
+        (@($r.Extensiones | ForEach-Object { "$($_.Nombre)<$($_.Paquete)" }) -join ',') | Should Be 'gd<mpdf/mpdf,mbstring<mpdf/mpdf,phalcon<phalcon/devtools,pdo<phalcon/devtools'
+        (@($r.Php | ForEach-Object { "$($_.Paquete)=$($_.Restriccion)" }) -join ',') | Should Be 'mpdf/mpdf=^7.4 || ^8.0,phalcon/devtools=>=7.3'
+        Get-ComposerLockRequisitos -Json '{ roto' | Should Be $null
+        @((Get-ComposerLockRequisitos -Json '').Extensiones).Count | Should Be 0
+    }
+
+    It "los .php del proyecto, sin vendor\, node_modules\ ni storage\; y como mucho -Max" {
+        (@(Get-PhpArchivosDelProyecto -Carpeta $p | ForEach-Object { $_.Substring($p.Length + 1) } | Sort-Object) -join ',') | Should Be 'models\Img.php,Module.php'
+        @(Get-PhpArchivosDelProyecto -Carpeta $p -Max 1).Count | Should Be 1
+    }
+
+    It "el codigo y los .env: cada extension con donde se vio la primera vez (archivo y linea)" {
+        $v = @(Get-PhpExtensionesDelCodigo -Carpeta $p)
+        (@($v | ForEach-Object { "$($_.Nombre)=$($_.Archivo):$($_.Linea)" } | Sort-Object) -join ',') | Should Be 'gd=models\Img.php:2,pdo_mysql=.env:2,pdo_pgsql=Module.php:7,pdo_sqlsrv=Module.php:8,phalcon=Module.php:4'
+    }
+
+    It "todo junto, con su porque; y la version de PHP de cada dependencia" {
+        $n = Get-PhpProyectoNecesita -Carpeta $p
+        $n.Error | Should BeNullOrEmpty
+        $por = @{}; foreach ($e in $n.Extensiones) { $por[$e.Nombre] = ($e.Motivos -join ' + ') }
+        (@($por.Keys | Sort-Object) -join ',') | Should Be 'gd,intl,mbstring,pdo,pdo_mysql,pdo_pgsql,pdo_sqlsrv,phalcon'
+        $por['intl'] | Should Be 'composer.json'
+        $por['gd'] | Should Be 'mpdf/mpdf (composer.lock) + models\Img.php:2'
+        $por['phalcon'] | Should Be 'phalcon/devtools (composer.lock) + Module.php:4'
+        $por['pdo_pgsql'] | Should Be 'Module.php:7'
+        @($n.PhpDependencias).Count | Should Be 2
+    }
+
+    # Un composer.json sin ext-* (lo normal): la 83 decia "no se pudo leer" y paraba,
+    # porque una lista vacia que sale de una funcion llega como $null.
+    It "sin composer.lock ni codigo que diga nada, y su composer.json sin ext-*: nada, sin error; un composer.lock roto, el error" {
+        $q = Join-Path $RaizTmp ('necesita-vacio-' + [Guid]::NewGuid().ToString('N').Substring(0, 6)); New-Item -ItemType Directory -Path $q -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $q 'composer.json'), '{ "require": { "php": ">=8.1" } }')
+        $n = Get-PhpProyectoNecesita -Carpeta $q
+        "$(@($n.Extensiones).Count)|$(@($n.PhpDependencias).Count)|$($n.Error)" | Should Be '0|0|'
+        [IO.File]::WriteAllText((Join-Path $q 'composer.lock'), '{ roto')
+        (Get-PhpProyectoNecesita -Carpeta $q).Error | Should Match 'composer\.lock no se pudo leer'
+    }
+}
+
 Describe "PHP: el proxy de Composer en el shell" {
 
     It "pone HTTP_PROXY y HTTPS_PROXY con usuario y clave en la URL (y NO_PROXY)" {

@@ -160,6 +160,31 @@ function Get-ComposerRequiredExtensions {
     return @($ext | Select-Object -Unique)
 }
 
+function Get-ComposerLockRequisitos {
+    <#
+        Lo que piden las DEPENDENCIAS de un proyecto, leido de su composer.lock
+        (-Json, el texto): las extensiones (las claves "ext-*" del "require" de
+        cada paquete, con el paquete que la pide) y la version de PHP que acepta
+        cada uno. El composer.json solo dice lo del propio proyecto: lo que pide
+        un paquete (mpdf: gd; phalcon/devtools: phalcon) se veia al fallar.
+        Devuelve Extensiones (Nombre, Paquete) y Php (Paquete, Restriccion); sin
+        texto, las dos vacias; $null si no es JSON valido.
+    #>
+    param([AllowEmptyString()][string]$Json)
+    $r = [PSCustomObject]@{ Extensiones = @(); Php = @() }
+    if ([string]::IsNullOrWhiteSpace($Json)) { return $r }
+    try { $obj = $Json | ConvertFrom-Json } catch { return $null }
+    if (-not $obj) { return $r }
+    foreach ($p in @(@($obj.packages) + @($obj.'packages-dev') | Where-Object { $_ -and $_.require })) {
+        foreach ($q in $p.require.PSObject.Properties) {
+            $m = [regex]::Match($q.Name, '^(?i)ext-(.+)$')
+            if ($m.Success) { $r.Extensiones += [PSCustomObject]@{ Nombre = $m.Groups[1].Value.ToLowerInvariant(); Paquete = "$($p.name)" } }
+            elseif ($q.Name -eq 'php') { $r.Php += [PSCustomObject]@{ Paquete = "$($p.name)"; Restriccion = "$($q.Value)" } }
+        }
+    }
+    return $r
+}
+
 function Get-ComposerProxyUrl {
     <#
         La URL de proxy para Composer (http://user:clave@host:puerto) a partir de
