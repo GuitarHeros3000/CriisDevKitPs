@@ -525,6 +525,9 @@ un nombre que no existe. Falta en el equipo del trabajo:
 - Que el antivirus deja a PHP cargar `php_phalcon.dll` (no viene firmada).
 - La linea de PHP que necesita de verdad un proyecto con Phalcon: con sus dependencias
   instaladas (`composer install`), lo que pidan en su `composer.lock`.
+- Phalcon 4 en PHP 7.4 (para un servicio con el framework de antes): en casa, con PHP
+  7.4.33, la 95 pone psr 1.2.0 sola y Phalcon 4.1.2 carga. Falta con el proyecto de
+  verdad y su `composer install`.
 - Conectar de verdad a un SQL Server de la empresa con `pdo_sqlsrv`. En casa: la 5.13.3
   en PHP 8.3, con los ODBC 17 y 18 instalados, coge el 17 (el error de conectar a un
   servidor que no existe lo dice: `[ODBC Driver 17 for SQL Server]`); sin servidor no se

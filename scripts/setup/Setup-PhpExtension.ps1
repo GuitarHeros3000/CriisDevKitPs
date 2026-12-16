@@ -98,6 +98,10 @@ if ($Quitar) {
     switch ($q.Accion) {
         'quitada' { Write-Log "$Nombre quitada de PHP $($sel.Version): apagada en su php.ini y su DLL borrada." "SUCCESS" }
         'apagada' { Write-Log "$Nombre apagada en el php.ini de PHP $($sel.Version) (viene con PHP: su DLL se queda)." "SUCCESS" }
+        'la-necesitan' {
+            Write-Log "$Nombre no se quita: sin ella no cargaria $(@($q.LaNecesitan) -join ', ') (la necesita cargada antes). Quita antes esa." "ERROR"
+            exit 1
+        }
         default   { Write-Log "$Nombre no estaba activa en PHP $($sel.Version): nada que quitar." "SUCCESS" }
     }
     exit 0
@@ -116,5 +120,7 @@ switch ($r.Accion) {
     'activada' { Write-Log "$Nombre$v activada en el php.ini de PHP $($sel.Version) (su DLL ya estaba)." "SUCCESS" }
     default    { Write-Log "$Nombre$v ya estaba activa en PHP $($sel.Version)." "SUCCESS" }
 }
+# Phalcon 4 necesita psr cargada antes: se puso tambien, y va delante en el php.ini.
+if ($r.Tambien) { Write-Log "  Tambien $($r.Tambien): $Nombre la necesita cargada antes, y va delante en el php.ini." "SUCCESS" }
 Write-Log "  Es de la linea $linea de PHP: para otra, repitelo con  -PhpVersion <x.y>"
 exit 0

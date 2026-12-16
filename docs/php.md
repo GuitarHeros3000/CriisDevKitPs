@@ -128,6 +128,15 @@ viene con PHP solo se apaga.
 No se ponen por aqui las que traen otras DLL que necesitan junto a `php.exe` (imagick, por
 ejemplo): el kit lo dice y no toca nada. Xdebug la pone la opcion 85.
 
+**Una que necesita otra cargada antes**, como **Phalcon 4, que necesita `psr`** (Phalcon 5
+ya no): PHP no la carga y lo dice al arrancar ("Cannot load module 'phalcon' because
+required module 'psr' is not loaded"). El kit lee ese aviso, pone la otra igual que la
+primera (la que encaja con tu PHP, comprobada), deja su linea **delante** en el `php.ini`
+(PHP las carga en orden) y vuelve a probar: "Tambien psr 1.2.0". Si aun asi no carga,
+quedan fuera las dos. Y una que otra necesita no se deja quitar (`-Quitar psr` con Phalcon
+4 activa): sin ella, Phalcon dejaria de cargar; primero se quita Phalcon. Comprobado con
+PHP 7.4.33, psr 1.2.0 y Phalcon 4.1.2.
+
 ### SQL Server (`pdo_sqlsrv`)
 
 Se pone igual (`Setup-PhpExtension.bat pdo_sqlsrv`, o la 83 con `-Arreglar` si el proyecto
