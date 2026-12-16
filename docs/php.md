@@ -53,6 +53,24 @@ evalua bien.
 - El shell (`Start-PhpEnv`) y un proyecto nuevo (`-Nuevo`) no tienen `composer.json`:
   la mas nueva.
 
+**Fijar la de un proyecto** (opcion **96**): un proyecto que no dice su version (o la
+dice mal) y tiene que ir con otra, la de produccion por ejemplo, se fija una vez y desde
+entonces todos los comandos usan esa en esa carpeta:
+
+```powershell
+.\bin\env\Use-PhpVersion.bat -Path C:\proyectos\mi-api -Version 8.3   fijarla
+.\bin\env\Use-PhpVersion.bat -Path C:\proyectos\mi-api                con cual trabaja, y por que
+.\bin\env\Use-PhpVersion.bat -Path C:\proyectos\mi-api -Quitar
+.\bin\env\Use-PhpVersion.bat -Lista
+```
+
+Se guarda en el kit (`%LOCALAPPDATA%\CriisDevKit\php-lineas.txt`), **no en el
+proyecto**: su repositorio no cambia, y su `composer.json` tampoco. La fijada manda
+sobre lo que pida el `composer.json` (y si no encaja con el, se avisa: Composer se
+quejara), y `-Version` en un comando manda sobre la fijada, para esa vez. Si la fijada
+no esta instalada, los comandos no eligen otra por su cuenta: lo dicen, con como
+instalarla o quitarla.
+
 ## Lo que instala, y como lo verifica
 
 | | De donde | Como se comprueba |

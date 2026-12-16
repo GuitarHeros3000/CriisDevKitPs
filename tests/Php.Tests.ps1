@@ -13,6 +13,9 @@ $KitRoot = Split-Path -Parent $PSScriptRoot
 
 $RaizTmp = Join-Path ([IO.Path]::GetTempPath()) ("php-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $RaizTmp -Force | Out-Null
+# Las lineas de PHP fijadas por proyecto (Use-PhpVersion), en la temporal: Select-KitPhp
+# las lee, y ninguna prueba debe ver (ni tocar) las de quien pasa las pruebas.
+$PhpLineasProyectos = Join-Path $RaizTmp 'php-lineas.txt'
 
 Describe "PHP: elegir del indice" {
 
@@ -1096,6 +1099,69 @@ Describe "PHP: que PHP usa cada comando (el que pide el proyecto)" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpDebug.ps1') -Raw
         $t.IndexOf('$carpeta = Resolve-PhpProyecto') | Should BeLessThan $t.IndexOf('Select-KitPhp')
         $t.IndexOf('$carpeta = Resolve-PhpProyecto') | Should BeGreaterThan 0
+    }
+
+    # Un proyecto que no dice su version (o la dice mal) iba siempre con la mas
+    # reciente. Use-PhpVersion (96) la fija, fuera del proyecto: su repositorio no
+    # cambia. (Aqui, el archivo es el de la temporal: ver la cabecera.)
+    Context "la linea fijada para un proyecto (Use-PhpVersion)" {
+        AfterEach { Remove-Item -LiteralPath $PhpLineasProyectos -Force -ErrorAction SilentlyContinue }
+        Mock Write-Host { }
+
+        It "se guarda por carpeta (sin la barra del final, sin distinguir mayusculas) y se quita" {
+            Set-PhpLineaFijada -Proyecto 'C:\proy\uno\' -Linea '8.3'
+            Set-PhpLineaFijada -Proyecto 'C:\proy\dos' -Linea '8.2'
+            Set-PhpLineaFijada -Proyecto 'C:\PROY\UNO' -Linea '8.1'
+            "$(Get-PhpLineaFijada -Proyecto 'c:\proy\uno')|$(Get-PhpLineaFijada -Proyecto 'C:\proy\dos\')|$(Get-PhpLineaFijada -Proyecto 'C:\proy\tres')" | Should Be '8.1|8.2|'
+            @(Get-PhpLineasFijadas).Count | Should Be 2
+            Set-PhpLineaFijada -Proyecto 'C:\proy\uno' -Quitar
+            "$(Get-PhpLineaFijada -Proyecto 'C:\proy\uno')|$(Get-PhpLineaFijada -Proyecto 'C:\proy\dos')" | Should Be '|8.2'
+            # Sin ninguna, el archivo se va.
+            Set-PhpLineaFijada -Proyecto 'C:\proy\dos' -Quitar
+            Test-Path -LiteralPath $PhpLineasProyectos | Should Be $false
+        }
+        It "una carpeta con tildes sobrevive al archivo; lo que no tiene su forma se ignora" {
+            Set-PhpLineaFijada -Proyecto "C:\proy\a$([char]0xF1)o" -Linea '8.3'
+            Get-PhpLineaFijada -Proyecto "C:\proy\a$([char]0xF1)o" | Should Be '8.3'
+            Add-Content -LiteralPath $PhpLineasProyectos -Value "basura`r`nC:\x`tocho" -Encoding UTF8
+            @(Get-PhpLineasFijadas).Count | Should Be 1
+        }
+        It "manda sobre el composer.json y sobre la mas reciente; si no encaja con el composer.json, lo apunta" {
+            $p = Proyecto 'fija' '{ "require": { "php": "^8.4" } }'
+            Set-PhpLineaFijada -Proyecto $p -Linea '8.2'
+            $s = Elegir -Proyecto $p
+            "$($s.Php.Name)|$($s.Version)|$($s.Motivo)|$($s.Fijada)|$($s.FijadaNoEncaja)" | Should Be 'php-8.2|8.2.27|fijada|8.2|True'
+            Set-PhpLineaFijada -Proyecto $p -Linea '8.4'
+            (Elegir -Proyecto $p).FijadaNoEncaja | Should Be $false
+        }
+        It "-Version manda sobre la fijada (para una vez); sin proyecto, la fijada no cuenta" {
+            $p = Proyecto 'fija-v' $null
+            Set-PhpLineaFijada -Proyecto $p -Linea '8.2'
+            "$((Elegir -Version '8.1' -Proyecto $p).Php.Name)|$((Elegir).Php.Name)" | Should Be 'php-8.1|php-8.4'
+        }
+        It "una fijada que no esta instalada: error, sin elegir otra a escondidas" {
+            $p = Proyecto 'fija-no' $null
+            Set-PhpLineaFijada -Proyecto $p -Linea '7.4'
+            $s = Elegir -Proyecto $p
+            "$($s.Error)|$($s.Fijada)|$($s.Php)" | Should Be 'fijada-no-instalada|7.4|'
+        }
+        It "se dice la fijada, siempre (aunque sea la mas reciente), y el aviso si no encaja con el composer.json" {
+            $p = Proyecto 'fija-dice' '{ "require": { "php": "^8.4" } }'
+            Set-PhpLineaFijada -Proyecto $p -Linea '8.2'
+            Write-KitPhpSeleccion -Seleccion (Elegir -Proyecto $p) | Should Be $true
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match '^PHP 8\.2\.27: el fijado para este proyecto' }
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match "su composer\.json pide '\^8\.4', y el 8\.2 no encaja" }
+            Set-PhpLineaFijada -Proyecto $p -Linea '8.4'
+            Write-KitPhpSeleccion -Seleccion (Elegir -Proyecto $p) | Should Be $true
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match '^PHP 8\.4\.3: el fijado para este proyecto' }
+        }
+        It "la que no esta instalada: falso, como instalarla y como quitarla" {
+            $p = Proyecto 'fija-dice-no' $null
+            Set-PhpLineaFijada -Proyecto $p -Linea '7.4'
+            Write-KitPhpSeleccion -Seleccion (Elegir -Proyecto $p) | Should Be $false
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match 'Setup-PhpEnv\.bat -PhpVersion 7\.4' }
+            Assert-MockCalled Write-Host -Scope It -ParameterFilter { "$Object" -match 'Use-PhpVersion\.bat -Path <carpeta> -Quitar' }
+        }
     }
 }
 
@@ -2980,11 +3046,11 @@ Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
         Get-PhpLastProject -Archivo $arch | Should BeNullOrEmpty
     }
 
-    It "las 12 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
+    It "las 13 opciones de PHP con proyecto preguntan la carpeta con Read-CarpetaPhp, y ninguna a su manera" {
         # La 80 (que version de PHP) y la 95 (que extension) preguntan, pero instalan en
         # PHP: no trabajan sobre un proyecto.
         $preguntan = @(Get-Opciones | Where-Object { $_.Grupo -eq 'PHP' -and $_.Argumentos -is [scriptblock] -and $_.Num -notin @(80, 95) })
-        $preguntan.Count | Should Be 12
+        $preguntan.Count | Should Be 13
         foreach ($o in $preguntan) {
             $b = "$($o.Argumentos)"
             "$($o.Num)=$($b -match 'Read-CarpetaPhp')|$($b -match 'Read-(Texto|Ruta) -Prompt [''\x22]Carpeta del proyecto')" | Should Be "$($o.Num)=True|False"

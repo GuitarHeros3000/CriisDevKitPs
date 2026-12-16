@@ -25,7 +25,7 @@ lo encontraba nadie -y se desfasaba sin que se notara.
 
 ## Por donde entrar: `Menu.bat`
 
-El kit tiene 67 comandos y nadie se los sabe de memoria. `Menu.bat` los reune por
+El kit tiene 68 comandos y nadie se los sabe de memoria. `Menu.bat` los reune por
 grupos, en una pantalla que ademas responde la pregunta con la que uno llega: **que hay
 instalado** (los runtimes, y tambien PHP, Android y MariaDB, con un "en marcha" si
 MariaDB lo esta: sigue aunque cierres la consola). Si no cabe en una linea, sigue en las
@@ -47,7 +47,7 @@ lo que propondra Intro en sus opciones, para no compilar el que no era.
      e  Entorno   devenv.json, llevarlo a otra maquina    40-45
      o  Otros     software sin admin, Visual C++...       50-54
      a  Android   la app, el telefono, firmar una APK     60-77
-     p  PHP       el proyecto, pruebas, estilo, MariaDB   80-95
+     p  PHP       el proyecto, pruebas, estilo, MariaDB   80-96
 
      t  Todas las opciones     ?  Ayuda     q  Salir
 ```
@@ -168,6 +168,7 @@ La `t` las ensena todas:
     93  Instalar MariaDB (sin admin)
     94  MariaDB: arrancar, parar, crear una base
     95  Extensiones (Phalcon, pdo_pgsql...)
+    96  Version de PHP de un proyecto (fijarla)
 
      Intro  volver          q  salir
 ```
@@ -199,7 +200,7 @@ del trabajo, no la ventana**.
 CriisDevKitPs/
 ├── Empezar.bat               Empieza por aqui en un equipo nuevo
 ├── Menu.bat                  Todo lo que sabe hacer el kit
-├── bin/                      Los 67 comandos, agrupados igual que scripts/
+├── bin/                      Los 68 comandos, agrupados igual que scripts/
 │   ├── setup/                Setup-*.bat   instalar un runtime (y el SDK de Android)
 │   ├── start/                Start-*.bat   abrir su shell (y el emulador, y una app de Android)
 │   ├── env/                  Export, Import, Restore, Setup-Project, Uninstall,

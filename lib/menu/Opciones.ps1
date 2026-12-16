@@ -349,6 +349,18 @@ function Get-Opciones {
         }
         $a + @(Read-LineaPhpInstalada)
     }
+    # Un proyecto que no dice su version de PHP (o la dice mal) iba siempre con la
+    # mas reciente: aqui se fija la suya, sin tocar su composer.json.
+    $ops += Nueva 96 'PHP' 'El proyecto'      'Version de PHP de un proyecto (fijarla)'      'Use-PhpVersion.bat'   'version linea fijar php-version composer' {
+        Read-CarpetaPhp
+        $lineas = @(Get-InstalledPhp | ForEach-Object { $_.Name -replace '^php-', '' } | Sort-Object { [version]$_ } -Descending)
+        Write-Ayuda "Intro = ver con cual trabaja y por que. Una linea instalada ($(if ($lineas.Count) { $lineas -join ', ' } else { 'ninguna todavia' })) = fijarla para este proyecto; 'q' = quitar la fijada."
+        $r = Read-Texto -Prompt 'Version'
+        if (-not $r) { return }
+        if ($r -in @('q', 'quitar')) { '-Quitar'; return }
+        if ($r -notmatch '^\d+\.\d+$') { Stop-Pregunta "'$r' no es una linea de PHP (como 8.3)." }
+        '-Version', $r
+    }
 
     return $ops
 }
