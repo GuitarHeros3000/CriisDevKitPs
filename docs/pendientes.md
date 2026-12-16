@@ -544,7 +544,8 @@ el equipo del trabajo, con un proyecto de verdad y sus dependencias instaladas:
 
 - Que la app arranca con la 84 y responde en sus rutas: con la variable de su
   configuracion (la que lee su framework con `getenv()`; su nombre y su formato estan en
-  el codigo del framework, dentro de `vendor`) guardada con la 97.
+  el codigo del framework, dentro de `vendor`) guardada con la 97. Si es la ruta del
+  archivo, `-Valor`; si es el JSON entero, `-DesdeArchivo` (va cifrado si lleva claves).
 - Que una variable cifrada (DPAPI) se descifra alli: misma cuenta de Windows, mismo equipo.
 - Lo que diga el arranque en "no se imita" con su `.htaccess` real.
 

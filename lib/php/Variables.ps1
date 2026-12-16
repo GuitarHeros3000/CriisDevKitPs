@@ -32,12 +32,67 @@ function Test-PhpVariableNombre {
 function Test-PhpVariableSecreta {
     <#
         Si una variable es una clave: por su nombre (algun trozo de
-        $PhpVariablesSecretas) o por su valor, si es una URL con usuario y
-        clave (pgsql://usuario:clave@servidor/base).
+        $PhpVariablesSecretas), o por su valor: una URL con usuario y clave
+        (pgsql://usuario:clave@servidor/base), o algo que LLEVA una clave
+        dentro: el JSON de la configuracion de una app ("password": "...", que
+        es lo que puede ser una PHP_APP_CONFIG) o una cadena de conexion
+        (Server=x;Password=y).
     #>
     param([Parameter(Mandatory=$true)][string]$Nombre, [AllowEmptyString()][string]$Valor)
     foreach ($t in ($Nombre.ToUpperInvariant() -split '_')) { if ($PhpVariablesSecretas -contains $t) { return $true } }
-    return ("$Valor" -match '^[A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@')
+    $v = "$Valor"
+    if ($v -match '^[A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@') { return $true }
+    # Una clave dentro: "password": (tambien "dbPassword":), Password=, "pass":...
+    # "pass" y "pwd", como palabra suelta: "bypass=" no lo es.
+    return ($v -match '(?i)(password|passwd|secret|token|apikey|api_key|clave|contrasena)["'']?\s*[=:]|\b(pass|pwd)["'']?\s*[=:]')
+}
+
+function ConvertTo-PhpJsonEnUnaLinea {
+    <#
+        Un JSON (-Texto, un objeto o una lista) en una linea, sin cambiarle nada
+        mas: fuera de las cadenas se quitan los espacios y los saltos; dentro, no
+        se toca nada. $null si no es JSON. (ConvertTo-Json de PowerShell 5.1
+        cambiaba cosas: <, > y ' salian como <, >, '.)
+    #>
+    param([AllowEmptyString()][string]$Texto)
+    $t = "$Texto".Trim()
+    if ($t -notmatch '^[\[{]') { return $null }
+    try { [void]($t | ConvertFrom-Json) } catch { return $null }
+    $sb = New-Object System.Text.StringBuilder
+    $enCadena = $false; $escapado = $false
+    foreach ($c in $t.ToCharArray()) {
+        if ($enCadena) {
+            [void]$sb.Append($c)
+            if ($escapado) { $escapado = $false }
+            elseif ($c -eq [char]'\') { $escapado = $true }
+            elseif ($c -eq [char]'"') { $enCadena = $false }
+        }
+        elseif ($c -eq [char]'"') { $enCadena = $true; [void]$sb.Append($c) }
+        elseif (-not [char]::IsWhiteSpace($c)) { [void]$sb.Append($c) }
+    }
+    return $sb.ToString()
+}
+
+function Get-PhpVariableDeArchivo {
+    <#
+        El valor de una variable leido de -Ruta. Un JSON (la configuracion de una
+        app: un config.json en varias lineas) se deja en una
+        (ConvertTo-PhpJsonEnUnaLinea); otra cosa tiene que ser ya una sola
+        linea. Asi se da una PHP_APP_CONFIG que sea el JSON entero: pegado en la
+        pregunta, la consola solo leia su primera linea.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Ruta)
+    $r = $Ruta.Trim().Trim('"')
+    if (-not (Test-Path -LiteralPath $r -PathType Leaf)) { throw "No existe el archivo: $r" }
+    # ReadAllText ya quita el BOM de un UTF-8 con BOM (el Bloc de notas los guarda asi).
+    $t = [IO.File]::ReadAllText($r).Trim()
+    if (-not $t) { throw "El archivo esta vacio: $r" }
+    $json = ConvertTo-PhpJsonEnUnaLinea -Texto $t
+    if ($json) { $t = $json }
+    elseif ($t -match "[`r`n]") { throw "$r no es JSON y tiene varias lineas: una variable de entorno va en una." }
+    # Windows no deja una variable de entorno mas larga.
+    if ($t.Length -gt 32000) { throw "$r es demasiado largo para una variable de entorno ($($t.Length) caracteres; el maximo ronda 32000)." }
+    return $t
 }
 
 function Get-PhpVariablesGuardadas {

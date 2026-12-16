@@ -872,6 +872,7 @@ las pruebas (88), solo a ellos: el entorno de tu usuario no cambia.
 
 ```powershell
 .\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api -Nombre APP_CONFIG -Valor C:\config\mi-api.json
+.\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api -Nombre APP_CONFIG -DesdeArchivo C:\config\mi-api.json
 .\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api -Nombre DB_PASSWORD     la pregunta, sin que se vea
 .\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api                         las suyas
 .\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api -Nombre APP_CONFIG -Quitar
@@ -885,6 +886,14 @@ las pruebas (88), solo a ellos: el entorno de tu usuario no cambia.
   con tu cuenta de Windows** (DPAPI: solo tu usuario, en este equipo, las descifra) y
   nunca se ensenan; sin `-Valor`, se preguntan sin que se vea lo que escribes. `-Secreta`
   (en el menu, `c NOMBRE`) cifra cualquier otra.
+- **Desde un archivo** (`-DesdeArchivo`, o `@ruta` cuando la pregunta): para una variable
+  que es **la configuracion entera en JSON** (hay frameworks que la leen asi de una
+  variable). Un `config.json` va en varias lineas y una variable de entorno en una: pegado
+  en la pregunta, la consola solo leia la primera. El kit lo deja en una linea **sin
+  cambiar nada** de dentro de sus cadenas, y si lleva claves dentro (`"password":`,
+  `Password=` de una cadena de conexion) lo guarda **cifrado**, aunque el nombre de la
+  variable no lo parezca. Al ensenar las guardadas, un valor largo sale recortado.
+  Comprobado con PHP 8.3: la app lo lee entero con `getenv()` y `json_decode`.
 - Al arrancar, cada comando dice **cuales** pone (`Variables del proyecto (97):
   APP_CONFIG, DB_PASSWORD`), nunca sus valores.
 - En el servidor, las guardadas mandan sobre las `SetEnv` del `.htaccess` (que son las de
