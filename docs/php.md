@@ -111,8 +111,13 @@ Una extension se compila para **una linea de PHP y un compilador** concretos: la
 8.3 no carga en PHP 8.4. El equipo de PHP las compila para Windows y las sirve en
 `downloads.php.net`, y el kit busca la que encaja con **tu** PHP (su linea, su
 compilador, NTS y 64 bits): por defecto, la version estable mas nueva que la tenga (la
-lista de versiones sale de PECL). Si para tu linea no hay ninguna, dice para cuales si
-(p. ej. Phalcon 4 solo existe para PHP 7.3 y 7.4), y esa linea se instala con la 80.
+lista de versiones sale de PECL). Una linea de PHP vieja solo la tienen versiones viejas:
+en **PHP 7.4, la mas nueva de Phalcon es la 4.1.2** (las 5.x empiezan en PHP 8.0). El kit
+mira una a una las 15 mas nuevas y, si tu linea es mas vieja que todas ellas, sigue hacia
+atras **partiendo en dos** (Phalcon tiene 57 versiones y cada una es una consulta de casi
+un segundo: una a una era casi un minuto; asi son unos segundos), y lo dice: "La mas nueva
+de phalcon para PHP 7.4 es la 4.1.2". Si para tu linea no hay ninguna, dice para cuales si,
+y esa linea se instala con la 80.
 
 | | De donde | Como se comprueba |
 |---|---|---|

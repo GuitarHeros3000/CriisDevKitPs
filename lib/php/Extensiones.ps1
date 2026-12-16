@@ -103,8 +103,14 @@ function Find-PeclBuild {
         La build de -Paquete que encaja con un PHP: su -Linea y su -Compilador
         (los del marcador de origen, Get-PhpBuildTokens), NTS y de 64 bits. Con
         -Version, esa; si no, la estable mas nueva que tenga build para esa
-        linea, mirando como mucho -Max versiones: una linea de PHP vieja solo la
-        tienen versiones viejas (PHP 8.0, hasta Phalcon 5.9).
+        linea: una linea de PHP vieja solo la tienen versiones viejas (PHP 8.0,
+        hasta Phalcon 5.9; PHP 7.4, hasta Phalcon 4.1.2).
+
+        Mira una a una las -Max mas nuevas. Si ninguna es para esa linea y la
+        mas vieja de ellas ya era solo para lineas mas nuevas, sigue hacia atras
+        partiendo en dos (las versiones mas viejas son para lineas mas viejas):
+        Phalcon tiene 57 y cada carpeta tarda casi un segundo, y una a una se iba
+        a casi un minuto. Entonces devuelve tambien Vieja.
 
         Devuelve Version, Archivo y Url; o Error ('sin-indice' | 'sin-versiones'
         | 'sin-windows' | 'sin-build') y, de la version mas nueva con builds,
@@ -121,27 +127,58 @@ function Find-PeclBuild {
         [version]$Maxima,
         [int]$Max = 15
     )
-    $r = [ordered]@{ Version = $null; Archivo = $null; Url = $null; Error = $null; VersionMasNueva = $null; Lineas = @() }
+    $r = [ordered]@{ Version = $null; Archivo = $null; Url = $null; Error = $null; VersionMasNueva = $null; Lineas = @(); Vieja = $false }
+    $todas = @()
     if ($Version) { $versiones = @($Version.Trim()) }
     else {
         $xml = Get-WebText -Uri "$PeclRestBase$Paquete/allreleases.xml" -Quiet
         if (-not $xml) { $r.Error = 'sin-indice'; return [PSCustomObject]$r }
-        $versiones = @(Get-PeclVersionesEstables -Xml $xml | Where-Object { -not $Maxima -or [version]$_ -le $Maxima } | Select-Object -First $Max)
+        $todas = @(Get-PeclVersionesEstables -Xml $xml | Where-Object { -not $Maxima -or [version]$_ -le $Maxima })
+        $versiones = @($todas | Select-Object -First $Max)
         if (-not $versiones.Count) { $r.Error = 'sin-versiones'; return [PSCustomObject]$r }
     }
+    # Las builds de cada version, una vez (cada carpeta es una peticion).
+    $vistas = @{}
+    $buildsDe = { param($v) if (-not $vistas.ContainsKey($v)) { $vistas[$v] = @(Get-PeclBuildsWindows -Html (Get-WebText -Uri "$PeclWindowsBase$Paquete/$v/" -Quiet) -Paquete $Paquete -Version $v) }; $vistas[$v] }
+    $minimaDeLaUltima = $null
     foreach ($v in $versiones) {
-        $html = Get-WebText -Uri "$PeclWindowsBase$Paquete/$v/" -Quiet
-        $builds = @(Get-PeclBuildsWindows -Html $html -Paquete $Paquete -Version $v)
+        $builds = @(& $buildsDe $v)
         # Una version sin builds para Windows (PECL las dejo de hacer un tiempo): la de antes.
         if (-not $builds.Count) { continue }
         if (-not $r.VersionMasNueva) {
             $r.VersionMasNueva = $v
             $r.Lineas = @($builds | ForEach-Object { $_.Linea } | Select-Object -Unique | Sort-Object { [version]$_ })
         }
+        $minimaDeLaUltima = ($builds | ForEach-Object { [version]$_.Linea } | Measure-Object -Minimum).Minimum
         $b = @($builds | Where-Object { $_.Linea -eq $Linea -and $_.Compilador -eq $Compilador })[0]
         if ($b) {
             $r.Version = $v; $r.Archivo = $b.Archivo; $r.Url = "$PeclWindowsBase$Paquete/$v/$($b.Archivo)"
             return [PSCustomObject]$r
+        }
+    }
+
+    # Hacia atras, partiendo en dos: la mas nueva de las que quedan cuya linea
+    # mas vieja ya llega a la pedida. Las que no tienen builds se saltan hacia
+    # la siguiente mas vieja.
+    if ($todas.Count -gt $versiones.Count -and $minimaDeLaUltima -and [version]$Linea -lt $minimaDeLaUltima) {
+        $resto = @($todas | Select-Object -Skip $versiones.Count)
+        $lo = 0; $hi = $resto.Count - 1; $frontera = -1
+        while ($lo -le $hi) {
+            $j = [int][math]::Floor(($lo + $hi) / 2)
+            $medio = $j
+            while ($j -le $hi -and -not @(& $buildsDe $resto[$j]).Count) { $j++ }
+            if ($j -gt $hi) { $hi = $medio - 1; continue }
+            $minima = (@(& $buildsDe $resto[$j]) | ForEach-Object { [version]$_.Linea } | Measure-Object -Minimum).Minimum
+            if ($minima -le [version]$Linea) { $frontera = $j; $hi = $medio - 1 }
+            else { $lo = $j + 1 }
+        }
+        if ($frontera -ge 0) {
+            $v = $resto[$frontera]
+            $b = @(& $buildsDe $v | Where-Object { $_.Linea -eq $Linea -and $_.Compilador -eq $Compilador })[0]
+            if ($b) {
+                $r.Version = $v; $r.Archivo = $b.Archivo; $r.Url = "$PeclWindowsBase$Paquete/$v/$($b.Archivo)"; $r.Vieja = $true
+                return [PSCustomObject]$r
+            }
         }
     }
     $r.Error = if ($r.VersionMasNueva) { 'sin-build' } else { 'sin-windows' }
@@ -359,6 +396,11 @@ function Install-PhpExtension {
                 default         { "No hay $Nombre$(if ($Version) { " $Version" }) para PHP $($build.PhpLine) ($($build.Compiler), NTS x64). La $($b.VersionMasNueva) la hay para PHP $($b.Lineas -join ', '): instala una de esas con  .\bin\setup\Setup-PhpEnv.bat -PhpVersion <x.y>" }
             }
             return [PSCustomObject]$res
+        }
+        # Una vieja (Phalcon 4.1.2 en PHP 7.4): que no sorprenda.
+        if ($b.Vieja) {
+            $vieja = "La mas nueva de $Nombre para PHP $($build.PhpLine) es la $($b.Version): las de despues ya no son para esa linea (la $($b.VersionMasNueva) es para PHP $($b.Lineas -join ', '))."
+            $res.Aviso = (@($res.Aviso, $vieja) | Where-Object { $_ }) -join ' '
         }
 
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ('criisdevkit-ext-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))

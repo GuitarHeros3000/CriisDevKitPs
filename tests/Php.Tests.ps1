@@ -3509,6 +3509,48 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
             (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Maxima ([version]'5.20')).Version | Should Be '5.9.3'
             (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16' -Maxima ([version]'5.20') -Version '5.24.1').Version | Should Be '5.24.1'
         }
+        # Como Phalcon de verdad: muchas 5.x (desde PHP 8.0), y PHP 7.4 solo en la 4.x.
+        # Una a una eran 57 carpetas a casi un segundo cada una.
+        It "una linea mas vieja que las de las mas nuevas (7.4): hacia atras partiendo en dos, sin mirarlas todas" {
+            $antesXml = $script:Xml; $antesListados = $script:Listados
+            try {
+                $cinco = @(for ($i = 19; $i -ge 0; $i--) { "5.$i.0" })
+                $viejas = @('4.1.2', '4.1.0', '4.0.6', '3.4.5')
+                $script:Xml = '<a>' + (($cinco + $viejas | ForEach-Object { "<r><v>$_</v><s>stable</s></r>" }) -join '') + '</a>'
+                $script:Listados = @{}
+                foreach ($v in $cinco) { $script:Listados[$v] = "php_phalcon-$v-8.0-nts-vs16-x64.zip php_phalcon-$v-8.3-nts-vs16-x64.zip" }
+                $script:Listados['5.3.0'] = ''   # sin builds para Windows: se salta
+                $script:Listados['4.1.2'] = 'php_phalcon-4.1.2-7.3-nts-vc15-x64.zip php_phalcon-4.1.2-7.4-nts-vc15-x64.zip'
+                $script:Listados['4.1.0'] = 'php_phalcon-4.1.0-7.3-nts-vc15-x64.zip php_phalcon-4.1.0-7.4-nts-vc15-x64.zip'
+                $script:Listados['4.0.6'] = 'php_phalcon-4.0.6-7.2-nts-vc15-x64.zip php_phalcon-4.0.6-7.4-nts-vc15-x64.zip'
+                $script:Listados['3.4.5'] = 'php_phalcon-3.4.5-7.0-nts-vc14-x64.zip'
+                $script:Pedidas = @()
+                $b = Find-PeclBuild -Paquete 'phalcon' -Linea '7.4' -Compilador 'vc15'
+                "$($b.Version)|$($b.Vieja)|$($b.Error)|$($b.Archivo)" | Should Be '4.1.2|True||php_phalcon-4.1.2-7.4-nts-vc15-x64.zip'
+                $carpetas = @($script:Pedidas | Where-Object { $_ -notlike '*allreleases.xml' })
+                # Las 15 de siempre y unas pocas mas: no las 24.
+                $carpetas.Count | Should BeLessThan 21
+                # Una que esta en las 15 de siempre no es "vieja".
+                (Find-PeclBuild -Paquete 'phalcon' -Linea '8.3' -Compilador 'vs16').Vieja | Should Be $false
+                # Mas nueva que todas (8.7), o mas vieja que todas (5.6): no hay, y para la mas
+                # nueva no se va hacia atras.
+                $script:Pedidas = @()
+                (Find-PeclBuild -Paquete 'phalcon' -Linea '8.7' -Compilador 'vs17').Error | Should Be 'sin-build'
+                @($script:Pedidas | Where-Object { $_ -notlike '*allreleases.xml' }).Count | Should Be 15
+                (Find-PeclBuild -Paquete 'phalcon' -Linea '5.6' -Compilador 'vc11').Error | Should Be 'sin-build'
+                # Con -Maxima, la busqueda hacia atras tambien la respeta.
+                (Find-PeclBuild -Paquete 'phalcon' -Linea '7.4' -Compilador 'vc15' -Maxima ([version]'4.0.9999')).Version | Should Be '4.0.6'
+                # Muchas seguidas sin builds para Windows (PECL dejo de hacerlas un tiempo):
+                # se saltan hasta la siguiente con builds, sin tomarlas por buenas.
+                foreach ($v in '5.4.0', '5.3.0', '5.2.0', '5.1.0', '5.0.0') { $script:Listados[$v] = '' }
+                (Find-PeclBuild -Paquete 'phalcon' -Linea '7.4' -Compilador 'vc15').Version | Should Be '4.1.2'
+                # Y la frontera es la buena: la de su linea con otro compilador, no vale.
+                $script:Listados['4.1.2'] = 'php_phalcon-4.1.2-7.4-nts-vs16-x64.zip'
+                (Find-PeclBuild -Paquete 'phalcon' -Linea '7.4' -Compilador 'vc15').Error | Should Be 'sin-build'
+            }
+            finally { $script:Xml = $antesXml; $script:Listados = $antesListados }
+        }
+
         It "sin indice (no existe el paquete, o la red), o sin ninguna estable" {
             $script:Xml = $null
             (Find-PeclBuild -Paquete 'nada' -Linea '8.3' -Compilador 'vs16').Error | Should Be 'sin-indice'
@@ -3661,6 +3703,18 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
                 (Install-PhpExtension -PhpPath $p -Nombre 'phalcon').Error | Should Be 'No hay phalcon para PHP 8.3 (vs16, NTS x64). La 5.24.1 la hay para PHP 8.1, 8.4: instala una de esas con  .\bin\setup\Setup-PhpEnv.bat -PhpVersion <x.y>'
             }
             finally { $script:Busqueda = [PSCustomObject]@{ Version = '5.24.1'; Archivo = 'php_phalcon-5.24.1-8.3-nts-vs16-x64.zip'; Url = 'https://downloads.php.net/x.zip'; Error = $null; VersionMasNueva = '5.24.1'; Lineas = @('8.1', '8.3') } }
+        }
+
+        It "una vieja (Phalcon 4.1.2 en PHP 7.4): lo dice, con para que lineas es la mas nueva" {
+            $p = PhpDeMentira 'vieja'
+            $antes = $script:Busqueda
+            $script:Busqueda = [PSCustomObject]@{ Version = '4.1.2'; Archivo = 'php_phalcon-4.1.2-8.3-nts-vs16-x64.zip'; Url = 'https://downloads.php.net/x.zip'; Error = $null; VersionMasNueva = '5.24.1'; Lineas = @('8.1', '8.6'); Vieja = $true }
+            try {
+                (Install-PhpExtension -PhpPath $p -Nombre 'phalcon').Aviso | Should Be 'La mas nueva de phalcon para PHP 8.3 es la 4.1.2: las de despues ya no son para esa linea (la 5.24.1 es para PHP 8.1, 8.6).'
+                $script:Busqueda = $antes
+                (Install-PhpExtension -PhpPath (PhpDeMentira 'nueva') -Nombre 'phalcon').Aviso | Should BeNullOrEmpty
+            }
+            finally { $script:Busqueda = $antes }
         }
 
         It "lo que no se pone por aqui: Xdebug (85), opcache, un nombre que no vale y un PHP con hilos (TS)" {
