@@ -146,7 +146,7 @@ Describe "Menu: las pantallas" {
         $t | Should Match 'Instalado: python 3\.12'
         $t | Should Match '(?m)^     0  Empezar en un equipo nuevo$'
         $t | Should Match '(?m)^     a  Android +la app.* 60-77$'
-        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-95$'
+        $t | Should Match '(?m)^     p  PHP +el proyecto.* 80-96$'
         $t | Should Match '(?m)^     i  Instalar +Python, Java, Node y 6 mas +1-9$'
         $t | Should Not Match 'Compilar y probar una app'
         # Cabe en una consola: eran 80 lineas.
@@ -787,6 +787,12 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 95; R = @('phalcon', 'cinco'); Php = @('8.3');      E = 'CANCELA'; Aviso = "'cinco' no es una version" }
             @{ N = 95; R = @('phalcon', '');    Php = @();             E = 'CANCELA'; Aviso = 'No hay PHP instalado' }
             @{ N = 95; R = @('phalcon', '', '7.4'); Php = @('8.3', '8.4'); E = 'CANCELA'; Aviso = 'No hay PHP 7.4 instalado' }
+            # Intro = ver con cual trabaja; una linea = fijarla; q = quitarla.
+            @{ N = 96; R = @('');               Php = @('8.3', '8.4'); E = 'CANCELA' }
+            @{ N = 96; R = @('C:\p', '');       Php = @('8.3', '8.4'); E = '-Path|C:\p' }
+            @{ N = 96; R = @('C:\p', '8.3');    Php = @('8.3', '8.4'); E = '-Path|C:\p|-Version|8.3' }
+            @{ N = 96; R = @('C:\p', 'Q');      Php = @('8.3');        E = '-Path|C:\p|-Quitar' }
+            @{ N = 96; R = @('C:\p', 'ocho');   Php = @('8.3');        E = 'CANCELA'; Aviso = "'ocho' no es una linea de PHP" }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })

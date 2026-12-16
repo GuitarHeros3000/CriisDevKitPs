@@ -2,7 +2,7 @@
 .SYNOPSIS
     Menu.ps1 - Menu de consola del kit.
 .DESCRIPTION
-    El kit tiene 67 comandos y nadie se los sabe de memoria. Esto los reune por
+    El kit tiene 68 comandos y nadie se los sabe de memoria. Esto los reune por
     grupos, en una pantalla que ademas dice QUE HAY INSTALADO, que es la
     pregunta con la que uno llega. Una letra abre su grupo; un numero va directo
     a su opcion desde cualquier pantalla; la t las ensena todas.

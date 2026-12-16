@@ -78,11 +78,59 @@ function Set-PhpLastProject {
     [IO.File]::WriteAllText($Archivo, (Resolve-Path -LiteralPath $c).ProviderPath)
 }
 
+function Get-PhpLineasFijadas {
+    <#
+        Las lineas de PHP fijadas por proyecto (Use-PhpVersion): Proyecto (su
+        carpeta) y Linea, de -Archivo. Lo que no tenga esa forma se ignora.
+    #>
+    param([string]$Archivo = $PhpLineasProyectos)
+    if (-not (Test-Path -LiteralPath $Archivo -PathType Leaf)) { return @() }
+    return @([IO.File]::ReadAllLines($Archivo) | ForEach-Object {
+        $c = @($_ -split "`t")
+        if ($c.Count -eq 2 -and $c[0].Trim() -and $c[1].Trim() -match '^\d+\.\d+$') {
+            [PSCustomObject]@{ Proyecto = $c[0].Trim(); Linea = $c[1].Trim() }
+        }
+    })
+}
+
+function Get-PhpLineaFijada {
+    <#
+        La linea de PHP fijada para la carpeta -Proyecto, o $null. La carpeta se
+        compara sin la barra del final y sin distinguir mayusculas, como Windows.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Archivo = $PhpLineasProyectos)
+    $k = $Proyecto.Trim().Trim('"').TrimEnd('\')
+    return (@(Get-PhpLineasFijadas -Archivo $Archivo | Where-Object { $_.Proyecto.TrimEnd('\') -eq $k })[0]).Linea
+}
+
+function Set-PhpLineaFijada {
+    <#
+        Fija -Linea para la carpeta -Proyecto (la de antes, si la habia, se
+        sustituye), o la quita con -Quitar. Sin ninguna fijada, el archivo se
+        borra. En UTF-8: una carpeta puede llevar tildes.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [string]$Linea,
+        [switch]$Quitar,
+        [string]$Archivo = $PhpLineasProyectos
+    )
+    $k = $Proyecto.Trim().Trim('"').TrimEnd('\')
+    $lineas = @(Get-PhpLineasFijadas -Archivo $Archivo | Where-Object { $_.Proyecto.TrimEnd('\') -ne $k } | ForEach-Object { "$($_.Proyecto)`t$($_.Linea)" })
+    if (-not $Quitar) { $lineas += "$k`t$($Linea.Trim())" }
+    if (-not $lineas.Count) { Remove-Item -LiteralPath $Archivo -Force -ErrorAction SilentlyContinue; return }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::WriteAllText($Archivo, (($lineas -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+}
+
 function Select-KitPhp {
     <#
         El PHP del kit que usa cada comando de PHP, en UN sitio (antes cada uno
         llevaba su copia):
           - con -Version, esa linea (si no esta: Error 'no-instalada');
+          - si no, la fijada para -Proyecto (Use-PhpVersion, Motivo 'fijada'),
+            aunque su composer.json pida otra (FijadaNoEncaja, para avisar); si
+            no esta instalada, Error 'fijada-no-instalada' (Fijada dice cual);
           - si no, y el composer.json de -Proyecto pide una version de PHP, la MAS
             ALTA instalada que la cumple (Motivo 'proyecto'): con 8.4 y 8.2 y un
             proyecto que pide "^8.1 <8.4", la 8.2, en vez de una con la que
@@ -92,14 +140,15 @@ function Select-KitPhp {
           - sin proyecto o sin restriccion, la mas reciente ('mas-reciente'), como
             siempre.
         Devuelve Php (la carpeta), Version (la completa), Motivo, Restriccion,
-        MasReciente, Todos (de la mas nueva a la mas vieja), Pedida y Error
-        ('sin-php' | 'no-instalada' | $null). No escribe nada: eso lo hace
+        MasReciente, Todos (de la mas nueva a la mas vieja), Pedida, Fijada,
+        FijadaNoEncaja y Error ('sin-php' | 'no-instalada' |
+        'fijada-no-instalada' | $null). No escribe nada: eso lo hace
         Write-KitPhpSeleccion. -Instalados es para las pruebas.
     #>
     param([string]$Version, [string]$Proyecto, [object[]]$Instalados)
     $lista = if ($PSBoundParameters.ContainsKey('Instalados')) { @($Instalados) } else { @(Get-InstalledPhp) }
     $todos = @($lista | Sort-Object { try { [version]($_.Name -replace 'php-', '') } catch { [version]'0.0' } } -Descending)
-    $res = [ordered]@{ Php = $null; Version = $null; Motivo = $null; Restriccion = $null; MasReciente = $null; Todos = $todos; Pedida = $Version; Error = $null }
+    $res = [ordered]@{ Php = $null; Version = $null; Motivo = $null; Restriccion = $null; MasReciente = $null; Todos = $todos; Pedida = $Version; Fijada = $null; FijadaNoEncaja = $false; Error = $null }
     if (-not $todos.Count) { $res.Error = 'sin-php'; return [PSCustomObject]$res }
     $res.MasReciente = $todos[0]
 
@@ -114,6 +163,15 @@ function Select-KitPhp {
         $cj = Join-Path $Proyecto 'composer.json'
         if (Test-Path -LiteralPath $cj -PathType Leaf) {
             try { $res.Restriccion = Get-ComposerPhpConstraint -Json ([IO.File]::ReadAllText($cj)) } catch { }
+        }
+        # La fijada manda: se eligio a mano para este proyecto.
+        $res.Fijada = Get-PhpLineaFijada -Proyecto $Proyecto
+        if ($res.Fijada) {
+            $m = @($todos | Where-Object { ($_.Name -replace 'php-', '') -eq $res.Fijada })
+            if (-not $m.Count) { $res.Error = 'fijada-no-instalada'; return [PSCustomObject]$res }
+            $res.Php = $m[0]; $res.Motivo = 'fijada'; $res.Version = Get-PhpFullVersion -Php $m[0]
+            $res.FijadaNoEncaja = [bool]($res.Restriccion -and -not (Test-PhpVersionSatisface -Version $res.Version -Restriccion $res.Restriccion))
+            return [PSCustomObject]$res
         }
     }
     if ($res.Restriccion) {
@@ -152,8 +210,20 @@ function Write-KitPhpSeleccion {
         Write-Host ""
         return $false
     }
+    if ($s.Error -eq 'fijada-no-instalada') {
+        Write-Host "Este proyecto tiene fijado PHP $($s.Fijada), y no esta instalado." -ForegroundColor Red
+        Write-Host "  Instalalo:  .\bin\setup\Setup-PhpEnv.bat -PhpVersion $($s.Fijada)" -ForegroundColor White
+        Write-Host "  O quitale la fijada:  .\bin\env\Use-PhpVersion.bat -Path <carpeta> -Quitar" -ForegroundColor White
+        Write-Host ""
+        return $false
+    }
     $reciente = $s.MasReciente.Name -replace '^php-', ''
-    if ($s.Motivo -eq 'proyecto' -and $s.Php.Name -ne $s.MasReciente.Name) {
+    if ($s.Motivo -eq 'fijada') {
+        # Siempre: es una decision guardada, y conviene verla cada vez.
+        Write-Host ("PHP {0}: el fijado para este proyecto (Use-PhpVersion)." -f $s.Version) -ForegroundColor Cyan
+        if ($s.FijadaNoEncaja) { Write-Host ("  Ojo: su composer.json pide '{0}', y el {1} no encaja: Composer se quejara." -f $s.Restriccion, $s.Fijada) -ForegroundColor Yellow }
+    }
+    elseif ($s.Motivo -eq 'proyecto' -and $s.Php.Name -ne $s.MasReciente.Name) {
         Write-Host ("PHP {0}: el que pide el composer.json ('{1}'); el {2} no encaja." -f $s.Version, $s.Restriccion, $reciente) -ForegroundColor Cyan
         Write-Host "  Para usar otro:  -Version <x.y>" -ForegroundColor DarkGray
     }

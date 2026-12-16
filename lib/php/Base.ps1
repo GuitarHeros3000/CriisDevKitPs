@@ -46,6 +46,12 @@ $CacertCacheMaxDias = 7
 # la carpeta del kit, que nunca es la del proyecto.
 $PhpUltimoProyecto  = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-proyecto.txt'
 
+# La linea de PHP fijada para cada proyecto (Use-PhpVersion, opcion 96): una por
+# linea, carpeta<TAB>linea. Aqui y no en el proyecto: no se escribe nada en su
+# repositorio, que puede ser de otros, y su composer.json no se toca. Manda sobre
+# lo que pida el composer.json y sobre "la mas reciente" (Select-KitPhp).
+$PhpLineasProyectos = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-lineas.txt'
+
 # Xdebug (depurar paso a paso en VS Code): la DLL se baja de xdebug.org, que sirve
 # el .dll directo y publica su SHA-256 en el title de cada enlace de la pagina de
 # descargas. El nombre depende de la build de PHP (linea, compilador vs16/vs17,
