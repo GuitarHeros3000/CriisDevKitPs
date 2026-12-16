@@ -3441,11 +3441,14 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
     }
     # Una DLL de 64 bits con el recurso de version de las de downloads.php.net
     # (producto PHP, la version de PHP para la que esta hecha).
+    # Se compila SIN cargarla: Add-Type la cargaba en este proceso y quedaba
+    # bloqueada hasta el final, asi que la temporal de las pruebas no se podia
+    # borrar (una carpeta en %TEMP% por ejecucion).
     function DllDePhp { param([string]$Ruta, [string]$ParaPhp)
-        $clase = 'ExtDePrueba' + [Guid]::NewGuid().ToString('N')
         $cp = New-Object System.CodeDom.Compiler.CompilerParameters
         $cp.OutputAssembly = $Ruta; $cp.GenerateExecutable = $false; $cp.GenerateInMemory = $false; $cp.CompilerOptions = '/platform:x64'
-        Add-Type -CompilerParameters $cp -TypeDefinition ("[assembly: System.Reflection.AssemblyProduct(`"PHP`")]`r`n[assembly: System.Reflection.AssemblyFileVersion(`"$ParaPhp.0`")]`r`npublic static class $clase { public static int Uno() { return 1; } }")
+        $r = (New-Object Microsoft.CSharp.CSharpCodeProvider).CompileAssemblyFromSource($cp, "[assembly: System.Reflection.AssemblyProduct(`"PHP`")]`r`n[assembly: System.Reflection.AssemblyFileVersion(`"$ParaPhp.0`")]`r`npublic static class ExtDePrueba { public static int Uno() { return 1; } }")
+        if ($r.Errors.HasErrors) { throw "No compila la DLL de prueba: $(@($r.Errors) -join '; ')" }
     }
 
     It "el nombre: minusculas, numeros y _ (lo que admiten PECL y el php.ini)" {
@@ -3689,6 +3692,13 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
             Assert-MockCalled Find-PeclBuild -Scope It -Times 1 -Exactly -ParameterFilter { $Paquete -eq 'phalcon' -and $null -eq $Maxima }
             (Install-PhpExtension -PhpPath $p -Nombre 'pdo_pgsql').Aviso | Should BeNullOrEmpty
         }
+    }
+
+    # La ultima: lo que deja se puede borrar. Con la DLL de prueba cargada en
+    # este proceso no se podia, y la temporal se quedaba en %TEMP%.
+    It "lo que deja se puede borrar: ninguna DLL de prueba queda cargada" {
+        Remove-Item -LiteralPath $w -Recurse -Force -ErrorAction SilentlyContinue
+        Test-Path -LiteralPath $w | Should Be $false
     }
 }
 Describe "PHP: las variables de entorno de un proyecto (97)" {
