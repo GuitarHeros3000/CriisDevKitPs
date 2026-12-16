@@ -566,6 +566,22 @@ equipo del trabajo, con un proyecto de verdad:
   dice) y que el clone pasa por el proxy.
 - La 83 con ese proyecto: que lista los dos servidores con "credenciales guardadas".
 
+### 32. Una copia de paquetes y los avisos de seguridad, en el equipo del trabajo (82)
+
+Probado en casa con Composer 2.11.4, PHP 8.4 y una copia real (la carpeta `vendor` de
+otro proyecto): de la copia sale solo el framework de la casa (Packagist dice 404), y
+forzado en el proyecto que pedia una version mas nueva; lo demas, de Packagist; el
+`composer.json` no cambia y el temporal se borra. Las versiones que piden esos
+proyectos tienen avisos de seguridad: Composer no las instala, y con "si" (o
+`-PermitirVulnerables`) si. Falta en el equipo del trabajo:
+
+- La 82 con `c` y la copia en cada proyecto que la use: que pregunta si usar la version
+  que no encaja, que instala, y que la proxima vez Intro ya usa la copia recordada.
+- Que Packagist responde desde la red del trabajo (si no, "Packagist no respondio" y
+  todo sale de la copia).
+- La pregunta de los avisos de seguridad con el Composer que tenga ese equipo, y que el
+  proyecto arranca despues con la 84.
+
 
 ## Decisiones tomadas
 

@@ -88,8 +88,10 @@ credenciales de proxy. Los zips con nombres que `Compress-Archive` no deja crear
 Las del router del servidor de PHP (`lib\php\servidor-router.php`, opcion 84) son PHP:
 solo se prueban arrancando un `php -S` de verdad y pidiendole cosas por un socket. Usan
 el `php.exe` de `CRIISDEVKIT_PRUEBAS_PHP` o, si no, el del PATH; sin ninguno, **se
-saltan**, no fallan. `Run-Tests` lo dice al final ("y 7 saltadas") y por archivo, para
-que no pasen por probadas. Para correrlas con un PHP del kit:
+saltan**, no fallan. `Run-Tests` lo dice al final ("y 8 saltadas") y por archivo, para
+que no pasen por probadas. La de instalar con una copia de paquetes (82, `-Copia`)
+necesita ademas el `composer.phar` junto a ese `php.exe`, como en los PHP del kit, y no
+usa la red. Para correrlas con un PHP del kit:
 
 ```powershell
 $env:CRIISDEVKIT_PRUEBAS_PHP = 'C:\...\Php\php-8.3\php.exe'

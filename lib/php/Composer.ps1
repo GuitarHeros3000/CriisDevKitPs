@@ -160,6 +160,54 @@ function Get-ComposerRequiredExtensions {
     return @($ext | Select-Object -Unique)
 }
 
+function ConvertFrom-ComposerBloqueados {
+    <#
+        Los paquetes que Composer (2.9 o mas) no quiso instalar porque las
+        versiones que pide el proyecto tienen avisos de seguridad, leidos de su
+        salida (-Salida, el texto de un install o un update que fallo): Paquete y
+        Versiones (las que dice, como las dice). Vacio si no fallo por eso.
+    #>
+    param([AllowEmptyString()][string]$Salida)
+    # $vistos, como toda tabla de PowerShell, no distingue mayusculas (como Composer los nombres).
+    $r = @(); $vistos = @{}
+    foreach ($m in [regex]::Matches("$Salida", 'found ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\[([^\]]*)\] but these were not loaded, because they are affected by security advisories')) {
+        if ($vistos.ContainsKey($m.Groups[1].Value)) { continue }
+        $vistos[$m.Groups[1].Value] = $true
+        $r += [PSCustomObject]@{ Paquete = $m.Groups[1].Value; Versiones = $m.Groups[2].Value }
+    }
+    return $r
+}
+
+function Get-ComposerBloqueados {
+    <#
+        Por que fallo un composer install en -Proyecto: lo repite de prueba
+        (--dry-run: ni instala ni pregunta) con la salida capturada y devuelve lo
+        que bloqueo por avisos de seguridad (ConvertFrom-ComposerBloqueados). El
+        install de verdad no se captura: su salida sale como siempre, y si
+        Composer pregunta algo (un usuario), se ve.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$PhpExe,
+        [Parameter(Mandatory=$true)][string]$Phar,
+        [Parameter(Mandatory=$true)][string]$Proyecto
+    )
+    $o = Invoke-NativeCommand -FilePath $PhpExe -Arguments @($Phar, 'install', '--dry-run', '--no-interaction', '--no-ansi', '--working-dir', $Proyecto) -Quiet
+    return @(ConvertFrom-ComposerBloqueados -Salida $o.Output)
+}
+
+function Use-ComposerSinBloqueo {
+    <#
+        Que el Composer que se lance desde este proceso instale aunque las
+        versiones tengan avisos de seguridad (o esten abandonadas, o recien
+        publicadas): COMPOSER_NO_BLOCKING, la de ahora, y
+        COMPOSER_NO_SECURITY_BLOCKING, la de 2.9, que las de despues aun leen. Un
+        Composer anterior a 2.9 no bloquea nada y no las mira. Solo cuando lo
+        decide quien instala (82: lo pregunta, o -PermitirVulnerables).
+    #>
+    $env:COMPOSER_NO_BLOCKING = '1'
+    $env:COMPOSER_NO_SECURITY_BLOCKING = '1'
+}
+
 function Get-ComposerLockRequisitos {
     <#
         Lo que piden las DEPENDENCIAS de un proyecto, leido de su composer.lock
