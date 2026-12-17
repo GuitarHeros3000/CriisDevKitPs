@@ -17,7 +17,10 @@ Sale con codigo 1 si falla alguna, asi que se puede encadenar.
 
 Con **`-Paralelo`** corre los archivos en varios procesos a la vez (hasta unos pocos),
 y ensena el resultado por archivo segun terminan: en un equipo con varios nucleos la
-suite baja a la mitad. En PROCESOS y no en hilos a proposito: varias pruebas tocan
+suite baja a la mitad. Arrancan primero los archivos mas grandes
+(`Get-PruebasEnOrden`): por orden alfabetico, uno largo que caia tarde en la cola
+arrancaba cuando los demas ya acababan, y la suite entera lo esperaba. En PROCESOS y
+no en hilos a proposito: varias pruebas tocan
 variables de entorno del proceso, y en el mismo proceso se pisarian; cada proceso tiene
 el suyo. Si un archivo no da un resultado valido en paralelo (un proceso que tropieza
 en un equipo saturado), se **reintenta en serie** antes de contarlo, y si un archivo
@@ -39,7 +42,10 @@ porque la sintaxis de asercion cambio (`Should Be` paso a `Should -Be`).
 
 | Archivo | Que prueba |
 |---|---|
-| `Android.Tests.ps1` | El SDK sin `sdkmanager` (el indice de Google, que instalar, el `package.xml`, la licencia), el telefono virtual y por USB, compilar (lo que pide cada AGP, `--offline`, la cache de compilacion, los errores de Gradle, limpiar su cache), el registro y el ultimo crash, depurar en VS Code, las opciones del telefono (enlace, ajustes, informe, traer un archivo, Wi-Fi, permisos, medir) y la seccion de Android de `Doctor` |
+| `Android.Tests.ps1` | El SDK sin `sdkmanager` (el indice de Google, que instalar, el `package.xml`, la licencia) y su cache, la consola de Android, la red de la empresa, la seccion de Android de `Doctor` y quitar lo que corre desde sus carpetas |
+| `AndroidApp.Tests.ps1` | La app: compilarla (lo que pide cada AGP, `--offline`, la cache de compilacion, el daemon, los errores de Gradle, limpiar su cache), arrancarla, depurarla en VS Code, su registro y su ultimo crash, abrir un enlace en ella (67) y medirla (77) |
+| `AndroidOpciones.Tests.ps1` | Las opciones del telefono que tocan la app, con un telefono de mentira: sus ajustes para probar (68), el informe para un ticket (64), traer un archivo (70) y sus permisos (76) |
+| `AndroidTelefono.Tests.ps1` | El telefono: el virtual (y que arranque rapido), por USB y por Wi-Fi (75), `adb`, y elegir sobre cual actuar |
 | `Arch.Tests.ps1` | x64 y arm64: como llama cada fuente a cada arquitectura, y que ningun patron se quede en x64 |
 | `Catalog.Tests.ps1` | El catalogo y las rutas que salen de el (la carpeta y el shell de cada runtime, `Get-KitCarpeta`), `devenv.json` y el lockfile, `VCRuntime\` y `Apps\` en el bundle, y que ningun comando se quede sin un runtime |
 | `CorpNet.Tests.ps1` | Lo que se escribe en la configuracion del usuario (el `settings.xml` de Maven, el `pip.ini`, el PEM de la CA, el proxy de Composer), encontrar la CA de la empresa en una cadena o un PEM, la cache de los certificados de cada JDK, y que se nieguen a actuar si falta `keytool` o `git.exe` |
@@ -53,7 +59,13 @@ porque la sintaxis de asercion cambio (`Should Be` paso a `Should -Be`).
 | `KitUpdate.Tests.ps1` | Poner una version nueva del kit sin tocar lo del usuario, dejar pendientes los `.bat` en marcha, volver atras, y que el zip que publica el CI sea el que busca `Update-Kit` y salga como borrador |
 | `Project.Tests.ps1` | Que pide un proyecto: la linea de Python de un `requires-python`, las dependencias de `pyproject.toml` (con corchetes dentro), el JDK de un `pom.xml`, un `.venv` roto, la Node del kit, y de una app de Android su AGP y sus sabores (product flavors) |
 | `PaqueteAndroid.Tests.ps1` | Que el zip de Android para repartir (`tools\Build-PaqueteAndroid.ps1`) se genere, arranque y lleve solo lo de Android: ni Doctor, ni Update-Kit, ni las demas librerias enteras, ni el menu del kit |
-| `Php.Tests.ps1` | Elegir la build de PHP y el Composer del indice, el `php.ini` (extensiones, la CA), actualizar sin perder lo tuyo, Xdebug, que PHP pide cada proyecto, el lint, las pruebas y su cobertura, el analisis y el estilo, la consola del framework y los scripts de Composer, el registro en vivo, MariaDB (instalarla, exportar e importar, el `.env`), llevar PHP y MariaDB a otra maquina, las variables de entorno de un proyecto y las credenciales de Composer (cifradas, y a Composer en memoria) y el servidor con el `.htaccess` (su router, con un `php -S` de verdad: ver *Pruebas que se saltan*) |
+| `Php.Tests.ps1` | Elegir la build de PHP y el Composer del indice, el `php.ini` (extensiones, la CA), actualizar sin perder lo tuyo, Xdebug, las extensiones que no vienen con PHP (95), el Doctor, que PHP pide cada proyecto, llevar PHP y MariaDB a otra maquina y lo que el menu recuerda |
+| `PhpComposer.Tests.ps1` | Composer: lo que pide un `composer.json` (con un solo lector de JSON), su proxy y su cache, `outdated` y `audit`, las credenciales de los repositorios privados (cifradas, y a Composer en memoria) y probarlos (98), e instalar con una copia de paquetes (82) |
+| `PhpConsola.Tests.ps1` | La consola del framework (86), los scripts de Composer (87), la Node del kit (81, 86 y 87), el registro en vivo (92) y el paquete para empezar un proyecto |
+| `PhpMariaDb.Tests.ps1` | MariaDB portable (93 y 94): instalarla, exportar e importar la base de un proyecto, la conexion en su `.env` y su Doctor |
+| `PhpProyecto.Tests.ps1` | Lo que necesita un proyecto y adaptar su codigo (83: Phalcon, `dblib`, `-Adaptar`), sus variables de entorno y sus conexiones a base de datos (97) |
+| `PhpRevisar.Tests.ps1` | Revisar un proyecto (88-91): el lint, las pruebas y su cobertura, el analisis y el estilo, con Xdebug apagado |
+| `PhpServidor.Tests.ps1` | El servidor con el `.htaccess` (84; su router, con un `php -S` de verdad: ver *Pruebas que se saltan*) y varios servicios a la vez, un sistema con su interfaz (99) |
 | `Proxy.Tests.ps1` | Enmascarado de la clave, reglas de espejo y la URL del proxy |
 | `Referencias.Tests.ps1` | Que ningun archivo mencione un comando que no esta donde dice, ni un documento o un comentario una funcion que ya no existe, y que ninguna variable se llame como un parametro escrito con otras mayusculas |
 | `RunTests.Tests.ps1` | Sumar los resultados por archivo al correr la suite en paralelo, sin tragarse ningun fallo, y contar las saltadas |
@@ -68,6 +80,14 @@ porque la sintaxis de asercion cambio (`Should Be` paso a `Should -Be`).
 
 Esta tabla la vigila una prueba: un archivo de pruebas que no aparezca aqui pone la
 suite en rojo. Se quedo desfasada dos veces antes de que la hubiera.
+
+Ningun archivo de pruebas pasa de 2000 lineas (lo vigila otra): con `-Paralelo` cada
+uno va en su proceso y el mas largo marca lo que tarda la suite entera. Las de PHP y
+Android llegaron a 5800 y 4500 lineas y se partieron por temas; lo que comparten
+(cargar la libreria y llevar a la carpeta temporal lo que el kit guarda de quien
+pasa las pruebas) esta en `tests\Php.Comun.ps1` y `tests\Android.Comun.ps1`, que no
+son `*.Tests.ps1`, como `tests\Helpers.ps1`. Un archivo nuevo de PHP o de Android
+crea su `$RaizTmp`, carga el suyo y nada mas.
 
 Ninguna prueba toca el registro, el PATH real ni la red. Las del PATH sustituyen por
 mocks sus dos unicas puertas al sistema, `Get-RawUserPath` y `Save-UserPath`.

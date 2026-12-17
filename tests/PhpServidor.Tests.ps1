@@ -1,0 +1,607 @@
+#Requires -Version 5.1
+<#
+    Pruebas de lib\Php.ps1: el servidor de desarrollo (84: el puerto, el docroot, el
+    .htaccess y su router, este con un PHP de verdad) y varios servicios a la vez, un
+    sistema con su interfaz (99).
+
+    Las demas de PHP, en los otros tests\Php*.Tests.ps1 (partidas por temas: con
+    Run-Tests -Paralelo cada una va en su proceso); lo que comparten, en
+    tests\Php.Comun.ps1.
+#>
+
+$RaizTmp = Join-Path ([IO.Path]::GetTempPath()) ("php-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $RaizTmp -Force | Out-Null
+. (Join-Path $PSScriptRoot "Php.Comun.ps1")
+
+Describe "PHP: elegir un puerto libre para el servidor" {
+
+    It "devuelve el primero libre desde -Desde (predicado inyectado)" {
+        # Ocupados el 8000, 8001 y 8002; libre el 8003.
+        $ocupado = { param($p) $p -lt 8003 }
+        Get-PuertoLibre -Desde 8000 -Ocupado $ocupado | Should Be 8003
+    }
+
+    It "si todos los del rango estan ocupados, devuelve nulo" {
+        Get-PuertoLibre -Desde 8000 -Max 5 -Ocupado { param($p) $true } | Should BeNullOrEmpty
+    }
+
+    It "Test-PuertoOcupado: libre cuando no hay nada, ocupado cuando algo escucha" {
+        # Un puerto efimero que reservamos nosotros: mientras escucha, ocupado.
+        $l = New-Object System.Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+        $l.Start()
+        $puerto = ([Net.IPEndPoint]$l.LocalEndpoint).Port
+        try {
+            Test-PuertoOcupado -Puerto $puerto | Should Be $true
+        }
+        finally { $l.Stop() }
+        # Ya liberado: libre.
+        Test-PuertoOcupado -Puerto $puerto | Should Be $false
+    }
+}
+
+Describe "PHP: el docroot del servidor de desarrollo" {
+
+    It "sirve la subcarpeta public si existe" {
+        $proy = Join-Path $RaizTmp 'srv-public'
+        New-Item -ItemType Directory -Path (Join-Path $proy 'public') -Force | Out-Null
+        Get-PhpServerDocroot -Proyecto $proy | Should Be (Join-Path $proy 'public')
+    }
+
+    It "sin public, sirve la raiz del proyecto" {
+        $proy = Join-Path $RaizTmp 'srv-plano'
+        New-Item -ItemType Directory -Path $proy -Force | Out-Null
+        Get-PhpServerDocroot -Proyecto $proy | Should Be $proy
+    }
+
+    It "un fichero 'public' (no carpeta) no cuenta: sirve la raiz" {
+        $proy = Join-Path $RaizTmp 'srv-ficheropublic'
+        New-Item -ItemType Directory -Path $proy -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $proy 'public'), 'x')   # un archivo, no una carpeta
+        Get-PhpServerDocroot -Proyecto $proy | Should Be $proy
+    }
+}
+
+Describe "PHP: el servidor (84) hace lo que haria Apache con el .htaccess" {
+
+    $dir = Join-Path $RaizTmp 'htaccess'
+    function Htaccess { param([string]$Nombre, [string]$Texto)
+        $d = Join-Path $dir $Nombre
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+        if ($Texto) { [IO.File]::WriteAllText((Join-Path $d '.htaccess'), $Texto) }
+        return $d
+    }
+
+    It "sin .htaccess, nada" {
+        Get-PhpHtaccess -Docroot (Htaccess 'sin' '') | Should BeNullOrEmpty
+    }
+
+    It "el de Phalcon: todo a index.php con _url=/... y la consulta detras; lo que no deja servir; la cabecera Authorization ya la pasa php -S" {
+        $h = Get-PhpHtaccess -Docroot (Htaccess 'phalcon' @'
+RewriteCond %{HTTP:Authorization} ^(.*)
+RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^((?s).*)$ index.php?_url=/$1 [QSA,L]
+</IfModule>
+
+<FilesMatch "(\.(bak|config|ini|log|json|sql)|~)$">
+    RedirectMatch 404 $
+</FilesMatch>
+'@)
+        $r = @($h.Reglas)
+        $r.Count | Should Be 1
+        "$($r[0].Patron)|$($r[0].Negado)|$($r[0].NoMayusculas)|$($r[0].Front)|$($r[0].Consulta)|$($r[0].Qsa)|$($r[0].NoCarpetas)" | Should Be '^((?s).*)$|False|False|index.php|_url=/$1|True|False'
+        @($h.Bloqueos) -join ' ' | Should Be '(\.(bak|config|ini|log|json|sql)|~)$'
+        "$(@($h.NoImitado).Count)|$($h.Variables.Count)|$($h.Ini.Count)" | Should Be '0|0|0'
+    }
+
+    It "el de Laravel: sin consulta y sin tocar las carpetas que existen; su redireccion de la barra final no se imita, y se dice" {
+        $h = Get-PhpHtaccess -Docroot (Htaccess 'laravel' @'
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Redirect Trailing Slashes If Not A Folder...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # Send Requests To Front Controller...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+'@)
+        $r = @($h.Reglas)
+        $r.Count | Should Be 1
+        "$($r[0].Patron)|$($r[0].Front)|$($r[0].Consulta)|$($r[0].Qsa)|$($r[0].NoCarpetas)" | Should Be '^|index.php||False|True'
+        @($h.NoImitado) -join ';' | Should Be 'RewriteRule ^ %1 [L,R=301]'
+    }
+
+    It "el de Symfony (%{ENV:BASE}/index.php), un patron negado con NC, y <Files> con comodines; una redireccion a un .php no es el front" {
+        $h = Get-PhpHtaccess -Docroot (Htaccess 'varios' @'
+RewriteRule ^viejo$ /nuevo.php [R=301,L]
+RewriteRule !\.(js|css|png)$ %{ENV:BASE}/index.php [NC,L]
+<Files ".env">
+    Require all denied
+</Files>
+<Files "*.ini">
+    Order allow,deny
+    Deny from all
+</Files>
+<FilesMatch "\.(css|js)$">
+    Header set Cache-Control "max-age=3600"
+</FilesMatch>
+'@)
+        @($h.Reglas).Count | Should Be 1
+        $r = @($h.Reglas)[0]
+        "$($r.Patron)|$($r.Negado)|$($r.NoMayusculas)|$($r.Front)" | Should Be '\.(js|css|png)$|True|True|index.php'
+        @($h.Bloqueos) -join ' ' | Should Be '^\.env$ ^.*\.ini$'
+        @($h.NoImitado) -join ';' | Should Be 'RewriteRule ^viejo$ /nuevo.php [R=301,L];Header'
+    }
+
+    It "SetEnv y php_value / php_flag (on/off como 1/0); lo que no sabe hacer, se dice una vez" {
+        $h = Get-PhpHtaccess -Docroot (Htaccess 'env' @'
+SetEnv APP_ENV "desarrollo"
+SetEnv APP_DEBUG
+php_value memory_limit 512M
+php_value error_log "C:\logs\app log.txt"
+php_flag display_errors On
+php_admin_flag log_errors off
+Header set X-Uno 1
+Header set X-Dos 2
+ErrorDocument 404 /404.html
+'@)
+        (@($h.Variables.Keys) | ForEach-Object { "$_=$($h.Variables[$_])" }) -join '|' | Should Be 'APP_ENV=desarrollo|APP_DEBUG='
+        (@($h.Ini.Keys) | ForEach-Object { "$_=$($h.Ini[$_])" }) -join '|' | Should Be 'memory_limit=512M|error_log=C:\logs\app log.txt|display_errors=1|log_errors=0'
+        @($h.NoImitado) -join ';' | Should Be 'Header;ErrorDocument'
+    }
+
+    $h = [PSCustomObject]@{
+        Reglas    = @([PSCustomObject]@{ Patron = '^(.*)$'; Negado = $false; NoMayusculas = $true; Front = 'index.php'; Consulta = 'r=$1'; Qsa = $true; NoCarpetas = $true })
+        Bloqueos  = @('\.ini$', '^\.env$')
+        Variables = [ordered]@{ APP_ENV = 'dev' }
+        Ini       = [ordered]@{ memory_limit = '512M' }
+        NoImitado = @('Header')
+    }
+
+    It "lo que recibe el router: nada sin .htaccess ni variables (php -S como siempre)" {
+        Get-PhpServidorPlan -Htaccess $null -Variables @() | Should BeNullOrEmpty
+        Get-PhpServidorPlan -Htaccess $null | Should BeNullOrEmpty
+        ConvertTo-Json -InputObject (Get-PhpServidorPlan -Htaccess $null -Variables @('A_B', '')) -Compress | Should Be '{"reglas":[],"bloqueo":"","variables":["A_B"]}'
+    }
+
+    It "lo que recibe el router: las reglas en una lista aunque sea una, y los bloqueos en una sola expresion" {
+        ConvertTo-Json -InputObject (Get-PhpServidorPlan -Htaccess $h -Variables @('X')) -Compress -Depth 5 |
+            Should Be '{"reglas":[{"patron":"^(.*)$","negado":false,"nc":true,"front":"index.php","consulta":"r=$1","qsa":true,"noCarpetas":true}],"bloqueo":"(?:\\.ini$)|(?:^\\.env$)","variables":["X"]}'
+    }
+
+    It "al arrancar dice que hace y que no" {
+        (Get-PhpHtaccessResumen -Htaccess $h) -join "`n" | Should Be (@(
+            'lo que no es un archivo ni una carpeta va a index.php?r=$1  (^(.*)$)'
+            'no sirve (404) los archivos que encajan con: \.ini$  ^\.env$'
+            'no sirve nada que empiece por punto (.git, .env, el propio .htaccess)'
+            'SetEnv: APP_ENV'
+            'php_value: memory_limit=512M'
+            'no se imita: Header') -join "`n")
+    }
+
+    It "Start-PhpServer: sus variables mandan sobre las SetEnv, los php_value van con -d, y el router solo si hace falta (-SinHtaccess, sin el .htaccess)" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServer.ps1') -Raw
+        $t | Should Match '\$ht = if \(\$SinHtaccess\) \{ \$null \} else \{ Get-PhpHtaccess -Docroot \$raiz \}'
+        $t | Should Match 'if \(\$variables -contains \$k\) \{ continue \}'
+        $t | Should Match "argsPhp \+= @\('-d', `"\`$k=\`$\(\`$ht\.Ini\[\`$k\]\)`"\)"
+        $t | Should Match '(?s)\$plan = Get-PhpServidorPlan -Htaccess \$ht -Variables \$variables\s+if \(\$plan\) \{\s+\$env:CRIISDEVKIT_SERVIDOR = ConvertTo-Json -InputObject \$plan -Compress -Depth 5\s+\$argsPhp \+= \$PhpServidorRouter'
+        $t | Should Match '& \$phpExe @argsPhp'
+        Test-Path -LiteralPath $PhpServidorRouter | Should Be $true
+        Split-Path -Parent $PhpServidorRouter | Should Be (Join-Path $KitRoot 'lib\php')
+    }
+}
+
+Describe "PHP: el router del servidor (84), con un PHP de verdad" {
+
+    # Lo que hace el router (lib\php\servidor-router.php) solo se prueba con un
+    # php.exe: el de CRIISDEVKIT_PRUEBAS_PHP, o el del PATH. Sin ninguno, estas se
+    # saltan, y Run-Tests lo dice (ver docs\desarrollo.md).
+    $phpReal = $env:CRIISDEVKIT_PRUEBAS_PHP
+    if (-not $phpReal) { $phpReal = @(Get-Command php.exe -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })[0] }
+    $sin = -not ($phpReal -and (Test-Path -LiteralPath $phpReal -PathType Leaf))
+
+    # Una app de las de Apache: index.php (front) que dice lo que ve, y lo que no
+    # se debe servir nunca.
+    $app = Join-Path $RaizTmp 'router-app'
+    foreach ($d in 'lib', 'css', 'sub', '.git', '.well-known') { New-Item -ItemType Directory -Path (Join-Path $app $d) -Force | Out-Null }
+    $ve = '"kit" => count(array_filter(array_keys(get_defined_vars()), function ($n) { return strpos($n, "__kit") === 0; }))'
+    $archivos = @{
+        'index.php'        = "<?php require_once './lib/x.php'; header('Content-Type: application/json'); echo json_encode(['app' => 'index', 'x' => X_OK, 'get' => `$_GET, 'script' => `$_SERVER['SCRIPT_NAME'], 'sf' => `$_SERVER['SCRIPT_FILENAME'], 'self' => `$_SERVER['PHP_SELF'], 'pi' => isset(`$_SERVER['PATH_INFO']) ? `$_SERVER['PATH_INFO'] : null, 'cwd' => basename(getcwd()), 'auth' => isset(`$_SERVER['HTTP_AUTHORIZATION']) ? `$_SERVER['HTTP_AUTHORIZATION'] : null, 'cfg' => isset(`$_SERVER['KITPRUEBA_CFG']) ? `$_SERVER['KITPRUEBA_CFG'] : null, $ve]);"
+        'api.php'          = "<?php echo json_encode(['app' => 'api', 'get' => `$_GET, 'script' => `$_SERVER['SCRIPT_NAME']]);"
+        'info.php'         = "<?php echo json_encode(['app' => 'info', 'cfg' => isset(`$_SERVER['KITPRUEBA_CFG']) ? `$_SERVER['KITPRUEBA_CFG'] : null, $ve]);"
+        'lib\x.php'        = "<?php define('X_OK', true);"
+        'sub\index.php'    = '<?php echo "SUB";'
+        'css\estilo.css'   = 'body{color:red}'
+        'config.json'      = '{"clave":"NO-DEBE-VERSE"}'
+        'DATOS.JSON'       = '{"clave":"NO-DEBE-VERSE"}'
+        '.env'             = 'DB_PASSWORD=NO-DEBE-VERSE'
+        '.git\config'      = '[core] NO-DEBE-VERSE'
+        '.well-known\x.txt' = 'conocido'
+        '.htaccess'        = "RewriteCond %{REQUEST_FILENAME} !-f`r`nRewriteRule ^((?s).*)$ index.php?_url=/`$1 [QSA,L]`r`n<FilesMatch `"(\.(ini|log|json)|~)$`">`r`n    RedirectMatch 404 `$`r`n</FilesMatch>`r`n"
+    }
+    foreach ($k in $archivos.Keys) { [IO.File]::WriteAllText((Join-Path $app $k), $archivos[$k]) }
+
+    # Dos servidores: el del .htaccess (como lo pone Start-PhpServer) y uno con
+    # reglas a mano (NC, sin QSA, !-d, y una que no encaja con todo).
+    $planA = Get-PhpServidorPlan -Htaccess (Get-PhpHtaccess -Docroot $app) -Variables @('KITPRUEBA_CFG')
+    $planB = [ordered]@{
+        reglas    = @(
+            [ordered]@{ patron = '^api/(.*)$'; negado = $false; nc = $true; front = 'api.php'; consulta = 'r=$1'; qsa = $false; noCarpetas = $false }
+            [ordered]@{ patron = '^([a-z/]*)$'; negado = $false; nc = $false; front = 'index.php'; consulta = ''; qsa = $false; noCarpetas = $true })
+        bloqueo   = ''
+        variables = @('KITPRUEBA_CFG')
+    }
+    $servidores = @{}
+    if (-not $sin) {
+        # Desde un puerto al azar: con dos copias de la suite a la vez (las
+        # mutaciones), cada una habla con su servidor y no con el de la otra.
+        $desde = Get-Random -Minimum 20000 -Maximum 60000
+        foreach ($n in 'A', 'B') {
+            $puerto = Get-PuertoLibre -Desde $desde -Max 200
+            $desde = $puerto + 1
+            $env:KITPRUEBA_CFG = 'C:\cfg\app.json'
+            $env:CRIISDEVKIT_SERVIDOR = ConvertTo-Json -InputObject $(if ($n -eq 'A') { $planA } else { $planB }) -Compress -Depth 5
+            try {
+                $proc = Start-Process -FilePath $phpReal -ArgumentList @('-n', '-S', "127.0.0.1:$puerto", '-t', "`"$app`"", "`"$PhpServidorRouter`"") -PassThru -WindowStyle Hidden
+            }
+            finally { Remove-Item Env:\CRIISDEVKIT_SERVIDOR, Env:\KITPRUEBA_CFG -ErrorAction SilentlyContinue }
+            $servidores[$n] = @{ Puerto = $puerto; Proc = $proc }
+        }
+        foreach ($s in $servidores.Values) {
+            for ($i = 0; $i -lt 50 -and -not (Test-PuertoOcupado -Puerto $s.Puerto); $i++) { Start-Sleep -Milliseconds 100 }
+        }
+    }
+
+    # La peticion tal cual, por un socket: sin proxy, y sin que .NET arregle la
+    # ruta (quita el punto final, por ejemplo).
+    function Pide { param([string]$Servidor, [string]$Ruta, [string[]]$Cabeceras = @())
+        $c = New-Object Net.Sockets.TcpClient('127.0.0.1', $servidores[$Servidor].Puerto)
+        try {
+            $s = $c.GetStream()
+            $b = [Text.Encoding]::ASCII.GetBytes("GET $Ruta HTTP/1.0`r`nHost: 127.0.0.1`r`n$((@($Cabeceras) | ForEach-Object { "$_`r`n" }) -join '')`r`n")
+            $s.Write($b, 0, $b.Length)
+            $r = (New-Object IO.StreamReader($s)).ReadToEnd()
+        }
+        finally { $c.Close() }
+        $partes = $r -split "`r`n`r`n", 2
+        return [PSCustomObject]@{ Estado = [int](($partes[0] -split ' ')[1]); Cuerpo = "$($partes[1])" }
+    }
+    function Json { param([string]$Servidor, [string]$Ruta, [string[]]$Cabeceras = @())
+        $r = Pide $Servidor $Ruta $Cabeceras
+        # Lo que suelte el Should no puede salir con el resultado: con un array,
+        # $j.get seria el metodo Get del array y no la propiedad.
+        $null = $r.Estado | Should Be 200
+        return ($r.Cuerpo | ConvertFrom-Json)
+    }
+
+    It "lo que no es un archivo va a index.php con _url=/<ruta> y la consulta detras, como si lo hubieran pedido a el" -Skip:$sin {
+        $j = Json 'A' '/api/v1/pedidos?pagina=2' @('Authorization: Bearer abc')
+        "$($j.app)|$($j.get._url)|$($j.get.pagina)|$($j.script)|$($j.self)|$($j.pi)|$($j.cwd)|$($j.x)|$($j.auth)" | Should Be 'index|/api/v1/pedidos|2|/index.php|/index.php||router-app|True|Bearer abc'
+        # Con la ruta de verdad (realpath): en el CI, %TEMP% viene con nombres cortos (RUNNER~1).
+        "$($j.sf -match '\\router-app\\index\.php$')|$(Test-Path -LiteralPath $j.sf -PathType Leaf)" | Should Be 'True|True'
+        # Una carpeta que existe tambien va al front (sin !-d), no a su index.php.
+        "$((Json 'A' '/sub/').app)|$((Json 'A' '/sub/').get._url)|$((Json 'A' '/').get._url)" | Should Be 'index|/sub/|/'
+    }
+
+    It "lo que existe se sirve tal cual: un estatico, y un .php que no es el front" -Skip:$sin {
+        $r = Pide 'A' '/css/estilo.css'
+        "$($r.Estado)|$($r.Cuerpo)" | Should Be '200|body{color:red}'
+        (Json 'A' '/info.php').app | Should Be 'info'
+    }
+
+    It "lo que su FilesMatch no deja servir da 404, se pida como se pida" -Skip:$sin {
+        # DATOS.JSON se llama asi de verdad: su FilesMatch (\.json$) lo coge sin distinguir
+        # mayusculas, que en Windows da igual como se escriba un nombre.
+        $rutas = @('/config.json', '/CONFIG.JSON', '/./config.json', '/sub/../config.json', '/config.json::$DATA', '/config.json%3a%3a$DATA', '/DATOS.JSON', '/datos.json')
+        $corto = (New-Object -ComObject Scripting.FileSystemObject).GetFile((Join-Path $app 'config.json')).ShortName
+        if ($corto -ne 'config.json') { $rutas += "/$corto" }
+        foreach ($ruta in $rutas) {
+            $r = Pide 'A' $ruta
+            "$ruta=$($r.Cuerpo -match 'NO-DEBE-VERSE')" | Should Be "$ruta=False"
+        }
+        (Pide 'A' '/config.json').Estado | Should Be 404
+        (Pide 'A' '/CONFIG.JSON').Estado | Should Be 404
+        # Uno que no existe no es un archivo: va a la app, como en Apache.
+        (Json 'A' '/no/existe.json').get._url | Should Be '/no/existe.json'
+    }
+
+    It "nunca sirve lo que empieza por punto (.env, .git, el .htaccess); .well-known si" -Skip:$sin {
+        foreach ($ruta in '/.env', '/.git/config', '/.htaccess', '/css/../.env', '/.ENV') {
+            $r = Pide 'A' $ruta
+            "$ruta=$($r.Estado)|$($r.Cuerpo -match 'NO-DEBE-VERSE|RewriteRule')" | Should Be "$ruta=404|False"
+        }
+        (Pide 'A' '/.well-known/x.txt').Cuerpo | Should Be 'conocido'
+    }
+
+    It "las variables del proyecto, tambien en `$_SERVER; y la app no ve nada del router" -Skip:$sin {
+        $j = Json 'A' '/x'
+        "$($j.cfg)|$($j.kit)" | Should Be 'C:\cfg\app.json|0'
+        $i = Json 'A' '/info.php'
+        "$($i.cfg)|$($i.kit)" | Should Be 'C:\cfg\app.json|0'
+    }
+
+    It "reglas a mano: NC; sin QSA la consulta original se va; sin consulta se queda; !-d deja la carpeta a php -S" -Skip:$sin {
+        $a = Json 'B' '/API/uno?y=1'
+        "$($a.app)|$($a.get.r)|$($a.get.y)|$($a.script)" | Should Be 'api|uno||/api.php'
+        $o = Json 'B' '/otra/cosa?z=2'
+        "$($o.app)|$($o.get.z)|$($o.get._url)" | Should Be 'index|2|'
+        (Pide 'B' '/sub/').Cuerpo | Should Be 'SUB'
+    }
+
+    It "sin .htaccess que lo bloquee, el archivo se sirve; con ':' y sin regla que lo coja, 404 (no llega al disco)" -Skip:$sin {
+        (Pide 'B' '/config.json').Cuerpo | Should Match 'NO-DEBE-VERSE'
+        $r = Pide 'B' '/config.json::$DATA'
+        "$($r.Estado)|$($r.Cuerpo -match 'NO-DEBE-VERSE')" | Should Be '404|False'
+        (Json 'B' '/info.php').kit | Should Be 0
+    }
+
+    foreach ($s in $servidores.Values) { if ($s.Proc) { Stop-Process -Id $s.Proc.Id -Force -ErrorAction SilentlyContinue } }
+}
+
+Describe "PHP: varios servicios a la vez, un sistema (99)" {
+
+    # La lista, en la temporal: nunca la de quien pasa las pruebas.
+    $PhpServiciosArchivo = Join-Path $RaizTmp 'php-servicios.txt'
+    AfterEach { Remove-Item -LiteralPath $PhpServiciosArchivo -Force -ErrorAction SilentlyContinue }
+    $dir = Join-Path $RaizTmp 'servicios'
+    $uno = Join-Path $dir 'api-uno'; $dos = Join-Path $dir 'api-dos'; $tres = Join-Path $dir 'api-tres'
+    foreach ($d in $uno, $dos, $tres) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+
+    It "se apuntan con su puerto (uno por carpeta), en un sistema; se sustituyen y se quitan" {
+        Set-PhpServicio -Proyecto "$uno\" -Puerto 8081
+        Set-PhpServicio -Proyecto $dos -Puerto 8082
+        Set-PhpServicio -Proyecto $tres -Puerto 9000 -Sistema 'otro sistema'
+        (@(Get-PhpServicios) | ForEach-Object { "$($_.Sistema)|$(Split-Path -Leaf $_.Proyecto)|$($_.Puerto)" }) -join ' ; ' | Should Be 'principal|api-uno|8081 ; principal|api-dos|8082 ; otro sistema|api-tres|9000'
+        (@(Get-PhpServicios -Sistema 'principal') | ForEach-Object { $_.Puerto }) -join ',' | Should Be '8081,8082'
+        # Otra vez la misma carpeta: se sustituye (puerto y sistema).
+        Set-PhpServicio -Proyecto $uno -Puerto 9001 -Sistema 'otro sistema'
+        (@(Get-PhpServicios -Sistema 'otro sistema') | ForEach-Object { "$(Split-Path -Leaf $_.Proyecto)=$($_.Puerto)" }) -join ',' | Should Be 'api-tres=9000,api-uno=9001'
+        Set-PhpServicio -Proyecto $uno -Quitar
+        Set-PhpServicio -Proyecto $dos -Quitar
+        Set-PhpServicio -Proyecto $tres -Quitar
+        Test-Path -LiteralPath $PhpServiciosArchivo | Should Be $false
+    }
+
+    It "dos del mismo sistema no van en el mismo puerto (de dos sistemas, si); puerto y nombre que no valen; lo mal escrito se ignora" {
+        Set-PhpServicio -Proyecto $uno -Puerto 8081
+        { Set-PhpServicio -Proyecto $dos -Puerto 8081 } | Should Throw 'El puerto 8081 ya es de'
+        Set-PhpServicio -Proyecto $dos -Puerto 8081 -Sistema 'otro'
+        { Set-PhpServicio -Proyecto $tres -Puerto 70000 } | Should Throw 'de 1 a 65535'
+        { Set-PhpServicio -Proyecto $tres -Puerto 8083 -Sistema "con`ttab" } | Should Throw 'no vale como nombre de sistema'
+        Add-Content -LiteralPath $PhpServiciosArchivo -Value "basura`r`nprincipal`tC:\x`tochenta`r`nprincipal`tC:\y`t0" -Encoding UTF8
+        @(Get-PhpServicios).Count | Should Be 2
+    }
+
+    It "el plan: con que PHP ira cada uno, y si no puede (puerto ocupado, sin carpeta, sin PHP)" {
+        Mock Select-KitPhp {
+            switch (Split-Path -Leaf $Proyecto) {
+                'api-uno' { [PSCustomObject]@{ Php = 'x'; Version = '7.4.33'; Error = $null; Fijada = '7.4' } }
+                'api-dos' { [PSCustomObject]@{ Php = $null; Version = $null; Error = 'fijada-no-instalada'; Fijada = '7.4' } }
+                default   { [PSCustomObject]@{ Php = 'y'; Version = '8.2.36'; Error = $null; Fijada = $null } }
+            }
+        }
+        Set-PhpServicio -Proyecto $uno -Puerto 8081
+        Set-PhpServicio -Proyecto $dos -Puerto 8082
+        Set-PhpServicio -Proyecto $tres -Puerto 8083
+        Set-PhpServicio -Proyecto (Join-Path $dir 'ya-no-esta') -Puerto 8084
+        $plan = @(Get-PhpServiciosPlan -Sistema 'principal' -Ocupado { param($p) $p -eq 8083 })
+        ($plan | ForEach-Object { "$($_.Puerto)=$($_.Estado)/$($_.Php)" }) -join ' ' | Should Be '8081=listo/7.4.33 8082=sin-php/ 8083=ocupado/8.2.36 8084=no-existe/'
+        $plan[1].Error | Should Be 'tiene fijado PHP 7.4, que no esta instalado:  .\bin\setup\Setup-PhpEnv.bat -PhpVersion 7.4'
+        @(Get-PhpServiciosPlan -Sistema 'no-hay').Count | Should Be 0
+    }
+
+    It "para parar: solo los php -S del kit en esos puertos, y la ventana de su Start-PhpServer" {
+        $kitPhp = Join-Path $PhpRoot 'php-8.3\php.exe'
+        $procesos = @(
+            [PSCustomObject]@{ ProcessId = 10; ParentProcessId = 1;  Name = 'powershell.exe'; ExecutablePath = 'C:\Windows\powershell.exe'; CommandLine = 'powershell -NoExit -File "C:\kit\scripts\start\Start-PhpServer.ps1" -Path "C:\p\uno" -Puerto 8081' }
+            [PSCustomObject]@{ ProcessId = 11; ParentProcessId = 10; Name = 'php.exe'; ExecutablePath = $kitPhp; CommandLine = "`"$kitPhp`" -S 127.0.0.1:8081 -t C:\p\uno C:\kit\lib\php\servidor-router.php" }
+            [PSCustomObject]@{ ProcessId = 20; ParentProcessId = 2;  Name = 'powershell.exe'; ExecutablePath = 'C:\Windows\powershell.exe'; CommandLine = 'powershell -File Start-PhpServer.ps1 -Puerto 8082' }
+            [PSCustomObject]@{ ProcessId = 21; ParentProcessId = 20; Name = 'php.exe'; ExecutablePath = $kitPhp; CommandLine = "`"$kitPhp`" -d memory_limit=1G -S `"0.0.0.0:8082`" -t C:\p\dos" }
+            [PSCustomObject]@{ ProcessId = 30; ParentProcessId = 3;  Name = 'php.exe'; ExecutablePath = 'C:\xampp\php\php.exe'; CommandLine = 'C:\xampp\php\php.exe -S 127.0.0.1:8081' }
+            [PSCustomObject]@{ ProcessId = 40; ParentProcessId = 4;  Name = 'php.exe'; ExecutablePath = $kitPhp; CommandLine = "`"$kitPhp`" -S 127.0.0.1:9000" }
+            [PSCustomObject]@{ ProcessId = 50; ParentProcessId = 5;  Name = 'php.exe'; ExecutablePath = $kitPhp; CommandLine = "`"$kitPhp`" composer.phar install" }
+            [PSCustomObject]@{ ProcessId = 60; ParentProcessId = 6;  Name = 'powershell.exe'; ExecutablePath = 'C:\Windows\powershell.exe'; CommandLine = 'powershell -File Otra.ps1' }
+            # La 84 de otro servicio (el de :9000): su ventana no se cierra.
+            [PSCustomObject]@{ ProcessId = 70; ParentProcessId = 7;  Name = 'powershell.exe'; ExecutablePath = 'C:\Windows\powershell.exe'; CommandLine = 'powershell -File Start-PhpServer.ps1 -Puerto 9000' })
+        $procesos[5].ParentProcessId = 70
+        $r = Get-PhpServidoresParaParar -Procesos $procesos -Puertos @(8081, 8082)
+        "$(@($r.Php | ForEach-Object { $_.ProcessId }) -join ',')|$(@($r.Ventanas | ForEach-Object { $_.ProcessId }) -join ',')" | Should Be '11,21|10,20'
+    }
+
+    It "levantar: solo los que estan listos, cada uno en su ventana con la 84, que se queda abierta si no arranca; sin navegador, salvo la interfaz" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t | Should Match "(?s)if \(\`$e\.Estado -eq 'listo'\) \{.*?\`$argsServidor = @\('-NoProfile', '-NoExit',.*?Start-Process -FilePath 'powershell\.exe' -ArgumentList \`$argsServidor"
+        $t | Should Match "\`$servidor = Join-Path \`$PSScriptRoot 'Start-PhpServer\.ps1'"
+        $t | Should Match "if \(-not \`$e\.Interfaz\) \{ \`$argsServidor \+= '-SinNavegador' \}"
+    }
+
+    It "la 84 titula su ventana con el puerto y el proyecto (y la deja como estaba)" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServer.ps1') -Raw
+        $t | Should Match '\$Host\.UI\.RawUI\.WindowTitle = "php -S :\$Puerto  \$\(Split-Path -Leaf \$carpeta\)"'
+        $t | Should Match 'if \(\$tituloAntes\) \{ try \{ \$Host\.UI\.RawUI\.WindowTitle = \$tituloAntes \}'
+    }
+
+    It "el comando: agrega, lista y quita en el %LOCALAPPDATA% que le toca; sin puerto no agrega" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpServicios.ps1'
+        $lad = Join-Path $RaizTmp 'servicios-lad'
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = $lad
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Lista 2>&1 | Out-String
+            $o | Should Match 'Todavia no hay servicios apuntados'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $uno 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'Falta su puerto'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $uno -Puerto 8081 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match ([regex]::Escape("Agregado a 'principal': $uno, en el puerto 8081."))
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $dos -Puerto 8081 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'El puerto 8081 ya es de'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Lista 2>&1 | Out-String
+            $o | Should Match "Sistema 'principal':"
+            $o | Should Match ([regex]::Escape(":8081   $uno"))
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Quitar -Path $uno 2>&1 | Out-String
+            $o | Should Match 'Quitado:'
+            Test-Path -LiteralPath (Join-Path $lad 'CriisDevKit\php-servicios.txt') | Should Be $false
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+    }
+}
+
+Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -Interfaz)" {
+
+    It "los comentarios en JavaScript: # no lo es, y `...` es una cadena" {
+        $l = @('x = 1; # no es comentario en js', 'var s = `a // b`; // c')
+        ((Get-PhpComentarios -Lineas $l -Js) | ForEach-Object { ($_ | ForEach-Object { "$($_[0])-$($_[1])" }) -join ',' }) -join '|' | Should Be '|18-22'
+        ((Get-PhpComentarios -Lineas $l) | ForEach-Object { ($_ | ForEach-Object { "$($_[0])-$($_[1])" }) -join ',' }) -join '|' | Should Be '7-31|11-22'
+    }
+
+    It "la interfaz se apunta como un servicio mas, marcada; las lineas de antes (sin marca) siguen valiendo" {
+        $a = Join-Path $RaizTmp 'interfaz-servicios.txt'
+        Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue
+        Set-PhpServicio -Proyecto 'C:\sis\api-uno' -Puerto 8081 -Archivo $a
+        Set-PhpServicio -Proyecto 'C:\sis\web\dist' -Puerto 8000 -Interfaz -Archivo $a
+        Add-Content -LiteralPath $a -Value "principal`tC:\sis\otra`t8082`tno-se-que" -Encoding UTF8
+        (@(Get-PhpServicios -Archivo $a) | ForEach-Object { "$($_.Proyecto):$($_.Puerto):$($_.Interfaz)" }) -join '|' | Should Be 'C:\sis\api-uno:8081:False|C:\sis\web\dist:8000:True|C:\sis\otra:8082:False'
+        # Se vuelve a apuntar sin -Interfaz: deja de serlo; y la marca de los demas se conserva.
+        Set-PhpServicio -Proyecto 'C:\sis\api-uno' -Puerto 8083 -Archivo $a
+        (@(Get-PhpServicios -Archivo $a) | Where-Object { $_.Interfaz } | ForEach-Object { $_.Proyecto }) -join '|' | Should Be 'C:\sis\web\dist'
+        Set-PhpServicio -Proyecto 'C:\sis\web\dist' -Puerto 8000 -Archivo $a
+        @(Get-PhpServicios -Archivo $a | Where-Object { $_.Interfaz }).Count | Should Be 0
+    }
+
+    It "que cambia: las direcciones con el puerto de una API de este equipo, a 127.0.0.1 (y http); ni las demas, ni lo comentado, ni sus librerias" {
+        $w = Join-Path $RaizTmp 'interfaz-web'
+        if (Test-Path -LiteralPath $w) { Remove-Item -LiteralPath $w -Recurse -Force }
+        foreach ($d in 'app', 'data', 'lib') { New-Item -ItemType Directory -Path (Join-Path $w $d) -Force | Out-Null }
+        [IO.File]::WriteAllText((Join-Path $w 'app\apis.js'), (@(
+            'var apis = {'
+            "  api: 'http://10.0.0.5:9101/',"
+            "  otra: 'http://10.0.0.5:9100/api/',"
+            "  // vieja: 'http://10.0.0.9:9101/',"
+            "  segura: 'https://srv.ejemplo.com:9102/api', ya: 'http://127.0.0.1:9103/api',"
+            "  dos: `"http://a.ejemplo.com:9103/x`" + 'http://b.ejemplo.com:9101',"
+            "  sinPuerto: 'http://srv.ejemplo.com/api', mas: 'http://10.0.0.5:91010/'"
+            '};') -join "`r`n"))
+        [IO.File]::WriteAllText((Join-Path $w 'data\conf.json'), '{"url": "http://h.ejemplo.com:9102/api"}')
+        [IO.File]::WriteAllText((Join-Path $w 'lib\x.js'), "var u = 'http://10.0.0.5:9101/';")
+        [IO.File]::WriteAllText((Join-Path $w 'notas.txt'), 'http://10.0.0.5:9101/')
+        $servicios = @{ 9101 = 'api-uno'; 9102 = 'api-dos'; 9103 = 'api-tres' }
+        $c = @(Get-PhpInterfazCambios -Carpeta $w -Servicios $servicios)
+        ($c | ForEach-Object { "$($_.Archivo):$($_.Linea) $($_.Despues.Trim())" }) -join "`n" | Should BeExactly (@(
+            "app\apis.js:2 api: 'http://127.0.0.1:9101/',"
+            "app\apis.js:5 segura: 'http://127.0.0.1:9102/api', ya: 'http://127.0.0.1:9103/api',"
+            "app\apis.js:6 dos: `"http://127.0.0.1:9103/x`" + 'http://127.0.0.1:9101',"
+            'data\conf.json:1 {"url": "http://127.0.0.1:9102/api"}') -join "`n")
+        $c[2].Que | Should Be 'a tu api-tres de este equipo (:9103); a tu api-uno de este equipo (:9101)'
+        # La que ya llama a 127.0.0.1 (ya:) no es un cambio.
+        $c[1].Que | Should Be 'a tu api-dos de este equipo (:9102)'
+        @(Get-PhpInterfazCambios -Carpeta $w -Servicios @{}).Count | Should Be 0
+        # Y se aplica y se deshace como lo de la 83.
+        $base = Join-Path $RaizTmp 'interfaz-copias'
+        $r = Invoke-PhpAdaptacion -Carpeta $w -Cambios $c -Base $base
+        "$($r.Archivos -join ',')" | Should Be 'app\apis.js,data\conf.json'
+        @(Get-PhpInterfazCambios -Carpeta $w -Servicios $servicios).Count | Should Be 0
+        (Restore-PhpAdaptacion -Carpeta $w -Base $base).Restaurados.Count | Should Be 2
+        [IO.File]::ReadAllText((Join-Path $w 'app\apis.js')) | Should Match "api: 'http://10\.0\.0\.5:9101/'"
+    }
+
+    It "las demas APIs: a que servidores van (solo las direcciones con puerto, sin las de este equipo ni lo comentado), y llevarlas a otro con su puerto y su http(s)" {
+        $w = Join-Path $RaizTmp 'interfaz-servidores-web'
+        if (Test-Path -LiteralPath $w) { Remove-Item -LiteralPath $w -Recurse -Force }
+        New-Item -ItemType Directory -Path $w -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $w 'apis.js'), (@(
+            'var apis = {'
+            "  uno: 'http://10.0.0.5:9101/',"
+            "  dos: 'http://10.0.0.5:9100/api/',"
+            "  tres: 'https://SRV.ejemplo.com:9200/x', cuatro: 'http://10.0.0.5:9201/',"
+            "  // cinco: 'http://otro.ejemplo.com:9300/',"
+            "  sso: 'https://login.ejemplo.com/api/sso', yo: 'http://127.0.0.1:9400/'"
+            '};') -join "`r`n"))
+        (@(Get-PhpInterfazServidores -Carpeta $w -Puertos 9101) | ForEach-Object { "$($_.Host)=$($_.Direcciones)" }) -join ' ' | Should Be '10.0.0.5=2 srv.ejemplo.com=1'
+        $c = @(Get-PhpInterfazCambios -Carpeta $w -Servicios @{ 9101 = 'api-uno' } -Servidores @{ '10.0.0.5' = '10.9.9.9'; 'SRV.ejemplo.com' = 'qa.ejemplo.com' })
+        ($c | ForEach-Object { "$($_.Linea) $($_.Despues.Trim())" }) -join "`n" | Should BeExactly (@(
+            "2 uno: 'http://127.0.0.1:9101/',"
+            "3 dos: 'http://10.9.9.9:9100/api/',"
+            "4 tres: 'https://qa.ejemplo.com:9200/x', cuatro: 'http://10.9.9.9:9201/',") -join "`n")
+        $c[2].Que | Should Be 'al servidor qa.ejemplo.com (antes srv.ejemplo.com); al servidor 10.9.9.9 (antes 10.0.0.5)'
+        # Al mismo servidor, nada.
+        @(Get-PhpInterfazCambios -Carpeta $w -Servidores @{ '10.0.0.5' = '10.0.0.5' }).Count | Should Be 0
+    }
+
+    It "lo que se contesto se recuerda por interfaz (y el servidor nuevo ya no se pregunta); que es un servidor" {
+        $a = Join-Path $RaizTmp 'interfaz-servidores-guardados.txt'
+        Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue
+        Set-PhpInterfazServidorGuardado -Interfaz 'C:\web\dist\' -Viejo '10.0.0.5' -Nuevo '10.9.9.9' -Archivo $a
+        Set-PhpInterfazServidorGuardado -Interfaz 'C:\otra' -Viejo 'srv' -Nuevo 'srv' -Archivo $a
+        $g = Get-PhpInterfazServidoresGuardados -Interfaz 'C:\web\dist' -Archivo $a
+        (@($g.Keys | Sort-Object | ForEach-Object { "$_=$($g[$_])" }) -join ' ') | Should Be '10.0.0.5=10.9.9.9 10.9.9.9=10.9.9.9'
+        Set-PhpInterfazServidorGuardado -Interfaz 'C:\web\dist' -Viejo '10.0.0.5' -Nuevo '10.0.0.5' -Archivo $a
+        $g = Get-PhpInterfazServidoresGuardados -Interfaz 'C:\web\dist' -Archivo $a
+        (@($g.Keys | Sort-Object | ForEach-Object { "$_=$($g[$_])" }) -join ' ') | Should Be '10.0.0.5=10.0.0.5 10.9.9.9=10.9.9.9'
+        (Get-PhpInterfazServidoresGuardados -Interfaz 'C:\otra' -Archivo $a)['srv'] | Should Be 'srv'
+        foreach ($caso in @(@('10.1.2.3', $true), @('qa.ejemplo.com', $true), @('http://x', $false), @('x:80', $false), @('', $false))) {
+            "$($caso[0])=$(Test-PhpNombreServidor $caso[0])" | Should Be "$($caso[0])=$($caso[1])"
+        }
+    }
+
+    It "la 99: el servidor de las demas se pregunta la primera vez (o con -CambiarServidor) y se recuerda; -Desapuntar deshace todas las veces" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t | Should Match 'if \(\$dicho -and -not \$CambiarServidor\) \{ if \(\$dicho -ne \$h\.Host\) \{ \$servidoresNuevos\[\$h\.Host\] = \$dicho \}; continue \}'
+        $t | Should Match 'Set-PhpInterfazServidorGuardado -Interfaz \$i\.Proyecto -Viejo \$h\.Host -Nuevo \$r'
+        $t | Should Match 'Get-PhpInterfazCambios -Carpeta \$i\.Proyecto -Servicios \$locales -Servidores \$servidoresNuevos'
+        $t | Should Match 'while \(\$vueltas -lt 20 -and \(\$d = Restore-PhpAdaptacion -Carpeta \$i\.Proyecto\)\)'
+    }
+
+    It "la 99: al levantar, lo que cambia en la interfaz se ensena y se pregunta (salvo -Apuntar); -Desapuntar lo deja como estaba; la interfaz, en el navegador" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t.IndexOf('Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales') | Should BeLessThan $t.IndexOf("Start-Process -FilePath 'powershell.exe'")
+        $t | Should Match '(?s)if \(\$Apuntar -or \(Read-SiNoServicios .*?\)\) \{\s+\$res = Invoke-PhpAdaptacion -Carpeta \$i\.Proyecto -Cambios \$cambios'
+        $t | Should Match '(?s)if \(\$Desapuntar\) \{.*?Restore-PhpAdaptacion -Carpeta \$i\.Proyecto'
+        $t | Should Match "foreach \(\`$e in @\(\`$plan \| Where-Object \{ -not \`$_\.Interfaz \}\)\) \{ \`$locales\[\[int\]\`$e\.Puerto\] = Split-Path -Leaf \`$e\.Proyecto \}"
+    }
+
+    It "el comando: -Agregar -Interfaz la marca, -Lista la ensena; -Desapuntar sin interfaz lo dice (en el %LOCALAPPDATA% que le toca)" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpServicios.ps1'
+        $w = Join-Path $RaizTmp 'interfaz-cmd-web'; $api = Join-Path $RaizTmp 'interfaz-cmd-api'
+        foreach ($d in $w, $api) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $RaizTmp 'interfaz-lad'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $api -Puerto 18081 2>&1 | Out-String
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Desapuntar 2>&1 | Out-String
+            $o | Should Match 'no tiene interfaz'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $w -Puerto 18000 -Interfaz 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'como su interfaz'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Lista 2>&1 | Out-String
+            $o | Should Match ':18000 .*\[interfaz\]'
+            $o | Should Not Match ':18081 .*\[interfaz\]'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Desapuntar 2>&1 | Out-String
+            $o | Should Match 'no tenia nada cambiado por el kit'
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+    }
+}
+
+# Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se
+# quedaba en %TEMP% una por ejecucion (250 en ocho meses, con las mutaciones).
+Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

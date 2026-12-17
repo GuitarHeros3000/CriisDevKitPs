@@ -19,10 +19,11 @@
     Solo el resumen. Por defecto Pester 3 lista cada prueba.
 .PARAMETER Paralelo
     Corre los archivos de prueba en paralelo, cada uno en su propio proceso
-    (hasta unos pocos a la vez): la suite baja a la mitad en una maquina con
-    varios nucleos. No va por defecto a proposito: en un runner de CI muy justo
-    de recursos (2 nucleos) resulto poco fiable, y en el kit la fiabilidad de la
-    suite manda sobre su velocidad. Para el dia a dia en tu equipo, vale la pena.
+    (hasta unos pocos a la vez, los mas grandes primero): la suite baja a la
+    mitad en una maquina con varios nucleos. No va por defecto a proposito: en
+    un runner de CI muy justo de recursos (2 nucleos) resulto poco fiable, y en
+    el kit la fiabilidad de la suite manda sobre su velocidad. Para el dia a dia
+    en tu equipo, vale la pena.
 .EXAMPLE
     .\Run-Tests.ps1
 .EXAMPLE
