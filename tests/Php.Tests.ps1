@@ -5524,10 +5524,11 @@ Describe "PHP: la 82 y la 83 prueban antes los repositorios privados, y la 82 se
         $t.IndexOf('$sin = ConvertTo-ComposerJsonSinMuertos') | Should BeLessThan $t.IndexOf('$instalar = {')
     }
 
-    It "la 83: los que no responden, o con credenciales que no valen, cuentan como problema" {
+    It "la 83: los que no responden, o con credenciales que no valen, cuentan como problema; con vendor\ ya instalado, solo se avisa" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw
-        $t | Should Match '(?s)if \(\$e -and \$e\.Muerto\) \{\s+\$problemas\+\+'
-        $t | Should Match "(?s)if \(\`$e -and \`$e\.Prueba\.Credenciales -eq 'no-valen'\) \{\s+\`$problemas\+\+"
+        $t | Should Match "\`$conVendor = Test-Path -LiteralPath \(Join-Path \`$carpeta 'vendor\\autoload\.php'\) -PathType Leaf"
+        $t | Should Match '(?s)if \(\$e -and \$e\.Muerto\) \{\s+\$hayMuertos = \$true\s+if \(-not \$conVendor\) \{ \$problemas\+\+ \}'
+        $t | Should Match "(?s)if \(\`$e -and \`$e\.Prueba\.Credenciales -eq 'no-valen'\) \{\s+if \(-not \`$conVendor\) \{ \`$problemas\+\+ \}"
     }
 }
 

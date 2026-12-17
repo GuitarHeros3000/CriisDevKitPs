@@ -325,20 +325,24 @@ if ($privados.Count) {
     Write-Host ""
     Write-Host "Repositorios privados:" -ForegroundColor Yellow
     # Si responden (como la 98 -Probar): uno que no, para a Composer con un
-    # "curl error" que no dice nada. Va a la red, a esos servidores.
+    # "curl error" que no dice nada. Va a la red, a esos servidores. Con las
+    # dependencias ya instaladas (vendor\), para arrancar no hacen falta: se
+    # avisa, pero no es un problema.
+    $conVendor = Test-Path -LiteralPath (Join-Path $carpeta 'vendor\autoload.php') -PathType Leaf
     $pruebas = @{}
     foreach ($e in @(Test-ComposerRepositoriosDelProyecto -Proyecto $carpeta)) { $pruebas[$e.Repo.Url] = $e }
     $hayMuertos = $false
     foreach ($r in $privados) {
         $e = $pruebas[$r.Url]
         if ($e -and $e.Muerto) {
-            $problemas++; $hayMuertos = $true
-            Write-Host "  $($r.Servidor) ($($r.Tipo)): NO responde: $($e.Prueba.Fallo.Que)." -ForegroundColor Red
+            $hayMuertos = $true
+            if (-not $conVendor) { $problemas++ }
+            Write-Host "  $($r.Servidor) ($($r.Tipo)): NO responde: $($e.Prueba.Fallo.Que)." -ForegroundColor $(if ($conVendor) { 'Yellow' } else { 'Red' })
             continue
         }
         if ($e -and $e.Prueba.Credenciales -eq 'no-valen') {
-            $problemas++
-            Write-Host "  $($r.Servidor) ($($r.Tipo)): responde, pero tus credenciales NO valen: vuelve a darlas con la 98." -ForegroundColor Red
+            if (-not $conVendor) { $problemas++ }
+            Write-Host "  $($r.Servidor) ($($r.Tipo)): responde, pero tus credenciales NO valen: vuelve a darlas con la 98." -ForegroundColor $(if ($conVendor) { 'Yellow' } else { 'Red' })
             continue
         }
         $estado = switch ($r.Credencial) {
@@ -356,7 +360,10 @@ if ($privados.Count) {
     if (@($privados | Where-Object { -not $_.Credencial }).Count) {
         Write-Host "  Para guardarlas cifradas:  .\bin\env\Set-ComposerAuth.bat -Path `"$carpeta`"" -ForegroundColor White
     }
-    if ($hayMuertos) {
+    if ($hayMuertos -and $conVendor) {
+        Write-Host "  Ya tiene sus dependencias (vendor\): para arrancar no hacen falta. Para volver a instalarlas, la 82 se los salta (y usa tu copia, si la diste)." -ForegroundColor Gray
+    }
+    elseif ($hayMuertos) {
         Write-Host "  La 82 se salta los que no responden. Lo que solo estaba en ellos, de una copia (la carpeta vendor de otro equipo):" -ForegroundColor White
         Write-Host "    .\bin\start\Start-PhpProject.bat -Path `"$carpeta`" -Copia <esa carpeta>   (el detalle, con la 98:  -Probar)" -ForegroundColor White
     }

@@ -508,7 +508,9 @@ GitLab con permiso `read_repository`, y tu usuario; Composer los usa para el `gi
 
 **La 83 lo revisa**: lista los repositorios privados del `composer.json`, **si
 responden** (los prueba: va a la red, solo a esos servidores; uno que no, o con
-credenciales que no valen, cuenta como problema), si tienen
+credenciales que no valen, cuenta como problema si el proyecto aun no tiene sus
+dependencias instaladas; con `vendor\` ya instalado, para arrancar no hacen falta y
+solo se avisa), si tienen
 credenciales (cifradas, en claro en el `auth.json` de Composer, o ninguna), si alguno va
 por `http` (la clave viajaria en claro) y si falta Git para los que se leen con git (eso
 si cuenta como problema: sin git, `composer install` no puede). La **82** avisa antes de
