@@ -347,6 +347,7 @@ por una version anterior del kit siguen en disco y tienen que seguir entendiendo
 | `Invoke-Download` | Descarga con proxy, TLS, reintentos, reanudacion, progreso, SHA-256, cache y diagnostico |
 | `Expand-ZipArchive` | Saca un zip (unas 3 veces mas rapido que `Expand-Archive`), sin dejar media instalacion si falla |
 | `Invoke-JsonApi` | GET de una API JSON con el mismo tratamiento de proxy |
+| `Invoke-ParallelProbes` | Varias peticiones de red a la vez (Doctor; la 82, si los paquetes de una copia estan en Packagist): el total es el de la mas lenta |
 | `Get-Sha256FromShasums` | Lee un `SHASUMS256.txt` remoto |
 | `Get-FileSha256` | SHA-256 de un archivo local |
 | `Test-ZipIntegrity` | Detecta zips truncados antes de extraer |

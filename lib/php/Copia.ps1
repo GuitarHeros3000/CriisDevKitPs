@@ -105,15 +105,48 @@ function Test-ComposerEnPackagist {
         preguntar (sin red, el proxy...). Con HEAD: no se baja nada.
     #>
     param([Parameter(Mandatory=$true)][string]$Nombre, [int]$TimeoutSec = 15)
+    $params = New-ComposerPeticionPackagist -Nombre $Nombre -TimeoutSec $TimeoutSec
+    try { Invoke-WebRequest @params | Out-Null; return $true }
+    catch { return (ConvertFrom-ComposerRespuestaPackagist -Fallo $_) }
+}
+
+function New-ComposerPeticionPackagist {
+    <# Los parametros de Invoke-WebRequest para preguntar a Packagist por -Nombre: HEAD a su p2/<nombre>.json, con el espejo y el proxy del kit. #>
+    param([Parameter(Mandatory=$true)][string]$Nombre, [int]$TimeoutSec = 15)
     $uri = Resolve-KitUrl -Uri ('https://repo.packagist.org/p2/{0}.json' -f $Nombre.ToLowerInvariant()) -Quiet
     $params = @{ Uri = $uri; Method = 'Head'; UseBasicParsing = $true; TimeoutSec = $TimeoutSec }
     Add-ProxyToRequest -Params $params -Uri ([Uri]$uri)
-    try { Invoke-WebRequest @params | Out-Null; return $true }
-    catch {
-        $resp = $_.Exception.Response
-        if ($resp -and [int]$resp.StatusCode -eq 404) { return $false }
-        return $null
+    return $params
+}
+
+function ConvertFrom-ComposerRespuestaPackagist {
+    <# De un error al preguntar a Packagist: $false si fue un 404 (no esta: es de un repositorio privado), $null si no se pudo preguntar. #>
+    param($Fallo)
+    $resp = $Fallo.Exception.Response
+    if ($resp -and [int]$resp.StatusCode -eq 404) { return $false }
+    return $null
+}
+
+function Test-ComposerEnPackagistVarios {
+    <#
+        Test-ComposerEnPackagist de varios paquetes a la vez (Invoke-ParallelProbes):
+        nombre (en minusculas) -> $true, $false o $null. Una por una, una copia
+        de decenas de paquetes eran decenas de esperas seguidas. -Probar, para
+        probarlo sin red.
+    #>
+    param(
+        [AllowEmptyCollection()][string[]]$Nombres = @(),
+        [int]$TimeoutSec = 15,
+        [scriptblock]$Probar = { param($Peticiones) Invoke-ParallelProbes -Peticiones $Peticiones }
+    )
+    $r = @{}
+    $unicos = @($Nombres | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique)
+    if (-not $unicos.Count) { return $r }
+    $peticiones = @($unicos | ForEach-Object { [PSCustomObject]@{ Name = $_; Params = (New-ComposerPeticionPackagist -Nombre $_ -TimeoutSec $TimeoutSec) } })
+    foreach ($x in @(& $Probar $peticiones)) {
+        $r[$x.Name] = if ($x.Ok) { $true } else { ConvertFrom-ComposerRespuestaPackagist -Fallo $x.Error }
     }
+    return $r
 }
 
 function Split-ComposerCopiaRepositorios {
@@ -222,7 +255,11 @@ function Get-ComposerCopiaPlan {
         Packagist. Lo de -Forzar sale siempre de la copia. -EnPackagist pregunta
         por un nombre ($true, $false o $null = no responde; ver
         Test-ComposerEnPackagist): una vez por nombre, y ni una mas desde que no
-        responde. -Vivos: los repositorios de fuera que responden (sus URL), que
+        responde. Con -EnPackagistVarios (nombres -> nombre: respuesta; ver
+        Test-ComposerEnPackagistVarios), todas las que puede necesitar de golpe y a
+        la vez: los de la copia que pide el proyecto y lo que estos necesitan de
+        ella. -Respuestas guarda lo preguntado entre llamadas (la 82 hace el plan
+        dos veces). -Vivos: los repositorios de fuera que responden (sus URL), que
         se quedan y no salen en Quitados. $null si -Json no se puede leer.
     #>
     param(
@@ -230,6 +267,8 @@ function Get-ComposerCopiaPlan {
         [object[]]$Paquetes = @(),
         [string[]]$Forzar = @(),
         [scriptblock]$EnPackagist = { param($n) Test-ComposerEnPackagist -Nombre $n },
+        [scriptblock]$EnPackagistVarios,
+        [hashtable]$Respuestas = @{},
         [string[]]$Vivos = @()
     )
     $j = ConvertFrom-PhpJson -Texto $Json
@@ -262,16 +301,33 @@ function Get-ComposerCopiaPlan {
     function filaCopia { param($Paquete, [string]$Pedido, [bool]$EsForzada, [string]$NecesitadoPor)
         [PSCustomObject]@{ Nombre = $Paquete.Nombre; Version = $Paquete.Version; Carpeta = $Paquete.Carpeta; Pide = $Pedido; Por = $NecesitadoPor; Forzada = $EsForzada } }
 
-    # Si esta en Packagist: una pregunta por nombre, y ninguna mas si no responde
-    # (sin red, cada una esperaria su tiempo de espera).
-    $preguntas = @{ '|sin-red|' = $false }
+    # Si esta en Packagist: una pregunta por nombre (guardada en -Respuestas), y
+    # ninguna mas si no responde (sin red, cada una esperaria su tiempo de espera).
+    $sinRed = @{ Ya = $false }
     function estaEnPackagist { param([string]$Nombre)
-        if ($preguntas['|sin-red|']) { return $null }
-        if (-not $preguntas.ContainsKey($Nombre)) {
-            $preguntas[$Nombre] = & $EnPackagist $Nombre
-            if ($null -eq $preguntas[$Nombre]) { $preguntas['|sin-red|'] = $true }
+        if ($sinRed.Ya) { return $null }
+        $n = $Nombre.ToLowerInvariant()
+        if (-not $Respuestas.ContainsKey($n)) { $Respuestas[$n] = & $EnPackagist $Nombre }
+        if ($null -eq $Respuestas[$n]) { $sinRed.Ya = $true }
+        return $Respuestas[$n] }
+
+    # De golpe, si se puede: los de la copia que pide el proyecto y, de esos, lo
+    # que necesitan de la copia (todo lo que se podria llegar a preguntar).
+    if ($EnPackagistVarios) {
+        $visto = @{}; $cola = New-Object System.Collections.Queue
+        foreach ($n in $orden) { if ($porNombre.ContainsKey($n)) { $cola.Enqueue($n) } }
+        while ($cola.Count) {
+            $n = $cola.Dequeue()
+            if ($visto.ContainsKey($n)) { continue }
+            $visto[$n] = $true
+            foreach ($p in $porNombre[$n]) { foreach ($dep in @($p.Requiere.Keys)) { if ($porNombre.ContainsKey($dep) -and -not $visto.ContainsKey($dep)) { $cola.Enqueue($dep.ToLowerInvariant()) } } }
         }
-        return $preguntas[$Nombre] }
+        $faltan = @($visto.Keys | Where-Object { -not $Respuestas.ContainsKey($_) })
+        if ($faltan.Count) {
+            $de = & $EnPackagistVarios $faltan
+            foreach ($k in @($de.Keys)) { $Respuestas[$k.ToLowerInvariant()] = $de[$k] }
+        }
+    }
 
     $aForzar = @($Forzar | Where-Object { "$_".Trim() } | ForEach-Object { "$_".Trim().ToLowerInvariant() })
     $usados = [ordered]@{}; $origen = @{}
@@ -310,7 +366,7 @@ function Get-ComposerCopiaPlan {
         NoEncajan        = $noEncajan
         DePackagist      = $dePackagist
         NoForzados       = @($aForzar | Where-Object { -not $porNombre.ContainsKey($_) })
-        SinRed           = [bool]$preguntas['|sin-red|']
+        SinRed           = [bool]$sinRed.Ya
         Quitados         = @($rep.Quitados | Where-Object { -not (Test-ComposerMismaUrl -Url $_ -Lista $Vivos) })
         PackagistApagado = $rep.PackagistApagado
         Relevante        = [bool](@($usados.Values | Where-Object { $_.Pide }).Count + $noEncajan.Count)
