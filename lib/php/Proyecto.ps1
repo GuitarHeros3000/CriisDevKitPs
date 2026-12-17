@@ -455,7 +455,7 @@ function Get-PhpPhalconQuePide {
     $restricciones = @()
     $cj = Join-Path $Carpeta 'composer.json'
     if (Test-Path -LiteralPath $cj -PathType Leaf) {
-        try { $o = [IO.File]::ReadAllText($cj) | ConvertFrom-Json } catch { $o = $null }
+        $o = ConvertFrom-PhpJson -Texto ([IO.File]::ReadAllText($cj)) -ComoObjeto
         foreach ($s in @('require', 'require-dev')) {
             if ($o -and $o.$s -and $o.$s.PSObject.Properties['ext-phalcon']) { $restricciones += [PSCustomObject]@{ Paquete = 'composer.json'; Restriccion = "$($o.$s.'ext-phalcon')" } }
         }
@@ -512,7 +512,7 @@ function Get-PhpProyectoNecesita {
         # lista vacia si no pide ninguna, y al salir de la funcion eso llega como
         # $null, igual que un JSON roto. La 83 decia "no se pudo leer" de todo
         # composer.json sin ext-*.
-        try { [void]($texto | ConvertFrom-Json) } catch { $r.Error = 'El composer.json no se pudo leer (no es JSON valido).'; return [PSCustomObject]$r }
+        if ($null -eq (ConvertFrom-PhpJson -Texto $texto)) { $r.Error = 'El composer.json no se pudo leer (no es JSON valido).'; return [PSCustomObject]$r }
         foreach ($e in @(Get-ComposerRequiredExtensions -Json $texto)) { & $poner $e 'composer.json' }
     }
     $lock = Join-Path $Carpeta 'composer.lock'

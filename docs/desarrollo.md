@@ -262,6 +262,12 @@ parte nueva va en la lista de su cargador, y una prueba por libreria vigila que 
 lista y la carpeta coincidan. `lib\Catalog.ps1` es el unico de los cinco que carga
 `Common.ps1`.
 
+En lo de PHP, todo JSON (el `composer.json` y el `composer.lock` de un proyecto, su
+`config.json`, el `auth.json` de Composer y lo que sacan las herramientas) se lee con
+`ConvertFrom-PhpJson` (`lib\php\Json.ps1`), nunca con `ConvertFrom-Json`: el de
+PowerShell 5.1 no lee una clave vacia (`"psr-4": {"": "src/"}`) ni dos que solo cambian
+en mayusculas, y con eso el kit no veia nada del proyecto. Lo vigila una prueba.
+
 ### El menu: el bucle en `Menu.ps1`, lo demas en `lib\menu\`
 
 `scripts\kit\Menu.ps1` es solo el bucle: pintar la pantalla, leer lo que se escribe y

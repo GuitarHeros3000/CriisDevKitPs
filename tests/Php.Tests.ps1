@@ -3113,6 +3113,71 @@ Describe "PHP: la libreria, por partes" {
     }
 }
 
+Describe "PHP: un solo lector de JSON (lib\php\Json.ps1), y el composer.json con una clave vacia" {
+
+    It "lee un JSON como diccionarios, con la clave vacia y las que solo cambian en mayusculas tal cual" {
+        $d = ConvertFrom-PhpJson -Texto '{"a":{"":"src/","B":1,"b":2},"l":["uno"]}'
+        $d -is [System.Collections.IDictionary] | Should Be $true
+        "$($d['a'][''])|$($d['a']['B'])|$($d['a']['b'])" | Should Be 'src/|1|2'
+        "$($d['l'] -is [array])|$($d['l'].Count)" | Should Be 'True|1'
+        $l = ConvertFrom-PhpJson -Texto '[1]'
+        "$($l -is [array])|$(@($l).Count)" | Should Be 'True|1'
+    }
+
+    It "con -ComoObjeto, objetos como los de ConvertFrom-Json: la clave vacia es '(vacia)', de las de mayusculas queda la primera, y una lista sigue siendo lista" {
+        $o = ConvertFrom-PhpJson -Texto '{"autoload":{"psr-4":{"":"src/","App\\":"app/"}},"x":{"B":1,"b":2},"l":["uno"],"v":[],"n":null,"num":3}' -ComoObjeto
+        (@($o.autoload.'psr-4'.PSObject.Properties | ForEach-Object Name) -join ' ') | Should BeExactly '(vacia) App\'
+        $o.autoload.'psr-4'.'(vacia)' | Should Be 'src/'
+        (@($o.x.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' ') | Should BeExactly 'B=1'
+        "$($o.l -is [array])|$(@($o.l).Count)|$($o.l[0])|$($o.v -is [array])|$(@($o.v).Count)|$($null -eq $o.n)|$($o.num)" | Should Be 'True|1|uno|True|0|True|3'
+        $l = ConvertFrom-PhpJson -Texto ' [ {"a": 1} ] ' -ComoObjeto
+        "$($l -is [array])|$(@($l).Count)|$($l[0].a)" | Should Be 'True|1|1'
+    }
+
+    It "nada, solo espacios o algo que no es JSON: `$null, sin fallar; y uno de mas de 2 MB (un composer.lock grande) se lee" {
+        foreach ($t in '', '   ', '{ roto', 'texto', '{"a":1') {
+            "[$t]=$($null -eq (ConvertFrom-PhpJson -Texto $t))|$($null -eq (ConvertFrom-PhpJson -Texto $t -ComoObjeto))" | Should Be "[$t]=True|True"
+        }
+        $null -eq (ConvertFrom-PhpJson -Texto $null) | Should Be $true
+        (ConvertFrom-PhpJson -Texto ('{"a":"' + ('x' * 2200000) + '"}'))['a'].Length | Should Be 2200000
+    }
+
+    # Lo que fallaba: con ConvertFrom-Json, un composer.json asi no se leia, y el
+    # kit no veia ni el PHP que pide, ni sus extensiones, scripts o repositorios.
+    It "un composer.json con 'psr-4': {'': 'src/'} se lee entero: PHP, extensiones, paquetes, scripts, carpetas, repositorios privados, Phalcon; y su composer.lock" {
+        $p = Join-Path $RaizTmp ('json-vacia-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+        New-Item -ItemType Directory -Path (Join-Path $p 'src') -Force | Out-Null
+        $json = '{"require":{"php":">=8.1","ext-gd":"*","ext-phalcon":"^5.0","a/b":"^1.2"},"autoload":{"psr-4":{"":"src/"}},"scripts":{"test":"phpunit"},"repositories":[{"type":"composer","url":"https://nexus.ejemplo.com/repository/php/"}]}'
+        [IO.File]::WriteAllText((Join-Path $p 'composer.json'), $json)
+        $lock = '{"packages":[{"name":"c/d","require":{"php":">=7.4","ext-mbstring":"*"},"autoload":{"psr-4":{"":"lib/"}}}]}'
+        [IO.File]::WriteAllText((Join-Path $p 'composer.lock'), $lock)
+
+        Get-ComposerPhpConstraint -Json $json | Should Be '>=8.1'
+        (@(Get-ComposerRequiredExtensions -Json $json) -join ' ') | Should Be 'gd phalcon'
+        Get-ComposerPaqueteRestriccion -Json $json -Paquete 'a/b' | Should Be '^1.2'
+        (@(Get-ComposerScripts -Json $json | ForEach-Object Nombre) -join ' ') | Should Be 'test'
+        (@(Get-ComposerAutoloadRutas -Json $json -Proyecto $p) -join ' ') | Should Be 'src'
+        (Get-PhpAnalisisPlan -Proyecto $p).SinVendor | Should Be $true
+        (@(Get-ComposerRepositoriosPrivados -Proyecto $p | ForEach-Object Servidor) -join ' ') | Should Be 'nexus.ejemplo.com'
+        (@((Get-PhpPhalconQuePide -Carpeta $p).Restricciones | ForEach-Object { "$($_.Paquete) $($_.Restriccion)" }) -join ';') | Should Be 'composer.json ^5.0'
+        $req = Get-ComposerLockRequisitos -Json $lock
+        "$(@($req.Extensiones | ForEach-Object { "$($_.Nombre) $($_.Paquete)" }) -join ';')|$(@($req.Php | ForEach-Object { "$($_.Paquete) $($_.Restriccion)" }) -join ';')" | Should Be 'mbstring c/d|c/d >=7.4'
+        $n = Get-PhpProyectoNecesita -Carpeta $p
+        "$($n.Error)|$(@($n.Extensiones | ForEach-Object Nombre) -join ' ')|$($n.Phalcon.Mayor)" | Should Be '|gd phalcon mbstring|5'
+    }
+
+    It "y en lo de PHP nadie mas lee JSON con ConvertFrom-Json: todo pasa por ConvertFrom-PhpJson" {
+        $archivos = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib\php') -Filter *.ps1) + @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts') -Recurse -Filter *.ps1 | Where-Object { $_.Name -like '*Php*' -or $_.Name -like '*Composer*' })
+        $archivos.Count | Should BeGreaterThan 20
+        @($archivos | Where-Object { $_.Name -eq 'Start-PhpProject.ps1' }).Count | Should Be 1
+        $usos = foreach ($f in $archivos) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$null)
+            $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -eq 'ConvertFrom-Json' }, $true) | ForEach-Object { "$($f.Name):$($_.Extent.StartLineNumber)" }
+        }
+        (@($usos) -join ' ') | Should Be ''
+    }
+}
+
 Describe "PHP: el menu ofrece el proyecto de la ultima vez" {
 
     # Del menu, las funciones de verdad (las de lib\menu\; el script no se puede
@@ -4937,11 +5002,11 @@ Describe "PHP: instalar con una copia de paquetes (82, -Copia) y los avisos de s
     }
 
     It "los repositorios: se quedan los locales; los de fuera y el 'packagist: false' no (en lista o en objeto)" {
-        $r = Split-ComposerCopiaRepositorios -Composer (ConvertFrom-ComposerJsonTexto -Texto '{"repositories":{"packagist.org":false,"casa":{"type":"composer","url":"https://nexus.ejemplo.com/r/"},"local":{"type":"path","url":"../x"},"pkg":{"type":"package","package":{"name":"a/b","version":"1.0"}},"oficial":{"type":"composer","url":"https://repo.packagist.org"}}}')
+        $r = Split-ComposerCopiaRepositorios -Composer (ConvertFrom-PhpJson -Texto '{"repositories":{"packagist.org":false,"casa":{"type":"composer","url":"https://nexus.ejemplo.com/r/"},"local":{"type":"path","url":"../x"},"pkg":{"type":"package","package":{"name":"a/b","version":"1.0"}},"oficial":{"type":"composer","url":"https://repo.packagist.org"}}}')
         "$($r.Quitados -join ',') $($r.PackagistApagado) $(@($r.Quedan | ForEach-Object { $_['type'] }) -join ',')" | Should Be 'https://nexus.ejemplo.com/r/ True path,package'
-        $r = Split-ComposerCopiaRepositorios -Composer (ConvertFrom-ComposerJsonTexto -Texto '{"repositories":[{"packagist":false},{"type":"vcs","url":"git@gitlab.ejemplo.com:g/r.git"},{"type":"artifact","url":"zips/"},{"type":"vcs"}]}')
+        $r = Split-ComposerCopiaRepositorios -Composer (ConvertFrom-PhpJson -Texto '{"repositories":[{"packagist":false},{"type":"vcs","url":"git@gitlab.ejemplo.com:g/r.git"},{"type":"artifact","url":"zips/"},{"type":"vcs"}]}')
         "$($r.Quitados -join ',') $($r.PackagistApagado) $(@($r.Quedan | ForEach-Object { $_['type'] }) -join ',')" | Should Be 'git@gitlab.ejemplo.com:g/r.git,(vcs) True artifact'
-        $r = Split-ComposerCopiaRepositorios -Composer (ConvertFrom-ComposerJsonTexto -Texto '{"name":"a/b"}')
+        $r = Split-ComposerCopiaRepositorios -Composer (ConvertFrom-PhpJson -Texto '{"name":"a/b"}')
         "$(@($r.Quitados).Count) $($r.PackagistApagado) $(@($r.Quedan).Count)" | Should Be '0 False 0'
     }
 
@@ -5009,7 +5074,7 @@ Describe "PHP: instalar con una copia de paquetes (82, -Copia) y los avisos de s
     It "el composer.json temporal: primero la copia (path, copiada, con su version), los locales, nada de fuera; lo forzado en su version" {
         $json = '{"name":"yo/app","require":{"pub/log":"^1.2"},"require-dev":{"casa/marco":"^2.1"},"autoload":{"psr-4":{"":"src/"}},"config":{"secure-http":false},"repositories":[{"packagist":false},{"type":"composer","url":"https://nexus.ejemplo.com/r/"},{"type":"path","url":"../libs/x"}]}'
         $plan = Get-ComposerCopiaPlan -Json $json -Paquetes $copia -Forzar 'casa/marco' -EnPackagist $enPackagist
-        $o = ConvertFrom-ComposerJsonTexto -Texto (ConvertTo-ComposerJsonConCopia -Json $json -Plan $plan)
+        $o = ConvertFrom-PhpJson -Texto (ConvertTo-ComposerJsonConCopia -Json $json -Plan $plan)
         (@($o['repositories']) | ForEach-Object { "$($_['type']) $($_['url'])" }) -join '|' |
             Should Be 'path C:/copia/vendor/casa/marco|path C:/copia/vendor/casa/util|path C:/copia/vendor/casa/hondo|path ../libs/x'
         $r = @($o['repositories'])[0]
@@ -5130,7 +5195,7 @@ Your requirements could not be resolved to an installable set of packages.
     It "con un Composer de verdad: instala lo de la casa desde la copia (copiado, no enlazado), forzado, sin su repositorio, y no deja nada" -Skip:$sinComposer {
         $r = Join-Path $RaizTmp 'copia-composer'
         $v = Join-Path $r 'otro\vendor'
-        $js = New-ComposerJsonSerializer
+        $js = New-PhpJsonSerializer
         foreach ($d in @(@{ N = 'casa/marco'; C = 'Marco'; Req = @{ 'casa/util' = '^1.0' } }, @{ N = 'casa/util'; C = 'Util'; Req = @{} })) {
             $dir = Join-Path $v ($d.N.Replace('/', '\'))
             New-Item -ItemType Directory -Path (Join-Path $dir 'src') -Force | Out-Null
@@ -5470,12 +5535,12 @@ Describe "PHP: probar los repositorios privados sin Composer (98, -Probar)" {
 Describe "PHP: la 82 y la 83 prueban antes los repositorios privados, y la 82 se salta los que no responden" {
 
     $json = '{"name":"yo/app","require":{"casa/marco":"^2"},"autoload":{"psr-4":{"":"src/"}},"repositories":[{"packagist":false},{"type":"composer","url":"https://nexus.ejemplo.com/r/"},{"type":"vcs","url":"https://gitlab.ejemplo.com/g/m.git"},{"type":"path","url":"../x"}]}'
-    function Repos { param($Texto) @((ConvertFrom-ComposerJsonTexto -Texto $Texto)['repositories'] | ForEach-Object { if ($_.ContainsKey('url')) { "$($_['type']) $($_['url'])" } else { @($_.Keys)[0] + '=' + $_[@($_.Keys)[0]] } }) -join ' | ' }
+    function Repos { param($Texto) @((ConvertFrom-PhpJson -Texto $Texto)['repositories'] | ForEach-Object { if ($_.ContainsKey('url')) { "$($_['type']) $($_['url'])" } else { @($_.Keys)[0] + '=' + $_[@($_.Keys)[0]] } }) -join ' | ' }
 
     It "sin copia: fuera los que no responden (sin mirar mayusculas ni la barra final); lo demas, igual" {
         $r = ConvertTo-ComposerJsonSinMuertos -Json $json -Muertos 'https://GITLAB.ejemplo.com/g/m.git/'
         "$(Repos $r.Json) || $($r.PackagistEncendido)" | Should Be 'packagist=False | composer https://nexus.ejemplo.com/r/ | path ../x || False'
-        $o = ConvertFrom-ComposerJsonTexto -Texto $r.Json
+        $o = ConvertFrom-PhpJson -Texto $r.Json
         "$($o['require']['casa/marco']) $($o['autoload']['psr-4'][''])" | Should Be '^2 src/'
         ConvertTo-ComposerJsonSinMuertos -Json '{ roto' -Muertos 'x' | Should BeNullOrEmpty
     }
@@ -5484,7 +5549,7 @@ Describe "PHP: la 82 y la 83 prueban antes los repositorios privados, y la 82 se
         $r = ConvertTo-ComposerJsonSinMuertos -Json $json -Muertos 'https://nexus.ejemplo.com/r', 'https://gitlab.ejemplo.com/g/m.git'
         "$(Repos $r.Json) || $($r.PackagistEncendido)" | Should Be 'path ../x || True'
         $r = ConvertTo-ComposerJsonSinMuertos -Json '{"repositories":{"packagist.org":false,"casa":{"type":"composer","url":"https://nexus.ejemplo.com/r/"}}}' -Muertos 'https://nexus.ejemplo.com/r/'
-        "$((ConvertFrom-ComposerJsonTexto -Texto $r.Json).ContainsKey('repositories')) $($r.PackagistEncendido)" | Should Be 'False True'
+        "$((ConvertFrom-PhpJson -Texto $r.Json).ContainsKey('repositories')) $($r.PackagistEncendido)" | Should Be 'False True'
         # Sin Packagist apagado no hay nada que encender.
         (ConvertTo-ComposerJsonSinMuertos -Json '{"repositories":[{"type":"vcs","url":"https://g.ejemplo.com/a"}]}' -Muertos 'https://g.ejemplo.com/a').PackagistEncendido | Should Be $false
     }
@@ -5730,11 +5795,11 @@ Describe "PHP: las conexiones a base de datos de un proyecto, en su config.json 
         $antes = $config -split "`r`n"; $despues = $r.Texto -split "`r`n"
         (@(0..($antes.Count - 1) | Where-Object { $antes[$_] -cne $despues[$_] }) -join ',') | Should Be '2,3,6,8'
         "$($despues[2].Trim()) $($despues[3].Trim()) $($despues[6].Trim())" | Should BeExactly '"host": "10.1.1.1", "port": 5433, "password": "a\"b\\c"'
-        $o = ConvertFrom-ComposerJsonTexto -Texto $r.Texto
+        $o = ConvertFrom-PhpJson -Texto $r.Texto
         "$($o['db']['password'])|$($o['bodega']['dbname'])|$($o['auth'])" | Should BeExactly 'a"b\c|bod|con } y { dentro'
         $r = Get-PhpConfigConConexiones -Texto $config -Valores @{ nuevo = [ordered]@{ host = 'h'; dbname = 'n' } }
         $r.Reescrito | Should Be $true
-        $o = ConvertFrom-ComposerJsonTexto -Texto $r.Texto
+        $o = ConvertFrom-PhpJson -Texto $r.Texto
         "$($o['nuevo']['host'])|$($o['nuevo']['dbname'])|$($o['db']['dbname'])|$($o['otra']['url'])" | Should Be 'h|n|base|y'
         (Get-PhpConfigConConexiones -Texto '' -Valores @{ db = [ordered]@{ host = 'h' } }).Texto | Should Match '(?s)^\{\r\n    "db": \{\r\n        "host": "h"\r\n    \}\r\n\}'
     }

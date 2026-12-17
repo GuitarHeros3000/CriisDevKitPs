@@ -41,7 +41,7 @@ function Get-ComposerPaqueteRestriccion {
     #>
     param([AllowEmptyString()][string]$Json, [Parameter(Mandatory=$true)][string]$Paquete)
     if ([string]::IsNullOrWhiteSpace($Json)) { return $null }
-    try { $o = $Json | ConvertFrom-Json } catch { return $null }
+    $o = ConvertFrom-PhpJson -Texto $Json -ComoObjeto; if ($null -eq $o) { return $null }
     foreach ($s in @('require-dev', 'require')) {
         if ($o.$s -and $o.$s.PSObject.Properties[$Paquete]) { return [string]$o.$s.$Paquete }
     }

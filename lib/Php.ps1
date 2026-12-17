@@ -32,6 +32,7 @@ if (-not (Test-Path -LiteralPath $rutaPhp)) { throw "Falta lib\Project.ps1. La i
 
 foreach ($partePhp in @(
     'Base.ps1',          # rutas y fuentes
+    'Json.ps1',          # el lector de JSON (composer.json, config.json...)
     'Instalar.ps1',      # PHP, Composer, php.ini, el shell
     'Proyecto.ps1',      # la carpeta del proyecto y su PHP
     'Variables.ps1',     # las variables de entorno del proyecto (97)
