@@ -831,10 +831,13 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 99; R = @('L');              E = '-Lista' }
             @{ N = 99; R = @('p');              E = '-Parar' }
             @{ N = 99; R = @('q', 'C:\p');      E = '-Quitar|-Path|C:\p' }
-            @{ N = 99; R = @('a', 'C:\p', '8081'); E = '-Agregar|-Path|C:\p|-Puerto|8081' }
+            @{ N = 99; R = @('a', 'C:\p', '8081', ''); E = '-Agregar|-Path|C:\p|-Puerto|8081' }
+            # La interfaz: la web que llama a las APIs; d = dejarla como estaba.
+            @{ N = 99; R = @('a', 'C:\web\dist', '8000', 's'); E = '-Agregar|-Path|C:\web\dist|-Puerto|8000|-Interfaz' }
+            @{ N = 99; R = @('D');              E = '-Desapuntar' }
             @{ N = 99; R = @('a', 'C:\p', '');  E = 'CANCELA'; Aviso = 'Falta el puerto' }
             @{ N = 99; R = @('a', '');          E = 'CANCELA' }
-            @{ N = 99; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, a, q, l o p" }
+            @{ N = 99; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, a, q, l, p o d" }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })

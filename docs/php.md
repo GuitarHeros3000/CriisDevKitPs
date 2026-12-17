@@ -1032,6 +1032,27 @@ ventana); un PHP de otro sitio en ese puerto no se toca. La lista se guarda en e
 (`%LOCALAPPDATA%\CriisDevKit\php-servicios.txt`), no en los proyectos; puede haber varios
 sistemas (`-Sistema <nombre>`), y si solo hay uno no hace falta decirlo.
 
+**La interfaz del sistema** (la web que llama a esas APIs: unos archivos HTML, JS y CSS
+que se sirven tal cual, como la carpeta compilada `dist` de una app de AngularJS) se
+apunta igual, con `-Interfaz` (en el menu, la 99, `a`, y "si" a "es la interfaz"):
+
+```powershell
+.\bin\start\Start-PhpServicios.bat -Agregar -Path C:\proyectos\web\dist -Puerto 8000 -Interfaz
+.\bin\start\Start-PhpServicios.bat -Desapuntar     la interfaz como estaba (99 y d)
+```
+
+Su configuracion suele llamar a cada API en su servidor (`http://10.0.0.5:8081/api/`).
+Al levantarlos, el kit busca en sus `.js` y `.json` (sin sus librerias, y sin lo
+comentado) las direcciones **cuyo puerto es el de una API de este sistema** y ensena el
+cambio de cada una a `http://127.0.0.1:<puerto>`; pregunta y, si dices que si, lo hace
+con una copia (como la 83) que `-Desapuntar` vuelve a poner. Las demas direcciones (las
+APIs que no tienes en tu equipo) siguen yendo a su servidor. Por eso conviene dar a cada
+API **su puerto de produccion**: lo unico que cambia es el servidor. La interfaz se abre
+en el navegador; las APIs, no. No subas ese cambio: git lo vera.
+
+Comprobado con una interfaz de verdad (AngularJS compilada, unas 50 APIs en su
+configuracion): cambia solo las 3 de este equipo, y el servidor del kit la sirve entera.
+
 ## Variables de entorno de un proyecto (97)
 
 Menu, opcion **97**, o `Set-PhpVariables.bat`. Una app que lee su configuracion con

@@ -32,8 +32,21 @@
     Los sistemas y sus servicios: carpeta, puerto, PHP y si ya estan en marcha.
 .PARAMETER Parar
     Cierra los servicios del sistema que esten levantados.
+.PARAMETER Interfaz
+    Con -Agregar: -Path es la web del sistema (la interfaz, unos archivos que se
+    sirven tal cual y que llaman a las APIs). Al levantarlos, el kit busca en
+    ella las direcciones de las APIs que tienes en este equipo (por su puerto) y
+    ensena el cambio a 127.0.0.1 de cada una, para que llame a las tuyas y no a
+    las de su servidor; lo demas sigue yendo alli. Pregunta, guarda una copia y
+    se deshace con -Desapuntar. Se abre en el navegador.
+.PARAMETER Apuntar
+    Hace ese cambio sin preguntar.
+.PARAMETER Desapuntar
+    Deja la interfaz como estaba (lo que cambiaste despues a mano no se pisa).
 .EXAMPLE
     .\Start-PhpServicios.ps1 -Agregar -Path C:\proyectos\api-uno -Puerto 8081
+.EXAMPLE
+    .\Start-PhpServicios.ps1 -Agregar -Path C:\proyectos\web\dist -Puerto 8000 -Interfaz
 .EXAMPLE
     .\Start-PhpServicios.ps1
 .EXAMPLE
@@ -56,7 +69,13 @@ param(
 
     [switch]$Lista,
 
-    [switch]$Parar
+    [switch]$Parar,
+
+    [switch]$Interfaz,
+
+    [switch]$Apuntar,
+
+    [switch]$Desapuntar
 )
 
 $ErrorActionPreference = "Stop"
@@ -83,9 +102,10 @@ if ($Agregar -or $Quitar) {
         if ($sistemas.Count -gt 1) { Write-Log "Hay varios sistemas ($($sistemas -join ', ')): di en cual con  -Sistema <nombre>" "ERROR"; exit 1 }
         $nombre = if ($sistemas.Count -eq 1) { $sistemas[0] } else { 'principal' }
     }
-    try { Set-PhpServicio -Proyecto $carpeta -Puerto $Puerto -Sistema $nombre }
+    try { Set-PhpServicio -Proyecto $carpeta -Puerto $Puerto -Sistema $nombre -Interfaz:$Interfaz }
     catch { Write-Log $_.Exception.Message "ERROR"; exit 1 }
-    Write-Log "Agregado a '$nombre': $carpeta, en el puerto $Puerto." "SUCCESS"
+    Write-Log "Agregado a '$nombre'$(if ($Interfaz) { ' como su interfaz (la web que llama a las APIs)' }): $carpeta, en el puerto $Puerto." "SUCCESS"
+    if ($Interfaz) { Write-Log "  Al levantarlos, el kit te ensena que direcciones de la interfaz cambiar para que llame a tus APIs de este equipo." }
     Write-Log "  Para levantarlos todos:  .\bin\start\Start-PhpServicios.bat"
     exit 0
 }
@@ -94,6 +114,20 @@ if (-not $sistemas.Count) {
     Write-Log "Todavia no hay servicios apuntados. Agrega cada uno con su puerto:" "WARN"
     Write-Log "  .\bin\start\Start-PhpServicios.bat -Agregar -Path <carpeta> -Puerto <numero>"
     exit $(if ($Lista) { 0 } else { 1 })
+}
+
+function Read-SiNoServicios {
+    <# Una pregunta de si o no; sin nadie delante (o con -NonInteractive), no. #>
+    param([string]$Pregunta)
+    try { return ("$(Read-Host $Pregunta)".Trim() -match '^(s|si)$') } catch { return $false }
+}
+
+function Format-PhpRecorte {
+    <# De una linea (que puede ser enorme, si esta minificada), el trozo donde cambia: -Desde es donde empieza el cambio. #>
+    param([string]$Linea, [int]$Desde)
+    $ini = [Math]::Max(0, $Desde - 40)
+    $t = $Linea.Substring($ini, [Math]::Min(110, $Linea.Length - $ini)).Trim()
+    return "$(if ($ini -gt 0) { '...' })$t$(if ($ini + 110 -lt $Linea.Length) { '...' })"
 }
 
 function Write-PhpServiciosPlan {
@@ -108,7 +142,7 @@ function Write-PhpServiciosPlan {
             default     { $e.Error }
         }
         $color = switch ($e.Estado) { 'listo' { 'Gray' } 'ocupado' { 'Green' } default { 'Red' } }
-        Write-Host ("  :{0,-6} {1}  ({2})" -f $e.Puerto, $e.Proyecto, $estado) -ForegroundColor $color
+        Write-Host ("  :{0,-6} {1}  ({2}){3}" -f $e.Puerto, $e.Proyecto, $estado, $(if ($e.Interfaz) { '  [interfaz]' } else { '' })) -ForegroundColor $color
     }
 }
 
@@ -142,15 +176,62 @@ if ($Parar) {
     exit 0
 }
 
+# La interfaz (la web del sistema): dejarla como estaba.
+$interfaces = @($plan | Where-Object { $_.Interfaz -and $_.Estado -ne 'no-existe' })
+if ($Desapuntar) {
+    if (-not $interfaces.Count) { Write-Log "'$nombre' no tiene interfaz (se apunta con  -Agregar -Path <carpeta> -Puerto <numero> -Interfaz)." "WARN"; exit 0 }
+    foreach ($i in $interfaces) {
+        $d = Restore-PhpAdaptacion -Carpeta $i.Proyecto
+        if (-not $d) { Write-Log "La interfaz ($($i.Proyecto)) no tenia nada cambiado por el kit." "SUCCESS"; continue }
+        foreach ($a in @($d.Restaurados)) { Write-Host "  como estaba: $a" -ForegroundColor Green }
+        foreach ($a in @($d.CambiadosDespues)) { Write-Host "  NO tocado, lo cambiaste despues: $a  (su copia: $($d.Copia))" -ForegroundColor Yellow }
+        Write-Log "La interfaz vuelve a llamar a las APIs de su servidor." "SUCCESS"
+    }
+    exit 0
+}
+
 # Levantarlos: cada uno en su ventana, con la 84 (Start-PhpServer). -NoExit: si
 # uno no arranca, su ventana se queda abierta con el porque.
 Write-PhpServiciosPlan -De $nombre -Servicios $plan
 Write-Host ""
+
+# Que la interfaz llame a las APIs de este equipo (las de este sistema, por su
+# puerto) y no a las de su servidor; las demas siguen yendo alli. Se ensena cada
+# cambio y se pregunta (con -Apuntar, no); copia y deshacer, como la 83.
+$locales = @{}
+foreach ($e in @($plan | Where-Object { -not $_.Interfaz })) { $locales[[int]$e.Puerto] = Split-Path -Leaf $e.Proyecto }
+foreach ($i in $interfaces) {
+    $cambios = @(Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales)
+    if (-not $cambios.Count) {
+        $pend = Get-PhpAdaptacionPendiente -Carpeta $i.Proyecto
+        if ($pend) { Write-Host "La interfaz llama a tus APIs de este equipo (lo cambio el kit el $($pend.Fecha.ToString('dd/MM/yyyy HH:mm'))): no lo subas. Para dejarla como estaba: la 99 y d." -ForegroundColor DarkGray; Write-Host "" }
+        continue
+    }
+    Write-Host "La interfaz ($(Split-Path -Leaf $i.Proyecto)) llama a su servidor. Para que llame a tus APIs de este equipo, solo en tu copia (no lo subas):" -ForegroundColor Yellow
+    foreach ($c in $cambios) {
+        $antes = ConvertTo-PhpTextoLegible -Linea $c.Antes; $despues = ConvertTo-PhpTextoLegible -Linea $c.Despues
+        $k = 0; while ($k -lt $antes.Length -and $k -lt $despues.Length -and $antes[$k] -eq $despues[$k]) { $k++ }
+        Write-Host "  $($c.Archivo):$($c.Linea)  ($($c.Que))" -ForegroundColor White
+        Write-Host "    - $(Format-PhpRecorte -Linea $antes -Desde $k)" -ForegroundColor Red
+        Write-Host "    + $(Format-PhpRecorte -Linea $despues -Desde $k)" -ForegroundColor Green
+    }
+    if ($Apuntar -or (Read-SiNoServicios "  Cambiar $(if ($cambios.Count -eq 1) { 'esa' } else { "esas $($cambios.Count)" })? Se guarda una copia para deshacerlo [s/N]")) {
+        $res = Invoke-PhpAdaptacion -Carpeta $i.Proyecto -Cambios $cambios
+        foreach ($a in @($res.NoTocados)) { Write-Host "  NO tocado (cambio mientras tanto): $a" -ForegroundColor Yellow }
+        if ($res.Copia) { Write-Log "La interfaz ya llama a tus APIs de este equipo. Para dejarla como estaba:  .\bin\start\Start-PhpServicios.bat -Desapuntar   (en el menu, la 99 y d)" "SUCCESS" }
+    }
+    else { Write-Host "  Sin cambiar: la interfaz seguira llamando a las APIs de su servidor." -ForegroundColor Gray }
+    Write-Host ""
+}
+
 $servidor = Join-Path $PSScriptRoot 'Start-PhpServer.ps1'
 $levantados = 0; $mal = 0
 foreach ($e in $plan) {
     if ($e.Estado -eq 'listo') {
-        Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$servidor`"", '-Path', "`"$($e.Proyecto)`"", '-Puerto', "$($e.Puerto)", '-SinNavegador') | Out-Null
+        # La interfaz se abre en el navegador; las APIs, no.
+        $argsServidor = @('-NoProfile', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$servidor`"", '-Path', "`"$($e.Proyecto)`"", '-Puerto', "$($e.Puerto)")
+        if (-not $e.Interfaz) { $argsServidor += '-SinNavegador' }
+        Start-Process -FilePath 'powershell.exe' -ArgumentList $argsServidor | Out-Null
         Write-Log "Levantado en su ventana: http://127.0.0.1:$($e.Puerto)  ($(Split-Path -Leaf $e.Proyecto))" "SUCCESS"
         $levantados++
     }
