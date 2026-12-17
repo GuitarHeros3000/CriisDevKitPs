@@ -70,11 +70,7 @@ function Write-PhpAdaptacionPlan {
     <# Cada cambio de Get-PhpAdaptacion (antes y despues), y lo que no sabe cambiar. #>
     param($Adaptacion, [switch]$DeCuatro, [string]$Proyecto)
     Write-Host "Se puede adaptar su codigo a este equipo, solo en tu copia (no lo subas):" -ForegroundColor Yellow
-    foreach ($c in @($Adaptacion.Cambios)) {
-        Write-Host "  $($c.Archivo):$($c.Linea)  ($($c.Que))" -ForegroundColor White
-        Write-Host "    - $((ConvertTo-PhpTextoLegible -Linea $c.Antes).Trim())" -ForegroundColor Red
-        Write-Host "    + $((ConvertTo-PhpTextoLegible -Linea $c.Despues).Trim())" -ForegroundColor Green
-    }
+    Write-PhpCambios -Cambios @($Adaptacion.Cambios)
     foreach ($a in @($Adaptacion.Avisos)) { Write-Host "  OJO, $($a.Archivo):$($a.Linea): $($a.Que)" -ForegroundColor Yellow }
     foreach ($a in @($Adaptacion.AMano)) { Write-Host "  A mano, $($a.Archivo):$($a.Linea): $($a.Que)" -ForegroundColor Yellow }
     if ($DeCuatro) { Write-Host "  (O sin tocar el codigo: PHP 7.4 con Phalcon 4.  .\bin\env\Use-PhpVersion.bat -Path `"$Proyecto`" -Version 7.4)" -ForegroundColor DarkGray }

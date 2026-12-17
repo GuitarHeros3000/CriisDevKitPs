@@ -102,6 +102,35 @@ function ConvertTo-PhpTextoLegible {
     try { return (New-Object System.Text.UTF8Encoding($false, $true)).GetString($b) } catch { return $Linea }
 }
 
+function Format-PhpRecorte {
+    <#
+        De una linea (que puede ser enorme: la de un .js minificado ocupa miles de
+        caracteres), el trozo donde cambia: -Desde es donde empieza el cambio. Una
+        corta sale entera, sin huecos alrededor.
+    #>
+    param([AllowEmptyString()][string]$Linea, [int]$Desde)
+    $ini = [Math]::Max(0, $Desde - 40)
+    $t = $Linea.Substring($ini, [Math]::Min(110, $Linea.Length - $ini)).Trim()
+    return "$(if ($ini -gt 0) { '...' })$t$(if ($ini + 110 -lt $Linea.Length) { '...' })"
+}
+
+function Write-PhpCambios {
+    <#
+        Cada cambio de -Cambios (Archivo, Linea, Que, Antes y Despues): donde, y
+        el antes (- en rojo) y el despues (+ en verde), con sus tildes y solo el
+        trozo donde cambian. Lo ensenan la 83 (adaptar el codigo) y la 99 (la
+        interfaz), antes de preguntar.
+    #>
+    param([AllowEmptyCollection()][object[]]$Cambios = @())
+    foreach ($c in $Cambios) {
+        $antes = ConvertTo-PhpTextoLegible -Linea $c.Antes; $despues = ConvertTo-PhpTextoLegible -Linea $c.Despues
+        $k = 0; while ($k -lt $antes.Length -and $k -lt $despues.Length -and $antes[$k] -eq $despues[$k]) { $k++ }
+        Write-Host "  $($c.Archivo):$($c.Linea)  ($($c.Que))" -ForegroundColor White
+        Write-Host "    - $(Format-PhpRecorte -Linea $antes -Desde $k)" -ForegroundColor Red
+        Write-Host "    + $(Format-PhpRecorte -Linea $despues -Desde $k)" -ForegroundColor Green
+    }
+}
+
 function Get-PhpAdaptacion {
     <#
         Lo que se puede adaptar en el codigo de -Carpeta (sin vendor ni caches,
@@ -189,19 +218,8 @@ function Get-PhpInterfazArchivos {
         configuracion. -Max como mucho.
     #>
     param([Parameter(Mandatory=$true)][string]$Carpeta, [int]$Max = 5000)
-    $fuera = @('lib', 'libs', 'bower_components', 'node_modules', 'vendor', '.git')
-    $pendientes = New-Object System.Collections.Generic.Queue[string]
-    $pendientes.Enqueue($Carpeta.TrimEnd('\'))
-    $r = New-Object System.Collections.Generic.List[string]
-    while ($pendientes.Count -and $r.Count -lt $Max) {
-        $d = $pendientes.Dequeue()
-        foreach ($s in @(Get-ChildItem -LiteralPath $d -Directory -Force -ErrorAction SilentlyContinue)) { if ($fuera -notcontains $s.Name.ToLowerInvariant()) { $pendientes.Enqueue($s.FullName) } }
-        foreach ($f in @(Get-ChildItem -LiteralPath $d -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in @('.js', '.json') })) {
-            if ($r.Count -ge $Max) { break }
-            $r.Add($f.FullName)
-        }
-    }
-    return $r.ToArray()
+    return Get-PhpArchivosDeCarpeta -Carpeta $Carpeta -Extensiones @('.js', '.json') -Max $Max `
+        -Fuera @('lib', 'libs', 'bower_components', 'node_modules', 'vendor', '.git')
 }
 
 # Una direccion de una API en la configuracion de una interfaz: con su puerto
@@ -417,4 +435,18 @@ function Restore-PhpAdaptacion {
     }
     Move-Item -LiteralPath (Join-Path $p.Copia 'adaptacion.txt') -Destination (Join-Path $p.Copia 'adaptacion-deshecha.txt') -Force
     return [PSCustomObject]@{ Copia = $p.Copia; Restaurados = $restaurados; Borrados = $borrados; CambiadosDespues = $cambiados }
+}
+
+function Restore-PhpAdaptacionTodas {
+    <#
+        Deshace todas las veces que el kit cambio -Carpeta (Restore-PhpAdaptacion),
+        de la ultima a la primera: la 99 apunta la interfaz a este equipo y despues
+        a otro servidor, y la 97 escribe las conexiones mas de una vez. -Max como
+        mucho, por si acaso. Devuelve lo de cada una, en ese orden (vacio si no
+        habia nada).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [string]$Base = $PhpAdaptarCopias, [int]$Max = 20)
+    $r = @()
+    while ($r.Count -lt $Max -and ($d = Restore-PhpAdaptacion -Carpeta $Carpeta -Base $Base)) { $r += $d }
+    return $r
 }
