@@ -62,20 +62,27 @@ function Get-PhpComentarios {
     param([AllowEmptyCollection()][string[]]$Lineas = @(), [switch]$Js)
     $r = New-Object 'System.Collections.Generic.List[object]'
     $enBloque = $false; $comilla = [char]0
+    # Se salta de un caracter que importa al siguiente (IndexOf), no uno a uno: en
+    # PowerShell, mirar cada caracter de un proyecto entero tardaba segundos.
+    $especiales = if ($Js) { [char[]]@("'", '"', '`', '/') } else { [char[]]@("'", '"', '#', '/') }
     foreach ($l in $Lineas) {
         $tramos = @(); $n = $l.Length; $i = 0; $ini = 0
         while ($i -lt $n) {
-            $c = $l[$i]
-            $sig = if ($i + 1 -lt $n) { $l[$i + 1] } else { [char]0 }
             if ($enBloque) {
-                if ($c -eq [char]'*' -and $sig -eq [char]'/') { $tramos += , @($ini, ($i + 2)); $enBloque = $false; $i += 2; continue }
-                $i++; continue
+                $fin = $l.IndexOf('*/', $i, [StringComparison]::Ordinal)
+                if ($fin -lt 0) { break }
+                $tramos += , @($ini, ($fin + 2)); $enBloque = $false; $i = $fin + 2; continue
             }
             if ($comilla -ne [char]0) {
-                if ($c -eq [char]'\') { $i += 2; continue }
-                if ($c -eq $comilla) { $comilla = [char]0 }
-                $i++; continue
+                $i = $l.IndexOfAny([char[]]@('\', $comilla), $i)
+                if ($i -lt 0) { break }
+                if ($l[$i] -eq [char]'\') { $i += 2; continue }
+                $comilla = [char]0; $i++; continue
             }
+            $i = $l.IndexOfAny($especiales, $i)
+            if ($i -lt 0) { break }
+            $c = $l[$i]
+            $sig = if ($i + 1 -lt $n) { $l[$i + 1] } else { [char]0 }
             if ($c -eq [char]"'" -or $c -eq [char]'"' -or ($Js -and $c -eq [char]'`')) { $comilla = $c; $i++; continue }
             if ((-not $Js -and $c -eq [char]'#' -and $sig -ne [char]'[') -or ($c -eq [char]'/' -and $sig -eq [char]'/')) { $tramos += , @($i, $n); break }
             if ($c -eq [char]'/' -and $sig -eq [char]'*') { $enBloque = $true; $ini = $i; $i += 2; continue }
@@ -154,13 +161,17 @@ function Get-PhpAdaptacion {
         $hay = ($Phalcon -and $texto -match '(?i)Phalcon\\|->register(Namespaces|Dirs|Classes|Files|Extensions)\b') -or ($Dblib -and $texto -match '(?i)[''"]dblib:')
         if (-not $hay) { continue }
         $rel = $f.Substring($raiz.Length + 1)
-        $lineas = @($texto.Split([char]"`n") | ForEach-Object { $_.TrimEnd([char]"`r") })
+        $lineas = $texto.Split([char]"`n")
+        for ($i = 0; $i -lt $lineas.Count; $i++) { $lineas[$i] = $lineas[$i].TrimEnd([char]"`r") }
         $coment = Get-PhpComentarios -Lineas $lineas
         $nuevas = @{}; $ques = @{}
 
         if ($Phalcon) {
             for ($i = 0; $i -lt $lineas.Count; $i++) {
                 $l = $lineas[$i]
+                # Las expresiones de cada cambio, solo en las lineas que pueden
+                # tener alguno (las demas eran miles de llamadas para nada).
+                if ($l -notmatch '(?i)Phalcon\\|->register') { continue }
                 foreach ($c in $PhpPhalcon5Cambios) {
                     # De derecha a izquierda: cambiar una no mueve las de antes.
                     $ms = @([regex]::Matches($l, $c.P, 'IgnoreCase') | Where-Object { -not (Test-PhpEnComentario -Tramos $coment[$i] -Indice $_.Index) })

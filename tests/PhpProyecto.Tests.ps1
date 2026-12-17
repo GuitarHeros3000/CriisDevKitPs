@@ -476,8 +476,8 @@ Describe "PHP: adaptar el codigo a este equipo (83, -Adaptar y -Deshacer)" {
     }
 
     It "los comentarios: detras de // y de # (no #[, que es un atributo), y /* */ aunque ocupe varias lineas; un // dentro de una cadena, no" {
-        $t = Get-PhpComentarios -Lineas @('a; // b', '$u = "http://x"; # c', '#[Attr] x', '/* a', 'b', 'c */ d', 'echo "a', '// sigue en la cadena', '";', 'x = "a\" // b";')
-        ($t | ForEach-Object { ($_ | ForEach-Object { "$($_[0])-$($_[1])" }) -join ',' }) -join '|' | Should Be '3-7|17-20||0-4|0-1|0-4||||'
+        $t = Get-PhpComentarios -Lineas @('a; // b', '$u = "http://x"; # c', '#[Attr] x', '/* a', 'b', 'c */ d', 'echo "a', '// sigue en la cadena', '";', 'x = "a\" // b";', 'y = "a\\"; // c')
+        ($t | ForEach-Object { ($_ | ForEach-Object { "$($_[0])-$($_[1])" }) -join ',' }) -join '|' | Should Be '3-7|17-20||0-4|0-1|0-4|||||11-15'
         Test-PhpEnComentario -Tramos $t[0] -Indice 3 | Should Be $true
         Test-PhpEnComentario -Tramos $t[0] -Indice 2 | Should Be $false
     }
