@@ -1,9 +1,10 @@
 #Requires -Version 5.1
 <#
     Pruebas de lib\TestRunner.ps1: sumar los resultados por archivo cuando la
-    suite corre en paralelo. Lo de arrancar los procesos (Invoke-TestsEnParalelo)
-    no se prueba aqui -lo comprueba la propia suite al ejecutarse en paralelo-;
-    lo que se fija es que el conteo no se trague ningun fallo.
+    suite corre en paralelo, y en que orden arrancan. Lo de arrancar los procesos
+    (Invoke-TestsEnParalelo) no se prueba aqui -lo comprueba la propia suite al
+    ejecutarse en paralelo-; lo que se fija es que el conteo no se trague ningun
+    fallo.
 #>
 
 $KitRoot = Split-Path -Parent $PSScriptRoot
@@ -59,6 +60,23 @@ Describe "Merge-PesterResults" {
     }
 }
 
+Describe "El orden en que arrancan los archivos en paralelo" {
+
+    # Por orden alfabetico, Menu.Tests (de los que mas tardan) caia el 15 de 36 en
+    # la cola: arrancaba cuando los demas ya acababan y la suite entera lo esperaba.
+    It "primero los mas grandes, y los que no existen al final" {
+        $d = Join-Path $TestDrive 'orden'; New-Item -ItemType Directory -Path $d -Force | Out-Null
+        foreach ($par in @(@('a', 10), @('b', 300), @('c', 50), @('d', 70))) { [IO.File]::WriteAllText((Join-Path $d "$($par[0]).Tests.ps1"), ('x' * $par[1])) }
+        $orden = Get-PruebasEnOrden -Archivos @('a', 'falta', 'c', 'd', 'b' | ForEach-Object { Join-Path $d "$_.Tests.ps1" })
+        (@($orden | ForEach-Object { Split-Path -Leaf $_ }) -join ' ') | Should Be 'b.Tests.ps1 d.Tests.ps1 c.Tests.ps1 a.Tests.ps1 falta.Tests.ps1'
+    }
+
+    It "y la cola del paralelo sale de ahi" {
+        $t = Get-Content -LiteralPath (Join-Path $KitRoot 'lib\TestRunner.ps1') -Raw
+        $t | Should Match 'foreach \(\$a in \(Get-PruebasEnOrden -Archivos \$Archivos\)\) \{ \$cola\.Enqueue\(\$a\) \}'
+    }
+}
+
 Describe "Las pruebas no dejan nada en %TEMP%" {
 
     # Php.Tests.ps1 creaba su carpeta temporal y no la borraba: 250 en %TEMP% en
@@ -77,5 +95,43 @@ Describe "Las pruebas no dejan nada en %TEMP%" {
         }
         $vistos | Should BeGreaterThan 3
         ($mal -join ', ') | Should Be ''
+    }
+}
+
+Describe "Las pruebas de PHP y de Android, partidas por temas" {
+
+    # Php.Tests.ps1 y Android.Tests.ps1 llegaron a 5800 y 4500 lineas. Con
+    # Run-Tests -Paralelo cada archivo va en su proceso, y el mas largo marcaba lo
+    # que tardaba la suite entera. Se partieron por temas; lo que comparten esta en
+    # Php.Comun.ps1 y Android.Comun.ps1 (no son *.Tests.ps1, como Helpers.ps1).
+    It "ningun archivo de pruebas pasa de 2000 lineas (si crece, se parte por temas)" {
+        $largos = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.Tests.ps1' | Where-Object { @([IO.File]::ReadAllLines($_.FullName)).Count -gt 2000 } | ForEach-Object { $_.Name })
+        ($largos -join ', ') | Should Be ''
+    }
+
+    # Lo que comparten lleva a la carpeta temporal lo que el kit guarda de quien
+    # pasa las pruebas (sus credenciales de Composer, sus conexiones, sus
+    # informes...): un archivo que cargara la libreria por su cuenta los tocaria.
+    It "cada archivo de PHP y de Android crea su carpeta temporal, despues carga lo que comparten, y no carga la libreria por su cuenta" {
+        $vistos = 0; $mal = @()
+        foreach ($f in @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.Tests.ps1' | Where-Object { $_.Name -like 'Php*' -or $_.Name -like 'Android*' })) {
+            $vistos++
+            $comun = if ($f.Name -like 'Php*') { 'Php.Comun.ps1' } else { 'Android.Comun.ps1' }
+            $t = [IO.File]::ReadAllText($f.FullName)
+            $tmp = [regex]::Match($t, '(?m)^\$RaizTmp = Join-Path \(\[IO\.Path\]::GetTempPath\(\)\)')
+            $carga = [regex]::Match($t, '(?m)^\. \(Join-Path \$PSScriptRoot "' + [regex]::Escape($comun) + '"\)')
+            if (-not $tmp.Success -or -not $carga.Success -or $carga.Index -lt $tmp.Index) { $mal += $f.Name }
+            if ($t -match '(?m)^\s*\. .*lib\\(Php|Android)\.ps1') { $mal += "$($f.Name) (carga la libreria)" }
+        }
+        $vistos | Should BeGreaterThan 9
+        ($mal -join ', ') | Should Be ''
+    }
+
+    It "y lo que comparten se niega a cargarse sin esa carpeta (las rutas de quien pasa las pruebas se quedarian sin cambiar)" {
+        foreach ($c in 'Php.Comun.ps1', 'Android.Comun.ps1') {
+            $ruta = Join-Path $PSScriptRoot $c
+            $sal = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "try { . '$ruta'; 'SE CARGO' } catch { 'NO: ' + `$_.Exception.Message }"
+            "$c=$sal" | Should Match ('^' + [regex]::Escape($c) + '=NO: .*RaizTmp')
+        }
     }
 }

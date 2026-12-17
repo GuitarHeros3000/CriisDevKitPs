@@ -57,6 +57,20 @@ function Invoke-UnArchivoDePrueba {
     }
 }
 
+function Get-PruebasEnOrden {
+    <#
+        Los archivos de -Archivos en el orden en que conviene arrancarlos en
+        paralelo: primero los mas grandes. Por orden alfabetico, uno largo que
+        caia tarde en la cola (Menu.Tests) arrancaba cuando los demas ya
+        acababan, y la suite entera lo esperaba. El tamano es la mejor pista de lo
+        que tarda un archivo sin haberlo corrido. Los que no existen, al final (el
+        paralelo los dara por fallidos con su nombre).
+    #>
+    param([Parameter(Mandatory=$true)][string[]]$Archivos)
+    $tamano = { $i = Get-Item -LiteralPath $_ -ErrorAction SilentlyContinue; if ($i) { $i.Length } else { -1 } }
+    return @($Archivos | Sort-Object -Property $tamano -Descending)
+}
+
 function Invoke-TestsEnParalelo {
     <#
         Corre cada archivo de -Archivos con Pester en su propio proceso, hasta
@@ -88,7 +102,7 @@ function Invoke-TestsEnParalelo {
     }
 
     $cola = New-Object System.Collections.Queue
-    foreach ($a in $Archivos) { $cola.Enqueue($a) }
+    foreach ($a in (Get-PruebasEnOrden -Archivos $Archivos)) { $cola.Enqueue($a) }
     $enMarcha = @{}   # Id del job -> @{ Job; Archivo }
     $resultados = @()
     $aSerie = @()     # los que no dieron un resultado valido: se reintentan en serie
