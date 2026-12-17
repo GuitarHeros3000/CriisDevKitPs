@@ -57,7 +57,7 @@ function ConvertTo-PhpJsonEnUnaLinea {
     param([AllowEmptyString()][string]$Texto)
     $t = "$Texto".Trim()
     if ($t -notmatch '^[\[{]') { return $null }
-    try { [void]($t | ConvertFrom-Json) } catch { return $null }
+    if ($null -eq (ConvertFrom-PhpJson -Texto $t)) { return $null }
     $sb = New-Object System.Text.StringBuilder
     $enCadena = $false; $escapado = $false
     foreach ($c in $t.ToCharArray()) {

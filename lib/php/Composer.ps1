@@ -14,7 +14,7 @@ function Get-ComposerPhpConstraint {
     #>
     param([AllowEmptyString()][string]$Json)
     if ([string]::IsNullOrWhiteSpace($Json)) { return $null }
-    try { $o = $Json | ConvertFrom-Json } catch { return $null }
+    $o = ConvertFrom-PhpJson -Texto $Json -ComoObjeto; if ($null -eq $o) { return $null }
     foreach ($sec in @('require', 'require-dev')) {
         $r = $o.$sec
         if ($r -and $r.PSObject.Properties['php']) { return [string]$r.php }
@@ -145,7 +145,7 @@ function Get-ComposerRequiredExtensions {
     #>
     param([AllowEmptyString()][string]$Json)
     if ([string]::IsNullOrWhiteSpace($Json)) { return @() }
-    try { $obj = $Json | ConvertFrom-Json } catch { return $null }
+    $obj = ConvertFrom-PhpJson -Texto $Json -ComoObjeto; if ($null -eq $obj) { return $null }
     if (-not $obj) { return @() }
 
     $ext = @()
@@ -222,7 +222,7 @@ function Get-ComposerLockRequisitos {
     param([AllowEmptyString()][string]$Json)
     $r = [PSCustomObject]@{ Extensiones = @(); Php = @() }
     if ([string]::IsNullOrWhiteSpace($Json)) { return $r }
-    try { $obj = $Json | ConvertFrom-Json } catch { return $null }
+    $obj = ConvertFrom-PhpJson -Texto $Json -ComoObjeto; if ($null -eq $obj) { return $null }
     if (-not $obj) { return $r }
     foreach ($p in @(@($obj.packages) + @($obj.'packages-dev') | Where-Object { $_ -and $_.require })) {
         foreach ($q in $p.require.PSObject.Properties) {
@@ -357,7 +357,7 @@ function ConvertFrom-ComposerJsonSalida {
     $fin = -1
     for ($i = $l.Count - 1; $i -ge $ini; $i--) { if ($l[$i] -match '\}\s*$') { $fin = $i; break } }
     if ($fin -lt 0) { return $null }
-    try { return ((@($l[$ini..$fin]) -join "`n") | ConvertFrom-Json) } catch { return $null }
+    return (ConvertFrom-PhpJson -Texto (@($l[$ini..$fin]) -join "`n") -ComoObjeto)
 }
 
 function Get-ComposerAudit {

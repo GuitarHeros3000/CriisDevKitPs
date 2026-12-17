@@ -144,7 +144,7 @@ function Get-ComposerAuthEnClaro {
     param([string]$ComposerHome = $ComposerHome)
     $f = Join-Path $ComposerHome 'auth.json'
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return @() }
-    try { $j = [IO.File]::ReadAllText($f) | ConvertFrom-Json } catch { return @() }
+    $j = ConvertFrom-PhpJson -Texto ([IO.File]::ReadAllText($f)) -ComoObjeto; if ($null -eq $j) { return @() }
     $r = @()
     foreach ($p in @($j.PSObject.Properties)) {
         if ($p.Value -isnot [PSCustomObject]) { continue }
@@ -162,7 +162,7 @@ function Import-ComposerAuthEnClaro {
     param([string]$ComposerHome = $ComposerHome, [string]$Archivo = $ComposerCredencialesArchivo)
     $f = Join-Path $ComposerHome 'auth.json'
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return @() }
-    $j = [IO.File]::ReadAllText($f) | ConvertFrom-Json
+    $j = ConvertFrom-PhpJson -Texto ([IO.File]::ReadAllText($f)) -ComoObjeto; if ($null -eq $j) { throw "El auth.json de Composer ($f) no es JSON valido." }
     $pasadas = @()
     foreach ($seccion in @('http-basic', 'github-oauth')) {
         $sec = $j.$seccion
@@ -200,7 +200,7 @@ function Get-ComposerRepositoriosPrivados {
     param([Parameter(Mandatory=$true)][string]$Proyecto)
     $f = Join-Path $Proyecto 'composer.json'
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return @() }
-    try { $j = [IO.File]::ReadAllText($f) | ConvertFrom-Json } catch { return @() }
+    $j = ConvertFrom-PhpJson -Texto ([IO.File]::ReadAllText($f)) -ComoObjeto; if ($null -eq $j) { return @() }
     # "repositories" puede ser una lista o un objeto (nombre -> repositorio).
     $lista = if ($j.repositories -is [PSCustomObject]) { @($j.repositories.PSObject.Properties | ForEach-Object { $_.Value }) } else { @($j.repositories) }
     $r = @(); $vistos = @{}
@@ -366,7 +366,7 @@ function Test-ComposerRepositorio {
 
     # Lo que manda: available-packages (la lista entera, si la publica); si no, su
     # metadata-url (una peticion por paquete); si no, los paquetes que trae escritos.
-    $j = ConvertFrom-ComposerJsonTexto -Texto $resp.Cuerpo
+    $j = ConvertFrom-PhpJson -Texto $resp.Cuerpo
     $esDic = $j -is [System.Collections.IDictionary]
     $disponibles = if ($esDic -and $j['available-packages'] -is [array]) { @($j['available-packages']) } else { $null }
     $escritos = if ($esDic -and $j['packages'] -is [System.Collections.IDictionary]) { @($j['packages'].Keys) } else { $null }
@@ -427,7 +427,7 @@ function Test-ComposerRepositoriosDelProyecto {
 function Get-ComposerPaquetesPedidos {
     <# Los paquetes que pide un composer.json (-Json, el texto): los vendor/nombre de require y require-dev, sin php ni ext-*. #>
     param([AllowEmptyString()][string]$Json)
-    $j = ConvertFrom-ComposerJsonTexto -Texto $Json
+    $j = ConvertFrom-PhpJson -Texto $Json
     if ($j -isnot [System.Collections.IDictionary]) { return @() }
     $r = @()
     foreach ($sec in 'require', 'require-dev') {

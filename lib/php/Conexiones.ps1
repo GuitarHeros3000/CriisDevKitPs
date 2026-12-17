@@ -33,7 +33,7 @@ function Get-PhpConexionesDelProyecto {
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { $r.Error = 'no tiene config.json' }
     else {
         $texto = [IO.File]::ReadAllText($f)
-        $j = if ([string]::IsNullOrWhiteSpace($texto)) { New-Object 'System.Collections.Generic.Dictionary[string,object]' } else { ConvertFrom-ComposerJsonTexto -Texto $texto }
+        $j = if ([string]::IsNullOrWhiteSpace($texto)) { New-Object 'System.Collections.Generic.Dictionary[string,object]' } else { ConvertFrom-PhpJson -Texto $texto }
         if ($j -isnot [System.Collections.IDictionary]) { $r.Error = 'su config.json no es JSON valido'; $j = $null }
     }
     if ($j) {
@@ -106,7 +106,7 @@ function Set-PhpConexionGuardada {
 function ConvertTo-PhpJsonOrdenado {
     <# Un JSON (diccionarios, listas y valores) en texto con sangria de 4, como lo escribe una persona. #>
     param($Valor, [int]$Nivel = 0)
-    $js = New-ComposerJsonSerializer
+    $js = New-PhpJsonSerializer
     $sangria = ' ' * (4 * ($Nivel + 1)); $cierre = ' ' * (4 * $Nivel)
     if ($Valor -is [System.Collections.IDictionary]) {
         if (-not $Valor.Count) { return '{}' }
@@ -130,8 +130,8 @@ function Get-PhpConfigConConexiones {
         nuevo tambien lo es, sigue siendo numero. Devuelve Texto y Reescrito.
     #>
     param([AllowEmptyString()][string]$Texto, [Parameter(Mandatory=$true)][hashtable]$Valores)
-    $js = New-ComposerJsonSerializer
-    $j = if ([string]::IsNullOrWhiteSpace($Texto)) { New-Object 'System.Collections.Generic.Dictionary[string,object]' } else { ConvertFrom-ComposerJsonTexto -Texto $Texto }
+    $js = New-PhpJsonSerializer
+    $j = if ([string]::IsNullOrWhiteSpace($Texto)) { New-Object 'System.Collections.Generic.Dictionary[string,object]' } else { ConvertFrom-PhpJson -Texto $Texto }
     if ($j -isnot [System.Collections.IDictionary]) { throw 'El config.json no es JSON valido.' }
     $falta = $false
     foreach ($s in @($Valores.Keys)) {

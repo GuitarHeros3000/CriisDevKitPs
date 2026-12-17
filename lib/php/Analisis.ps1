@@ -16,7 +16,7 @@ function Get-ComposerAutoloadRutas {
     #>
     param([AllowEmptyString()][string]$Json, [Parameter(Mandatory=$true)][string]$Proyecto, [switch]$ConDev)
     if ([string]::IsNullOrWhiteSpace($Json)) { return @() }
-    try { $o = $Json | ConvertFrom-Json } catch { return @() }
+    $o = ConvertFrom-PhpJson -Texto $Json -ComoObjeto; if ($null -eq $o) { return @() }
     if (-not $o) { return @() }
     $rutas = New-Object System.Collections.Generic.List[string]
     $secciones = @($o.autoload)
@@ -62,7 +62,7 @@ function Get-PhpAnalisisPlan {
     # Sin vendor\ solo falta algo si el proyecto usa paquetes (los de "require":
     # los de require-dev, como PHPUnit, no hacen falta para analizar el codigo).
     $usaPaquetes = $false
-    if ($json) { try { $o = $json | ConvertFrom-Json; $usaPaquetes = [bool]@($o.require.PSObject.Properties | Where-Object { $_.Name -like '*/*' }).Count } catch { } }
+    if ($json) { $o = ConvertFrom-PhpJson -Texto $json -ComoObjeto; if ($o -and $o.require) { $usaPaquetes = [bool]@($o.require.PSObject.Properties | Where-Object { $_.Name -like '*/*' }).Count } }
     $sinVendor = $usaPaquetes -and -not (Test-Path -LiteralPath (Join-Path $Proyecto 'vendor\autoload.php'))
 
     $h = "$Herramienta".Trim().ToLowerInvariant()
@@ -184,7 +184,7 @@ function ConvertFrom-PhpStanJson {
     param([AllowEmptyString()][string]$Salida, [Parameter(Mandatory=$true)][string]$Proyecto)
     $i = "$Salida".IndexOf('{"totals"')
     if ($i -lt 0) { return [PSCustomObject]@{ Leido = $false; Errores = @(); Generales = @() } }
-    try { $o = "$Salida".Substring($i) | ConvertFrom-Json } catch { return [PSCustomObject]@{ Leido = $false; Errores = @(); Generales = @() } }
+    $o = ConvertFrom-PhpJson -Texto "$Salida".Substring($i) -ComoObjeto; if ($null -eq $o) { return [PSCustomObject]@{ Leido = $false; Errores = @(); Generales = @() } }
     $errores = @()
     if ($o.files) {
         foreach ($f in $o.files.PSObject.Properties) {
@@ -208,7 +208,7 @@ function ConvertFrom-PsalmJson {
     param([AllowEmptyString()][string]$Salida, [Parameter(Mandatory=$true)][string]$Proyecto)
     $i = "$Salida".IndexOf('[')
     if ($i -lt 0) { return [PSCustomObject]@{ Leido = $false; Errores = @(); Generales = @() } }
-    try { $o = "$Salida".Substring($i) | ConvertFrom-Json } catch { return [PSCustomObject]@{ Leido = $false; Errores = @(); Generales = @() } }
+    $o = ConvertFrom-PhpJson -Texto "$Salida".Substring($i) -ComoObjeto; if ($null -eq $o) { return [PSCustomObject]@{ Leido = $false; Errores = @(); Generales = @() } }
     $errores = @(@($o) | Where-Object { $_ -and $_.severity -eq 'error' } | ForEach-Object {
         [PSCustomObject]@{ Archivo = (ConvertTo-PhpRutaRelativa -Ruta ([string]$_.file_path) -Proyecto $Proyecto); Linea = [int]$_.line_from; Mensaje = [string]$_.message; Id = [string]$_.type }
     })

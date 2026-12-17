@@ -50,7 +50,7 @@ function Get-ComposerScripts {
     #>
     param([AllowEmptyString()][string]$Json)
     if ([string]::IsNullOrWhiteSpace($Json)) { return @() }
-    try { $o = $Json | ConvertFrom-Json } catch { return @() }
+    $o = ConvertFrom-PhpJson -Texto $Json -ComoObjeto; if ($null -eq $o) { return @() }
     if (-not $o -or -not $o.scripts) { return @() }
     $desc = $o.'scripts-descriptions'
     $todos = foreach ($p in $o.scripts.PSObject.Properties) {

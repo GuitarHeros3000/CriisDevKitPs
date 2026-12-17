@@ -26,29 +26,8 @@
       - el que se pidio usar aunque no encaje (-Forzar) se pide en esa version
         exacta: Composer instala la de la copia y el vendor dice cual es.
 
-    Los JSON se leen con el JavaScriptSerializer de .NET y no con ConvertFrom-Json:
-    el de PowerShell 5.1 no lee una clave vacia ("psr-4": {"": "src/"}, normal en
-    un composer.json) ni dos que solo cambian en mayusculas.
+    Los JSON, con el lector del kit (lib\php\Json.ps1).
 #>
-
-function New-ComposerJsonSerializer {
-    <# El lector y escritor de JSON de .NET, sin el limite de tamano (2 MB) de serie. #>
-    Add-Type -AssemblyName System.Web.Extensions
-    $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer
-    $js.MaxJsonLength = [int]::MaxValue
-    return $js
-}
-
-function ConvertFrom-ComposerJsonTexto {
-    <#
-        Un JSON como diccionarios (las claves tal cual, con las vacias) y listas
-        (object[]); $null si no es JSON. Una lista de un elemento sigue siendo
-        una lista.
-    #>
-    param([AllowEmptyString()][string]$Texto)
-    if ([string]::IsNullOrWhiteSpace($Texto)) { return $null }
-    try { return , (New-ComposerJsonSerializer).DeserializeObject($Texto) } catch { return $null }
-}
 
 function Resolve-ComposerCopia {
     <#
@@ -81,7 +60,7 @@ function Get-ComposerCopiaPaquetes {
     param([Parameter(Mandatory=$true)][string]$Vendor)
     $f = Join-Path $Vendor 'composer\installed.json'
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return @() }
-    $j = ConvertFrom-ComposerJsonTexto -Texto ([IO.File]::ReadAllText($f))
+    $j = ConvertFrom-PhpJson -Texto ([IO.File]::ReadAllText($f))
     $uno = $j -is [array]
     $lista = if ($uno) { $j } elseif ($j -is [System.Collections.IDictionary] -and $j['packages'] -is [array]) { $j['packages'] } else { @() }
     $r = @()
@@ -140,7 +119,7 @@ function Test-ComposerEnPackagist {
 function Split-ComposerCopiaRepositorios {
     <#
         Los repositorios de un composer.json (-Composer, ya leido con
-        ConvertFrom-ComposerJsonTexto), en lo que se queda con la copia (Quedan:
+        ConvertFrom-PhpJson), en lo que se queda con la copia (Quedan:
         los de una carpeta, path y artifact, y los package escritos en el propio
         composer.json) y lo que no: Quitados (la URL de cada uno de fuera:
         composer, vcs, git...) y PackagistApagado ("packagist": false o
@@ -193,7 +172,7 @@ function ConvertTo-ComposerJsonSinMuertos {
         se puede leer. Lo demas, igual.
     #>
     param([Parameter(Mandatory=$true)][string]$Json, [string[]]$Muertos = @())
-    $j = ConvertFrom-ComposerJsonTexto -Texto $Json
+    $j = ConvertFrom-PhpJson -Texto $Json
     if ($j -isnot [System.Collections.IDictionary]) { return $null }
     $repos = $j['repositories']
     $elementos = @()
@@ -211,7 +190,7 @@ function ConvertTo-ComposerJsonSinMuertos {
     $encendido = $apagado.Count -and -not $remotos
     if (-not $encendido) { $quedan = @($apagado) + $quedan }
     if ($quedan.Count) { $j['repositories'] = $quedan } else { [void]$j.Remove('repositories') }
-    return [PSCustomObject]@{ Json = (New-ComposerJsonSerializer).Serialize($j); PackagistEncendido = [bool]$encendido }
+    return [PSCustomObject]@{ Json = (New-PhpJsonSerializer).Serialize($j); PackagistEncendido = [bool]$encendido }
 }
 
 function Get-ComposerCopiaPlan {
@@ -253,7 +232,7 @@ function Get-ComposerCopiaPlan {
         [scriptblock]$EnPackagist = { param($n) Test-ComposerEnPackagist -Nombre $n },
         [string[]]$Vivos = @()
     )
-    $j = ConvertFrom-ComposerJsonTexto -Texto $Json
+    $j = ConvertFrom-PhpJson -Texto $Json
     if ($j -isnot [System.Collections.IDictionary]) { return $null }
 
     # Lo que pide el proyecto: los paquetes (vendor/nombre) de require y require-dev.
@@ -349,7 +328,7 @@ function ConvertTo-ComposerJsonConCopia {
         si -Json no se puede leer.
     #>
     param([Parameter(Mandatory=$true)][string]$Json, [Parameter(Mandatory=$true)]$Plan, [string[]]$Vivos = @())
-    $j = ConvertFrom-ComposerJsonTexto -Texto $Json
+    $j = ConvertFrom-PhpJson -Texto $Json
     if ($j -isnot [System.Collections.IDictionary]) { return $null }
     $repos = @()
     foreach ($p in @($Plan.DeLaCopia)) {
@@ -368,7 +347,7 @@ function ConvertTo-ComposerJsonConCopia {
             foreach ($k in @($s.Keys)) { if ($k -ieq $p.Nombre) { $s[$k] = $p.Version } }
         }
     }
-    return (New-ComposerJsonSerializer).Serialize($j)
+    return (New-PhpJsonSerializer).Serialize($j)
 }
 
 function Invoke-ComposerConCopia {

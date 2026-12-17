@@ -201,7 +201,7 @@ function ConvertFrom-PhpCsFixerJson {
     $no = [PSCustomObject]@{ Leido = $false; Archivos = @() }
     $i = "$Salida".IndexOf('{"')
     if ($i -lt 0) { return $no }
-    try { $o = "$Salida".Substring($i) | ConvertFrom-Json } catch { return $no }
+    $o = ConvertFrom-PhpJson -Texto "$Salida".Substring($i) -ComoObjeto; if ($null -eq $o) { return $no }
     if (-not $o -or -not $o.PSObject.Properties['files']) { return $no }
     $archivos = @(@($o.files) | Where-Object { $_ -and $_.name } | ForEach-Object {
         [PSCustomObject]@{ Archivo = (ConvertTo-PhpRutaRelativa -Ruta ([string]$_.name) -Proyecto $Proyecto); Diff = $(if ($_.PSObject.Properties['diff']) { [string]$_.diff } else { $null }) }
@@ -220,7 +220,7 @@ function ConvertFrom-PhpcsJson {
     $no = [PSCustomObject]@{ Leido = $false; Archivos = @(); Total = 0; Arreglables = 0 }
     $i = "$Salida".IndexOf('{"totals"')
     if ($i -lt 0) { return $no }
-    try { $o = "$Salida".Substring($i) | ConvertFrom-Json } catch { return $no }
+    $o = ConvertFrom-PhpJson -Texto "$Salida".Substring($i) -ComoObjeto; if ($null -eq $o) { return $no }
     $archivos = @(); $total = 0; $arr = 0
     foreach ($f in @($o.files.PSObject.Properties)) {
         $ms = @(@($f.Value.messages) | Where-Object { $_ } | ForEach-Object {
