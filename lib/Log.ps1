@@ -59,6 +59,25 @@ function Remove-KitArchivosViejos {
     return $n
 }
 
+function Get-KitCopiaLibre {
+    <#
+        Donde guardar una copia nueva en -Carpeta: -Nombre (que lleva la fecha y
+        la hora) con su -Extension y, si ya hay una que se llama asi, -002, -003...
+        Las copias de antes de cambiar algo se nombraban por el segundo: dos en el
+        mismo segundo (dos carpetas que se llaman igual, o dos cambios seguidos)
+        compartian copia, la segunda pisaba la primera y esa ya no se podia
+        deshacer. Con tres cifras, las de despues ordenan despues por el nombre.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Carpeta,
+        [Parameter(Mandatory=$true)][string]$Nombre,
+        [string]$Extension = ''
+    )
+    $ruta = Join-Path $Carpeta ($Nombre + $Extension)
+    for ($n = 2; Test-Path -LiteralPath $ruta; $n++) { $ruta = Join-Path $Carpeta ('{0}-{1:000}{2}' -f $Nombre, $n, $Extension) }
+    return $ruta
+}
+
 function Remove-OldKitLogs {
     try { [void](Remove-KitArchivosViejos -Carpeta $KitLogDir -Patron '\.log$' -Dejar $script:KitLogsToKeep) }
     catch {

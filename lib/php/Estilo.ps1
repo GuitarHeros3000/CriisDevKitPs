@@ -247,7 +247,7 @@ function Backup-PhpEstilo {
         [int]$Max = $PhpEstiloCopiasMax,
         [datetime]$Ahora = (Get-Date)
     )
-    $dest = Join-Path $Base ((Split-Path -Leaf $Proyecto.TrimEnd('\')) + '-' + $Ahora.ToString('yyyyMMdd-HHmmss'))
+    $dest = Get-KitCopiaLibre -Carpeta $Base -Nombre ((Split-Path -Leaf $Proyecto.TrimEnd('\')) + '-' + $Ahora.ToString('yyyyMMdd-HHmmss'))
     $n = 0
     foreach ($a in @($Archivos | Where-Object { $_ })) {
         $o = Join-Path $Proyecto $a

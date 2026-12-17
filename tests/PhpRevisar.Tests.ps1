@@ -812,6 +812,18 @@ Describe "PHP: estilo de codigo (PHP-CS-Fixer / Pint / PHPCS, opcion 91)" {
             }
             (@(Get-ChildItem -LiteralPath $otra -Directory | Sort-Object Name | ForEach-Object { $_.Name }) -join ' ') | Should Be 'mi proyecto-20261209-120200 mi proyecto-20261209-120300'
         }
+        It "dos en el mismo segundo: la segunda en su propia carpeta, y la primera sigue con lo de antes" {
+            $otra = Join-Path $RaizTmp 'estilo-copia\copias-segundo'
+            $t = [datetime]'2026-12-17 10:00:00'
+            $d1 = Backup-PhpEstilo -Proyecto $p -Archivos @('src\A.php') -Base $otra -Ahora $t
+            [IO.File]::WriteAllText((Join-Path $p 'src\A.php'), 'arreglado A')
+            try {
+                $d2 = Backup-PhpEstilo -Proyecto $p -Archivos @('src\A.php') -Base $otra -Ahora $t
+                "$(Split-Path -Leaf $d1)|$(Split-Path -Leaf $d2)" | Should Be 'mi proyecto-20261217-100000|mi proyecto-20261217-100000-002'
+                [IO.File]::ReadAllText((Join-Path $d1 'src\A.php')) | Should Be 'antes A'
+            }
+            finally { [IO.File]::WriteAllText((Join-Path $p 'src\A.php'), 'antes A') }
+        }
     }
 
     Context "el PHP-CS-Fixer del kit, por el mismo camino que PHPStan" {
