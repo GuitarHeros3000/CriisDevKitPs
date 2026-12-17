@@ -405,9 +405,10 @@ function Get-Opciones {
     # Un sistema de varios servicios (las APIs de un mismo frontal): todos a la vez,
     # cada uno en su ventana, con su PHP y su puerto (la 84 de siempre, por dentro).
     $ops += Nueva 99 'PHP' 'El proyecto'      'Varios servicios a la vez (un sistema)'       'Start-PhpServicios.bat' 'servicios sistema varios apis microservicios levantar todos puertos interfaz frontal web' {
-        Write-Ayuda 'Intro = levantarlos todos (cada uno en su ventana, con su PHP y su puerto; la interfaz, en el navegador).' "a = agregar un proyecto (o la interfaz: la web que llama a las APIs), con su puerto;  q = quitar uno;" "l = la lista (y cuales estan en marcha);  p = pararlos;  d = la interfaz como estaba (que vuelva a llamar a su servidor)."
+        Write-Ayuda 'Intro = levantarlos todos (cada uno en su ventana, con su PHP y su puerto; la interfaz, en el navegador).' "a = agregar un proyecto (o la interfaz: la web que llama a las APIs), con su puerto;  q = quitar uno;" "l = la lista (y cuales estan en marcha);  p = pararlos;  d = la interfaz como estaba (que vuelva a llamar a su servidor);" "s = levantarlos preguntando otra vez a que servidor van las APIs de la interfaz que no estan en este equipo."
         $e = "$(Read-Texto -Prompt 'Que hacer')".ToLowerInvariant()
         if (-not $e) { return }
+        if ($e -in @('s', 'servidor')) { return '-CambiarServidor' }
         if ($e -in @('l', 'lista')) { return '-Lista' }
         if ($e -in @('p', 'parar')) { return '-Parar' }
         if ($e -in @('d', 'deshacer')) { return '-Desapuntar' }
@@ -420,7 +421,7 @@ function Get-Opciones {
             if (Read-SiNo -Prompt 'Es la interfaz (la web que llama a las APIs)?') { '-Interfaz' }
             return
         }
-        Stop-Pregunta "'$e' no es ninguna: Intro, a, q, l, p o d."
+        Stop-Pregunta "'$e' no es ninguna: Intro, a, q, l, p, d o s."
     }
 
     return $ops

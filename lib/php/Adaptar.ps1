@@ -182,56 +182,143 @@ function Get-PhpAdaptacion {
     return [PSCustomObject]@{ Cambios = $cambios; AMano = $aMano; Avisos = $avisos }
 }
 
-function Get-PhpInterfazCambios {
+function Get-PhpInterfazArchivos {
     <#
-        Lo que hay que cambiar en la interfaz de un sistema (-Carpeta: la web
-        estatica que llama a sus APIs; 99) para que llame a las de este equipo:
-        en sus .js y .json (sin sus librerias: lib, libs, bower_components,
-        node_modules, vendor), cada direccion http(s)://<servidor>:<puerto> cuyo
-        puerto es el de un servicio de -Servicios (puerto -> nombre) pasa a
-        http://127.0.0.1:<puerto> (php -S no habla https). Las demas (las APIs
-        que no estan en este equipo, en su servidor) no se tocan, ni lo
-        comentado. Devuelve cambios como Get-PhpAdaptacion (Archivo, Linea,
-        Antes, Despues, Que), para Invoke-PhpAdaptacion.
+        Los .js y .json de una interfaz (-Carpeta), sin sus librerias (lib, libs,
+        bower_components, node_modules, vendor) ni .git: donde esta su
+        configuracion. -Max como mucho.
     #>
-    param([Parameter(Mandatory=$true)][string]$Carpeta, [Parameter(Mandatory=$true)][hashtable]$Servicios, [int]$Max = 5000)
-    $raiz = $Carpeta.TrimEnd('\')
-    $latin = [Text.Encoding]::GetEncoding(28591)
-    $cambios = @()
-    if (-not $Servicios.Count) { return $cambios }
-    $puertos = @($Servicios.Keys | ForEach-Object { "$_" })
-    $patron = '(?i)\bhttps?://([A-Za-z0-9.-]+):(' + ($puertos -join '|') + ')(?=[/''"`\s?#,;)]|$)'
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [int]$Max = 5000)
     $fuera = @('lib', 'libs', 'bower_components', 'node_modules', 'vendor', '.git')
     $pendientes = New-Object System.Collections.Generic.Queue[string]
-    $pendientes.Enqueue($raiz)
-    $vistos = 0
-    while ($pendientes.Count -and $vistos -lt $Max) {
+    $pendientes.Enqueue($Carpeta.TrimEnd('\'))
+    $r = New-Object System.Collections.Generic.List[string]
+    while ($pendientes.Count -and $r.Count -lt $Max) {
         $d = $pendientes.Dequeue()
         foreach ($s in @(Get-ChildItem -LiteralPath $d -Directory -Force -ErrorAction SilentlyContinue)) { if ($fuera -notcontains $s.Name.ToLowerInvariant()) { $pendientes.Enqueue($s.FullName) } }
         foreach ($f in @(Get-ChildItem -LiteralPath $d -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in @('.js', '.json') })) {
-            if (++$vistos -gt $Max) { break }
-            $texto = try { $latin.GetString([IO.File]::ReadAllBytes($f.FullName)) } catch { continue }
-            if ($texto -notmatch $patron) { continue }
-            $lineas = @($texto.Split([char]"`n") | ForEach-Object { $_.TrimEnd([char]"`r") })
-            $coment = Get-PhpComentarios -Lineas $lineas -Js
-            for ($i = 0; $i -lt $lineas.Count; $i++) {
-                $ms = @([regex]::Matches($lineas[$i], $patron) | Where-Object { $_.Groups[1].Value -notin @('127.0.0.1', 'localhost') -and -not (Test-PhpEnComentario -Tramos $coment[$i] -Indice $_.Index) })
-                if (-not $ms.Count) { continue }
-                $l = $lineas[$i]; $ques = @()
-                [array]::Reverse($ms)
-                foreach ($m in $ms) {
-                    $p = [int]$m.Groups[2].Value
-                    $l = $l.Substring(0, $m.Index) + "http://127.0.0.1:$p" + $l.Substring($m.Index + $m.Length)
-                    $ques += "a tu $($Servicios[$p]) de este equipo (:$p)"
-                }
-                [array]::Reverse($ques)
-                $cambios += [PSCustomObject]@{ Archivo = $f.FullName.Substring($raiz.Length + 1); Linea = $i + 1; Antes = $lineas[$i]; Despues = $l; Que = (@($ques | Select-Object -Unique) -join '; ') }
+            if ($r.Count -ge $Max) { break }
+            $r.Add($f.FullName)
+        }
+    }
+    return $r.ToArray()
+}
+
+# Una direccion de una API en la configuracion de una interfaz: con su puerto
+# (las que no lo llevan, como el inicio de sesion o la Intranet, no son APIs).
+$PhpInterfazUrl = '(?i)\b(https?)://([A-Za-z0-9.-]+):(\d{1,5})(?=[/''"`\s?#,;)]|$)'
+
+function Get-PhpInterfazServidores {
+    <#
+        A que servidores llama la interfaz (-Carpeta) aparte de los de este
+        equipo: de cada uno, Host y Direcciones (cuantas). Solo las direcciones
+        con puerto (las APIs) que no son de un servicio de este equipo (-Puertos)
+        ni ya de 127.0.0.1 o localhost, y sin lo comentado.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [int[]]$Puertos = @(), [int]$Max = 5000)
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $cuenta = [ordered]@{}
+    foreach ($f in @(Get-PhpInterfazArchivos -Carpeta $Carpeta -Max $Max)) {
+        $texto = try { $latin.GetString([IO.File]::ReadAllBytes($f)) } catch { continue }
+        if ($texto -notmatch $PhpInterfazUrl) { continue }
+        $lineas = @($texto.Split([char]"`n") | ForEach-Object { $_.TrimEnd([char]"`r") })
+        $coment = Get-PhpComentarios -Lineas $lineas -Js
+        for ($i = 0; $i -lt $lineas.Count; $i++) {
+            foreach ($m in [regex]::Matches($lineas[$i], $PhpInterfazUrl)) {
+                $h = $m.Groups[2].Value.ToLowerInvariant()
+                if ($h -in @('127.0.0.1', 'localhost') -or $Puertos -contains [int]$m.Groups[3].Value -or (Test-PhpEnComentario -Tramos $coment[$i] -Indice $m.Index)) { continue }
+                $cuenta[$h] = 1 + $(if ($cuenta.Contains($h)) { $cuenta[$h] } else { 0 })
             }
+        }
+    }
+    return @($cuenta.Keys | ForEach-Object { [PSCustomObject]@{ Host = $_; Direcciones = $cuenta[$_] } })
+}
+
+function Get-PhpInterfazCambios {
+    <#
+        Lo que hay que cambiar en la interfaz de un sistema (-Carpeta: la web
+        estatica que llama a sus APIs; 99), en sus .js y .json
+        (Get-PhpInterfazArchivos), sin tocar lo comentado:
+          - cada direccion http(s)://<servidor>:<puerto> cuyo puerto es el de un
+            servicio de -Servicios (puerto -> nombre) pasa a
+            http://127.0.0.1:<puerto> (este equipo; php -S no habla https);
+          - y la de un servidor de -Servidores (servidor -> otro) pasa a ese otro,
+            con su mismo puerto y su http o https.
+        Las demas no se tocan. Devuelve cambios como Get-PhpAdaptacion (Archivo,
+        Linea, Antes, Despues, Que), para Invoke-PhpAdaptacion.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [hashtable]$Servicios = @{}, [hashtable]$Servidores = @{}, [int]$Max = 5000)
+    $raiz = $Carpeta.TrimEnd('\')
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $cambios = @()
+    $mapa = @{}
+    foreach ($k in @($Servidores.Keys)) { if ("$($Servidores[$k])" -and "$($Servidores[$k])" -ne "$k") { $mapa["$k".ToLowerInvariant()] = "$($Servidores[$k])" } }
+    if (-not $Servicios.Count -and -not $mapa.Count) { return $cambios }
+    foreach ($f in @(Get-PhpInterfazArchivos -Carpeta $raiz -Max $Max)) {
+        $texto = try { $latin.GetString([IO.File]::ReadAllBytes($f)) } catch { continue }
+        if ($texto -notmatch $PhpInterfazUrl) { continue }
+        $lineas = @($texto.Split([char]"`n") | ForEach-Object { $_.TrimEnd([char]"`r") })
+        $coment = Get-PhpComentarios -Lineas $lineas -Js
+        for ($i = 0; $i -lt $lineas.Count; $i++) {
+            $ms = @([regex]::Matches($lineas[$i], $PhpInterfazUrl) | Where-Object { -not (Test-PhpEnComentario -Tramos $coment[$i] -Indice $_.Index) })
+            if (-not $ms.Count) { continue }
+            $l = $lineas[$i]; $ques = @()
+            [array]::Reverse($ms)
+            foreach ($m in $ms) {
+                $h = $m.Groups[2].Value.ToLowerInvariant(); $p = [int]$m.Groups[3].Value
+                if ($h -in @('127.0.0.1', 'localhost')) { continue }
+                if ($Servicios.ContainsKey($p)) { $por = "http://127.0.0.1:$p"; $ques += "a tu $($Servicios[$p]) de este equipo (:$p)" }
+                elseif ($mapa.ContainsKey($h)) { $por = "$($m.Groups[1].Value)://$($mapa[$h]):$p"; $ques += "al servidor $($mapa[$h]) (antes $h)" }
+                else { continue }
+                $l = $l.Substring(0, $m.Index) + $por + $l.Substring($m.Index + $m.Length)
+            }
+            if ($l -eq $lineas[$i]) { continue }
+            [array]::Reverse($ques)
+            $cambios += [PSCustomObject]@{ Archivo = $f.Substring($raiz.Length + 1); Linea = $i + 1; Antes = $lineas[$i]; Despues = $l; Que = (@($ques | Select-Object -Unique) -join '; ') }
         }
     }
     return $cambios
 }
 
+function Get-PhpInterfazServidoresGuardados {
+    <#
+        Lo que se dijo para cada servidor de la interfaz -Interfaz (99): servidor ->
+        al que va (el mismo, si se dijo que se quedara). Sin mirar mayusculas.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Interfaz, [string]$Archivo = $PhpInterfazServidoresArchivo)
+    $r = @{}
+    if (-not (Test-Path -LiteralPath $Archivo -PathType Leaf)) { return $r }
+    $k = $Interfaz.TrimEnd('\')
+    foreach ($l in [IO.File]::ReadAllLines($Archivo)) {
+        $c = @($l -split "`t")
+        if ($c.Count -eq 3 -and $c[0].TrimEnd('\') -eq $k -and $c[1] -and $c[2]) { $r[$c[1].ToLowerInvariant()] = $c[2] }
+    }
+    return $r
+}
+
+function Set-PhpInterfazServidorGuardado {
+    <#
+        Apunta que las APIs de la interfaz -Interfaz que iban a -Viejo van a -Nuevo
+        (el mismo: que se queden). Tambien que -Nuevo se queda: cuando la interfaz
+        ya llama a -Nuevo, no se vuelve a preguntar.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Interfaz, [Parameter(Mandatory=$true)][string]$Viejo, [Parameter(Mandatory=$true)][string]$Nuevo, [string]$Archivo = $PhpInterfazServidoresArchivo)
+    $k = $Interfaz.TrimEnd('\'); $v = $Viejo.ToLowerInvariant(); $n = $Nuevo.Trim()
+    $lineas = @()
+    if (Test-Path -LiteralPath $Archivo -PathType Leaf) {
+        $lineas = @([IO.File]::ReadAllLines($Archivo) | Where-Object { $c = @($_ -split "`t"); -not ($c.Count -eq 3 -and $c[0].TrimEnd('\') -eq $k -and $c[1] -in @($v, $n.ToLowerInvariant())) })
+    }
+    $lineas += "$k`t$v`t$n"
+    if ($n.ToLowerInvariant() -ne $v) { $lineas += "$k`t$($n.ToLowerInvariant())`t$n" }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::WriteAllLines($Archivo, [string[]]$lineas, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Test-PhpNombreServidor {
+    <# Si -Texto es un servidor (un nombre o una IP, sin puerto ni http). #>
+    param([AllowEmptyString()][string]$Texto)
+    return ("$Texto" -match '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$')
+}
 function Invoke-PhpAdaptacion {
     <#
         Aplica -Cambios (de Get-PhpAdaptacion) en -Carpeta. Antes, copia cada

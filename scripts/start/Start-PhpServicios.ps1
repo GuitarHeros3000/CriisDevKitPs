@@ -43,6 +43,10 @@
     Hace ese cambio sin preguntar.
 .PARAMETER Desapuntar
     Deja la interfaz como estaba (lo que cambiaste despues a mano no se pisa).
+.PARAMETER CambiarServidor
+    Al levantarlos, vuelve a preguntar a que servidor van las APIs de la
+    interfaz que no estan en este equipo (la primera vez se pregunta sola; la
+    respuesta se recuerda).
 .EXAMPLE
     .\Start-PhpServicios.ps1 -Agregar -Path C:\proyectos\api-uno -Puerto 8081
 .EXAMPLE
@@ -75,7 +79,9 @@ param(
 
     [switch]$Apuntar,
 
-    [switch]$Desapuntar
+    [switch]$Desapuntar,
+
+    [switch]$CambiarServidor
 )
 
 $ErrorActionPreference = "Stop"
@@ -120,6 +126,12 @@ function Read-SiNoServicios {
     <# Una pregunta de si o no; sin nadie delante (o con -NonInteractive), no. #>
     param([string]$Pregunta)
     try { return ("$(Read-Host $Pregunta)".Trim() -match '^(s|si)$') } catch { return $false }
+}
+
+function Read-TextoServicios {
+    <# Lo que se escribe; sin nadie delante (o con -NonInteractive), nada. #>
+    param([string]$Pregunta)
+    try { return "$(Read-Host $Pregunta)".Trim() } catch { return '' }
 }
 
 function Format-PhpRecorte {
@@ -181,11 +193,15 @@ $interfaces = @($plan | Where-Object { $_.Interfaz -and $_.Estado -ne 'no-existe
 if ($Desapuntar) {
     if (-not $interfaces.Count) { Write-Log "'$nombre' no tiene interfaz (se apunta con  -Agregar -Path <carpeta> -Puerto <numero> -Interfaz)." "WARN"; exit 0 }
     foreach ($i in $interfaces) {
-        $d = Restore-PhpAdaptacion -Carpeta $i.Proyecto
-        if (-not $d) { Write-Log "La interfaz ($($i.Proyecto)) no tenia nada cambiado por el kit." "SUCCESS"; continue }
-        foreach ($a in @($d.Restaurados)) { Write-Host "  como estaba: $a" -ForegroundColor Green }
-        foreach ($a in @($d.CambiadosDespues)) { Write-Host "  NO tocado, lo cambiaste despues: $a  (su copia: $($d.Copia))" -ForegroundColor Yellow }
-        Write-Log "La interfaz vuelve a llamar a las APIs de su servidor." "SUCCESS"
+        # Todas las veces que se cambio (127.0.0.1, otro servidor), de la ultima a la primera.
+        $vueltas = 0
+        while ($vueltas -lt 20 -and ($d = Restore-PhpAdaptacion -Carpeta $i.Proyecto)) {
+            $vueltas++
+            foreach ($a in @($d.Restaurados)) { Write-Host "  como estaba: $a" -ForegroundColor Green }
+            foreach ($a in @($d.CambiadosDespues)) { Write-Host "  NO tocado, lo cambiaste despues: $a  (su copia: $($d.Copia))" -ForegroundColor Yellow }
+        }
+        if (-not $vueltas) { Write-Log "La interfaz ($($i.Proyecto)) no tenia nada cambiado por el kit." "SUCCESS" }
+        else { Write-Log "La interfaz vuelve a llamar a las APIs de su servidor." "SUCCESS" }
     }
     exit 0
 }
@@ -201,7 +217,21 @@ Write-Host ""
 $locales = @{}
 foreach ($e in @($plan | Where-Object { -not $_.Interfaz })) { $locales[[int]$e.Puerto] = Split-Path -Leaf $e.Proyecto }
 foreach ($i in $interfaces) {
-    $cambios = @(Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales)
+    # Las APIs que no estan en este equipo: a que servidor van. Se pregunta la
+    # primera vez (o con -CambiarServidor) y se recuerda; Intro = el que trae.
+    $guardados = Get-PhpInterfazServidoresGuardados -Interfaz $i.Proyecto
+    $servidoresNuevos = @{}
+    foreach ($h in @(Get-PhpInterfazServidores -Carpeta $i.Proyecto -Puertos @($locales.Keys))) {
+        $dicho = $guardados[$h.Host]
+        if ($dicho -and -not $CambiarServidor) { if ($dicho -ne $h.Host) { $servidoresNuevos[$h.Host] = $dicho }; continue }
+        if ($Apuntar) { continue }
+        $r = Read-TextoServicios "Las demas APIs de la interfaz ($($h.Direcciones) direcciones) van a $($h.Host). A que servidor? [Intro = $(if ($dicho) { $dicho } else { 'ese mismo' })]"
+        if (-not $r) { $r = if ($dicho) { $dicho } else { $h.Host } }
+        if (-not (Test-PhpNombreServidor $r)) { Write-Host "  '$r' no es un servidor (un nombre o una IP, sin http ni puerto): se quedan en $($h.Host)." -ForegroundColor Yellow; $r = $h.Host }
+        Set-PhpInterfazServidorGuardado -Interfaz $i.Proyecto -Viejo $h.Host -Nuevo $r
+        if ($r -ne $h.Host) { $servidoresNuevos[$h.Host] = $r }
+    }
+    $cambios = @(Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales -Servidores $servidoresNuevos)
     if (-not $cambios.Count) {
         $pend = Get-PhpAdaptacionPendiente -Carpeta $i.Proyecto
         if ($pend) { Write-Host "La interfaz llama a tus APIs de este equipo (lo cambio el kit el $($pend.Fecha.ToString('dd/MM/yyyy HH:mm'))): no lo subas. Para dejarla como estaba: la 99 y d." -ForegroundColor DarkGray; Write-Host "" }

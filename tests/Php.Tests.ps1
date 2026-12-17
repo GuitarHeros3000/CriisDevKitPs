@@ -24,6 +24,8 @@ $ComposerCredencialesArchivo = Join-Path $RaizTmp 'composer-credenciales.txt'
 $ComposerCopiasArchivo = Join-Path $RaizTmp 'composer-copias.txt'
 # Y las copias de antes de adaptar el codigo (Start-PhpCheck -Adaptar).
 $PhpAdaptarCopias = Join-Path $RaizTmp 'adaptar-copias'
+# Y a que servidor van las APIs de la interfaz de un sistema (99).
+$PhpInterfazServidoresArchivo = Join-Path $RaizTmp 'php-interfaz-servidores.txt'
 
 Describe "PHP: elegir del indice" {
 
@@ -5588,6 +5590,53 @@ Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -I
         @(Get-PhpInterfazCambios -Carpeta $w -Servicios $servicios).Count | Should Be 0
         (Restore-PhpAdaptacion -Carpeta $w -Base $base).Restaurados.Count | Should Be 2
         [IO.File]::ReadAllText((Join-Path $w 'app\apis.js')) | Should Match "api: 'http://10\.0\.0\.5:9101/'"
+    }
+
+    It "las demas APIs: a que servidores van (solo las direcciones con puerto, sin las de este equipo ni lo comentado), y llevarlas a otro con su puerto y su http(s)" {
+        $w = Join-Path $RaizTmp 'interfaz-servidores-web'
+        if (Test-Path -LiteralPath $w) { Remove-Item -LiteralPath $w -Recurse -Force }
+        New-Item -ItemType Directory -Path $w -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $w 'apis.js'), (@(
+            'var apis = {'
+            "  uno: 'http://10.0.0.5:9101/',"
+            "  dos: 'http://10.0.0.5:9100/api/',"
+            "  tres: 'https://SRV.ejemplo.com:9200/x', cuatro: 'http://10.0.0.5:9201/',"
+            "  // cinco: 'http://otro.ejemplo.com:9300/',"
+            "  sso: 'https://login.ejemplo.com/api/sso', yo: 'http://127.0.0.1:9400/'"
+            '};') -join "`r`n"))
+        (@(Get-PhpInterfazServidores -Carpeta $w -Puertos 9101) | ForEach-Object { "$($_.Host)=$($_.Direcciones)" }) -join ' ' | Should Be '10.0.0.5=2 srv.ejemplo.com=1'
+        $c = @(Get-PhpInterfazCambios -Carpeta $w -Servicios @{ 9101 = 'api-uno' } -Servidores @{ '10.0.0.5' = '10.9.9.9'; 'SRV.ejemplo.com' = 'qa.ejemplo.com' })
+        ($c | ForEach-Object { "$($_.Linea) $($_.Despues.Trim())" }) -join "`n" | Should BeExactly (@(
+            "2 uno: 'http://127.0.0.1:9101/',"
+            "3 dos: 'http://10.9.9.9:9100/api/',"
+            "4 tres: 'https://qa.ejemplo.com:9200/x', cuatro: 'http://10.9.9.9:9201/',") -join "`n")
+        $c[2].Que | Should Be 'al servidor qa.ejemplo.com (antes srv.ejemplo.com); al servidor 10.9.9.9 (antes 10.0.0.5)'
+        # Al mismo servidor, nada.
+        @(Get-PhpInterfazCambios -Carpeta $w -Servidores @{ '10.0.0.5' = '10.0.0.5' }).Count | Should Be 0
+    }
+
+    It "lo que se contesto se recuerda por interfaz (y el servidor nuevo ya no se pregunta); que es un servidor" {
+        $a = Join-Path $RaizTmp 'interfaz-servidores-guardados.txt'
+        Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue
+        Set-PhpInterfazServidorGuardado -Interfaz 'C:\web\dist\' -Viejo '10.0.0.5' -Nuevo '10.9.9.9' -Archivo $a
+        Set-PhpInterfazServidorGuardado -Interfaz 'C:\otra' -Viejo 'srv' -Nuevo 'srv' -Archivo $a
+        $g = Get-PhpInterfazServidoresGuardados -Interfaz 'C:\web\dist' -Archivo $a
+        (@($g.Keys | Sort-Object | ForEach-Object { "$_=$($g[$_])" }) -join ' ') | Should Be '10.0.0.5=10.9.9.9 10.9.9.9=10.9.9.9'
+        Set-PhpInterfazServidorGuardado -Interfaz 'C:\web\dist' -Viejo '10.0.0.5' -Nuevo '10.0.0.5' -Archivo $a
+        $g = Get-PhpInterfazServidoresGuardados -Interfaz 'C:\web\dist' -Archivo $a
+        (@($g.Keys | Sort-Object | ForEach-Object { "$_=$($g[$_])" }) -join ' ') | Should Be '10.0.0.5=10.0.0.5 10.9.9.9=10.9.9.9'
+        (Get-PhpInterfazServidoresGuardados -Interfaz 'C:\otra' -Archivo $a)['srv'] | Should Be 'srv'
+        foreach ($caso in @(@('10.1.2.3', $true), @('qa.ejemplo.com', $true), @('http://x', $false), @('x:80', $false), @('', $false))) {
+            "$($caso[0])=$(Test-PhpNombreServidor $caso[0])" | Should Be "$($caso[0])=$($caso[1])"
+        }
+    }
+
+    It "la 99: el servidor de las demas se pregunta la primera vez (o con -CambiarServidor) y se recuerda; -Desapuntar deshace todas las veces" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t | Should Match 'if \(\$dicho -and -not \$CambiarServidor\) \{ if \(\$dicho -ne \$h\.Host\) \{ \$servidoresNuevos\[\$h\.Host\] = \$dicho \}; continue \}'
+        $t | Should Match 'Set-PhpInterfazServidorGuardado -Interfaz \$i\.Proyecto -Viejo \$h\.Host -Nuevo \$r'
+        $t | Should Match 'Get-PhpInterfazCambios -Carpeta \$i\.Proyecto -Servicios \$locales -Servidores \$servidoresNuevos'
+        $t | Should Match 'while \(\$vueltas -lt 20 -and \(\$d = Restore-PhpAdaptacion -Carpeta \$i\.Proyecto\)\)'
     }
 
     It "la 99: al levantar, lo que cambia en la interfaz se ensena y se pregunta (salvo -Apuntar); -Desapuntar lo deja como estaba; la interfaz, en el navegador" {
