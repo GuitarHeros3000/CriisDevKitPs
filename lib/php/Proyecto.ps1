@@ -261,6 +261,35 @@ function Get-PhpMissingExtensions {
     return @($Necesita | Where-Object { -not $set.ContainsKey($_.ToLowerInvariant()) })
 }
 
+function Get-PhpArchivosDeCarpeta {
+    <#
+        Los archivos de -Carpeta y sus subcarpetas con una de -Extensiones (.php),
+        por niveles, sin bajar a las carpetas que se llamen como una de -Fuera (sin
+        distinguir mayusculas) y -Max como mucho. El recorrido de
+        Get-PhpArchivosDelProyecto y de Get-PhpInterfazArchivos: eran dos copias.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Carpeta,
+        [Parameter(Mandatory=$true)][string[]]$Extensiones,
+        [string[]]$Fuera = @(),
+        [int]$Max = 5000
+    )
+    $pendientes = New-Object System.Collections.Generic.Queue[string]
+    $pendientes.Enqueue($Carpeta)
+    $archivos = New-Object System.Collections.Generic.List[string]
+    while ($pendientes.Count -and $archivos.Count -lt $Max) {
+        $d = $pendientes.Dequeue()
+        foreach ($f in @(Get-ChildItem -LiteralPath $d -File -Force -ErrorAction SilentlyContinue)) {
+            if ($archivos.Count -ge $Max) { break }
+            if ($Extensiones -contains $f.Extension) { $archivos.Add($f.FullName) }
+        }
+        foreach ($s in @(Get-ChildItem -LiteralPath $d -Directory -Force -ErrorAction SilentlyContinue)) {
+            if ($Fuera -notcontains $s.Name) { $pendientes.Enqueue($s.FullName) }
+        }
+    }
+    return $archivos.ToArray()
+}
+
 function Get-PhpArchivosDelProyecto {
     <#
         Los .php del propio proyecto, sin bajar a vendor\ (lo de las dependencias
@@ -268,21 +297,8 @@ function Get-PhpArchivosDelProyecto {
         en un proyecto grande, vendor\ son decenas de miles. -Max como mucho.
     #>
     param([Parameter(Mandatory=$true)][string]$Carpeta, [int]$Max = 5000)
-    $fuera = @('vendor', 'node_modules', '.git', '.idea', '.vscode', 'storage', 'var', 'cache', 'logs', 'log')
-    $pendientes = New-Object System.Collections.Generic.Queue[string]
-    $pendientes.Enqueue($Carpeta)
-    $archivos = New-Object System.Collections.Generic.List[string]
-    while ($pendientes.Count -and $archivos.Count -lt $Max) {
-        $d = $pendientes.Dequeue()
-        foreach ($f in @(Get-ChildItem -LiteralPath $d -File -Filter '*.php' -Force -ErrorAction SilentlyContinue)) {
-            if ($archivos.Count -ge $Max) { break }
-            $archivos.Add($f.FullName)
-        }
-        foreach ($s in @(Get-ChildItem -LiteralPath $d -Directory -Force -ErrorAction SilentlyContinue)) {
-            if ($fuera -notcontains $s.Name.ToLowerInvariant()) { $pendientes.Enqueue($s.FullName) }
-        }
-    }
-    return $archivos.ToArray()
+    return Get-PhpArchivosDeCarpeta -Carpeta $Carpeta -Extensiones @('.php') -Max $Max `
+        -Fuera @('vendor', 'node_modules', '.git', '.idea', '.vscode', 'storage', 'var', 'cache', 'logs', 'log')
 }
 
 function Test-PhpLineaComentada {

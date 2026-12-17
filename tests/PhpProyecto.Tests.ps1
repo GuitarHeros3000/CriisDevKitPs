@@ -43,6 +43,15 @@ Describe "PHP: lo que necesita un proyecto aunque no lo declare (83)" {
         @(Get-PhpArchivosDelProyecto -Carpeta $p -Max 1).Count | Should Be 1
     }
 
+    # El de la 83 (los .php) y el de la 99 (los .js y .json de una interfaz) eran
+    # dos copias del mismo recorrido.
+    It "el recorrido (Get-PhpArchivosDeCarpeta): esas extensiones (en mayusculas o no) y no otras, sin bajar a las de -Fuera, por niveles y -Max como mucho" {
+        $d = Join-Path $RaizTmp 'recorrido'
+        foreach ($r in 'a.php', 'B.PHP', 'c.php5', 'd.js', 'sub\e.php', 'Vendor\f.php', 'sub\vendor\g.php', 'sub\h\i.php') { $x = Join-Path $d $r; New-Item -ItemType Directory -Path (Split-Path -Parent $x) -Force | Out-Null; [IO.File]::WriteAllText($x, '<?php') }
+        (@(Get-PhpArchivosDeCarpeta -Carpeta $d -Extensiones '.php' -Fuera 'vendor' | ForEach-Object { $_.Substring($d.Length + 1) }) -join ',') | Should Be 'a.php,B.PHP,sub\e.php,sub\h\i.php'
+        @(Get-PhpArchivosDeCarpeta -Carpeta $d -Extensiones '.php' -Max 1).Count | Should Be 1
+    }
+
     It "el codigo y los .env: cada extension con donde se vio la primera vez (archivo y linea)" {
         $v = @(Get-PhpExtensionesDelCodigo -Carpeta $p)
         (@($v | ForEach-Object { "$($_.Nombre)=$($_.Archivo):$($_.Linea)" } | Sort-Object) -join ',') | Should Be 'gd=models\Img.php:2,pdo_mysql=.env:2,pdo_pgsql=Module.php:7,pdo_sqlsrv=Module.php:8,phalcon=Module.php:4'
@@ -566,6 +575,39 @@ Describe "PHP: adaptar el codigo a este equipo (83, -Adaptar y -Deshacer)" {
         (@($copias | ForEach-Object { Split-Path -Leaf $_ }) -join ' ') | Should Be 'dist-20261217-100000 dist-20261217-100000-002 dist-20261217-100000-003'
         foreach ($p in $a, $a, $b) { (Restore-PhpAdaptacion -Carpeta $p -Base $base).Restaurados -join ',' | Should Be 'otro.php' }
         foreach ($p in $a, $b) { [IO.File]::ReadAllText((Join-Path $p 'otro.php')) | Should BeExactly $antes[$p] }
+    }
+
+    # El mismo bucle estaba en la 97 (las conexiones) y en la 99 (la interfaz).
+    It "deshacer todas las veces (Restore-PhpAdaptacionTodas): de la ultima a la primera, -Max como mucho; sin nada, ninguna" {
+        $base = Join-Path $RaizTmp 'adaptar-copias-todas'
+        $p = Join-Path $RaizTmp 'adaptar-todas\dist'; New-Item -ItemType Directory -Path $p -Force | Out-Null
+        $f = Join-Path $p 'a.js'; [IO.File]::WriteAllText($f, "uno`ndos`ntres`n")
+        @(Restore-PhpAdaptacionTodas -Carpeta $p -Base $base).Count | Should Be 0
+        foreach ($n in 1..3) { [void](Invoke-PhpAdaptacion -Carpeta $p -Base $base -Cambios @([PSCustomObject]@{ Archivo = 'a.js'; Linea = $n; Antes = @('uno', 'dos', 'tres')[$n - 1]; Despues = "cambio$n" })) }
+        [IO.File]::ReadAllText($f) | Should Be "cambio1`ncambio2`ncambio3`n"
+        $r = @(Restore-PhpAdaptacionTodas -Carpeta $p -Base $base -Max 2)
+        "$($r.Count) $([IO.File]::ReadAllText($f))" | Should Be "2 cambio1`ndos`ntres`n"
+        @(Restore-PhpAdaptacionTodas -Carpeta $p -Base $base).Count | Should Be 1
+        [IO.File]::ReadAllText($f) | Should Be "uno`ndos`ntres`n"
+    }
+
+    # La 83 ensenaba la linea entera y la 99 solo el trozo donde cambia: ahora las
+    # dos lo mismo (Write-PhpCambios).
+    Context "ensenar los cambios" {
+        Mock Write-Host { $script:Pintado += "$Object" }
+
+        It "donde, y el antes y el despues; una linea corta, entera; de una enorme (un .js minificado), solo el trozo donde cambia" {
+            $script:Pintado = @()
+            $largo = ('x' * 3000) + 'http://srv:9100/api' + ('y' * 3000)
+            Write-PhpCambios -Cambios @(
+                [PSCustomObject]@{ Archivo = 'Module.php'; Linea = 7; Que = 'Phalcon 5'; Antes = '    $di = \Phalcon\DI::getDefault();'; Despues = '    $di = \Phalcon\Di\Di::getDefault();' }
+                [PSCustomObject]@{ Archivo = 'app.min.js'; Linea = 1; Que = 'a este equipo'; Antes = $largo; Despues = $largo.Replace('http://srv:9100', 'http://127.0.0.1:9100') })
+            ($script:Pintado[0..2] -join '|') | Should BeExactly '  Module.php:7  (Phalcon 5)|    - $di = \Phalcon\DI::getDefault();|    + $di = \Phalcon\Di\Di::getDefault();'
+            $script:Pintado[3] | Should Be '  app.min.js:1  (a este equipo)'
+            $script:Pintado[4] | Should Match '^    - \.\.\.x+http://srv:9100/apiy+\.\.\.$'
+            $script:Pintado[5] | Should Match '^    \+ \.\.\.x+http://127\.0\.0\.1:9100/apiy+\.\.\.$'
+            $script:Pintado[4].Length | Should BeLessThan 130
+        }
     }
 
     It "la 83: deshacer sin PHP; adaptar antes de revisar (y revisar lo adaptado), preguntando salvo -Adaptar, y php -l despues" {

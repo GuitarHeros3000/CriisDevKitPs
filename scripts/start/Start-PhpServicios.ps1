@@ -122,14 +122,6 @@ if (-not $sistemas.Count) {
     exit $(if ($Lista) { 0 } else { 1 })
 }
 
-function Format-PhpRecorte {
-    <# De una linea (que puede ser enorme, si esta minificada), el trozo donde cambia: -Desde es donde empieza el cambio. #>
-    param([string]$Linea, [int]$Desde)
-    $ini = [Math]::Max(0, $Desde - 40)
-    $t = $Linea.Substring($ini, [Math]::Min(110, $Linea.Length - $ini)).Trim()
-    return "$(if ($ini -gt 0) { '...' })$t$(if ($ini + 110 -lt $Linea.Length) { '...' })"
-}
-
 function Write-PhpServiciosPlan {
     <# El plan de un sistema (Get-PhpServiciosPlan), una linea por servicio. #>
     param([string]$De, [object[]]$Servicios)
@@ -182,13 +174,12 @@ if ($Desapuntar) {
     if (-not $interfaces.Count) { Write-Log "'$nombre' no tiene interfaz (se apunta con  -Agregar -Path <carpeta> -Puerto <numero> -Interfaz)." "WARN"; exit 0 }
     foreach ($i in $interfaces) {
         # Todas las veces que se cambio (127.0.0.1, otro servidor), de la ultima a la primera.
-        $vueltas = 0
-        while ($vueltas -lt 20 -and ($d = Restore-PhpAdaptacion -Carpeta $i.Proyecto)) {
-            $vueltas++
+        $hechos = @(Restore-PhpAdaptacionTodas -Carpeta $i.Proyecto)
+        foreach ($d in $hechos) {
             foreach ($a in @($d.Restaurados)) { Write-Host "  como estaba: $a" -ForegroundColor Green }
             foreach ($a in @($d.CambiadosDespues)) { Write-Host "  NO tocado, lo cambiaste despues: $a  (su copia: $($d.Copia))" -ForegroundColor Yellow }
         }
-        if (-not $vueltas) { Write-Log "La interfaz ($($i.Proyecto)) no tenia nada cambiado por el kit." "SUCCESS" }
+        if (-not $hechos.Count) { Write-Log "La interfaz ($($i.Proyecto)) no tenia nada cambiado por el kit." "SUCCESS" }
         else { Write-Log "La interfaz vuelve a llamar a las APIs de su servidor." "SUCCESS" }
     }
     exit 0
@@ -236,13 +227,7 @@ foreach ($i in $interfaces) {
         continue
     }
     Write-Host "La interfaz ($(Split-Path -Leaf $i.Proyecto)) llama a su servidor. Para que llame a tus APIs de este equipo, solo en tu copia (no lo subas):" -ForegroundColor Yellow
-    foreach ($c in $cambios) {
-        $antes = ConvertTo-PhpTextoLegible -Linea $c.Antes; $despues = ConvertTo-PhpTextoLegible -Linea $c.Despues
-        $k = 0; while ($k -lt $antes.Length -and $k -lt $despues.Length -and $antes[$k] -eq $despues[$k]) { $k++ }
-        Write-Host "  $($c.Archivo):$($c.Linea)  ($($c.Que))" -ForegroundColor White
-        Write-Host "    - $(Format-PhpRecorte -Linea $antes -Desde $k)" -ForegroundColor Red
-        Write-Host "    + $(Format-PhpRecorte -Linea $despues -Desde $k)" -ForegroundColor Green
-    }
+    Write-PhpCambios -Cambios $cambios
     if ($Apuntar -or (Read-KitSiNo "  Cambiar $(if ($cambios.Count -eq 1) { 'esa' } else { "esas $($cambios.Count)" })? Se guarda una copia para deshacerlo [s/N]")) {
         $res = Invoke-PhpAdaptacion -Carpeta $i.Proyecto -Cambios $cambios
         foreach ($a in @($res.NoTocados)) { Write-Host "  NO tocado (cambio mientras tanto): $a" -ForegroundColor Yellow }

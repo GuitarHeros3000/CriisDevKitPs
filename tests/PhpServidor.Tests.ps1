@@ -567,14 +567,14 @@ Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -I
         $t | Should Match 'if \(\$dicho -and -not \$CambiarServidor\) \{ if \(\$dicho -ne \$h\.Host\) \{ \$servidoresNuevos\[\$h\.Host\] = \$dicho \}; continue \}'
         $t | Should Match 'Set-PhpInterfazServidorGuardado -Interfaz \$i\.Proyecto -Viejo \$h\.Host -Nuevo \$r'
         $t | Should Match 'Get-PhpInterfazCambios -Carpeta \$i\.Proyecto -Servicios \$locales -Servidores \$servidoresNuevos'
-        $t | Should Match 'while \(\$vueltas -lt 20 -and \(\$d = Restore-PhpAdaptacion -Carpeta \$i\.Proyecto\)\)'
+        $t | Should Match '\$hechos = @\(Restore-PhpAdaptacionTodas -Carpeta \$i\.Proyecto\)'
     }
 
     It "la 99: al levantar, lo que cambia en la interfaz se ensena y se pregunta (salvo -Apuntar); -Desapuntar lo deja como estaba; la interfaz, en el navegador" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
         $t.IndexOf('Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales') | Should BeLessThan $t.IndexOf("Start-Process -FilePath 'powershell.exe'")
         $t | Should Match '(?s)if \(\$Apuntar -or \(Read-KitSiNo .*?\)\) \{\s+\$res = Invoke-PhpAdaptacion -Carpeta \$i\.Proyecto -Cambios \$cambios'
-        $t | Should Match '(?s)if \(\$Desapuntar\) \{.*?Restore-PhpAdaptacion -Carpeta \$i\.Proyecto'
+        $t | Should Match '(?s)if \(\$Desapuntar\) \{.*?Restore-PhpAdaptacionTodas -Carpeta \$i\.Proyecto'
         $t | Should Match "foreach \(\`$e in @\(\`$plan \| Where-Object \{ -not \`$_\.Interfaz \}\)\) \{ \`$locales\[\[int\]\`$e\.Puerto\] = Split-Path -Leaf \`$e\.Proyecto \}"
     }
 
