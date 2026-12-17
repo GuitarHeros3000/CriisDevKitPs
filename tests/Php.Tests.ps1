@@ -5319,6 +5319,149 @@ Describe "PHP: adaptar el codigo a este equipo (83, -Adaptar y -Deshacer)" {
     }
 }
 
+Describe "PHP: probar los repositorios privados sin Composer (98, -Probar)" {
+
+    # Un servidor de mentira en 127.0.0.1. Con -Rutas, contesta por HTTP a cada
+    # ruta "codigo|cuerpo" (lo que no este, 404) y apunta en -Visto la cabecera
+    # Authorization que le llega; sin -Rutas, corta cada conexion nada mas
+    # aceptarla, como un tunel de acceso privado que no deja pasar.
+    function ServidorFalso {
+        param([hashtable]$Rutas, [hashtable]$Visto = [hashtable]::Synchronized(@{}))
+        $l = New-Object System.Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+        $l.Start()
+        $ps = [PowerShell]::Create()
+        [void]$ps.AddScript({
+            param($l, $rutas, $visto)
+            while ($true) {
+                try { $c = $l.AcceptTcpClient() } catch { break }
+                try {
+                    if (-not $rutas) { continue }
+                    $s = $c.GetStream(); $s.ReadTimeout = 3000
+                    $rd = New-Object IO.StreamReader($s)
+                    $ruta = ($rd.ReadLine() -split ' ')[1]
+                    $visto[$ruta] = ''
+                    while ($h = $rd.ReadLine()) { if ($h -match '^Authorization:\s*(.+)$') { $visto[$ruta] = $Matches[1] } }
+                    $resp = if ($rutas.ContainsKey($ruta)) { $rutas[$ruta] } else { '404|' }
+                    $cod, $cuerpo = $resp -split '\|', 2
+                    $b = [Text.Encoding]::UTF8.GetBytes($cuerpo)
+                    $cab = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $cod X`r`nContent-Type: application/json`r`nContent-Length: $($b.Length)`r`nConnection: close`r`n`r`n")
+                    $s.Write($cab, 0, $cab.Length); $s.Write($b, 0, $b.Length); $s.Flush()
+                }
+                catch { }
+                finally { $c.Close() }
+            }
+        }).AddArgument($l).AddArgument($Rutas).AddArgument($Visto)
+        [void]$ps.BeginInvoke()
+        return [PSCustomObject]@{ Puerto = $l.LocalEndpoint.Port; Listener = $l; Ps = $ps; Visto = $Visto }
+    }
+    function Parar { param($Srv) $Srv.Listener.Stop(); $Srv.Ps.Dispose() }
+
+    It "por que no responde: por el Status (no por el texto, que va en el idioma de Windows)" {
+        $casos = [ordered]@{ NameResolutionFailure = 'dns'; ProxyNameResolutionFailure = 'proxy'; ConnectFailure = 'conexion'; Timeout = 'tiempo'; TrustFailure = 'certificado'; SecureChannelFailure = 'tls'; SendFailure = 'tls'; ReceiveFailure = 'tls'; ConnectionClosed = 'tls'; KeepAliveFailure = 'otro' }
+        foreach ($k in $casos.Keys) {
+            "$k=$((Get-ComposerFalloDeRed -Excepcion (New-Object System.Net.WebException('x', [System.Net.WebExceptionStatus]$k))).Tipo)" | Should Be "$k=$($casos[$k])"
+        }
+        $f = Get-ComposerFalloDeRed -Excepcion (New-Object System.Exception('algo raro'))
+        "$($f.Tipo) $($f.Que)" | Should Be 'otro algo raro'
+    }
+
+    It "credenciales: valen, no valen, faltan o no hacen falta; por http no se mandan (irian en claro)" {
+        $script:Pedidas = @()
+        $pedir = { param($u, $c) $script:Pedidas += "$u|$($c['Authorization'])"; if ($c['Authorization']) { [PSCustomObject]@{ Codigo = 200; Cuerpo = '{}' } } else { [PSCustomObject]@{ Codigo = 401; Cuerpo = '' } } }
+        $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('mi.usuario:la clave'))
+        (Test-ComposerRepositorio -Url 'https://nexus.ejemplo.com/r/' -Usuario 'mi.usuario' -Clave 'la clave' -Pedir $pedir).Credenciales | Should Be 'valen'
+        $script:Pedidas[-1] | Should BeExactly "https://nexus.ejemplo.com/r/packages.json|Basic $b64"
+        (Test-ComposerRepositorio -Url 'https://nexus.ejemplo.com/r/' -Pedir $pedir).Credenciales | Should Be 'faltan'
+        $r = Test-ComposerRepositorio -Url 'http://satis.ejemplo.com' -Usuario 'u' -Clave 'c' -Pedir $pedir
+        "$($r.Credenciales) $($script:Pedidas[-1])" | Should BeExactly 'sin-probar http://satis.ejemplo.com/packages.json|'
+        $pedir401 = { param($u, $c) [PSCustomObject]@{ Codigo = 403; Cuerpo = '' } }
+        (Test-ComposerRepositorio -Url 'https://nexus.ejemplo.com/r' -Usuario 'u' -Clave 'mala' -Pedir $pedir401).Credenciales | Should Be 'no-valen'
+        (Test-ComposerRepositorio -Url 'https://nexus.ejemplo.com/r' -Pedir { param($u, $c) [PSCustomObject]@{ Codigo = 200; Cuerpo = '{}' } }).Credenciales | Should Be 'no-hacen-falta'
+    }
+
+    It "lo de la casa: por su metadata-url (en minusculas), por su lista de paquetes o sus available-packages; si no se puede, no se sabe" {
+        $script:Pedidas = @()
+        $pedir = { param($u, $c)
+            $script:Pedidas += $u
+            switch -CaseSensitive ($u) {
+                'https://nexus.ejemplo.com/repo/c/packages.json' { [PSCustomObject]@{ Codigo = 200; Cuerpo = '{"metadata-url":"/repo/c/p2/%package%.json"}' } }
+                'https://nexus.ejemplo.com/repo/c/p2/casa/marco.json' { [PSCustomObject]@{ Codigo = 200; Cuerpo = '{}' } }
+                'https://nexus.ejemplo.com/repo/c/p2/casa/raro.json' { throw (New-Object System.Net.WebException('x', [System.Net.WebExceptionStatus]::Timeout)) }
+                default { [PSCustomObject]@{ Codigo = 404; Cuerpo = '' } }
+            } }
+        $r = Test-ComposerRepositorio -Url 'https://nexus.ejemplo.com/repo/c/' -Paquetes 'Casa/Marco', 'casa/otro', 'casa/raro' -Pedir $pedir
+        ($r.Paquetes | ForEach-Object { "$($_.Nombre)=$($_.Tiene)" }) -join ' ' | Should Be 'Casa/Marco=True casa/otro=False casa/raro='
+        # Composer guarda los nombres en minusculas: la URL, tambien.
+        $script:Pedidas -ccontains 'https://nexus.ejemplo.com/repo/c/p2/casa/marco.json' | Should Be $true
+        $lista = { param($u, $c) [PSCustomObject]@{ Codigo = 200; Cuerpo = '{"packages":{"casa/marco":{"1.0.0":{}}}}' } }
+        ((Test-ComposerRepositorio -Url 'https://satis.ejemplo.com' -Paquetes 'casa/marco', 'casa/otro' -Pedir $lista).Paquetes | ForEach-Object { "$($_.Tiene)" }) -join ' ' | Should Be 'True False'
+        $script:Pedidas = @()
+        $disponibles = { param($u, $c) $script:Pedidas += $u; [PSCustomObject]@{ Codigo = 200; Cuerpo = '{"available-packages":["casa/marco"],"metadata-url":"/p2/%package%.json"}' } }
+        ((Test-ComposerRepositorio -Url 'https://r.ejemplo.com' -Paquetes 'casa/marco', 'casa/otro' -Pedir $disponibles).Paquetes | ForEach-Object { "$($_.Tiene)" }) -join ' ' | Should Be 'True False'
+        @($script:Pedidas).Count | Should Be 1
+        $proveedores = { param($u, $c) [PSCustomObject]@{ Codigo = 200; Cuerpo = '{"providers-url":"/p/%package%$%hash%.json"}' } }
+        ((Test-ComposerRepositorio -Url 'https://r.ejemplo.com' -Paquetes 'casa/marco' -Pedir $proveedores).Paquetes | ForEach-Object { "[$($_.Tiene)]" }) -join ' ' | Should Be '[]'
+    }
+
+    It "un vcs se prueba como lo lee git; sin packages.json no es un repositorio de Composer; otro codigo, se dice" {
+        $script:Pedidas = @()
+        $r = Test-ComposerRepositorio -Url 'https://gitlab.ejemplo.com/g/marco.git' -Tipo vcs -Paquetes 'casa/marco' -Pedir { param($u, $c) $script:Pedidas += $u; [PSCustomObject]@{ Codigo = 200; Cuerpo = '' } }
+        "$($script:Pedidas -join ',') $($r.Responde) $(@($r.Paquetes).Count)" | Should Be 'https://gitlab.ejemplo.com/g/marco.git/info/refs?service=git-upload-pack True 0'
+        $r = Test-ComposerRepositorio -Url 'https://nexus.ejemplo.com/r' -Pedir { param($u, $c) [PSCustomObject]@{ Codigo = 404; Cuerpo = '' } }
+        "$($r.Responde) $($r.Fallo.Tipo)" | Should Be 'True no-esta'
+        (Test-ComposerRepositorio -Url 'https://nexus.ejemplo.com/r' -Pedir { param($u, $c) [PSCustomObject]@{ Codigo = 502; Cuerpo = '' } }).Fallo.Que | Should Be 'responde con un 502'
+        $r = Test-ComposerRepositorio -Url 'https://nexus.ejemplo.com/r' -Pedir { param($u, $c) throw (New-Object System.Net.WebException('x', [System.Net.WebExceptionStatus]::NameResolutionFailure)) }
+        "$($r.Responde) $($r.Fallo.Tipo)" | Should Be 'False dns'
+    }
+
+    It "de verdad, contra un servidor de mentira: un 401 no es un fallo de red, la clave llega por Basic, un puerto cerrado y una conexion segura que se corta" {
+        $srv = ServidorFalso -Rutas @{ '/r/packages.json' = '200|{"metadata-url":"/r/p2/%package%.json"}'; '/r/p2/casa/marco.json' = '200|{}'; '/privado/packages.json' = '401|' }
+        try {
+            $p = Invoke-ComposerPeticion -Uri "http://127.0.0.1:$($srv.Puerto)/privado/packages.json"
+            "$($p.Codigo)" | Should Be '401'
+            $r = Test-ComposerRepositorio -Url "http://127.0.0.1:$($srv.Puerto)/r/" -Paquetes 'casa/marco', 'casa/otro'
+            "$($r.Responde) $($r.Credenciales) $(($r.Paquetes | ForEach-Object { $_.Tiene }) -join ',')" | Should Be 'True no-hacen-falta True,False'
+            # Por http la clave no se manda.
+            [void](Test-ComposerRepositorio -Url "http://127.0.0.1:$($srv.Puerto)/privado/" -Usuario 'u' -Clave 'c')
+            $srv.Visto['/privado/packages.json'] | Should BeExactly ''
+            $p = Invoke-ComposerPeticion -Uri "http://127.0.0.1:$($srv.Puerto)/r/packages.json" -Cabeceras @{ Authorization = 'Basic eDp5' }
+            "$($p.Codigo) $($srv.Visto['/r/packages.json'])" | Should BeExactly '200 Basic eDp5'
+        }
+        finally { Parar $srv }
+        (Test-ComposerRepositorio -Url 'https://127.0.0.1:1/r/').Fallo.Tipo | Should Be 'conexion'
+        $corta = ServidorFalso
+        try { (Test-ComposerRepositorio -Url "https://127.0.0.1:$($corta.Puerto)/r/").Fallo.Tipo | Should Be 'tls' }
+        finally { Parar $corta }
+    }
+
+    It "lo que pide un composer.json: vendor/nombre de require y require-dev, sin php ni ext-*" {
+        (Get-ComposerPaquetesPedidos -Json '{"require":{"php":">=8","ext-json":"*","casa/marco":"^2"},"require-dev":{"pub/log":"^1","casa/marco":"*"},"autoload":{"psr-4":{"":"src/"}}}') -join ',' | Should Be 'casa/marco,pub/log'
+        @(Get-ComposerPaquetesPedidos -Json '{ roto').Count | Should Be 0
+    }
+
+    It "el comando: prueba cada uno y dice por que no responde; sin repositorios privados, nada (y en el %LOCALAPPDATA% que le toca)" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Set-ComposerAuth.ps1'
+        $p = Join-Path $RaizTmp 'probar-proy'
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        $srv = ServidorFalso -Rutas @{ '/r/packages.json' = '200|{}' }
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $RaizTmp 'probar-lad'
+            [IO.File]::WriteAllText((Join-Path $p 'composer.json'), "{`"repositories`":[{`"type`":`"composer`",`"url`":`"http://127.0.0.1:$($srv.Puerto)/r/`"},{`"type`":`"composer`",`"url`":`"https://127.0.0.1:1/x/`"}]}")
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Probar 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match "(?s)127\.0\.0\.1:$($srv.Puerto) \(composer\).*?responde: si \(HTTP 200\).*?credenciales: no las pide"
+            $o | Should Match '(?s)127\.0\.0\.1:1 \(composer\).*?responde: NO\. no acepta la conexion'
+            [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"require":{"php":">=8"}}')
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Probar 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'no usa repositorios privados: nada que probar'
+        }
+        finally { $env:LOCALAPPDATA = $antes; Parar $srv }
+    }
+}
+
 # Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se
 # quedaba en %TEMP% una por ejecucion (250 en ocho meses, con las mutaciones).
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue

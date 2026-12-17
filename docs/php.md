@@ -496,6 +496,28 @@ si cuenta como problema: sin git, `composer install` no puede). La **82** avisa 
 instalar de los que no tienen credenciales y, al terminar, si Composer guardo alguna en
 claro (para pasarla a cifrada con `-Importar`).
 
+**Probarlos sin pasar por Composer** (`-Probar`; en el menu, la 98 y `p`). Cuando un
+repositorio privado falla, Composer da un `curl error 35` que no dice nada. La 98 prueba
+cada uno de los del proyecto y dice:
+
+```powershell
+.\bin\env\Set-ComposerAuth.bat -Path C:\proyectos\mi-api -Probar
+```
+
+- **Si responde y, si no, por que**: el nombre no existe (DNS), no acepta la conexion
+  (puerto cerrado o cortafuegos), no contesta a tiempo, su certificado no es de confianza
+  en este equipo, o **se corta la conexion segura nada mas empezar** (lo normal cuando tu
+  usuario no tiene acceso a ese servidor: un tunel de acceso privado acepta la conexion
+  en tu propio equipo y la corta). Por el tipo de fallo de Windows, no por su texto.
+- **Si las credenciales valen** (las de la 98, por Basic): valen, no valen (401/403),
+  faltan, o no hacen falta. Por `http` no se mandan: irian en claro.
+- **Si tiene lo de la casa**: lo que pide el proyecto y no esta en Packagist, mirado en
+  su `available-packages`, su `metadata-url` o sus paquetes escritos. Un `vcs` (un
+  GitLab) se prueba como lo lee git (`info/refs`).
+
+Sale con 1 si algo no esta bien, y entonces recuerda la copia de paquetes (82,
+`-Copia`) por si el repositorio no responde.
+
 Comprobado con Composer 2.11.4 contra un repositorio privado que pide usuario y clave:
 sin ellas, `401`; con las de la 98, instala, y no queda ningun `auth.json` en claro.
 Abierto con doble clic (sin la 81), el shell de PHP no las tiene: Composer las pide.
