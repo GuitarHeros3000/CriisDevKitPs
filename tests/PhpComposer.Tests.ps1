@@ -765,6 +765,21 @@ Describe "PHP: instalar con una copia de paquetes (82, -Copia) y los avisos de s
         Get-ComposerCopiaPlan -Json '{ roto' -Paquetes $copia -EnPackagist $enPackagist | Should BeNullOrEmpty
     }
 
+    # Estaba en el comando (la 82): con que composer.json temporal se instala.
+    It "con que composer.json se instala: con la copia si aporta algo; si no, sin los que no responden (encendiendo Packagist si no queda ninguno); si no, el suyo" {
+        $json = '{"require":{"pub/log":"^1.2"},"require-dev":{"casa/marco":"^2.1"},"repositories":[{"packagist":false},{"type":"composer","url":"https://nexus.ejemplo.com/r/"}]}'
+        $plan = Get-ComposerCopiaPlan -Json $json -Paquetes $copia -Forzar 'casa/marco' -EnPackagist $enPackagist
+        $c = Get-ComposerJsonTemporal -Json $json -Plan $plan -Muertos 'https://nexus.ejemplo.com/r/'
+        $c.Con | Should Be 'copia'
+        $c.Json | Should Be (ConvertTo-ComposerJsonConCopia -Json $json -Plan $plan)
+        $nada = Get-ComposerCopiaPlan -Json '{"require":{"pub/log":"^1"}}' -Paquetes $copia -EnPackagist $enPackagist
+        $s = Get-ComposerJsonTemporal -Json $json -Plan $nada -Muertos 'https://nexus.ejemplo.com/r/'
+        "$($s.Con) $($s.PackagistEncendido) $($s.Json -match 'nexus')" | Should Be 'sin-muertos True False'
+        $n = Get-ComposerJsonTemporal -Json $json -Plan $null
+        "[$($n.Json)] [$($n.Con)] [$($n.Error)]" | Should Be '[] [] []'
+        (Get-ComposerJsonTemporal -Json '{ roto' -Muertos 'https://x.ejemplo.com/').Error | Should Match 'no es JSON'
+    }
+
     It "el composer.json temporal: primero la copia (path, copiada, con su version), los locales, nada de fuera; lo forzado en su version" {
         $json = '{"name":"yo/app","require":{"pub/log":"^1.2"},"require-dev":{"casa/marco":"^2.1"},"autoload":{"psr-4":{"":"src/"}},"config":{"secure-http":false},"repositories":[{"packagist":false},{"type":"composer","url":"https://nexus.ejemplo.com/r/"},{"type":"path","url":"../libs/x"}]}'
         $plan = Get-ComposerCopiaPlan -Json $json -Paquetes $copia -Forzar 'casa/marco' -EnPackagist $enPackagist
@@ -849,8 +864,38 @@ Your requirements could not be resolved to an installable set of packages.
         @([regex]::Matches($t, 'Use-ComposerSinBloqueo')).Count | Should Be 2
         $t | Should Match 'if \(\$PermitirVulnerables\) \{ Use-ComposerSinBloqueo \}'
         $t | Should Match '(?s)if \(-not \(Read-KitSiNo "  Instalarlas igual, solo en este equipo\? \[s/N\]"\)\) \{.*?return\s+\}\s+Use-ComposerSinBloqueo'
-        # Los repositorios que no responden no se usan: no se piden sus credenciales.
-        $t | Should Match '\$sinCredenciales = @\(\$privados \| Where-Object \{ -not \$_\.Credencial -and \(Test-ComposerMismaUrl -Url \$_\.Url -Lista \$vivos\) \}\)'
+        $t | Should Match '\$sinCredenciales = @\(Get-ComposerSinCredenciales -Privados \$privados -Vivos \$vivos\)'
+    }
+
+    # Los que no responden no se usan: no hace falta pedir sus credenciales.
+    It "sin credenciales: los que responden y no las tienen (sin mirar la barra final ni mayusculas); los que no responden, no" {
+        $privados = @(
+            [PSCustomObject]@{ Servidor = 'a.ejemplo.com'; Url = 'https://a.ejemplo.com/r/'; Credencial = '' }
+            [PSCustomObject]@{ Servidor = 'b.ejemplo.com'; Url = 'https://b.ejemplo.com/r'; Credencial = 'cifrada' }
+            [PSCustomObject]@{ Servidor = 'c.ejemplo.com'; Url = 'https://c.ejemplo.com/r'; Credencial = '' })
+        (@(Get-ComposerSinCredenciales -Privados $privados -Vivos @('https://A.ejemplo.com/r', 'https://b.ejemplo.com/r') | ForEach-Object { $_.Servidor }) -join ',') | Should Be 'a.ejemplo.com'
+        @(Get-ComposerSinCredenciales -Privados $privados -Vivos @()).Count | Should Be 0
+    }
+
+    It "que copias se usan: solo si se dio una o alguno no responde (nunca con -SinCopia); las que ya no estan, aparte" {
+        $arch = Join-Path $RaizTmp 'copias-usables.txt'; Remove-Item -LiteralPath $arch -Force -ErrorAction SilentlyContinue
+        $buena = Join-Path $RaizTmp 'copia-usable\vendor'
+        New-Item -ItemType Directory -Path (Join-Path $buena 'composer') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $buena 'composer\installed.json'), '{"packages":[]}')
+        $perdida = Join-Path $RaizTmp 'copia-que-no-esta\vendor'
+        Add-ComposerCopia -Vendor $perdida -Archivo $arch
+        Add-ComposerCopia -Vendor $buena -Archivo $arch
+        foreach ($caso in @(
+            @{ Pide = @{}; Sale = '0|0' }
+            @{ Pide = @{ Muertos = @('https://nexus.ejemplo.com/r/') }; Sale = '1|1' }
+            @{ Pide = @{ Dada = $true }; Sale = '1|1' }
+            @{ Pide = @{ Dada = $true; SinCopia = $true }; Sale = '0|0' })) {
+            $pide = $caso.Pide
+            $u = Get-ComposerCopiasUsables @pide -Archivo $arch
+            "$(@($u.Usables).Count)|$(@($u.Perdidas).Count)" | Should Be $caso.Sale
+        }
+        $u = Get-ComposerCopiasUsables -Dada -Archivo $arch
+        "$($u.Usables -join ',')|$($u.Perdidas -join ',')" | Should Be "$buena|$perdida"
     }
 
     It "el comando: olvida las copias; una carpeta que no es una copia, o con -Nuevo, no (y en el %LOCALAPPDATA% que le toca)" {
@@ -1120,10 +1165,10 @@ Describe "PHP: la 82 y la 83 prueban antes los repositorios privados, y la 82 se
     It "la 82: prueba antes de decidir; la copia, solo si alguno no responde (o se da); sin copia, se salta los muertos" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpProject.ps1') -Raw
         $prueba = $t.IndexOf('Test-ComposerRepositoriosDelProyecto -Proyecto $carpeta')
-        "$($prueba -gt 0) $($prueba -lt $t.IndexOf('if (-not $SinCopia -and ($Copia -or $muertos.Count))'))" | Should Be 'True True'
-        $t | Should Match 'ConvertTo-ComposerJsonConCopia -Json \$textoJson -Plan \$plan -Vivos \$vivos'
-        $t | Should Match '(?s)if \(-not \$temporal -and \$muertos\.Count\) \{\s+\$sin = ConvertTo-ComposerJsonSinMuertos -Json .*?-Muertos \$muertos'
-        $t.IndexOf('$sin = ConvertTo-ComposerJsonSinMuertos') | Should BeLessThan $t.IndexOf('$instalar = {')
+        $usables = $t.IndexOf('$usables = Get-ComposerCopiasUsables -Dada:([bool]$Copia) -Muertos $muertos -SinCopia:$SinCopia')
+        $temporal = $t.IndexOf('$tmp = Get-ComposerJsonTemporal -Json $textoJson -Plan $plan -Vivos $vivos -Muertos $muertos')
+        "$($prueba -gt 0) $($prueba -lt $usables) $($usables -lt $temporal) $($temporal -lt $t.IndexOf('$instalar = {'))" | Should Be 'True True True True'
+        $t | Should Match '\$temporal = \$tmp\.Json'
     }
 
     It "la 83: los que no responden, o con credenciales que no valen, cuentan como problema; con vendor\ ya instalado, solo se avisa" {

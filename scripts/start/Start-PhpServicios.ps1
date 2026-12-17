@@ -104,10 +104,9 @@ if ($Agregar -or $Quitar) {
         exit 0
     }
     if (-not $Puerto) { Write-Log "Falta su puerto:  -Agregar -Path <carpeta> -Puerto <numero>" "ERROR"; exit 1 }
-    if (-not $nombre) {
-        if ($sistemas.Count -gt 1) { Write-Log "Hay varios sistemas ($($sistemas -join ', ')): di en cual con  -Sistema <nombre>" "ERROR"; exit 1 }
-        $nombre = if ($sistemas.Count -eq 1) { $sistemas[0] } else { 'principal' }
-    }
+    $cual = Resolve-PhpSistema -Nombre $nombre -Sistemas $sistemas -AlAgregar
+    if ($cual.Error) { Write-Log $cual.Error "ERROR"; exit 1 }
+    $nombre = $cual.Nombre
     try { Set-PhpServicio -Proyecto $carpeta -Puerto $Puerto -Sistema $nombre -Interfaz:$Interfaz }
     catch { Write-Log $_.Exception.Message "ERROR"; exit 1 }
     Write-Log "Agregado a '$nombre'$(if ($Interfaz) { ' como su interfaz (la web que llama a las APIs)' }): $carpeta, en el puerto $Puerto." "SUCCESS"
@@ -146,11 +145,10 @@ if ($Lista) {
     exit 0
 }
 
-if (-not $nombre) {
-    if ($sistemas.Count -gt 1) { Write-Log "Hay varios sistemas ($($sistemas -join ', ')): di cual con  -Sistema <nombre>" "ERROR"; exit 1 }
-    $nombre = $sistemas[0]
-}
-$plan = @(Get-PhpServiciosPlan -Sistema $nombre)
+$cual = Resolve-PhpSistema -Nombre $nombre -Sistemas $sistemas
+if ($cual.Error) { Write-Log $cual.Error "ERROR"; exit 1 }
+$nombre = $cual.Nombre
+$plan =@(Get-PhpServiciosPlan -Sistema $nombre)
 if (-not $plan.Count) { Write-Log "No hay ningun servicio en '$nombre'. Los que hay: $($sistemas -join ', ')" "ERROR"; exit 1 }
 
 if ($Parar) {
@@ -192,35 +190,17 @@ Write-Host ""
 
 # Sus conexiones a base de datos (su config.json): si les falta algo, se dice
 # antes, y no al primer error de la API.
-foreach ($e in @($plan | Where-Object { -not $_.Interfaz -and $_.Estado -ne 'no-existe' })) {
-    $con = Get-PhpConexionesDelProyecto -Proyecto $e.Proyecto
-    $vacias = @($con.Secciones | Where-Object { @($_.Vacios).Count } | ForEach-Object { "$($_.Nombre) ($(@($_.Vacios) -join ', '))" })
-    $nombreServicio = Split-Path -Leaf $e.Proyecto
-    if (@($con.Faltan).Count) { Write-Host "  ${nombreServicio}: su codigo lee de su config.json $(@($con.Faltan) -join ', '), y no estan. La 97 y b." -ForegroundColor Yellow }
-    if ($vacias.Count) { Write-Host "  ${nombreServicio}: conexiones sin datos en su config.json: $($vacias -join '; '). La 97 y b." -ForegroundColor Yellow }
-}
+foreach ($aviso in @(Get-PhpServiciosAvisosConexiones -Plan $plan)) { Write-Host "  $aviso" -ForegroundColor Yellow }
 
 # Que la interfaz llame a las APIs de este equipo (las de este sistema, por su
 # puerto) y no a las de su servidor; las demas siguen yendo alli. Se ensena cada
 # cambio y se pregunta (con -Apuntar, no); copia y deshacer, como la 83.
-$locales = @{}
-foreach ($e in @($plan | Where-Object { -not $_.Interfaz })) { $locales[[int]$e.Puerto] = Split-Path -Leaf $e.Proyecto }
+$locales = Get-PhpServiciosLocales -Plan $plan
 foreach ($i in $interfaces) {
     # Las APIs que no estan en este equipo: a que servidor van. Se pregunta la
     # primera vez (o con -CambiarServidor) y se recuerda; Intro = el que trae.
-    $guardados = Get-PhpInterfazServidoresGuardados -Interfaz $i.Proyecto
-    $servidoresNuevos = @{}
-    foreach ($h in @(Get-PhpInterfazServidores -Carpeta $i.Proyecto -Puertos @($locales.Keys))) {
-        $dicho = $guardados[$h.Host]
-        if ($dicho -and -not $CambiarServidor) { if ($dicho -ne $h.Host) { $servidoresNuevos[$h.Host] = $dicho }; continue }
-        if ($Apuntar) { continue }
-        $r = Read-KitTexto "Las demas APIs de la interfaz ($($h.Direcciones) direcciones) van a $($h.Host). A que servidor? [Intro = $(if ($dicho) { $dicho } else { 'ese mismo' })]"
-        if (-not $r) { $r = if ($dicho) { $dicho } else { $h.Host } }
-        if (-not (Test-PhpNombreServidor $r)) { Write-Host "  '$r' no es un servidor (un nombre o una IP, sin http ni puerto): se quedan en $($h.Host)." -ForegroundColor Yellow; $r = $h.Host }
-        Set-PhpInterfazServidorGuardado -Interfaz $i.Proyecto -Viejo $h.Host -Nuevo $r
-        if ($r -ne $h.Host) { $servidoresNuevos[$h.Host] = $r }
-    }
-    $cambios = @(Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales -Servidores $servidoresNuevos)
+    $servidoresNuevos = Resolve-PhpInterfazServidores -Interfaz $i.Proyecto -Puertos @($locales.Keys) -CambiarServidor:$CambiarServidor -Apuntar:$Apuntar
+    $cambios =@(Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales -Servidores $servidoresNuevos)
     if (-not $cambios.Count) {
         $pend = Get-PhpAdaptacionPendiente -Carpeta $i.Proyecto
         if ($pend) { Write-Host "La interfaz llama a tus APIs de este equipo (lo cambio el kit el $($pend.Fecha.ToString('dd/MM/yyyy HH:mm'))): no lo subas. Para dejarla como estaba: la 99 y d." -ForegroundColor DarkGray; Write-Host "" }
@@ -242,9 +222,7 @@ $levantados = 0; $mal = 0
 foreach ($e in $plan) {
     if ($e.Estado -eq 'listo') {
         # La interfaz se abre en el navegador; las APIs, no.
-        $argsServidor = @('-NoProfile', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$servidor`"", '-Path', "`"$($e.Proyecto)`"", '-Puerto', "$($e.Puerto)")
-        if (-not $e.Interfaz) { $argsServidor += '-SinNavegador' }
-        Start-Process -FilePath 'powershell.exe' -ArgumentList $argsServidor | Out-Null
+        Start-Process -FilePath 'powershell.exe' -ArgumentList (Get-PhpServicioArgumentos -Servicio $e -Servidor $servidor) | Out-Null
         Write-Log "Levantado en su ventana: http://127.0.0.1:$($e.Puerto)  ($(Split-Path -Leaf $e.Proyecto))" "SUCCESS"
         $levantados++
     }

@@ -398,3 +398,46 @@ function Clear-ComposerCopias {
     param([string]$Archivo = $ComposerCopiasArchivo)
     Remove-Item -LiteralPath $Archivo -Force -ErrorAction SilentlyContinue
 }
+
+function Get-ComposerCopiasUsables {
+    <#
+        Las copias de paquetes que la 82 usa al instalar: las recordadas que
+        siguen siendo una copia (Usables) y las que ya no estan (Perdidas). Solo
+        si se dio una ahora (-Dada) o alguno de sus repositorios privados no
+        responde (-Muertos): si todos responden, la copia solo le quitaria sus
+        repositorios. Con -SinCopia, ninguna.
+    #>
+    param([switch]$Dada, [AllowEmptyCollection()][string[]]$Muertos = @(), [switch]$SinCopia, [string]$Archivo = $ComposerCopiasArchivo)
+    $r = [PSCustomObject]@{ Usables = @(); Perdidas = @() }
+    if ($SinCopia -or -not ($Dada -or @($Muertos).Count)) { return $r }
+    foreach ($c in @(Get-ComposerCopias -Archivo $Archivo)) {
+        if (Resolve-ComposerCopia -Path $c) { $r.Usables += $c } else { $r.Perdidas += $c }
+    }
+    return $r
+}
+
+function Get-ComposerJsonTemporal {
+    <#
+        El composer.json temporal con el que la 82 instala (el suyo no se toca):
+        con la copia, si su plan (Get-ComposerCopiaPlan) tiene algo que aportar;
+        si no, sin los repositorios que no responden (-Muertos); si no, ninguno.
+        Devuelve Json ($null = el suyo), Con ('copia', 'sin-muertos' o $null),
+        PackagistEncendido y Error (si el composer.json no es JSON valido).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][AllowEmptyString()][string]$Json,
+        $Plan,
+        [AllowEmptyCollection()][string[]]$Vivos = @(),
+        [AllowEmptyCollection()][string[]]$Muertos = @()
+    )
+    $r = [PSCustomObject]@{ Json = $null; Con = $null; PackagistEncendido = $false; Error = $null }
+    if ($Plan -and $Plan.Relevante) {
+        $r.Json = ConvertTo-ComposerJsonConCopia -Json $Json -Plan $Plan -Vivos $Vivos; $r.Con = 'copia'
+    }
+    elseif (@($Muertos).Count) {
+        $sin = ConvertTo-ComposerJsonSinMuertos -Json $Json -Muertos $Muertos
+        if (-not $sin) { $r.Error = 'el composer.json no es JSON valido'; return $r }
+        $r.Json = $sin.Json; $r.Con = 'sin-muertos'; $r.PackagistEncendido = [bool]$sin.PackagistEncendido
+    }
+    return $r
+}

@@ -425,9 +425,24 @@ Describe "PHP: varios servicios a la vez, un sistema (99)" {
 
     It "levantar: solo los que estan listos, cada uno en su ventana con la 84, que se queda abierta si no arranca; sin navegador, salvo la interfaz" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
-        $t | Should Match "(?s)if \(\`$e\.Estado -eq 'listo'\) \{.*?\`$argsServidor = @\('-NoProfile', '-NoExit',.*?Start-Process -FilePath 'powershell\.exe' -ArgumentList \`$argsServidor"
+        $t | Should Match "(?s)if \(\`$e\.Estado -eq 'listo'\) \{.*?Start-Process -FilePath 'powershell\.exe' -ArgumentList \(Get-PhpServicioArgumentos -Servicio \`$e -Servidor \`$servidor\)"
         $t | Should Match "\`$servidor = Join-Path \`$PSScriptRoot 'Start-PhpServer\.ps1'"
-        $t | Should Match "if \(-not \`$e\.Interfaz\) \{ \`$argsServidor \+= '-SinNavegador' \}"
+        $api = Get-PhpServicioArgumentos -Servicio ([PSCustomObject]@{ Proyecto = 'C:\mi sis\api'; Puerto = 9101; Interfaz = $false }) -Servidor 'C:\kit\Start-PhpServer.ps1'
+        ($api -join ' ') | Should BeExactly '-NoProfile -NoExit -ExecutionPolicy Bypass -File "C:\kit\Start-PhpServer.ps1" -Path "C:\mi sis\api" -Puerto 9101 -SinNavegador'
+        $web = Get-PhpServicioArgumentos -Servicio ([PSCustomObject]@{ Proyecto = 'C:\mi sis\web'; Puerto = 9000; Interfaz = $true }) -Servidor 'C:\kit\Start-PhpServer.ps1'
+        "$($web -contains '-SinNavegador') $($web[-1])" | Should Be 'False 9000'
+    }
+
+    # Estaba dos veces en el comando (al agregar y al levantarlos).
+    It "el sistema si no se dice: el unico que hay; al agregar el primero, 'principal'; con varios, hay que decirlo" {
+        (Resolve-PhpSistema -Nombre ' ventas ' -Sistemas @('a', 'b')).Nombre | Should Be 'ventas'
+        (Resolve-PhpSistema -Nombre '' -Sistemas @('a')).Nombre | Should Be 'a'
+        (Resolve-PhpSistema -Nombre '' -Sistemas @() -AlAgregar).Nombre | Should Be 'principal'
+        (Resolve-PhpSistema -Nombre '' -Sistemas @()).Error | Should Match 'no hay servicios'
+        $v = Resolve-PhpSistema -Nombre '' -Sistemas @('a', 'b') -AlAgregar
+        "$($v.Nombre)|$($v.Error)" | Should Be '|Hay varios sistemas (a, b): di cual con  -Sistema <nombre>'
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        ([regex]::Matches($t, '\$cual = Resolve-PhpSistema -Nombre \$nombre -Sistemas \$sistemas')).Count | Should Be 2
     }
 
     It "la 84 titula su ventana con el puerto y el proyecto (y la deja como estaba)" {
@@ -562,10 +577,33 @@ Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -I
         }
     }
 
-    It "la 99: el servidor de las demas se pregunta la primera vez (o con -CambiarServidor) y se recuerda; -Desapuntar deshace todas las veces" {
+    It "la 99: el servidor de las demas se pregunta la primera vez (o con -CambiarServidor) y se recuerda; con -Apuntar no se pregunta; lo que no es un servidor no vale" {
+        $w = Join-Path $RaizTmp 'interfaz-servidores'
+        New-Item -ItemType Directory -Path $w -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $w 'apis.js'), "var a = 'http://10.0.0.5:9101/', b = 'http://10.0.0.5:9200/x', c = 'http://otro.ejemplo.com:9300/y';")
+        $arch = Join-Path $RaizTmp 'interfaz-servidores.txt'; Remove-Item -LiteralPath $arch -Force -ErrorAction SilentlyContinue
+        $pregs = New-Object System.Collections.ArrayList
+        $respuestas = @{ '10.0.0.5' = 'qa.ejemplo.com'; 'otro.ejemplo.com' = '' }
+        $preguntar = { param($p) [void]$pregs.Add($p); $respuestas[[regex]::Match($p, ' van a ([^ ]+)\. A que').Groups[1].Value] }.GetNewClosure()
+        # La primera vez se pregunta por cada uno (Intro = el mismo: no cambia).
+        $n = Resolve-PhpInterfazServidores -Interfaz $w -Puertos 9101 -Preguntar $preguntar -Archivo $arch
+        "$($pregs.Count)|$(@($n.Keys) -join ',')|$($n['10.0.0.5'])" | Should Be '2|10.0.0.5|qa.ejemplo.com'
+        # Despues, lo recordado, sin preguntar.
+        $n = Resolve-PhpInterfazServidores -Interfaz $w -Puertos 9101 -Preguntar $preguntar -Archivo $arch
+        "$($pregs.Count)|$($n['10.0.0.5'])" | Should Be '2|qa.ejemplo.com'
+        # Con -CambiarServidor, otra vez: Intro deja lo de antes.
+        $respuestas['10.0.0.5'] = ''
+        $n = Resolve-PhpInterfazServidores -Interfaz $w -Puertos 9101 -Preguntar $preguntar -Archivo $arch -CambiarServidor
+        "$($pregs.Count)|$($n['10.0.0.5'])" | Should Be '4|qa.ejemplo.com'
+        # Lo que no es un servidor no vale: se quedan donde estan.
+        $respuestas['10.0.0.5'] = 'http://malo:80'
+        $n = Resolve-PhpInterfazServidores -Interfaz $w -Puertos 9101 -Preguntar $preguntar -Archivo $arch -CambiarServidor
+        "$($pregs.Count)|$($n.Count)" | Should Be '6|0'
+        # Con -Apuntar no hay a quien preguntar: lo que no se sabe se queda donde esta.
+        $n = Resolve-PhpInterfazServidores -Interfaz $w -Puertos 9101 -Preguntar $preguntar -Archivo (Join-Path $RaizTmp 'interfaz-servidores-nuevo.txt') -Apuntar
+        "$($pregs.Count)|$($n.Count)" | Should Be '6|0'
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
-        $t | Should Match 'if \(\$dicho -and -not \$CambiarServidor\) \{ if \(\$dicho -ne \$h\.Host\) \{ \$servidoresNuevos\[\$h\.Host\] = \$dicho \}; continue \}'
-        $t | Should Match 'Set-PhpInterfazServidorGuardado -Interfaz \$i\.Proyecto -Viejo \$h\.Host -Nuevo \$r'
+        $t | Should Match '\$servidoresNuevos = Resolve-PhpInterfazServidores -Interfaz \$i\.Proyecto -Puertos @\(\$locales\.Keys\) -CambiarServidor:\$CambiarServidor -Apuntar:\$Apuntar'
         $t | Should Match 'Get-PhpInterfazCambios -Carpeta \$i\.Proyecto -Servicios \$locales -Servidores \$servidoresNuevos'
         $t | Should Match '\$hechos = @\(Restore-PhpAdaptacionTodas -Carpeta \$i\.Proyecto\)'
     }
@@ -575,7 +613,12 @@ Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -I
         $t.IndexOf('Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales') | Should BeLessThan $t.IndexOf("Start-Process -FilePath 'powershell.exe'")
         $t | Should Match '(?s)if \(\$Apuntar -or \(Read-KitSiNo .*?\)\) \{\s+\$res = Invoke-PhpAdaptacion -Carpeta \$i\.Proyecto -Cambios \$cambios'
         $t | Should Match '(?s)if \(\$Desapuntar\) \{.*?Restore-PhpAdaptacionTodas -Carpeta \$i\.Proyecto'
-        $t | Should Match "foreach \(\`$e in @\(\`$plan \| Where-Object \{ -not \`$_\.Interfaz \}\)\) \{ \`$locales\[\[int\]\`$e\.Puerto\] = Split-Path -Leaf \`$e\.Proyecto \}"
+        $t | Should Match '\$locales = Get-PhpServiciosLocales -Plan \$plan'
+        # Las APIs de este equipo, por su puerto: la interfaz no es una.
+        $plan = @([PSCustomObject]@{ Proyecto = 'C:\sis\api-uno'; Puerto = 9101; Interfaz = $false }, [PSCustomObject]@{ Proyecto = 'C:\sis\web\dist'; Puerto = 9000; Interfaz = $true }, [PSCustomObject]@{ Proyecto = 'C:\sis\api-dos'; Puerto = '9102'; Interfaz = $false })
+        $l = Get-PhpServiciosLocales -Plan $plan
+        (@($l.Keys | Sort-Object | ForEach-Object { "$($_):$($l[$_])" }) -join ',') | Should Be '9101:api-uno,9102:api-dos'
+        $l[9102] | Should Be 'api-dos'
     }
 
     It "el comando: -Agregar -Interfaz la marca, -Lista la ensena; -Desapuntar sin interfaz lo dice (en el %LOCALAPPDATA% que le toca)" {

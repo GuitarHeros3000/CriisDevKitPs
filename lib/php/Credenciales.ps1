@@ -222,6 +222,17 @@ function Get-ComposerRepositoriosPrivados {
     return $r
 }
 
+function Get-ComposerSinCredenciales {
+    <#
+        De -Privados (Get-ComposerRepositoriosEstado), los que responden (estan en
+        -Vivos) y no tienen credenciales: Composer las pedira, y si le dices que si
+        a guardarlas, quedan EN CLARO en su auth.json. Los que no responden no se
+        usan: no hace falta avisar de ellos.
+    #>
+    param([AllowEmptyCollection()][object[]]$Privados = @(), [AllowEmptyCollection()][string[]]$Vivos = @())
+    return @($Privados | Where-Object { -not $_.Credencial -and (Test-ComposerMismaUrl -Url $_.Url -Lista $Vivos) })
+}
+
 function Get-ComposerRepositoriosEstado {
     <#
         Cada repositorio privado de -Proyecto (Get-ComposerRepositoriosPrivados)
