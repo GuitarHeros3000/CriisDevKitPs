@@ -375,8 +375,8 @@ function Invoke-PhpAdaptacion {
 function Get-PhpAdaptacionPendiente {
     <#
         La ultima adaptacion de -Carpeta que no se ha deshecho: Copia (su
-        carpeta en -Base), Fecha y Archivos (relativo y SHA-256 de como lo dejo el
-        kit). $null si no hay.
+        carpeta en -Base), Fecha y Archivos (relativo, SHA-256 de como lo dejo el
+        kit y Nuevo: si no existia antes). $null si no hay.
     #>
     param([Parameter(Mandatory=$true)][string]$Carpeta, [string]$Base = $PhpAdaptarCopias)
     if (-not (Test-Path -LiteralPath $Base -PathType Container)) { return $null }
@@ -386,7 +386,7 @@ function Get-PhpAdaptacionPendiente {
         if (-not (Test-Path -LiteralPath $m -PathType Leaf)) { continue }
         $lineas = @([IO.File]::ReadAllLines($m))
         if (-not $lineas.Count -or ($lineas[0] -split "`t", 2)[1] -ne $raiz) { continue }
-        $archivos = @($lineas | Select-Object -Skip 1 | Where-Object { $_ -match "`t" } | ForEach-Object { $p = $_ -split "`t", 2; [PSCustomObject]@{ Archivo = $p[0]; Sha = $p[1] } })
+        $archivos = @($lineas | Select-Object -Skip 1 | Where-Object { $_ -match "`t" } | ForEach-Object { $p = $_ -split "`t"; [PSCustomObject]@{ Archivo = $p[0]; Sha = $p[1]; Nuevo = ($p.Count -gt 2 -and $p[2] -eq 'nuevo') } })
         return [PSCustomObject]@{ Copia = $d.FullName; Fecha = (Get-Item -LiteralPath $m).LastWriteTime; Archivos = $archivos }
     }
     return $null
@@ -396,22 +396,25 @@ function Restore-PhpAdaptacion {
     <#
         Deja como estaban los archivos de la ultima adaptacion de -Carpeta
         (Get-PhpAdaptacionPendiente): los que siguen como los dejo el kit (mismo
-        SHA-256) vuelven a su copia; los que se cambiaron despues no se tocan. Esa
-        copia queda como deshecha (adaptacion-deshecha.txt) y no se vuelve a usar.
-        Devuelve Copia, Restaurados y CambiadosDespues; $null si no habia ninguna.
+        SHA-256) vuelven a su copia, y los que no existian (los creo el kit) se
+        quitan; los que se cambiaron despues no se tocan. Esa copia queda como
+        deshecha (adaptacion-deshecha.txt) y no se vuelve a usar. Devuelve Copia,
+        Restaurados (tambien los quitados), Borrados (los quitados) y
+        CambiadosDespues; $null si no habia ninguna.
     #>
     param([Parameter(Mandatory=$true)][string]$Carpeta, [string]$Base = $PhpAdaptarCopias)
     $p = Get-PhpAdaptacionPendiente -Carpeta $Carpeta -Base $Base
     if (-not $p) { return $null }
     $raiz = $Carpeta.TrimEnd('\')
-    $restaurados = @(); $cambiados = @()
+    $restaurados = @(); $borrados = @(); $cambiados = @()
     foreach ($a in $p.Archivos) {
         $f = Join-Path $raiz $a.Archivo
         $ahora = if (Test-Path -LiteralPath $f -PathType Leaf) { (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash } else { '' }
         if ($ahora -ne $a.Sha) { $cambiados += $a.Archivo; continue }
-        Copy-Item -LiteralPath (Join-Path $p.Copia $a.Archivo) -Destination $f -Force
+        if ($a.Nuevo) { Remove-Item -LiteralPath $f -Force; $borrados += $a.Archivo }
+        else { Copy-Item -LiteralPath (Join-Path $p.Copia $a.Archivo) -Destination $f -Force }
         $restaurados += $a.Archivo
     }
     Move-Item -LiteralPath (Join-Path $p.Copia 'adaptacion.txt') -Destination (Join-Path $p.Copia 'adaptacion-deshecha.txt') -Force
-    return [PSCustomObject]@{ Copia = $p.Copia; Restaurados = $restaurados; CambiadosDespues = $cambiados }
+    return [PSCustomObject]@{ Copia = $p.Copia; Restaurados = $restaurados; Borrados = $borrados; CambiadosDespues = $cambiados }
 }

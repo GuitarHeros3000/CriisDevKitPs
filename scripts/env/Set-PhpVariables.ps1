@@ -110,12 +110,15 @@ Write-Host ""
 # --------------------------------------------------------------------------
 if ($Conexiones) {
     if ($Deshacer) {
-        $vueltas = 0
+        $vueltas = 0; $quitado = $false
         while ($vueltas -lt 20 -and ($d = Restore-PhpAdaptacion -Carpeta $carpeta -Base $PhpConexionesCopias)) {
             $vueltas++
+            if (@($d.Borrados).Count) { $quitado = $true }
             foreach ($a in @($d.CambiadosDespues)) { Write-Host "  NO tocado, lo cambiaste despues: $a  (su copia: $($d.Copia))" -ForegroundColor Yellow }
         }
-        if ($vueltas) { Write-Log "Su config.json, como estaba antes de escribirle las conexiones." "SUCCESS" } else { Write-Log "El kit no le habia escrito conexiones a su config.json: nada que deshacer." "SUCCESS" }
+        if ($quitado) { Write-Log "No tenia config.json: se quita el que le hizo el kit al escribirle las conexiones." "SUCCESS" }
+        elseif ($vueltas) { Write-Log "Su config.json, como estaba antes de escribirle las conexiones." "SUCCESS" }
+        else { Write-Log "El kit no le habia escrito conexiones a su config.json: nada que deshacer." "SUCCESS" }
         exit 0
     }
     $con = Get-PhpConexionesDelProyecto -Proyecto $carpeta
