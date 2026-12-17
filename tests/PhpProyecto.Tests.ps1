@@ -664,6 +664,36 @@ Describe "PHP: las conexiones a base de datos de un proyecto, en su config.json 
         [IO.File]::ReadAllText((Join-Path $p 'config.json')) | Should BeExactly $config
     }
 
+    # Con una copia vacia del que no existia, deshacer dejaba un config.json vacio.
+    It "si no tenia config.json, deshacer quita el que hizo el kit (sin copia vacia); si lo cambiaste despues, no se toca" {
+        $base = Join-Path $RaizTmp 'conexiones-copias-nuevo'
+        $p = Proyecto 'conexiones-nuevo' $null
+        $c = Invoke-PhpArchivoConCopia -Carpeta $p -Archivo 'config.json' -Texto $config -Base $base
+        Test-Path -LiteralPath (Join-Path $c 'config.json') | Should Be $false
+        $d = Restore-PhpAdaptacion -Carpeta $p -Base $base
+        "$($d.Restaurados -join ',')|$($d.Borrados -join ',')|$(Test-Path -LiteralPath (Join-Path $p 'config.json'))" | Should Be 'config.json|config.json|False'
+        $q = Proyecto 'conexiones-nuevo-tocado' $null
+        [void](Invoke-PhpArchivoConCopia -Carpeta $q -Archivo 'config.json' -Texto $config -Base $base)
+        Add-Content -LiteralPath (Join-Path $q 'config.json') -Value '// a mano'
+        $d = Restore-PhpAdaptacion -Carpeta $q -Base $base
+        "$($d.Borrados -join ',')|$($d.CambiadosDespues -join ',')|$(Test-Path -LiteralPath (Join-Path $q 'config.json'))" | Should Be '|config.json|True'
+    }
+
+    It "el comando, al deshacer un config.json que hizo el kit: lo quita y lo dice" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Set-PhpVariables.ps1'
+        $p = Proyecto 'conexiones-cmd-nuevo' $null
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $RaizTmp 'conexiones-lad-nuevo'
+            [void](Invoke-PhpArchivoConCopia -Carpeta $p -Archivo 'config.json' -Texto $config -Base (Join-Path $env:LOCALAPPDATA 'CriisDevKit\conexiones-copias'))
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Conexiones -Deshacer 2>&1 | Out-String
+            $o | Should Match 'No tenia config\.json: se quita'
+            Test-Path -LiteralPath (Join-Path $p 'config.json') | Should Be $false
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+    }
+
     It "el comando: sin nadie delante no escribe nada (ni ensena la clave); deshacer sin copias, nada; la 99 avisa de lo que falta" {
         $env:CRIISDEVKIT_NOLOG = '1'
         $s = Resolve-KitScript -Nombre 'Set-PhpVariables.ps1'

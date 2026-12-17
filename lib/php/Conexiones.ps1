@@ -178,8 +178,10 @@ function Invoke-PhpArchivoConCopia {
         Escribe -Texto en -Archivo (relativo a -Carpeta) despues de copiar el de
         antes a una carpeta nueva de -Base, con el mismo adaptacion.txt que
         Invoke-PhpAdaptacion: se deshace igual, con Restore-PhpAdaptacion -Base.
-        En UTF-8 (lo que pide json_decode), con BOM si -ConBom (si lo tenia).
-        Devuelve la carpeta de la copia.
+        Si no existia, en vez de copia se apunta "nuevo" y deshacer lo quita (con
+        una copia vacia, deshacer lo dejaba vacio). En UTF-8 (lo que pide
+        json_decode), con BOM si -ConBom (si lo tenia). Devuelve la carpeta de la
+        copia.
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Carpeta,
@@ -194,12 +196,13 @@ function Invoke-PhpArchivoConCopia {
     $dest = Get-KitCopiaLibre -Carpeta $Base -Nombre ((Split-Path -Leaf $raiz) + '-' + $Ahora.ToString('yyyyMMdd-HHmmss'))
     $copia = Join-Path $dest $Archivo
     New-Item -ItemType Directory -Path (Split-Path -Parent $copia) -Force | Out-Null
-    if (Test-Path -LiteralPath $f -PathType Leaf) { Copy-Item -LiteralPath $f -Destination $copia -Force }
-    else { [IO.File]::WriteAllBytes($copia, [byte[]]@()) }
+    $nuevo = -not (Test-Path -LiteralPath $f -PathType Leaf)
+    if (-not $nuevo) { Copy-Item -LiteralPath $f -Destination $copia -Force }
     $bytes = [byte[]]((New-Object System.Text.UTF8Encoding($false)).GetBytes($Texto))
     if ($ConBom) { $bytes = [byte[]](@(0xEF, 0xBB, 0xBF) + $bytes) }
     [IO.File]::WriteAllBytes($f, $bytes)
     $sha = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '')
-    [IO.File]::WriteAllLines((Join-Path $dest 'adaptacion.txt'), [string[]]@("proyecto`t$raiz", "$Archivo`t$sha"), (New-Object System.Text.UTF8Encoding($false)))
+    $linea = "$Archivo`t$sha" + $(if ($nuevo) { "`tnuevo" })
+    [IO.File]::WriteAllLines((Join-Path $dest 'adaptacion.txt'), [string[]]@("proyecto`t$raiz", $linea), (New-Object System.Text.UTF8Encoding($false)))
     return $dest
 }

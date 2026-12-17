@@ -1122,7 +1122,8 @@ venir vacio. En la 97, con su carpeta, `b`:
 - Antes de escribir, ensena que cambia (**nunca las claves**: "cambiada") y pregunta.
   Escribe con una **copia** de antes (fuera del proyecto, en
   `%LOCALAPPDATA%\CriisDevKit\conexiones-copias`: lleva claves, y al desinstalar se
-  pregunta aparte); `b d` lo deja como estaba. Si solo cambian valores, cambian en su
+  pregunta aparte); `b d` lo deja como estaba (si no tenia `config.json`, quita el que
+  le hizo el kit). Si solo cambian valores, cambian en su
   sitio y lo demas queda igual; si hay que crear secciones, el archivo se reescribe
   entero, ordenado.
 - **No subas ese `config.json`**: lleva tus claves.
