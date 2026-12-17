@@ -811,6 +811,9 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 97; R = @('C:\p', 'q APP_CONFIG'); E = '-Path|C:\p|-Nombre|APP_CONFIG|-Quitar' }
             @{ N = 97; R = @('C:\p', 'C MI_DATO'); E = '-Path|C:\p|-Nombre|MI_DATO|-Secreta' }
             @{ N = 97; R = @('C:\p', 'L');      E = '-Path|C:\p|-Lista' }
+            # b = sus conexiones a base de datos (su config.json); b d = como estaba.
+            @{ N = 97; R = @('C:\p', 'B');      E = '-Path|C:\p|-Conexiones' }
+            @{ N = 97; R = @('C:\p', 'b d');    E = '-Path|C:\p|-Conexiones|-Deshacer' }
             @{ N = 97; R = @('C:\p', 'APP-CONFIG'); E = 'CANCELA'; Aviso = "'APP-CONFIG' no vale como nombre de variable" }
             @{ N = 97; R = @('C:\p', 'q PATH'); E = 'CANCELA'; Aviso = "'PATH' no vale como nombre de variable" }
             # Intro = las del proyecto; un servidor o su URL = darle credenciales; github; q; l; i.

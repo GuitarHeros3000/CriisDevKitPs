@@ -26,6 +26,9 @@ $ComposerCopiasArchivo = Join-Path $RaizTmp 'composer-copias.txt'
 $PhpAdaptarCopias = Join-Path $RaizTmp 'adaptar-copias'
 # Y a que servidor van las APIs de la interfaz de un sistema (99).
 $PhpInterfazServidoresArchivo = Join-Path $RaizTmp 'php-interfaz-servidores.txt'
+# Y las conexiones a base de datos de cada proyecto (97, b), y sus copias.
+$PhpConexionesArchivo = Join-Path $RaizTmp 'php-conexiones.txt'
+$PhpConexionesCopias = Join-Path $RaizTmp 'conexiones-copias'
 
 Describe "PHP: elegir del indice" {
 
@@ -5668,6 +5671,106 @@ Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -I
             $o | Should Match 'no tenia nada cambiado por el kit'
         }
         finally { $env:LOCALAPPDATA = $antes }
+    }
+}
+
+Describe "PHP: las conexiones a base de datos de un proyecto, en su config.json (97, b)" {
+
+    $config = (@(
+        '{'
+        '    "db": {'
+        '        "host": "",'
+        '        "port": 5432,'
+        '        "dbname": "base",'
+        '        "username": "u}x",'
+        '        "password": "la-de-antes"'
+        '    },'
+        '    "bodega": { "dbname": "", "username": "", "password": "" },'
+        '    "auth": "con } y { dentro",'
+        '    "otra": { "url": "y" }'
+        '}') -join "`r`n") + "`r`n"
+    # $Texto sin [string]: asi $null es "sin config.json" (con [string] seria '').
+    function Proyecto { param([string]$Nombre, $Texto)
+        $p = Join-Path $RaizTmp $Nombre
+        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        if ($null -ne $Texto) { [IO.File]::WriteAllText((Join-Path $p 'config.json'), $Texto) }
+        [IO.File]::WriteAllText((Join-Path $p 'Module.php'), "<?php`n`$a = `$config->db; `$b = `$di->get('config')->nuevo; `$c = `$config->host; `$d = `$di->get('config')->auth;`n")
+        return $p
+    }
+
+    It "cuales son: las secciones con dbname, username o password (sus campos, en su orden, y los vacios); y las que lee su codigo y no estan" {
+        $p = Proyecto 'conexiones-ver' $config
+        $c = Get-PhpConexionesDelProyecto -Proyecto $p
+        ($c.Secciones | ForEach-Object { "$($_.Nombre)[$($_.Campos -join ',')] vacios[$($_.Vacios -join ',')]" }) -join ' | ' | Should Be 'db[host,port,dbname,username,password] vacios[host] | bodega[dbname,username,password] vacios[dbname,username,password]'
+        $c.Secciones[0].Valores['port'] | Should Be '5432'
+        ($c.Faltan -join ',') | Should Be 'nuevo'
+        (Get-PhpConexionesDelProyecto -Proyecto (Proyecto 'conexiones-sin' $null)).Error | Should Be 'no tiene config.json'
+        (Get-PhpConexionesDelProyecto -Proyecto (Proyecto 'conexiones-rota' '{ roto')).Error | Should Be 'su config.json no es JSON valido'
+        $v = Get-PhpConexionesDelProyecto -Proyecto (Proyecto 'conexiones-vacio' '')
+        "$($v.Error)|$(@($v.Secciones).Count)|$($v.Faltan -join ',')" | Should Be '|0|db,nuevo,auth'
+    }
+
+    It "lo contestado se recuerda por proyecto; la clave, cifrada (no esta en el archivo)" {
+        $a = Join-Path $RaizTmp 'conexiones-guardadas.txt'
+        Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue
+        Set-PhpConexionGuardada -Proyecto 'C:\p\' -Seccion 'db' -Campo 'host' -Valor '10.1.1.1' -Archivo $a
+        Set-PhpConexionGuardada -Proyecto 'C:\p' -Seccion 'db' -Campo 'password' -Valor 'nadie-la-ve' -Archivo $a
+        Set-PhpConexionGuardada -Proyecto 'C:\p' -Seccion 'db' -Campo 'host' -Valor '10.2.2.2' -Archivo $a
+        Set-PhpConexionGuardada -Proyecto 'C:\otro' -Seccion 'db' -Campo 'host' -Valor 'x' -Archivo $a
+        $g = Get-PhpConexionesGuardadas -Proyecto 'C:\p' -Archivo $a
+        "$($g['db|host']) $($g['db|password']) $($g.Count)" | Should Be '10.2.2.2 nadie-la-ve 2'
+        [IO.File]::ReadAllText($a) | Should Not Match 'nadie-la-ve'
+        { Set-PhpConexionGuardada -Proyecto 'C:\p' -Seccion 'db' -Campo 'host' -Valor "a`tb" -Archivo $a } | Should Throw
+    }
+
+    It "escribirlas: en su sitio si todo esta (lo demas igual; un numero sigue siendo numero; la clave con comillas, escapada); si falta una seccion, se reescribe ordenado" {
+        $r = Get-PhpConfigConConexiones -Texto $config -Valores @{ db = [ordered]@{ host = '10.1.1.1'; port = '5433'; password = 'a"b\c' }; bodega = [ordered]@{ dbname = 'bod' } }
+        $r.Reescrito | Should Be $false
+        $antes = $config -split "`r`n"; $despues = $r.Texto -split "`r`n"
+        (@(0..($antes.Count - 1) | Where-Object { $antes[$_] -cne $despues[$_] }) -join ',') | Should Be '2,3,6,8'
+        "$($despues[2].Trim()) $($despues[3].Trim()) $($despues[6].Trim())" | Should BeExactly '"host": "10.1.1.1", "port": 5433, "password": "a\"b\\c"'
+        $o = ConvertFrom-ComposerJsonTexto -Texto $r.Texto
+        "$($o['db']['password'])|$($o['bodega']['dbname'])|$($o['auth'])" | Should BeExactly 'a"b\c|bod|con } y { dentro'
+        $r = Get-PhpConfigConConexiones -Texto $config -Valores @{ nuevo = [ordered]@{ host = 'h'; dbname = 'n' } }
+        $r.Reescrito | Should Be $true
+        $o = ConvertFrom-ComposerJsonTexto -Texto $r.Texto
+        "$($o['nuevo']['host'])|$($o['nuevo']['dbname'])|$($o['db']['dbname'])|$($o['otra']['url'])" | Should Be 'h|n|base|y'
+        (Get-PhpConfigConConexiones -Texto '' -Valores @{ db = [ordered]@{ host = 'h' } }).Texto | Should Match '(?s)^\{\r\n    "db": \{\r\n        "host": "h"\r\n    \}\r\n\}'
+    }
+
+    It "con copia (y su BOM, si lo tenia); se deshace como lo de la 83" {
+        $p = Proyecto 'conexiones-copia' $config
+        [IO.File]::WriteAllBytes((Join-Path $p 'config.json'), [byte[]](@(0xEF, 0xBB, 0xBF) + [Text.Encoding]::UTF8.GetBytes($config)))
+        $antes = [IO.File]::ReadAllBytes((Join-Path $p 'config.json'))
+        $base = Join-Path $RaizTmp 'conexiones-copias-prueba'
+        [void](Invoke-PhpArchivoConCopia -Carpeta $p -Archivo 'config.json' -Texto ($config.Replace('"host": ""', '"host": "h"')) -Base $base -ConBom)
+        $b = [IO.File]::ReadAllBytes((Join-Path $p 'config.json'))
+        "$($b[0]) $($b[1]) $($b[2])" | Should Be '239 187 191'
+        [Text.Encoding]::UTF8.GetString($b) | Should Match '"host": "h"'
+        (Restore-PhpAdaptacion -Carpeta $p -Base $base).Restaurados -join ',' | Should Be 'config.json'
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $p 'config.json'))) | Should Be ([Convert]::ToBase64String($antes))
+    }
+
+    It "el comando: sin nadie delante no escribe nada (ni ensena la clave); deshacer sin copias, nada; la 99 avisa de lo que falta" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Set-PhpVariables.ps1'
+        $p = Proyecto 'conexiones-cmd' $config
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $RaizTmp 'conexiones-lad'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Conexiones 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match "Conexion 'db'"
+            $o | Should Match 'nada que escribir'
+            $o | Should Not Match 'la-de-antes'
+            [IO.File]::ReadAllText((Join-Path $p 'config.json')) | Should BeExactly $config
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Conexiones -Deshacer 2>&1 | Out-String
+            $o | Should Match 'nada que deshacer'
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t | Should Match '(?s)foreach \(\$e in @\(\$plan \| Where-Object \{ -not \$_\.Interfaz -and \$_\.Estado -ne ''no-existe'' \}\)\) \{\s+\$con = Get-PhpConexionesDelProyecto -Proyecto \$e\.Proyecto'
     }
 }
 

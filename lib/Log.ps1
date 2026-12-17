@@ -99,6 +99,7 @@ $KitDatosLocales = @(
     [PSCustomObject]@{ Nombre = 'mariadb-datos';       Que = 'Bases de datos de MariaDB'; Nota = 'tus datos (93 y 94); no se borran nunca solos';      Regenerable = $false; Aparte = 'tus bases de datos de MariaDB ({0}; borradas no se recuperan)' }
     [PSCustomObject]@{ Nombre = 'mariadb-copias';      Que = 'Copias de tus bases';       Nota = 'las de antes de importar un .sql (94), las 10 ultimas'; Regenerable = $false; Aparte = 'las copias de tus bases de antes de importar ({0})' }
     [PSCustomObject]@{ Nombre = 'env-copias';          Que = 'Copias de tus .env';        Nota = 'los de antes de escribirles la conexion (94); llevan claves'; Regenerable = $false; Aparte = 'las copias de tus .env de antes de escribirles la conexion ({0}; llevan claves)' }
+    [PSCustomObject]@{ Nombre = 'conexiones-copias';   Que = 'Copias de tus config.json'; Nota = 'los de antes de escribirles las conexiones (97); llevan claves'; Regenerable = $false; Aparte = 'las copias de tus config.json de antes de escribirles las conexiones ({0}; llevan claves)' }
 )
 
 function Get-KitCarpetaGuardada {

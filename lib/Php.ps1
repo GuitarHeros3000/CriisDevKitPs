@@ -40,6 +40,7 @@ foreach ($partePhp in @(
     'Credenciales.ps1',  # las de los repositorios privados de Composer (98)
     'Copia.ps1',         # instalar con una copia de paquetes (82, -Copia)
     'Adaptar.ps1',       # adaptar el codigo a este equipo: Phalcon 4 a 5, dblib (83)
+    'Conexiones.ps1',    # las conexiones a base de datos de su config.json (97, b)
     'Revisar.ps1',       # pruebas (88) y lint (89)
     'Xdebug.ps1',        # depurar (85)
     'Extensiones.ps1',   # las que no vienen con PHP: Phalcon... (95)
