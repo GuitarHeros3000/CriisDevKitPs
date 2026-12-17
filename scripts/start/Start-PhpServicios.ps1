@@ -199,8 +199,10 @@ $locales = Get-PhpServiciosLocales -Plan $plan
 foreach ($i in $interfaces) {
     # Las APIs que no estan en este equipo: a que servidor van. Se pregunta la
     # primera vez (o con -CambiarServidor) y se recuerda; Intro = el que trae.
-    $servidoresNuevos = Resolve-PhpInterfazServidores -Interfaz $i.Proyecto -Puertos @($locales.Keys) -CambiarServidor:$CambiarServidor -Apuntar:$Apuntar
-    $cambios =@(Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales -Servidores $servidoresNuevos)
+    # La interfaz se lee una vez: de ahi salen sus servidores y lo que cambia.
+    $direcciones = @(Get-PhpInterfazDirecciones -Carpeta $i.Proyecto)
+    $servidoresNuevos = Resolve-PhpInterfazServidores -Interfaz $i.Proyecto -Puertos @($locales.Keys) -CambiarServidor:$CambiarServidor -Apuntar:$Apuntar -Direcciones $direcciones
+    $cambios = @(Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales -Servidores $servidoresNuevos -Direcciones $direcciones)
     if (-not $cambios.Count) {
         $pend = Get-PhpAdaptacionPendiente -Carpeta $i.Proyecto
         if ($pend) { Write-Host "La interfaz llama a tus APIs de este equipo (lo cambio el kit el $($pend.Fecha.ToString('dd/MM/yyyy HH:mm'))): no lo subas. Para dejarla como estaba: la 99 y d." -ForegroundColor DarkGray; Write-Host "" }

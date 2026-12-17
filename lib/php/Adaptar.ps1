@@ -237,28 +237,52 @@ function Get-PhpInterfazArchivos {
 # (las que no lo llevan, como el inicio de sesion o la Intranet, no son APIs).
 $PhpInterfazUrl = '(?i)\b(https?)://([A-Za-z0-9.-]+):(\d{1,5})(?=[/''"`\s?#,;)]|$)'
 
+function Get-PhpInterfazDirecciones {
+    <#
+        Las direcciones de APIs ($PhpInterfazUrl: con puerto) de la interfaz
+        -Carpeta (sus .js y .json, Get-PhpInterfazArchivos), sin las comentadas.
+        De cada una: Archivo (relativo), Linea, Texto (la linea, byte a byte),
+        Indice, Largo, Esquema, Host (en minusculas) y Puerto. La interfaz se lee
+        una vez: de aqui salen a que servidores llama (Get-PhpInterfazServidores)
+        y que cambiar (Get-PhpInterfazCambios). La 99 la leia y analizaba dos
+        veces en cada arranque.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [int]$Max = 5000)
+    $raiz = $Carpeta.TrimEnd('\')
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $r = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($f in @(Get-PhpInterfazArchivos -Carpeta $raiz -Max $Max)) {
+        $texto = try { $latin.GetString([IO.File]::ReadAllBytes($f)) } catch { continue }
+        if ($texto -notmatch $PhpInterfazUrl) { continue }
+        $lineas = $texto.Split([char]"`n")
+        for ($i = 0; $i -lt $lineas.Count; $i++) { $lineas[$i] = $lineas[$i].TrimEnd([char]"`r") }
+        $coment = Get-PhpComentarios -Lineas $lineas -Js
+        $rel = $f.Substring($raiz.Length + 1)
+        for ($i = 0; $i -lt $lineas.Count; $i++) {
+            if ($lineas[$i].IndexOf('://', [StringComparison]::Ordinal) -lt 0) { continue }
+            foreach ($m in [regex]::Matches($lineas[$i], $PhpInterfazUrl)) {
+                if (Test-PhpEnComentario -Tramos $coment[$i] -Indice $m.Index) { continue }
+                $r.Add([PSCustomObject]@{ Archivo = $rel; Linea = $i + 1; Texto = $lineas[$i]; Indice = $m.Index; Largo = $m.Length; Esquema = $m.Groups[1].Value; Host = $m.Groups[2].Value.ToLowerInvariant(); Puerto = [int]$m.Groups[3].Value })
+            }
+        }
+    }
+    return $r.ToArray()
+}
+
 function Get-PhpInterfazServidores {
     <#
         A que servidores llama la interfaz (-Carpeta) aparte de los de este
         equipo: de cada uno, Host y Direcciones (cuantas). Solo las direcciones
         con puerto (las APIs) que no son de un servicio de este equipo (-Puertos)
-        ni ya de 127.0.0.1 o localhost, y sin lo comentado.
+        ni ya de 127.0.0.1 o localhost, y sin lo comentado. -Direcciones, si ya
+        se leyeron (Get-PhpInterfazDirecciones): asi no se vuelve a leer.
     #>
-    param([Parameter(Mandatory=$true)][string]$Carpeta, [int[]]$Puertos = @(), [int]$Max = 5000)
-    $latin = [Text.Encoding]::GetEncoding(28591)
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [int[]]$Puertos = @(), [int]$Max = 5000, [object[]]$Direcciones)
+    if (-not $PSBoundParameters.ContainsKey('Direcciones')) { $Direcciones = Get-PhpInterfazDirecciones -Carpeta $Carpeta -Max $Max }
     $cuenta = [ordered]@{}
-    foreach ($f in @(Get-PhpInterfazArchivos -Carpeta $Carpeta -Max $Max)) {
-        $texto = try { $latin.GetString([IO.File]::ReadAllBytes($f)) } catch { continue }
-        if ($texto -notmatch $PhpInterfazUrl) { continue }
-        $lineas = @($texto.Split([char]"`n") | ForEach-Object { $_.TrimEnd([char]"`r") })
-        $coment = Get-PhpComentarios -Lineas $lineas -Js
-        for ($i = 0; $i -lt $lineas.Count; $i++) {
-            foreach ($m in [regex]::Matches($lineas[$i], $PhpInterfazUrl)) {
-                $h = $m.Groups[2].Value.ToLowerInvariant()
-                if ($h -in @('127.0.0.1', 'localhost') -or $Puertos -contains [int]$m.Groups[3].Value -or (Test-PhpEnComentario -Tramos $coment[$i] -Indice $m.Index)) { continue }
-                $cuenta[$h] = 1 + $(if ($cuenta.Contains($h)) { $cuenta[$h] } else { 0 })
-            }
-        }
+    foreach ($d in @($Direcciones)) {
+        if ($d.Host -in @('127.0.0.1', 'localhost') -or $Puertos -contains $d.Puerto) { continue }
+        $cuenta[$d.Host] = 1 + $(if ($cuenta.Contains($d.Host)) { $cuenta[$d.Host] } else { 0 })
     }
     return @($cuenta.Keys | ForEach-Object { [PSCustomObject]@{ Host = $_; Direcciones = $cuenta[$_] } })
 }
@@ -274,37 +298,35 @@ function Get-PhpInterfazCambios {
           - y la de un servidor de -Servidores (servidor -> otro) pasa a ese otro,
             con su mismo puerto y su http o https.
         Las demas no se tocan. Devuelve cambios como Get-PhpAdaptacion (Archivo,
-        Linea, Antes, Despues, Que), para Invoke-PhpAdaptacion.
+        Linea, Antes, Despues, Que), para Invoke-PhpAdaptacion. -Direcciones, si
+        ya se leyeron (Get-PhpInterfazDirecciones): asi no se vuelve a leer.
     #>
-    param([Parameter(Mandatory=$true)][string]$Carpeta, [hashtable]$Servicios = @{}, [hashtable]$Servidores = @{}, [int]$Max = 5000)
-    $raiz = $Carpeta.TrimEnd('\')
-    $latin = [Text.Encoding]::GetEncoding(28591)
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [hashtable]$Servicios = @{}, [hashtable]$Servidores = @{}, [int]$Max = 5000, [object[]]$Direcciones)
     $cambios = @()
     $mapa = @{}
     foreach ($k in @($Servidores.Keys)) { if ("$($Servidores[$k])" -and "$($Servidores[$k])" -ne "$k") { $mapa["$k".ToLowerInvariant()] = "$($Servidores[$k])" } }
     if (-not $Servicios.Count -and -not $mapa.Count) { return $cambios }
-    foreach ($f in @(Get-PhpInterfazArchivos -Carpeta $raiz -Max $Max)) {
-        $texto = try { $latin.GetString([IO.File]::ReadAllBytes($f)) } catch { continue }
-        if ($texto -notmatch $PhpInterfazUrl) { continue }
-        $lineas = @($texto.Split([char]"`n") | ForEach-Object { $_.TrimEnd([char]"`r") })
-        $coment = Get-PhpComentarios -Lineas $lineas -Js
-        for ($i = 0; $i -lt $lineas.Count; $i++) {
-            $ms = @([regex]::Matches($lineas[$i], $PhpInterfazUrl) | Where-Object { -not (Test-PhpEnComentario -Tramos $coment[$i] -Indice $_.Index) })
-            if (-not $ms.Count) { continue }
-            $l = $lineas[$i]; $ques = @()
-            [array]::Reverse($ms)
-            foreach ($m in $ms) {
-                $h = $m.Groups[2].Value.ToLowerInvariant(); $p = [int]$m.Groups[3].Value
-                if ($h -in @('127.0.0.1', 'localhost')) { continue }
-                if ($Servicios.ContainsKey($p)) { $por = "http://127.0.0.1:$p"; $ques += "a tu $($Servicios[$p]) de este equipo (:$p)" }
-                elseif ($mapa.ContainsKey($h)) { $por = "$($m.Groups[1].Value)://$($mapa[$h]):$p"; $ques += "al servidor $($mapa[$h]) (antes $h)" }
-                else { continue }
-                $l = $l.Substring(0, $m.Index) + $por + $l.Substring($m.Index + $m.Length)
-            }
-            if ($l -eq $lineas[$i]) { continue }
-            [array]::Reverse($ques)
-            $cambios += [PSCustomObject]@{ Archivo = $f.Substring($raiz.Length + 1); Linea = $i + 1; Antes = $lineas[$i]; Despues = $l; Que = (@($ques | Select-Object -Unique) -join '; ') }
+    if (-not $PSBoundParameters.ContainsKey('Direcciones')) { $Direcciones = Get-PhpInterfazDirecciones -Carpeta $Carpeta -Max $Max }
+    # Las de una misma linea van seguidas: se cambian juntas, de derecha a
+    # izquierda (cambiar una no mueve las de antes).
+    $todas = @($Direcciones); $k = 0
+    while ($k -lt $todas.Count) {
+        $j = $k
+        while ($j + 1 -lt $todas.Count -and $todas[$j + 1].Archivo -eq $todas[$k].Archivo -and $todas[$j + 1].Linea -eq $todas[$k].Linea) { $j++ }
+        $antes = $todas[$k].Texto; $l = $antes; $ques = @()
+        for ($x = $j; $x -ge $k; $x--) {
+            $d = $todas[$x]
+            if ($d.Host -in @('127.0.0.1', 'localhost')) { continue }
+            if ($Servicios.ContainsKey($d.Puerto)) { $por = "http://127.0.0.1:$($d.Puerto)"; $ques += "a tu $($Servicios[$d.Puerto]) de este equipo (:$($d.Puerto))" }
+            elseif ($mapa.ContainsKey($d.Host)) { $por = "$($d.Esquema)://$($mapa[$d.Host]):$($d.Puerto)"; $ques += "al servidor $($mapa[$d.Host]) (antes $($d.Host))" }
+            else { continue }
+            $l = $l.Substring(0, $d.Indice) + $por + $l.Substring($d.Indice + $d.Largo)
         }
+        if ($l -ne $antes) {
+            [array]::Reverse($ques)
+            $cambios += [PSCustomObject]@{ Archivo = $todas[$k].Archivo; Linea = $todas[$k].Linea; Antes = $antes; Despues = $l; Que = (@($ques | Select-Object -Unique) -join '; ') }
+        }
+        $k = $j + 1
     }
     return $cambios
 }
@@ -365,11 +387,13 @@ function Resolve-PhpInterfazServidores {
         [switch]$CambiarServidor,
         [switch]$Apuntar,
         [scriptblock]$Preguntar = { param($p) Read-KitTexto -Pregunta $p },
-        [string]$Archivo = $PhpInterfazServidoresArchivo
+        [string]$Archivo = $PhpInterfazServidoresArchivo,
+        [object[]]$Direcciones
     )
+    if (-not $PSBoundParameters.ContainsKey('Direcciones')) { $Direcciones = Get-PhpInterfazDirecciones -Carpeta $Interfaz }
     $guardados = Get-PhpInterfazServidoresGuardados -Interfaz $Interfaz -Archivo $Archivo
     $nuevos = @{}
-    foreach ($h in @(Get-PhpInterfazServidores -Carpeta $Interfaz -Puertos $Puertos)) {
+    foreach ($h in @(Get-PhpInterfazServidores -Carpeta $Interfaz -Puertos $Puertos -Direcciones $Direcciones)) {
         $dicho = $guardados[$h.Host]
         if ($dicho -and -not $CambiarServidor) { if ($dicho -ne $h.Host) { $nuevos[$h.Host] = $dicho }; continue }
         if ($Apuntar) { continue }
