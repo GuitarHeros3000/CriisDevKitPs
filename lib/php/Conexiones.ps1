@@ -108,7 +108,7 @@ function Set-PhpConexionGuardada {
     )
     if ("$Seccion$Campo$Valor" -match "[`t`r`n]") { throw 'Ni la seccion, ni el campo, ni el valor pueden llevar tabuladores o saltos de linea.' }
     $k = $Proyecto.TrimEnd('\')
-    $guardado = if ($Campo -eq 'password' -and $Valor) { 'dpapi:' + (ConvertFrom-SecureString -SecureString (ConvertTo-SecureString -String $Valor -AsPlainText -Force)) } else { $Valor }
+    $guardado = if ($Campo -eq 'password' -and $Valor) { Protect-PhpClave -Texto $Valor } else { $Valor }
     $lineas = @()
     if (Test-Path -LiteralPath $Archivo -PathType Leaf) {
         $lineas = @([IO.File]::ReadAllLines($Archivo) | Where-Object { $c = @($_ -split "`t", 4); -not ($c.Count -eq 4 -and $c[0].TrimEnd('\') -eq $k -and $c[1] -eq $Seccion -and $c[2] -eq $Campo) })

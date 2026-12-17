@@ -81,7 +81,7 @@ function Set-ComposerCredencial {
         ForEach-Object { "$($_.Tipo)`t$($_.Servidor)`t$($_.Usuario)`t$($_.Guardado)" })
     if (-not $Quitar) {
         $u = if ($Tipo -eq 'basic') { $Usuario.Trim() } else { '' }
-        $lineas += "$Tipo`t$s`t$u`tdpapi:$(ConvertFrom-SecureString -SecureString $Clave)"
+        $lineas += "$Tipo`t$s`t$u`t$(Protect-PhpClave -Seguro $Clave)"
     }
     if (-not $lineas.Count) { Remove-Item -LiteralPath $Archivo -Force -ErrorAction SilentlyContinue; return $s }
     New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
