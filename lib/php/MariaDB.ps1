@@ -383,7 +383,7 @@ function Write-MariaDbEnvProyecto {
     if (Test-Path -LiteralPath $d.Archivo) {
         $texto = [IO.File]::ReadAllText($d.Archivo)
         New-Item -ItemType Directory -Path $Copias -Force | Out-Null
-        $copia = Join-Path $Copias ('{0}-{1}-{2}' -f (Split-Path -Leaf $Proyecto), (Split-Path -Leaf $d.Archivo).TrimStart('.'), $Ahora.ToString('yyyyMMdd-HHmmss'))
+        $copia = Get-KitCopiaLibre -Carpeta $Copias -Nombre ('{0}-{1}-{2}' -f (Split-Path -Leaf $Proyecto), (Split-Path -Leaf $d.Archivo).TrimStart('.'), $Ahora.ToString('yyyyMMdd-HHmmss'))
         Copy-Item -LiteralPath $d.Archivo -Destination $copia -Force
     }
     elseif ($d.Plantilla -and (Test-Path -LiteralPath $d.Plantilla)) {
@@ -425,7 +425,7 @@ function Get-MariaDbCopiaArchivo {
         [string]$Carpeta = ([IO.Path]::Combine((Get-KitCarpetaDescargas), 'CriisDevKit-MariaDB'))
     )
     $nombre = (@($Base, $Que, $Ahora.ToString('yyyyMMdd-HHmmss')) | Where-Object { $_ }) -join '-'
-    return ([IO.Path]::Combine($Carpeta, "$nombre.sql"))
+    return (Get-KitCopiaLibre -Carpeta $Carpeta -Nombre $nombre -Extension '.sql')
 }
 
 function Export-MariaDbBase {

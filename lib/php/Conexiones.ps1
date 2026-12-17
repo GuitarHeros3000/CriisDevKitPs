@@ -191,7 +191,7 @@ function Invoke-PhpArchivoConCopia {
     )
     $raiz = $Carpeta.TrimEnd('\')
     $f = Join-Path $raiz $Archivo
-    $dest = Join-Path $Base ((Split-Path -Leaf $raiz) + '-' + $Ahora.ToString('yyyyMMdd-HHmmss'))
+    $dest = Get-KitCopiaLibre -Carpeta $Base -Nombre ((Split-Path -Leaf $raiz) + '-' + $Ahora.ToString('yyyyMMdd-HHmmss'))
     $copia = Join-Path $dest $Archivo
     New-Item -ItemType Directory -Path (Split-Path -Parent $copia) -Force | Out-Null
     if (Test-Path -LiteralPath $f -PathType Leaf) { Copy-Item -LiteralPath $f -Destination $copia -Force }

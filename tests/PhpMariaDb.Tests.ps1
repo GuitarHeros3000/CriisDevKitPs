@@ -26,6 +26,13 @@ Describe "PHP: MariaDB, exportar e importar la base de un proyecto (94)" {
         @($KitDatosLocales | Where-Object { $_.Nombre -eq 'mariadb-copias' -and $_.Aparte -and -not $_.Regenerable }).Count | Should Be 1
     }
 
+    It "dos en el mismo segundo (importar dos veces seguidas): la segunda no pisa la primera" {
+        $x = Join-Path $w 'copias-segundo'; New-Item -ItemType Directory -Path $x -Force | Out-Null
+        $t = [datetime]'2026-12-14T17:11:03'
+        [IO.File]::WriteAllText((Join-Path $x 'tienda-antes-de-importar-20261214-171103.sql'), 'la primera')
+        Get-MariaDbCopiaArchivo -Base 'tienda' -Que 'antes-de-importar' -Ahora $t -Carpeta $x | Should Be (Join-Path $x 'tienda-antes-de-importar-20261214-171103-002.sql')
+    }
+
     Context "exportar: mariadb-dump" {
         Mock Invoke-MariaDbPrograma { [PSCustomObject]@{ Codigo = 0; Salida = '' } }
         It "la base entera y coherente, directa al archivo, sin CREATE DATABASE (se carga en la que se quiera)" {
@@ -110,6 +117,15 @@ Describe "PHP: MariaDB, la conexion en el .env del proyecto (94, -EscribirEnv)" 
         [IO.File]::ReadAllText($r.Copia) | Should Be $laravel11
         $r.Copia.StartsWith($p) | Should Be $false
         @(Get-ChildItem -LiteralPath $p -Force | ForEach-Object { $_.Name } | Sort-Object) -join ' ' | Should Be '.env artisan'
+    }
+
+    It "dos veces en el mismo segundo: dos copias, y la primera sigue siendo el .env de antes" {
+        $p = Proyecto 'laravel-segundo' 'artisan' @{ '.env' = $laravel11 }
+        $t = [datetime]'2026-12-17T10:00:00'
+        $r1 = Write-MariaDbEnvProyecto -Proyecto $p -Conexion $conexion -Copias $copias -Ahora $t
+        $r2 = Write-MariaDbEnvProyecto -Proyecto $p -Conexion $conexion -Copias $copias -Ahora $t
+        "$(Split-Path -Leaf $r1.Copia) $(Split-Path -Leaf $r2.Copia)" | Should Be 'laravel-segundo-env-20261217-100000 laravel-segundo-env-20261217-100000-002'
+        [IO.File]::ReadAllText($r1.Copia) | Should Be $laravel11
     }
 
     It "un Laravel sin .env: lo hace desde .env.example (que no se toca) y avisa de su clave" {

@@ -533,6 +533,23 @@ Describe "PHP: adaptar el codigo a este equipo (83, -Adaptar y -Deshacer)" {
         (@(Get-ChildItem -LiteralPath $base -Name) -join ',') | Should Be 'adaptar-podar-20261216-110000'
     }
 
+    # Dos interfaces "dist" (de dos sistemas) o dos cambios seguidos, en el mismo
+    # segundo, compartian copia: la de despues pisaba la de antes, y esa ya no se
+    # podia deshacer.
+    It "en el mismo segundo, dos carpetas que se llaman igual y dos cambios seguidos: cada uno con su copia, y todos se deshacen" {
+        $base = Join-Path $RaizTmp 'adaptar-copias-segundo'
+        $t = [datetime]'2026-12-17 10:00:00'
+        $uno = @([PSCustomObject]@{ Archivo = 'otro.php'; Linea = 2; Antes = '$di = \Phalcon\DI::getDefault();'; Despues = '$di = 1;' })
+        $dos = @([PSCustomObject]@{ Archivo = 'otro.php'; Linea = 3; Antes = '$x = 0;'; Despues = '$x = 2;' })
+        $a = Join-Path $RaizTmp 'adaptar-segundo\sis-a\dist'; $b = Join-Path $RaizTmp 'adaptar-segundo\sis-b\dist'
+        foreach ($p in $a, $b) { New-Item -ItemType Directory -Path $p -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $p 'otro.php'), "<?php`n`$di = \Phalcon\DI::getDefault();`n`$x = 0;`n// $(Split-Path -Leaf (Split-Path -Parent $p))`n") }
+        $antes = @{ $a = [IO.File]::ReadAllText((Join-Path $a 'otro.php')); $b = [IO.File]::ReadAllText((Join-Path $b 'otro.php')) }
+        $copias = @((Invoke-PhpAdaptacion -Carpeta $a -Cambios $uno -Base $base -Ahora $t).Copia, (Invoke-PhpAdaptacion -Carpeta $b -Cambios $uno -Base $base -Ahora $t).Copia, (Invoke-PhpAdaptacion -Carpeta $a -Cambios $dos -Base $base -Ahora $t).Copia)
+        (@($copias | ForEach-Object { Split-Path -Leaf $_ }) -join ' ') | Should Be 'dist-20261217-100000 dist-20261217-100000-002 dist-20261217-100000-003'
+        foreach ($p in $a, $a, $b) { (Restore-PhpAdaptacion -Carpeta $p -Base $base).Restaurados -join ',' | Should Be 'otro.php' }
+        foreach ($p in $a, $b) { [IO.File]::ReadAllText((Join-Path $p 'otro.php')) | Should BeExactly $antes[$p] }
+    }
+
     It "la 83: deshacer sin PHP; adaptar antes de revisar (y revisar lo adaptado), preguntando salvo -Adaptar, y php -l despues" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw
         $t.IndexOf('Restore-PhpAdaptacion -Carpeta $carpeta') | Should BeLessThan $t.IndexOf('Select-KitPhp -Version')
@@ -634,6 +651,17 @@ Describe "PHP: las conexiones a base de datos de un proyecto, en su config.json 
         [Text.Encoding]::UTF8.GetString($b) | Should Match '"host": "h"'
         (Restore-PhpAdaptacion -Carpeta $p -Base $base).Restaurados -join ',' | Should Be 'config.json'
         [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $p 'config.json'))) | Should Be ([Convert]::ToBase64String($antes))
+    }
+
+    It "dos veces en el mismo segundo: dos copias, y deshacer dos veces lo deja como estaba" {
+        $p = Proyecto 'conexiones-segundo' $config
+        $base = Join-Path $RaizTmp 'conexiones-copias-segundo'
+        $t = [datetime]'2026-12-17 10:00:00'
+        $c1 = Invoke-PhpArchivoConCopia -Carpeta $p -Archivo 'config.json' -Texto ($config.Replace('"host": ""', '"host": "uno"')) -Base $base -Ahora $t
+        $c2 = Invoke-PhpArchivoConCopia -Carpeta $p -Archivo 'config.json' -Texto ($config.Replace('"host": ""', '"host": "dos"')) -Base $base -Ahora $t
+        "$(Split-Path -Leaf $c1) $(Split-Path -Leaf $c2)" | Should Be 'conexiones-segundo-20261217-100000 conexiones-segundo-20261217-100000-002'
+        foreach ($k in 1, 2) { (Restore-PhpAdaptacion -Carpeta $p -Base $base).Restaurados -join ',' | Should Be 'config.json' }
+        [IO.File]::ReadAllText((Join-Path $p 'config.json')) | Should BeExactly $config
     }
 
     It "el comando: sin nadie delante no escribe nada (ni ensena la clave); deshacer sin copias, nada; la 99 avisa de lo que falta" {

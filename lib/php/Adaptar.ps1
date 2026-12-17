@@ -341,7 +341,7 @@ function Invoke-PhpAdaptacion {
     )
     $latin = [Text.Encoding]::GetEncoding(28591)
     $raiz = $Carpeta.TrimEnd('\')
-    $dest = Join-Path $Base ((Split-Path -Leaf $raiz) + '-' + $Ahora.ToString('yyyyMMdd-HHmmss'))
+    $dest = Get-KitCopiaLibre -Carpeta $Base -Nombre ((Split-Path -Leaf $raiz) + '-' + $Ahora.ToString('yyyyMMdd-HHmmss'))
     $hechos = @(); $noTocados = @(); $manifiesto = @("proyecto`t$raiz")
     foreach ($g in @($Cambios | Group-Object Archivo)) {
         $f = Join-Path $raiz $g.Name

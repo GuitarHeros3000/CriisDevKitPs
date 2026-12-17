@@ -78,9 +78,10 @@ function Backup-UserPath {
         # Si no hay ninguna marcada como original, esta lo es. El prefijo
         # distinto la deja fuera de la rotacion para siempre.
         $original = @(Get-ChildItem -LiteralPath $dir -Filter 'path-ORIGINAL-*.txt' -ErrorAction SilentlyContinue)
-        $name = if ($original.Count -eq 0) { "path-ORIGINAL-$stamp.txt" } else { "path-$stamp.txt" }
+        $name = if ($original.Count -eq 0) { "path-ORIGINAL-$stamp" } else { "path-$stamp" }
 
-        $file = Join-Path $dir $name
+        # Dos cambios del PATH en el mismo segundo: la segunda copia no pisa la primera.
+        $file = Get-KitCopiaLibre -Carpeta $dir -Nombre $name -Extension '.txt'
         Set-Content -LiteralPath $file -Value $Value -Encoding UTF8
 
         Remove-OldPathBackups -Directory $dir

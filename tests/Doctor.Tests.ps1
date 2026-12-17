@@ -391,6 +391,38 @@ Describe "El registro: se quedan los 200 ultimos" {
     }
 }
 
+Describe "Las copias de antes de cambiar algo no se pisan (Get-KitCopiaLibre)" {
+
+    # Se nombraban por el segundo: dos en el mismo segundo compartian copia, la de
+    # despues pisaba la de antes y esa ya no se podia deshacer.
+    It "el nombre, si esta libre; si no, -002, -003... con tres cifras (asi ordenan como se hicieron); carpetas y archivos" {
+        $d = Join-Path $TestDrive 'copias'; New-Item -ItemType Directory -Path $d -Force | Out-Null
+        Get-KitCopiaLibre -Carpeta $d -Nombre 'p-20261217-100000' | Should Be (Join-Path $d 'p-20261217-100000')
+        New-Item -ItemType Directory -Path (Join-Path $d 'p-20261217-100000') | Out-Null
+        Split-Path -Leaf (Get-KitCopiaLibre -Carpeta $d -Nombre 'p-20261217-100000') | Should Be 'p-20261217-100000-002'
+        foreach ($n in 2..9) { New-Item -ItemType Directory -Path (Join-Path $d ('p-20261217-100000-{0:000}' -f $n)) | Out-Null }
+        Split-Path -Leaf (Get-KitCopiaLibre -Carpeta $d -Nombre 'p-20261217-100000') | Should Be 'p-20261217-100000-010'
+        [IO.File]::WriteAllText((Join-Path $d 'b-20261217-100000.sql'), 'x')
+        Split-Path -Leaf (Get-KitCopiaLibre -Carpeta $d -Nombre 'b-20261217-100000' -Extension '.sql') | Should Be 'b-20261217-100000-002.sql'
+    }
+
+    Context "la del PATH" {
+        Mock Get-Date { '20261217-100000' }
+
+        It "tres cambios del PATH en el mismo segundo: la original y dos copias, cada una con lo suyo" {
+            $antes = $env:LOCALAPPDATA
+            $env:LOCALAPPDATA = Join-Path $TestDrive 'lad'
+            try {
+                $f = @('C:\uno', 'C:\dos', 'C:\tres' | ForEach-Object { Backup-UserPath -Value $_ })
+                (@($f | ForEach-Object { Split-Path -Leaf $_ }) -join ' ') | Should Be 'path-ORIGINAL-20261217-100000.txt path-20261217-100000.txt path-20261217-100000-002.txt'
+                (@($f | ForEach-Object { (Get-Content -LiteralPath $_ -Raw).Trim() }) -join ' ') | Should Be 'C:\uno C:\dos C:\tres'
+                $f[0].StartsWith((Join-Path $TestDrive 'lad')) | Should Be $true
+            }
+            finally { $env:LOCALAPPDATA = $antes }
+        }
+    }
+}
+
 Describe "Informe anonimizado para tickets" {
 
     It "cambia usuario, equipo y rutas por marcadores, de la mas larga a la mas corta" {
