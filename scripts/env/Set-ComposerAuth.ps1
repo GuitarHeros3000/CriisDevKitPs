@@ -87,12 +87,12 @@ function Read-ComposerCredencial {
     <# Pregunta lo que falta de la de -Servidor (el usuario, y la clave sin que se vea) y la guarda. $false si se dejo en blanco. #>
     param([string]$Servidor, [string]$Tipo, [string]$Usuario)
     if ($Tipo -eq 'basic' -and [string]::IsNullOrWhiteSpace($Usuario)) {
-        $Usuario = Read-Host -Prompt "Usuario para $Servidor (Intro = dejarlo)"
+        $Usuario = Read-KitTexto "Usuario para $Servidor (Intro = dejarlo)"
         if ([string]::IsNullOrWhiteSpace($Usuario)) { return $false }
     }
     $que = if ($Tipo -eq 'github') { 'Token de GitHub' } else { 'Clave (o token)' }
-    $clave = Read-Host -Prompt "$que para $Servidor (no se ve al escribirla)" -AsSecureString
-    if ($clave.Length -eq 0) { Write-Log "Sin clave: no se guarda nada para $Servidor." "WARN"; return $false }
+    $clave = Read-KitTexto "$que para $Servidor (no se ve al escribirla)" -Secreto
+    if (-not $clave -or $clave.Length -eq 0) { Write-Log "Sin clave: no se guarda nada para $Servidor." "WARN"; return $false }
     $s = Set-ComposerCredencial -Servidor $Servidor -Tipo $Tipo -Usuario $Usuario -Clave $clave
     Write-Log "Guardada la de $s$(if ($Tipo -eq 'basic') { " (usuario $($Usuario.Trim()))" }), cifrada con tu usuario de Windows." "SUCCESS"
     return $true

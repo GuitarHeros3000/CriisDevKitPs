@@ -278,7 +278,7 @@ function Invoke-DatosLocales {
         return
     }
 
-    $resto = $bResto -gt 0 -and ("$(Read-Host "Borrar la cache, el registro, los informes y lo demas ($(Format-KitTamano $bResto))? [s/N]")".Trim() -match '^(s|si)$')
+    $resto = $bResto -gt 0 -and (Read-KitSiNo "Borrar la cache, el registro, los informes y lo demas ($(Format-KitTamano $bResto))? [s/N]")
     # Lo tuyo, una por una y aparte: nunca va en "lo demas".
     $aparte = @()
     foreach ($f in $tuyas) {
@@ -286,7 +286,7 @@ function Invoke-DatosLocales {
             Write-Host "MariaDB esta en marcha: sus bases de datos no se tocan. Parala (opcion 94, 'p') y vuelve a pasar por aqui si quieres borrarlas." -ForegroundColor Yellow
             continue
         }
-        if ("$(Read-Host "Borrar tambien $($f.Aparte -f (Format-KitTamano $f.Bytes))? [s/N]")".Trim() -match '^(s|si)$') { $aparte += $f.Nombre }
+        if (Read-KitSiNo "Borrar tambien $($f.Aparte -f (Format-KitTamano $f.Bytes))? [s/N]") { $aparte += $f.Nombre }
     }
     if (-not $resto -and -not $aparte.Count) { Write-Host "No se ha borrado nada de %LOCALAPPDATA%\CriisDevKit." -ForegroundColor Gray; return }
 

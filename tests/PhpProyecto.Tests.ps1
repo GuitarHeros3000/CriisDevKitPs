@@ -555,7 +555,7 @@ Describe "PHP: adaptar el codigo a este equipo (83, -Adaptar y -Deshacer)" {
         $t.IndexOf('Restore-PhpAdaptacion -Carpeta $carpeta') | Should BeLessThan $t.IndexOf('Select-KitPhp -Version')
         $i = $t.IndexOf('$ad = Get-PhpAdaptacion -Carpeta $carpeta')
         "$($i -gt $t.IndexOf('$problemas = 0')) $($i -lt $t.IndexOf('# La version de PHP que pide el proyecto'))" | Should Be 'True True'
-        $t | Should Match '\(\$Adaptar -or \(Read-SiNoCheck "  Aplicar los \$n cambios\?'
+        $t | Should Match '\(\$Adaptar -or \(Read-KitSiNo "  Aplicar los \$n cambios\?'
         $t | Should Match '(?s)Invoke-PhpAdaptacion -Carpeta \$carpeta -Cambios \$ad\.Cambios.*?Invoke-PhpLint -Php \$exe.*?\$nec = Get-PhpProyectoNecesita -Carpeta \$carpeta'
         # Phalcon solo si su codigo es de la 4 y este PHP es 8.x; dblib siempre.
         $t | Should Match "\(\`$nec\.Phalcon\.Mayor -eq 4 -or \`$nec\.Phalcon\.Conflicto\) -and \`$lineaPhp -ge \[version\]'8\.0'"

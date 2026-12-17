@@ -374,6 +374,28 @@ function Write-KitTitulo {
     Write-Host $raya -ForegroundColor $Color
 }
 
+function Read-KitTexto {
+    <#
+        Lo que se escribe a -Pregunta, sin huecos alrededor. Sin nadie delante (o
+        con -NonInteractive, donde Read-Host falla), '' en vez de fallar: el
+        comando sigue con lo que hace por defecto. Con -Secreto no se ve al
+        escribirlo y devuelve un SecureString ($null sin nadie delante).
+        Las preguntas de los comandos; las del menu son las de lib\menu\Preguntas.ps1.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Pregunta, [switch]$Secreto)
+    if ($Secreto) { try { return (Read-Host -Prompt $Pregunta -AsSecureString) } catch { return $null } }
+    try { return "$(Read-Host -Prompt $Pregunta)".Trim() } catch { return '' }
+}
+
+function Read-KitSiNo {
+    <#
+        Si o no a -Pregunta, con no por defecto: solo s, si, y o yes (en
+        mayusculas o no) es un si. Sin nadie delante, no (Read-KitTexto).
+    #>
+    param([Parameter(Mandatory=$true)][string]$Pregunta)
+    return ((Read-KitTexto -Pregunta $Pregunta) -match '^(s|si|y|yes)$')
+}
+
 function Format-KitColumna {
     <#
         -Texto relleno con espacios hasta -Ancho columnas, para que lo de su

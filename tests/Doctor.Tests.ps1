@@ -423,6 +423,53 @@ Describe "Las copias de antes de cambiar algo no se pisan (Get-KitCopiaLibre)" {
     }
 }
 
+Describe "Preguntar en los comandos (Read-KitTexto, Read-KitSiNo)" {
+
+    Context "con alguien delante" {
+        Mock Read-Host { if ($AsSecureString) { ConvertTo-SecureString 'la-clave' -AsPlainText -Force } else { $script:Respuesta } }
+
+        It "el texto, sin huecos alrededor; con -Secreto, sin que se vea (un SecureString)" {
+            $script:Respuesta = '  abc  '
+            Read-KitTexto -Pregunta 'x' | Should BeExactly 'abc'
+            $ss = Read-KitTexto -Pregunta 'clave' -Secreto
+            $ss -is [System.Security.SecureString] | Should Be $true
+            (New-Object System.Net.NetworkCredential('', $ss)).Password | Should Be 'la-clave'
+        }
+
+        It "si es s, si, y o yes (en mayusculas o no, con espacios); lo demas, no" {
+            foreach ($r in 's', 'Si', ' SI ', 'y', 'YES') { $script:Respuesta = $r; "[$r]=$(Read-KitSiNo -Pregunta 'x')" | Should Be "[$r]=True" }
+            foreach ($r in '', 'n', 'no', 'sii', 'si no', 'x') { $script:Respuesta = $r; "[$r]=$(Read-KitSiNo -Pregunta 'x')" | Should Be "[$r]=False" }
+        }
+    }
+
+    It "sin nadie delante (-NonInteractive): vacio, no y `$null, sin fallar" {
+        $common = Join-Path $KitRoot 'lib\Common.ps1'
+        $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "`$env:CRIISDEVKIT_NOLOG = '1'; . '$common'; `$t = Read-KitTexto -Pregunta 'x'; `$s = Read-KitSiNo -Pregunta 'x'; `$c = Read-KitTexto -Pregunta 'x' -Secreto; '[' + `$t + ']|' + `$s + '|' + (`$null -eq `$c)" 2>&1 | Out-String
+        $o.Trim() | Should Be '[]|False|True'
+    }
+
+    # Habia cinco copias de "preguntar si o no" en los comandos (cada una aceptaba
+    # otras respuestas) y try { Read-Host } sueltos. Read-Host a pelo queda para
+    # estas dos, la del menu y lo que pide "escribe SI" o falla a proposito sin
+    # nadie delante (el valor de una variable de la 97).
+    It "nadie mas hace su propia pregunta: ninguna otra funcion llama a Read-Host, ni lo envuelve en un try de una linea" {
+        $mal = foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'scripts'), (Join-Path $KitRoot 'lib') -Recurse -Filter *.ps1 -File)) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$null)
+            foreach ($c in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -eq 'Read-Host' }, $true)) {
+                $fn = $null; $try = $null; $p = $c.Parent
+                while ($p) {
+                    if (-not $fn -and $p -is [System.Management.Automation.Language.FunctionDefinitionAst]) { $fn = $p.Name }
+                    if (-not $try -and $p -is [System.Management.Automation.Language.TryStatementAst]) { $try = $p }
+                    $p = $p.Parent
+                }
+                if ($fn -in 'Read-KitTexto', 'Read-Texto') { continue }
+                if ($fn -or ($try -and $try.Body.Extent.StartLineNumber -eq $try.Body.Extent.EndLineNumber)) { "$($f.Name):$($c.Extent.StartLineNumber)" }
+            }
+        }
+        (@($mal) -join ', ') | Should Be ''
+    }
+}
+
 Describe "Informe anonimizado para tickets" {
 
     It "cambia usuario, equipo y rutas por marcadores, de la mas larga a la mas corta" {

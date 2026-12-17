@@ -345,9 +345,7 @@ if ($falta.Count -gt 0 -and -not $AceptarLicencias) {
     Write-Host "Para usar el SDK de Android hay que aceptar la licencia de Google ($($ids -join ', '))." -ForegroundColor Yellow
     Write-Host "  https://developer.android.com/studio/terms" -ForegroundColor Gray
     Write-Host "  Se puede leer entera en sdk\licenses tras instalar, o en esa pagina." -ForegroundColor Gray
-    $r = $null
-    try { $r = Read-Host "La aceptas? (escribe SI)" } catch { }
-    if ($r -ne 'SI') {
+    if ((Read-KitTexto "La aceptas? (escribe SI)") -ne 'SI') {
         Write-Log "Sin aceptar la licencia no se instala nada. Para no preguntar:  -AceptarLicencias" "WARN"
         exit 1
     }

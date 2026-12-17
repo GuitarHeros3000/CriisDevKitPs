@@ -341,6 +341,9 @@ por una version anterior del kit siguen en disco y tienen que seguir entendiendo
 | Funcion | Para que |
 |---|---|
 | `Write-Log` | Log con timestamp y color |
+| `Read-KitSiNo` | Pregunta si o no (`s`, `si`, `y`, `yes`; lo demas es no). Sin nadie delante, no, en vez de fallar |
+| `Read-KitTexto` | Pregunta un texto (`-Secreto`: sin que se vea). Sin nadie delante, vacio. Las preguntas de un comando van por estas dos; las del menu, por `lib\menu\Preguntas.ps1` |
+| `Get-KitCopiaLibre` | Donde guardar una copia de antes de cambiar algo sin pisar otra del mismo segundo (`-002`, `-003`...) |
 | `Invoke-Download` | Descarga con proxy, TLS, reintentos, reanudacion, progreso, SHA-256, cache y diagnostico |
 | `Expand-ZipArchive` | Saca un zip (unas 3 veces mas rapido que `Expand-Archive`), sin dejar media instalacion si falla |
 | `Invoke-JsonApi` | GET de una API JSON con el mismo tratamiento de proxy |

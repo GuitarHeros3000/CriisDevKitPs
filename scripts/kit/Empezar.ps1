@@ -56,8 +56,7 @@ function Confirmar {
         return $false
     }
     Write-Host ""
-    $r = Read-Host "  $Pregunta (s/N)"
-    return ($r -match '^(s|si|y|yes)$')
+    return (Read-KitSiNo "  $Pregunta (s/N)")
 }
 
 function Write-Dato {

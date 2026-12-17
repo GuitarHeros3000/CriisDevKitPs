@@ -66,12 +66,6 @@ Write-Host ""
 Write-KitTitulo "PHP - lo que necesita el proyecto"
 Write-Host ""
 
-function Read-SiNoCheck {
-    <# Una pregunta de si o no; sin nadie delante (o con -NonInteractive), no. #>
-    param([string]$Pregunta)
-    try { return ("$(Read-Host $Pregunta)".Trim() -match '^(s|si)$') } catch { return $false }
-}
-
 function Write-PhpAdaptacionPlan {
     <# Cada cambio de Get-PhpAdaptacion (antes y despues), y lo que no sabe cambiar. #>
     param($Adaptacion, [switch]$DeCuatro, [string]$Proyecto)
@@ -156,7 +150,7 @@ $ad = Get-PhpAdaptacion -Carpeta $carpeta -Phalcon:$deCuatro -Dblib:(@($nec.Dbli
 if (@($ad.Cambios).Count -or @($ad.AMano).Count) {
     Write-PhpAdaptacionPlan -Adaptacion $ad -DeCuatro:$deCuatro -Proyecto $carpeta
     $n = @($ad.Cambios).Count
-    if ($n -and ($Adaptar -or (Read-SiNoCheck "  Aplicar los $n cambios? Se guarda una copia de cada archivo para deshacerlo [s/N]"))) {
+    if ($n -and ($Adaptar -or (Read-KitSiNo "  Aplicar los $n cambios? Se guarda una copia de cada archivo para deshacerlo [s/N]"))) {
         $res = Invoke-PhpAdaptacion -Carpeta $carpeta -Cambios $ad.Cambios
         foreach ($a in @($res.NoTocados)) { Write-Host "  NO tocado (cambio mientras tanto): $a" -ForegroundColor Yellow }
         if ($res.Copia) {

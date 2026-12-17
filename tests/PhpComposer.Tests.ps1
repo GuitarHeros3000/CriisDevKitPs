@@ -848,7 +848,7 @@ Your requirements could not be resolved to an installable set of packages.
         $t | Should Match 'if \(\$script:rcInstalar -eq 0 -or \$PermitirVulnerables\) \{ return \}'
         @([regex]::Matches($t, 'Use-ComposerSinBloqueo')).Count | Should Be 2
         $t | Should Match 'if \(\$PermitirVulnerables\) \{ Use-ComposerSinBloqueo \}'
-        $t | Should Match '(?s)if \(-not \(Read-SiNoProyecto "  Instalarlas igual, solo en este equipo\? \[s/N\]"\)\) \{.*?return\s+\}\s+Use-ComposerSinBloqueo'
+        $t | Should Match '(?s)if \(-not \(Read-KitSiNo "  Instalarlas igual, solo en este equipo\? \[s/N\]"\)\) \{.*?return\s+\}\s+Use-ComposerSinBloqueo'
         # Los repositorios que no responden no se usan: no se piden sus credenciales.
         $t | Should Match '\$sinCredenciales = @\(\$privados \| Where-Object \{ -not \$_\.Credencial -and \(Test-ComposerMismaUrl -Url \$_\.Url -Lista \$vivos\) \}\)'
     }
