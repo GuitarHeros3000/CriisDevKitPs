@@ -384,10 +384,11 @@ function Get-Opciones {
     }
     # Las de un Nexus o un GitLab de la empresa: cifradas, fuera de Php\. La clave la
     # pregunta el propio comando, sin que se vea (aqui saldria en la linea que se ejecuta).
-    $ops += Nueva 98 'PHP' 'El proyecto'      'Credenciales de Composer (repos privados)'    'Set-ComposerAuth.bat' 'credenciales usuario clave token nexus gitlab github privado auth.json 401 403' {
-        Write-Ayuda "Intro = las que pide un proyecto (las que falten, las pregunta). Un servidor (o la URL de su composer.json) = darle usuario y clave." "'github' = un token de GitHub; 'q servidor' = quitarla; 'l' = las guardadas; 'i' = cifrar las que Composer guardo en claro."
+    $ops += Nueva 98 'PHP' 'El proyecto'      'Credenciales de Composer (repos privados)'    'Set-ComposerAuth.bat' 'credenciales usuario clave token nexus gitlab github privado auth.json 401 403 probar responde curl' {
+        Write-Ayuda "Intro = las que pide un proyecto (las que falten, las pregunta). Un servidor (o la URL de su composer.json) = darle usuario y clave." "'p' = probar los repositorios privados del proyecto (si responden, si las credenciales valen y si tienen lo suyo)." "'github' = un token de GitHub; 'q servidor' = quitarla; 'l' = las guardadas; 'i' = cifrar las que Composer guardo en claro."
         $r = Read-Texto -Prompt 'Servidor'
         if (-not $r) { return (Read-CarpetaPhp) }
+        if ($r -in @('p', 'probar')) { return @('-Probar') + @(Read-CarpetaPhp) }
         if ($r -in @('l', 'lista')) { return @('-Lista') }
         if ($r -in @('i', 'importar')) { return @('-Importar') }
         $quitar = $r -match '^q\s+(\S+)$'

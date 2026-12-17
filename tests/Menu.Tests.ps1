@@ -822,6 +822,9 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 98; R = @('q github');       E = '-Tipo|github|-Quitar' }
             @{ N = 98; R = @('L');              E = '-Lista' }
             @{ N = 98; R = @('i');              E = '-Importar' }
+            # p = probar los del proyecto (la carpeta hace falta).
+            @{ N = 98; R = @('P', 'C:\p');      E = '-Probar|-Path|C:\p' }
+            @{ N = 98; R = @('probar', '');     E = 'CANCELA' }
             @{ N = 98; R = @('no vale!');       E = 'CANCELA'; Aviso = "'no vale!' no es un servidor" }
             # Intro = levantarlos; a = agregar (carpeta y puerto); q; l; p.
             @{ N = 99; R = @('') }

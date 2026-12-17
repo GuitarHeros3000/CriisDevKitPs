@@ -254,3 +254,149 @@ function Get-ComposerRepositoriosEstado {
     }
     return $r
 }
+
+# --------------------------------------------------------------------------
+# Probar un repositorio privado sin pasar por Composer (98, -Probar): si
+# responde y, si no, por que; si las credenciales valen; y si tiene lo de la
+# casa. Composer, cuando falla, da un "curl error 35" que no dice nada.
+# --------------------------------------------------------------------------
+
+function Get-ComposerFalloDeRed {
+    <#
+        Por que no respondio un servidor, de la excepcion de una peticion web
+        (-Excepcion): Tipo (dns, proxy, conexion, tiempo, certificado, tls u otro)
+        y Que (para decirlo). Por el Status de la WebException y no por su texto,
+        que va en el idioma de Windows.
+    #>
+    param([Parameter(Mandatory=$true)]$Excepcion)
+    $tipo = switch ("$($Excepcion.Status)") {
+        'NameResolutionFailure'      { 'dns' }
+        'ProxyNameResolutionFailure' { 'proxy' }
+        'ConnectFailure'             { 'conexion' }
+        'Timeout'                    { 'tiempo' }
+        'TrustFailure'               { 'certificado' }
+        { $_ -in @('SecureChannelFailure', 'SendFailure', 'ReceiveFailure', 'ConnectionClosed') } { 'tls' }
+        default                      { 'otro' }
+    }
+    $que = switch ($tipo) {
+        'dns'         { 'ese nombre no existe (DNS): el servidor ya no esta, o solo se ve desde la red de la empresa (o con la VPN)' }
+        'proxy'       { 'no se encuentra el proxy' }
+        'conexion'    { 'no acepta la conexion: el puerto esta cerrado, o un cortafuegos la para' }
+        'tiempo'      { 'no contesta: se acabo el tiempo de espera' }
+        'certificado' { 'su certificado no es de confianza en este equipo (la CA de la empresa)' }
+        'tls'         { 'se corta la conexion segura nada mas empezar: lo normal cuando tu usuario no tiene acceso a ese servidor (un tunel de acceso privado acepta la conexion en tu propio equipo y la corta), o cuando ya no esta' }
+        default       { "$($Excepcion.Message)" }
+    }
+    return [PSCustomObject]@{ Tipo = $tipo; Que = $que }
+}
+
+function Invoke-ComposerPeticion {
+    <#
+        Un GET a -Uri, con el proxy que toque (Add-ProxyToRequest) y -Cabeceras:
+        Codigo y Cuerpo. Un 401 o un 404 tambien vuelven asi (el servidor
+        respondio); lo que no llega a el lanza su WebException.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Uri, [hashtable]$Cabeceras = @{}, [int]$TimeoutSec = 15)
+    $params = @{ Uri = $Uri; UseBasicParsing = $true; TimeoutSec = $TimeoutSec; Headers = $Cabeceras }
+    Add-ProxyToRequest -Params $params -Uri ([Uri]$Uri)
+    try {
+        $w = Invoke-WebRequest @params
+        $cuerpo = if ($w.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($w.Content) } else { "$($w.Content)" }
+        return [PSCustomObject]@{ Codigo = [int]$w.StatusCode; Cuerpo = $cuerpo }
+    }
+    catch {
+        if ($_.Exception.Response) { return [PSCustomObject]@{ Codigo = [int]$_.Exception.Response.StatusCode; Cuerpo = '' } }
+        throw $_.Exception
+    }
+}
+
+function Test-ComposerRepositorio {
+    <#
+        Prueba un repositorio privado (98, -Probar): si responde (y si no, por
+        que: Get-ComposerFalloDeRed), si las credenciales valen y, si es de tipo
+        composer, si tiene cada uno de -Paquetes (por su metadata-url, su lista
+        de paquetes o sus available-packages). Un vcs (un GitLab) se prueba como
+        lo lee git: <url>/info/refs?service=git-upload-pack.
+
+        -Usuario y -Clave (ya descifrada por quien llama; no sale de aqui) van por
+        Basic, y nunca por http: irian en claro. -Pedir hace la peticion (recibe
+        la URL y las cabeceras, devuelve Codigo y Cuerpo o lanza el fallo de red),
+        para probarlo sin red.
+
+        Devuelve Url (la que se probo), Responde, Fallo (Tipo y Que), Codigo,
+        Credenciales ('valen', 'no-valen', 'faltan', 'no-hacen-falta' o
+        'sin-probar', por http) y Paquetes (Nombre y Tiene: $true, $false o $null
+        si no se pudo mirar).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Url,
+        [string]$Tipo = 'composer',
+        [string]$Usuario,
+        [string]$Clave,
+        [string[]]$Paquetes = @(),
+        [scriptblock]$Pedir = { param($u, $c) Invoke-ComposerPeticion -Uri $u -Cabeceras $c }
+    )
+    $base = $Url.TrimEnd('/')
+    $porHttp = $Url -match '^http://'
+    $cab = @{}
+    $conCredencial = $Usuario -and $Clave -and -not $porHttp
+    if ($conCredencial) { $cab['Authorization'] = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$($Usuario):$Clave")) }
+    $esGit = $Tipo -in @('vcs', 'git', 'gitlab', 'github')
+    $primera = if ($esGit) { "$base/info/refs?service=git-upload-pack" } else { "$base/packages.json" }
+    $r = [ordered]@{ Url = $primera; Responde = $false; Fallo = $null; Codigo = $null; Credenciales = $null; Paquetes = @() }
+    try { $resp = & $Pedir $primera $cab }
+    catch { $r.Fallo = Get-ComposerFalloDeRed -Excepcion $_.Exception; return [PSCustomObject]$r }
+    $r.Responde = $true
+    $r.Codigo = [int]$resp.Codigo
+    $sinProbar = $porHttp -and $Usuario
+    if ($r.Codigo -in @(401, 403)) {
+        $r.Credenciales = if ($conCredencial) { 'no-valen' } elseif ($sinProbar) { 'sin-probar' } else { 'faltan' }
+        return [PSCustomObject]$r
+    }
+    if ($r.Codigo -eq 404) {
+        $r.Fallo = [PSCustomObject]@{ Tipo = 'no-esta'; Que = $(if ($esGit) { 'ese repositorio no esta ahi (404)' } else { 'ahi no hay un repositorio de Composer (no tiene packages.json)' }) }
+        return [PSCustomObject]$r
+    }
+    if ($r.Codigo -lt 200 -or $r.Codigo -ge 300) {
+        $r.Fallo = [PSCustomObject]@{ Tipo = 'http'; Que = "responde con un $($r.Codigo)" }
+        return [PSCustomObject]$r
+    }
+    $r.Credenciales = if ($conCredencial) { 'valen' } elseif ($sinProbar) { 'sin-probar' } else { 'no-hacen-falta' }
+    if ($esGit -or -not $Paquetes.Count) { return [PSCustomObject]$r }
+
+    # Lo que manda: available-packages (la lista entera, si la publica); si no, su
+    # metadata-url (una peticion por paquete); si no, los paquetes que trae escritos.
+    $j = ConvertFrom-ComposerJsonTexto -Texto $resp.Cuerpo
+    $esDic = $j -is [System.Collections.IDictionary]
+    $disponibles = if ($esDic -and $j['available-packages'] -is [array]) { @($j['available-packages']) } else { $null }
+    $escritos = if ($esDic -and $j['packages'] -is [System.Collections.IDictionary]) { @($j['packages'].Keys) } else { $null }
+    $meta = if ($esDic) { "$($j['metadata-url'])" } else { '' }
+    foreach ($n in $Paquetes) {
+        $tiene = $null
+        if ($null -ne $disponibles) { $tiene = $disponibles -contains $n }
+        elseif ($meta) {
+            $u = (New-Object Uri((New-Object Uri("$base/")), $meta.Replace('%package%', $n.ToLowerInvariant()))).AbsoluteUri
+            try {
+                $p = & $Pedir $u $cab
+                $tiene = if ($p.Codigo -ge 200 -and $p.Codigo -lt 300) { $true } elseif ($p.Codigo -eq 404) { $false } else { $null }
+            }
+            catch { $tiene = $null }
+        }
+        elseif ($null -ne $escritos) { $tiene = $escritos -contains $n }
+        $r.Paquetes += [PSCustomObject]@{ Nombre = $n; Tiene = $tiene }
+    }
+    return [PSCustomObject]$r
+}
+
+function Get-ComposerPaquetesPedidos {
+    <# Los paquetes que pide un composer.json (-Json, el texto): los vendor/nombre de require y require-dev, sin php ni ext-*. #>
+    param([AllowEmptyString()][string]$Json)
+    $j = ConvertFrom-ComposerJsonTexto -Texto $Json
+    if ($j -isnot [System.Collections.IDictionary]) { return @() }
+    $r = @()
+    foreach ($sec in 'require', 'require-dev') {
+        if ($j[$sec] -isnot [System.Collections.IDictionary]) { continue }
+        foreach ($k in @($j[$sec].Keys)) { if ($k -like '*/*' -and $r -notcontains $k) { $r += $k } }
+    }
+    return $r
+}

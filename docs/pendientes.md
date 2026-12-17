@@ -596,6 +596,17 @@ adaptacion. Falta en el equipo del trabajo:
 - Que conecta con el SQL Server de verdad por `sqlsrv:` (y si hace falta el puerto).
 - La 83 y `d`: que lo deja como estaba.
 
+### 34. Probar los repositorios privados de verdad (98, -Probar)
+
+Probado en casa contra servidores de mentira en 127.0.0.1: uno que contesta (200, 401,
+404), un puerto cerrado y uno que corta la conexion segura nada mas empezar (como el
+Nexus del trabajo). Falta en el equipo del trabajo:
+
+- La 98 y `p` con cada proyecto: que del Nexus dice "se corta la conexion segura", y del
+  GitLab que ya no existe, por que.
+- Con un repositorio que si responda (si algun dia hay acceso): que dice si las
+  credenciales valen y si tiene lo de la casa.
+
 
 ## Decisiones tomadas
 

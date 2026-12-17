@@ -37,8 +37,14 @@
     borra de el.
 .PARAMETER Lista
     Las guardadas.
+.PARAMETER Probar
+    Con -Path: prueba cada repositorio privado del proyecto sin pasar por
+    Composer: si responde (y si no, por que), si sus credenciales valen y si
+    tiene lo de la casa (lo que pide el proyecto y no esta en Packagist).
 .EXAMPLE
     .\Set-ComposerAuth.ps1 -Path C:\proyectos\mi-api
+.EXAMPLE
+    .\Set-ComposerAuth.ps1 -Path C:\proyectos\mi-api -Probar
 .EXAMPLE
     .\Set-ComposerAuth.ps1 -Servidor https://nexus.empresa.com/repository/composer/ -Usuario mi.usuario
 .EXAMPLE
@@ -64,7 +70,9 @@ param(
 
     [switch]$Importar,
 
-    [switch]$Lista
+    [switch]$Lista,
+
+    [switch]$Probar
 )
 
 $ErrorActionPreference = "Stop"
@@ -114,6 +122,58 @@ if ($Importar) {
     $quedan = @(Get-ComposerAuthEnClaro)
     if ($quedan.Count) { Write-Log "Siguen en el auth.json (el kit no sabe guardarlas): $(($quedan | ForEach-Object { "$($_.Servidor) ($($_.Tipo))" }) -join ', ')" "WARN" }
     exit 0
+}
+
+if ($Probar) {
+    if (-not $Path) { Write-Log "Di el proyecto:  -Path <carpeta> -Probar" "ERROR"; exit 1 }
+    $carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
+    Write-Host "Proyecto:  $carpeta" -ForegroundColor Gray
+    Write-Host ""
+    $repos = @(Get-ComposerRepositoriosPrivados -Proyecto $carpeta)
+    if (-not $repos.Count) { Write-Log "Su composer.json no usa repositorios privados: nada que probar." "SUCCESS"; exit 0 }
+    # Lo de la casa: lo que pide y no esta en Packagist (es lo que tiene que dar un
+    # repositorio privado). Si Packagist no responde, se mira todo lo que pide.
+    $pedidos = @(Get-ComposerPaquetesPedidos -Json ([IO.File]::ReadAllText((Join-Path $carpeta 'composer.json'))))
+    $deLaCasa = @(); $sinPackagist = $false
+    foreach ($n in $pedidos) {
+        $esta = if ($sinPackagist) { $null } else { Test-ComposerEnPackagist -Nombre $n }
+        if ($null -eq $esta) { $sinPackagist = $true }
+        if ($esta -ne $true) { $deLaCasa += $n }
+    }
+    if ($sinPackagist) { Write-Log "Packagist no respondio: se mira en cada repositorio todo lo que pide el proyecto." "WARN"; Write-Host "" }
+    $guardadas = @(Get-ComposerCredenciales | Where-Object { $_.Tipo -eq 'basic' })
+    $mal = 0
+    foreach ($r in $repos) {
+        Write-Host "$($r.Servidor) ($($r.Tipo)):  $($r.Url)" -ForegroundColor Yellow
+        $c = @($guardadas | Where-Object { $_.Servidor -ceq $r.Servidor })[0]
+        $clave = $null
+        if ($c) {
+            $clave = Get-PhpVariableValor -Guardado $c.Guardado
+            if ($null -eq $clave) { Write-Host "  No pude descifrar su credencial (de otro usuario de Windows u otro equipo): vuelve a darla con la 98." -ForegroundColor Yellow }
+        }
+        $p = Test-ComposerRepositorio -Url $r.Url -Tipo $r.Tipo -Usuario $(if ($c) { $c.Usuario }) -Clave $clave -Paquetes $(if ($r.Tipo -eq 'composer') { $deLaCasa } else { @() })
+        $clave = $null
+        if (-not $p.Responde) { $mal++; Write-Host "  responde: NO. $($p.Fallo.Que)." -ForegroundColor Red; Write-Host ""; continue }
+        Write-Host "  responde: si (HTTP $($p.Codigo))" -ForegroundColor Green
+        switch ($p.Credenciales) {
+            'valen'          { Write-Host "  credenciales: valen (usuario $($c.Usuario))" -ForegroundColor Green }
+            'no-valen'       { $mal++; Write-Host "  credenciales: NO valen (HTTP $($p.Codigo)): vuelve a darlas con la 98, o tu usuario no tiene permiso en ese servidor." -ForegroundColor Red }
+            'faltan'         { $mal++; Write-Host "  credenciales: las pide y no hay guardadas:  .\bin\env\Set-ComposerAuth.bat -Path `"$carpeta`"" -ForegroundColor Red }
+            'no-hacen-falta' { Write-Host "  credenciales: no las pide" -ForegroundColor Gray }
+            'sin-probar'     { Write-Host "  credenciales: sin probar (va por http: viajarian en claro)" -ForegroundColor Yellow }
+        }
+        if ($p.Fallo) { $mal++; Write-Host "  $($p.Fallo.Que)." -ForegroundColor Red }
+        foreach ($q in @($p.Paquetes)) {
+            if ($q.Tiene -eq $true) { Write-Host "  $($q.Nombre): lo tiene" -ForegroundColor Green }
+            elseif ($q.Tiene -eq $false) { $mal++; Write-Host "  $($q.Nombre): NO lo tiene" -ForegroundColor Red }
+            else { Write-Host "  $($q.Nombre): no se pudo mirar (Composer lo vera al instalar)" -ForegroundColor Gray }
+        }
+        if ($r.Git) { Write-Host "  (un vcs es un paquete: si entra, Composer lo lee, con git)" -ForegroundColor DarkGray }
+        Write-Host ""
+    }
+    if ($mal) { Write-Log "$mal problema(s). Si un repositorio no responde y tienes la carpeta vendor de otro equipo:  .\bin\start\Start-PhpProject.bat -Path `"$carpeta`" -Copia <esa carpeta>" "WARN" }
+    else { Write-Log "Todo responde, y con lo que hace falta." "SUCCESS" }
+    exit $(if ($mal) { 1 } else { 0 })
 }
 
 if ($Path) {
