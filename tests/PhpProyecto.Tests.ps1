@@ -119,6 +119,24 @@ Describe "PHP: las variables de entorno de un proyecto (97)" {
         ($v | ForEach-Object { Get-PhpVariableValor -Guardado $_.Guardado }) -join '|' | Should Be 'S3cr3t+%x|otro-secreto|pgsql://u:clave1@h/db|tecleada'
     }
 
+    # Se cifraba a mano en tres sitios: las variables (97), las conexiones (97 b) y
+    # las credenciales de Composer (98).
+    It "una clave se cifra en un solo sitio (Protect-PhpClave), de texto o sin ensenarla, y se descifra con Get-PhpVariableValor" {
+        $c = Protect-PhpClave -Texto 'nadie-la-ve'
+        "$($c.StartsWith('dpapi:')) $($c -match 'nadie-la-ve')" | Should Be 'True False'
+        Get-PhpVariableValor -Guardado $c | Should BeExactly 'nadie-la-ve'
+        Get-PhpVariableValor -Guardado (Protect-PhpClave -Seguro (ConvertTo-SecureString 'tecleada' -AsPlainText -Force)) | Should BeExactly 'tecleada'
+        $usos = foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib'), (Join-Path $KitRoot 'scripts') -Recurse -Filter *.ps1 -File)) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$null)
+            foreach ($cmd in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -eq 'ConvertFrom-SecureString' }, $true)) {
+                $p = $cmd.Parent; $fn = $null
+                while ($p -and -not $fn) { if ($p -is [System.Management.Automation.Language.FunctionDefinitionAst]) { $fn = $p.Name }; $p = $p.Parent }
+                if ($fn -ne 'Protect-PhpClave') { "$($f.Name):$($cmd.Extent.StartLineNumber)" }
+            }
+        }
+        (@($usos) -join ', ') | Should Be ''
+    }
+
     # La variable de config de un framework puede ser el JSON entero, con la clave
     # de la base dentro: por su nombre no lo parece, por su valor si.
     It "un valor que LLEVA una clave dentro tambien es una clave: un JSON con password, una cadena de conexion" {

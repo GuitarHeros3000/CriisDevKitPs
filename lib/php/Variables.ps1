@@ -122,12 +122,26 @@ function Get-PhpVariablesDelProyecto {
     return @(Get-PhpVariablesGuardadas -Archivo $Archivo | Where-Object { $_.Proyecto.TrimEnd('\') -eq $k })
 }
 
+function Protect-PhpClave {
+    <#
+        Una clave, cifrada para guardarla: "dpapi:" y lo que da
+        ConvertFrom-SecureString (DPAPI: solo la descifra el mismo usuario de
+        Windows en el mismo equipo, con Get-PhpVariableValor). De -Texto, o de
+        -Seguro si se pregunto sin ensenarla. La usan las variables (97), las
+        conexiones (97 b) y las credenciales de Composer (98): se cifraba a mano
+        en cada una.
+    #>
+    param([AllowEmptyString()][string]$Texto, [Security.SecureString]$Seguro)
+    if (-not $Seguro) { $Seguro = ConvertTo-SecureString -String $Texto -AsPlainText -Force }
+    return 'dpapi:' + (ConvertFrom-SecureString -SecureString $Seguro)
+}
+
 function Get-PhpVariableValor {
     <#
-        El valor de una guardada: tal cual, o descifrado si es una clave. $null
-        si no se puede descifrar: DPAPI solo deja al mismo usuario de Windows en
-        el mismo equipo (el archivo copiado a otro no sirve, y es lo que se
-        busca).
+        El valor de una guardada: tal cual, o descifrado si es una clave
+        (Protect-PhpClave). $null si no se puede descifrar: DPAPI solo deja al
+        mismo usuario de Windows en el mismo equipo (el archivo copiado a otro no
+        sirve, y es lo que se busca).
     #>
     param([Parameter(Mandatory=$true)][string]$Guardado)
     if (-not $Guardado.StartsWith('dpapi:')) { return $Guardado }
@@ -170,15 +184,14 @@ function Set-PhpVariableDelProyecto {
     if (-not $Quitar) {
         if ($ValorSeguro) {
             if ($ValorSeguro.Length -eq 0) { throw "El valor de $Nombre esta vacio: para quitarla, -Quitar." }
-            $ss = $ValorSeguro
+            $guardado = Protect-PhpClave -Seguro $ValorSeguro; $cifrada = $true
         }
         else {
             if ([string]::IsNullOrEmpty($Valor)) { throw "El valor de $Nombre esta vacio: para quitarla, -Quitar." }
             if ($Valor -match "[`t`r`n]") { throw "El valor de $Nombre lleva saltos de linea o tabuladores: una variable de entorno va en una linea." }
-            $ss = $null
-            if ($Secreta -or (Test-PhpVariableSecreta -Nombre $Nombre -Valor $Valor)) { $ss = ConvertTo-SecureString -String $Valor -AsPlainText -Force }
+            if ($Secreta -or (Test-PhpVariableSecreta -Nombre $Nombre -Valor $Valor)) { $guardado = Protect-PhpClave -Texto $Valor; $cifrada = $true }
+            else { $guardado = $Valor }
         }
-        $guardado = if ($ss) { $cifrada = $true; 'dpapi:' + (ConvertFrom-SecureString -SecureString $ss) } else { $Valor }
     }
     $lineas = @(Get-PhpVariablesGuardadas -Archivo $Archivo |
         Where-Object { -not ($_.Proyecto.TrimEnd('\') -eq $k -and (-not $Nombre -or $_.Nombre -eq $Nombre)) } |
