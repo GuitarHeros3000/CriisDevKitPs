@@ -788,7 +788,16 @@ Describe "PHP: las conexiones a base de datos de un proyecto, en su config.json 
         }
         finally { $env:LOCALAPPDATA = $antes }
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
-        $t | Should Match '(?s)foreach \(\$e in @\(\$plan \| Where-Object \{ -not \$_\.Interfaz -and \$_\.Estado -ne ''no-existe'' \}\)\) \{\s+\$con = Get-PhpConexionesDelProyecto -Proyecto \$e\.Proyecto'
+        $t | Should Match 'foreach \(\$aviso in @\(Get-PhpServiciosAvisosConexiones -Plan \$plan\)\)'
+    }
+
+    It "la 99 avisa, antes de levantarlas, de las conexiones que faltan o estan sin datos; ni de la interfaz ni de las que ya no existen" {
+        $p = Proyecto 'conexiones-avisos' $config
+        $plan = @(
+            [PSCustomObject]@{ Proyecto = $p; Interfaz = $false; Estado = 'listo' }
+            [PSCustomObject]@{ Proyecto = $p; Interfaz = $true; Estado = 'listo' }
+            [PSCustomObject]@{ Proyecto = $p; Interfaz = $false; Estado = 'no-existe' })
+        (@(Get-PhpServiciosAvisosConexiones -Plan $plan) -join ' | ') | Should Be 'conexiones-avisos: su codigo usa conexiones que su config.json no tiene: nuevo. La 97 y b. | conexiones-avisos: conexiones sin datos en su config.json: db (host); bodega (dbname, username, password). La 97 y b.'
     }
 }
 

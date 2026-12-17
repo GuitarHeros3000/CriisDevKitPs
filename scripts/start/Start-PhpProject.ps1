@@ -199,17 +199,13 @@ else {
     # privados no responde, y si en ella hay algo de lo que pide y no esta en
     # Packagist: sin eso, usarla solo le quitaria sus repositorios. Los que
     # responden se quedan.
-    $temporal = $null
-    $copias = @()
-    if (-not $SinCopia -and ($Copia -or $muertos.Count)) {
-        foreach ($c in @(Get-ComposerCopias)) {
-            if (Resolve-ComposerCopia -Path $c) { $copias += $c }
-            else { Write-Host "La copia de paquetes recordada ya no esta: $c  (para olvidarlas: -OlvidarCopias)" -ForegroundColor Yellow }
-        }
-    }
+    $textoJson = [IO.File]::ReadAllText($composerJson)
+    $plan = $null
+    $usables = Get-ComposerCopiasUsables -Dada:([bool]$Copia) -Muertos $muertos -SinCopia:$SinCopia
+    foreach ($c in @($usables.Perdidas)) { Write-Host "La copia de paquetes recordada ya no esta: $c  (para olvidarlas: -OlvidarCopias)" -ForegroundColor Yellow }
+    $copias = @($usables.Usables)
     if ($copias.Count) {
         $paquetes = @(foreach ($c in $copias) { Get-ComposerCopiaPaquetes -Vendor $c })
-        $textoJson = [IO.File]::ReadAllText($composerJson)
         # Una pregunta a Packagist por nombre, aunque el plan se haga dos veces.
         $respuestasPackagist = @{}
         $preguntarPackagist = { param($n) if (-not $respuestasPackagist.ContainsKey($n)) { $respuestasPackagist[$n] = Test-ComposerEnPackagist -Nombre $n }; $respuestasPackagist[$n] }
@@ -225,33 +221,29 @@ else {
         }
         if ($aceptados.Count) { $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar (@($Forzar) + $aceptados) -EnPackagist $preguntarPackagist -Vivos $vivos }
         Write-Host ""
-        if ($plan.Relevante) {
-            Write-ComposerCopiaPlan -Plan $plan -Carpetas $copias -Proyecto $carpeta
-            $temporal = ConvertTo-ComposerJsonConCopia -Json $textoJson -Plan $plan -Vivos $vivos
-        }
+        if ($plan.Relevante) { Write-ComposerCopiaPlan -Plan $plan -Carpetas $copias -Proyecto $carpeta }
         elseif ($Copia) {
             Write-Host "En la copia no hay nada de lo que pide el proyecto y no esta en Packagist: instalo sin ella." -ForegroundColor Yellow
             Write-Host ""
         }
     }
 
-    # Sin copia: los que no responden, fuera, en un composer.json temporal (el suyo
-    # no se toca). Si no le queda ninguno y apagaba Packagist, se enciende.
-    if (-not $temporal -and $muertos.Count) {
-        $sin = ConvertTo-ComposerJsonSinMuertos -Json ([IO.File]::ReadAllText($composerJson)) -Muertos $muertos
-        if (-not $sin) { Write-Host "No pude leer el composer.json (no es JSON valido): $composerJson" -ForegroundColor Red; Write-Host ""; exit 1 }
-        $temporal = $sin.Json
+    # El composer.json con el que se instala: con la copia; si no, sin los que no
+    # responden (si no le queda ninguno y apagaba Packagist, se enciende); si no,
+    # el suyo. El suyo no se toca nunca: el otro es temporal.
+    $tmp = Get-ComposerJsonTemporal -Json $textoJson -Plan $plan -Vivos $vivos -Muertos $muertos
+    if ($tmp.Error) { Write-Host "No pude leer el composer.json (no es JSON valido): $composerJson" -ForegroundColor Red; Write-Host ""; exit 1 }
+    $temporal = $tmp.Json
+    if ($tmp.Con -eq 'sin-muertos') {
         Write-Host "Composer se salta los que no responden: $($muertos -join ', ')" -ForegroundColor Yellow
-        if ($sin.PackagistEncendido) { Write-Host "  Y con Packagist, que el proyecto apagaba (ninguno de sus repositorios responde): lo publico se baja de alli." -ForegroundColor Yellow }
+        if ($tmp.PackagistEncendido) { Write-Host "  Y con Packagist, que el proyecto apagaba (ninguno de sus repositorios responde): lo publico se baja de alli." -ForegroundColor Yellow }
         Write-Host "  Lo que solo estaba en ellos no se podra bajar. Si tienes la carpeta vendor de otro equipo:  -Copia <esa carpeta>" -ForegroundColor Gray
         Write-Host "  Tu composer.json no se toca: Composer lee uno temporal ($ComposerCopiaJson) que se borra al terminar." -ForegroundColor DarkGray
         Write-Host ""
     }
 
-    # Un repositorio privado que responde y sin credenciales: Composer las pedira,
-    # y si le dices que si a guardarlas, quedan EN CLARO en su auth.json. (Los que
-    # no responden no se usan.)
-    $sinCredenciales = @($privados | Where-Object { -not $_.Credencial -and (Test-ComposerMismaUrl -Url $_.Url -Lista $vivos) })
+    # Un repositorio privado que responde y sin credenciales: Composer las pedira.
+    $sinCredenciales = @(Get-ComposerSinCredenciales -Privados $privados -Vivos $vivos)
     if ($sinCredenciales.Count) {
         Write-Host "Repositorios privados sin credenciales guardadas: $(($sinCredenciales | ForEach-Object { $_.Servidor }) -join ', ')." -ForegroundColor Yellow
         Write-Host "  Composer te las pedira. Para no darlas cada vez, guardalas cifradas:  .\bin\env\Set-ComposerAuth.bat -Path `"$carpeta`"" -ForegroundColor Yellow

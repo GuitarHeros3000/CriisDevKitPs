@@ -220,6 +220,61 @@ function Get-PhpServiciosPlan {
     }
 }
 
+function Resolve-PhpSistema {
+    <#
+        El sistema de la 99 si no se dice (-Nombre): el unico que hay; al agregar
+        el primero (-AlAgregar), 'principal'. Con varios hay que decirlo. Devuelve
+        Nombre y Error. Estaba dos veces en el comando (al agregar y al
+        levantarlos), con un mensaje distinto en cada una.
+    #>
+    param([AllowEmptyString()][string]$Nombre, [AllowEmptyCollection()][string[]]$Sistemas = @(), [switch]$AlAgregar)
+    $n = "$Nombre".Trim()
+    $s = @($Sistemas)
+    if ($n) { return [PSCustomObject]@{ Nombre = $n; Error = $null } }
+    if ($s.Count -gt 1) { return [PSCustomObject]@{ Nombre = $null; Error = "Hay varios sistemas ($($s -join ', ')): di cual con  -Sistema <nombre>" } }
+    if ($s.Count -eq 1) { return [PSCustomObject]@{ Nombre = $s[0]; Error = $null } }
+    if ($AlAgregar) { return [PSCustomObject]@{ Nombre = 'principal'; Error = $null } }
+    return [PSCustomObject]@{ Nombre = $null; Error = 'Todavia no hay servicios apuntados.' }
+}
+
+function Get-PhpServiciosLocales {
+    <# De un plan (Get-PhpServiciosPlan), las APIs de este equipo: puerto -> nombre de su carpeta. La interfaz no. #>
+    param([AllowEmptyCollection()][object[]]$Plan = @())
+    $r = @{}
+    foreach ($e in @($Plan | Where-Object { -not $_.Interfaz })) { $r[[int]$e.Puerto] = Split-Path -Leaf $e.Proyecto }
+    return $r
+}
+
+function Get-PhpServiciosAvisosConexiones {
+    <#
+        De un plan (Get-PhpServiciosPlan), lo que les falta a sus APIs en las
+        conexiones a base de datos de su config.json (Get-PhpConexionesDelProyecto):
+        un aviso por cosa, para decirlo antes de levantarlas y no al primer error.
+        Ni la interfaz ni las que ya no existen.
+    #>
+    param([AllowEmptyCollection()][object[]]$Plan = @())
+    foreach ($e in @($Plan | Where-Object { -not $_.Interfaz -and $_.Estado -ne 'no-existe' })) {
+        $con = Get-PhpConexionesDelProyecto -Proyecto $e.Proyecto
+        $servicio = Split-Path -Leaf $e.Proyecto
+        $vacias = @($con.Secciones | Where-Object { @($_.Vacios).Count } | ForEach-Object { "$($_.Nombre) ($(@($_.Vacios) -join ', '))" })
+        if (@($con.Faltan).Count) { "${servicio}: su codigo usa conexiones que su config.json no tiene: $(@($con.Faltan) -join ', '). La 97 y b." }
+        if ($vacias.Count) { "${servicio}: conexiones sin datos en su config.json: $($vacias -join '; '). La 97 y b." }
+    }
+}
+
+function Get-PhpServicioArgumentos {
+    <#
+        Con que se levanta un servicio (de Get-PhpServiciosPlan) en su ventana: la
+        84 (-Servidor, su Start-PhpServer.ps1) con su carpeta y su puerto, -NoExit
+        (si no arranca, la ventana se queda abierta con el porque) y sin
+        navegador, salvo la interfaz, que se abre.
+    #>
+    param([Parameter(Mandatory=$true)]$Servicio, [Parameter(Mandatory=$true)][string]$Servidor)
+    $a = @('-NoProfile', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$Servidor`"", '-Path', "`"$($Servicio.Proyecto)`"", '-Puerto', "$($Servicio.Puerto)")
+    if (-not $Servicio.Interfaz) { $a += '-SinNavegador' }
+    return $a
+}
+
 function Get-PhpServidoresParaParar {
     <#
         De -Procesos (los de Win32_Process: ProcessId, ParentProcessId, Name,
