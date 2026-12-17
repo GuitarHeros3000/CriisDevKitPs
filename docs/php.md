@@ -1114,8 +1114,10 @@ venir vacio. En la 97, con su carpeta, `b`:
   de cada una, **pregunta** sus campos: servidor, puerto, base, usuario y clave. Intro
   deja lo que tiene (o lo que contestaste la ultima vez); la clave **no se ve** al
   escribirla.
-- Si su codigo lee una seccion (`$config->db`) que su `config.json` no tiene, la ofrece
-  **crear**, con esos cinco campos.
+- Si su codigo usa como conexion una seccion que su `config.json` no tiene (lee sus
+  campos, `$config->db->dbname`, o se la pasa entera a un adaptador de base de datos),
+  la ofrece **crear**, con esos cinco campos. Lo demas que lea (`$config->apiUrl`) no
+  es una conexion y no se ofrece.
 - Lo que contestas **se recuerda** (en `%LOCALAPPDATA%\CriisDevKit\php-conexiones.txt`,
   las claves **cifradas** con tu cuenta de Windows): si un `git pull` le vuelve a dejar
   el `config.json` vacio, la proxima vez basta con Intro.
