@@ -577,6 +577,24 @@ Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -I
         }
     }
 
+    # La 99 la leia y analizaba dos veces en cada arranque (servidores y cambios).
+    It "la interfaz se lee una vez (Get-PhpInterfazDirecciones), sin lo comentado; de ahi salen sus servidores, lo que cambia y lo que se pregunta, sin volver a leerla" {
+        $w = Join-Path $RaizTmp 'interfaz-una-lectura'; New-Item -ItemType Directory -Path $w -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $w 'apis.js'), "var a = 'http://10.0.0.5:9101/x', b = 'https://srv.ejemplo.com:9102/'; // c = 'http://10.0.0.9:9103/'`r`nvar d = 'http://localhost:9104/';")
+        $d = @(Get-PhpInterfazDirecciones -Carpeta $w)
+        (@($d | ForEach-Object { "$($_.Archivo):$($_.Linea):$($_.Indice):$($_.Esquema)://$($_.Host):$($_.Puerto)" }) -join '|') | Should Be 'apis.js:1:9:http://10.0.0.5:9101|apis.js:1:39:https://srv.ejemplo.com:9102|apis.js:2:9:http://localhost:9104'
+        # Sin la carpeta, todo sale de lo ya leido.
+        Remove-Item -LiteralPath $w -Recurse -Force
+        (@(Get-PhpInterfazServidores -Carpeta $w -Puertos 9101 -Direcciones $d | ForEach-Object { "$($_.Host):$($_.Direcciones)" }) -join ',') | Should Be 'srv.ejemplo.com:1'
+        $c = @(Get-PhpInterfazCambios -Carpeta $w -Servicios @{ 9101 = 'api-uno' } -Servidores @{ 'srv.ejemplo.com' = 'qa.ejemplo.com' } -Direcciones $d)
+        "$($c.Count)|$($c[0].Linea)|$($c[0].Despues)|$($c[0].Que)" | Should BeExactly "1|1|var a = 'http://127.0.0.1:9101/x', b = 'https://qa.ejemplo.com:9102/'; // c = 'http://10.0.0.9:9103/'|a tu api-uno de este equipo (:9101); al servidor qa.ejemplo.com (antes srv.ejemplo.com)"
+        $n = Resolve-PhpInterfazServidores -Interfaz $w -Puertos 9101 -Direcciones $d -Preguntar { 'otro.ejemplo.com' } -Archivo (Join-Path $RaizTmp 'interfaz-una-lectura.txt')
+        $n['srv.ejemplo.com'] | Should Be 'otro.ejemplo.com'
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t | Should Match '\$direcciones = @\(Get-PhpInterfazDirecciones -Carpeta \$i\.Proyecto\)'
+        ([regex]::Matches($t, '-Direcciones \$direcciones')).Count | Should Be 2
+    }
+
     It "la 99: el servidor de las demas se pregunta la primera vez (o con -CambiarServidor) y se recuerda; con -Apuntar no se pregunta; lo que no es un servidor no vale" {
         $w = Join-Path $RaizTmp 'interfaz-servidores'
         New-Item -ItemType Directory -Path $w -Force | Out-Null
