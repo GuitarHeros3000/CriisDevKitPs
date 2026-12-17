@@ -616,7 +616,19 @@ responde cada uno, se los salta, enciende Packagist e instala lo publico; su
 
 - La 82 en un proyecto con el Nexus y el GitLab que no responden: que lo dice antes de
   Composer, sin el `curl error 35`, y que con la copia recordada la usa sola.
-- La 83 en ese proyecto: que los dos salen como problema, con el porque.
+- La 83 en ese proyecto: que los dos salen como problema, con el porque (y, con `vendor\`
+  ya instalado, solo como aviso, y termina bien).
+
+### 36. La interfaz del sistema llamando a las APIs de este equipo (99, -Interfaz)
+
+Probado en casa con la interfaz de verdad (su `dist` compilada): el kit encuentra las 3
+direcciones de las APIs de este equipo entre unas 50, y su servidor sirve la pagina, su
+configuracion y sus librerias. Falta en el equipo del trabajo:
+
+- La 99 con la interfaz y las 3 APIs en sus puertos de produccion: que pregunta el cambio,
+  que se abre en el navegador, que se inicia sesion, y que las pantallas de esas APIs
+  llaman a 127.0.0.1 (F12, Red) y las demas a su servidor.
+- La 99 y `d`: que la interfaz vuelve a llamar a su servidor.
 
 
 ## Decisiones tomadas

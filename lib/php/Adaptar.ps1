@@ -56,9 +56,10 @@ function Get-PhpComentarios {
         es un atributo de PHP 8, no un comentario) y lo de dentro de /* */, aunque
         ocupe varias lineas. Lo de dentro de una cadena ('...' o "...", con sus \,
         aunque siga en la linea de abajo) no es comentario aunque lleve // (una
-        URL). Devuelve una lista por linea.
+        URL). Devuelve una lista por linea. Con -Js, como en JavaScript: # no es
+        comentario, y `...` tambien es una cadena.
     #>
-    param([AllowEmptyCollection()][string[]]$Lineas = @())
+    param([AllowEmptyCollection()][string[]]$Lineas = @(), [switch]$Js)
     $r = New-Object 'System.Collections.Generic.List[object]'
     $enBloque = $false; $comilla = [char]0
     foreach ($l in $Lineas) {
@@ -75,8 +76,8 @@ function Get-PhpComentarios {
                 if ($c -eq $comilla) { $comilla = [char]0 }
                 $i++; continue
             }
-            if ($c -eq [char]"'" -or $c -eq [char]'"') { $comilla = $c; $i++; continue }
-            if (($c -eq [char]'#' -and $sig -ne [char]'[') -or ($c -eq [char]'/' -and $sig -eq [char]'/')) { $tramos += , @($i, $n); break }
+            if ($c -eq [char]"'" -or $c -eq [char]'"' -or ($Js -and $c -eq [char]'`')) { $comilla = $c; $i++; continue }
+            if ((-not $Js -and $c -eq [char]'#' -and $sig -ne [char]'[') -or ($c -eq [char]'/' -and $sig -eq [char]'/')) { $tramos += , @($i, $n); break }
             if ($c -eq [char]'/' -and $sig -eq [char]'*') { $enBloque = $true; $ini = $i; $i += 2; continue }
             $i++
         }
@@ -179,6 +180,56 @@ function Get-PhpAdaptacion {
         }
     }
     return [PSCustomObject]@{ Cambios = $cambios; AMano = $aMano; Avisos = $avisos }
+}
+
+function Get-PhpInterfazCambios {
+    <#
+        Lo que hay que cambiar en la interfaz de un sistema (-Carpeta: la web
+        estatica que llama a sus APIs; 99) para que llame a las de este equipo:
+        en sus .js y .json (sin sus librerias: lib, libs, bower_components,
+        node_modules, vendor), cada direccion http(s)://<servidor>:<puerto> cuyo
+        puerto es el de un servicio de -Servicios (puerto -> nombre) pasa a
+        http://127.0.0.1:<puerto> (php -S no habla https). Las demas (las APIs
+        que no estan en este equipo, en su servidor) no se tocan, ni lo
+        comentado. Devuelve cambios como Get-PhpAdaptacion (Archivo, Linea,
+        Antes, Despues, Que), para Invoke-PhpAdaptacion.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [Parameter(Mandatory=$true)][hashtable]$Servicios, [int]$Max = 5000)
+    $raiz = $Carpeta.TrimEnd('\')
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $cambios = @()
+    if (-not $Servicios.Count) { return $cambios }
+    $puertos = @($Servicios.Keys | ForEach-Object { "$_" })
+    $patron = '(?i)\bhttps?://([A-Za-z0-9.-]+):(' + ($puertos -join '|') + ')(?=[/''"`\s?#,;)]|$)'
+    $fuera = @('lib', 'libs', 'bower_components', 'node_modules', 'vendor', '.git')
+    $pendientes = New-Object System.Collections.Generic.Queue[string]
+    $pendientes.Enqueue($raiz)
+    $vistos = 0
+    while ($pendientes.Count -and $vistos -lt $Max) {
+        $d = $pendientes.Dequeue()
+        foreach ($s in @(Get-ChildItem -LiteralPath $d -Directory -Force -ErrorAction SilentlyContinue)) { if ($fuera -notcontains $s.Name.ToLowerInvariant()) { $pendientes.Enqueue($s.FullName) } }
+        foreach ($f in @(Get-ChildItem -LiteralPath $d -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in @('.js', '.json') })) {
+            if (++$vistos -gt $Max) { break }
+            $texto = try { $latin.GetString([IO.File]::ReadAllBytes($f.FullName)) } catch { continue }
+            if ($texto -notmatch $patron) { continue }
+            $lineas = @($texto.Split([char]"`n") | ForEach-Object { $_.TrimEnd([char]"`r") })
+            $coment = Get-PhpComentarios -Lineas $lineas -Js
+            for ($i = 0; $i -lt $lineas.Count; $i++) {
+                $ms = @([regex]::Matches($lineas[$i], $patron) | Where-Object { $_.Groups[1].Value -notin @('127.0.0.1', 'localhost') -and -not (Test-PhpEnComentario -Tramos $coment[$i] -Indice $_.Index) })
+                if (-not $ms.Count) { continue }
+                $l = $lineas[$i]; $ques = @()
+                [array]::Reverse($ms)
+                foreach ($m in $ms) {
+                    $p = [int]$m.Groups[2].Value
+                    $l = $l.Substring(0, $m.Index) + "http://127.0.0.1:$p" + $l.Substring($m.Index + $m.Length)
+                    $ques += "a tu $($Servicios[$p]) de este equipo (:$p)"
+                }
+                [array]::Reverse($ques)
+                $cambios += [PSCustomObject]@{ Archivo = $f.FullName.Substring($raiz.Length + 1); Linea = $i + 1; Antes = $lineas[$i]; Despues = $l; Que = (@($ques | Select-Object -Unique) -join '; ') }
+            }
+        }
+    }
+    return $cambios
 }
 
 function Invoke-PhpAdaptacion {

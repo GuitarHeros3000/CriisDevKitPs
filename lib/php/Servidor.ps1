@@ -140,16 +140,17 @@ function Get-PhpServidorPlan {
 
 function Get-PhpServicios {
     <#
-        Los servicios guardados: Sistema, Proyecto (su carpeta) y Puerto, en el
-        orden en que se apuntaron; con -Sistema, solo los de ese. Lo que no tenga
-        su forma se ignora.
+        Los servicios guardados: Sistema, Proyecto (su carpeta), Puerto e
+        Interfaz ($true si es la web del sistema, la que llama a las APIs: una
+        cuarta columna, 'interfaz'), en el orden en que se apuntaron; con
+        -Sistema, solo los de ese. Lo que no tenga su forma se ignora.
     #>
     param([string]$Sistema, [string]$Archivo = $PhpServiciosArchivo)
     if (-not (Test-Path -LiteralPath $Archivo -PathType Leaf)) { return @() }
     return @([IO.File]::ReadAllLines($Archivo) | ForEach-Object {
         $c = @($_ -split "`t")
-        if ($c.Count -eq 3 -and $c[0].Trim() -and $c[1].Trim() -and $c[2].Trim() -match '^\d{1,5}$' -and [int]$c[2] -ge 1 -and [int]$c[2] -le 65535) {
-            [PSCustomObject]@{ Sistema = $c[0].Trim(); Proyecto = $c[1].Trim(); Puerto = [int]$c[2] }
+        if ($c.Count -in @(3, 4) -and $c[0].Trim() -and $c[1].Trim() -and $c[2].Trim() -match '^\d{1,5}$' -and [int]$c[2] -ge 1 -and [int]$c[2] -le 65535) {
+            [PSCustomObject]@{ Sistema = $c[0].Trim(); Proyecto = $c[1].Trim(); Puerto = [int]$c[2]; Interfaz = ($c.Count -eq 4 -and $c[3].Trim() -eq 'interfaz') }
         }
     } | Where-Object { -not $Sistema -or $_.Sistema -eq $Sistema.Trim() })
 }
@@ -159,12 +160,14 @@ function Set-PhpServicio {
         Apunta la carpeta -Proyecto como servicio de -Sistema en -Puerto (si ya
         estaba, en el sistema que fuera, se sustituye: un proyecto, un
         servicio), o la quita con -Quitar. Dos del mismo sistema no pueden ir en
-        el mismo puerto. Sin ninguno, el archivo se borra.
+        el mismo puerto. Con -Interfaz, es la web del sistema (la que llama a sus
+        APIs). Sin ninguno, el archivo se borra.
     #>
     param(
         [Parameter(Mandatory=$true)][string]$Proyecto,
         [int]$Puerto,
         [string]$Sistema = 'principal',
+        [switch]$Interfaz,
         [switch]$Quitar,
         [string]$Archivo = $PhpServiciosArchivo
     )
@@ -177,8 +180,8 @@ function Set-PhpServicio {
         if ($otro) { throw "El puerto $Puerto ya es de $($otro.Proyecto), en '$s'." }
     }
     $lineas = @(Get-PhpServicios -Archivo $Archivo | Where-Object { $_.Proyecto.TrimEnd('\') -ne $k } |
-        ForEach-Object { "$($_.Sistema)`t$($_.Proyecto)`t$($_.Puerto)" })
-    if (-not $Quitar) { $lineas += "$s`t$k`t$Puerto" }
+        ForEach-Object { "$($_.Sistema)`t$($_.Proyecto)`t$($_.Puerto)$(if ($_.Interfaz) { "`tinterfaz" })" })
+    if (-not $Quitar) { $lineas += "$s`t$k`t$Puerto$(if ($Interfaz) { "`tinterfaz" })" }
     if (-not $lineas.Count) { Remove-Item -LiteralPath $Archivo -Force -ErrorAction SilentlyContinue; return }
     New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
     [IO.File]::WriteAllText($Archivo, (($lineas -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
@@ -199,7 +202,7 @@ function Get-PhpServiciosPlan {
         [scriptblock]$Ocupado = { param($p) Test-PuertoOcupado -Puerto $p }
     )
     foreach ($s in @(Get-PhpServicios -Sistema $Sistema -Archivo $Archivo)) {
-        $e = [ordered]@{ Proyecto = $s.Proyecto; Puerto = $s.Puerto; Php = $null; Estado = 'listo'; Error = $null }
+        $e = [ordered]@{ Proyecto = $s.Proyecto; Puerto = $s.Puerto; Interfaz = $s.Interfaz; Php = $null; Estado = 'listo'; Error = $null }
         if (-not (Test-Path -LiteralPath $s.Proyecto -PathType Container)) { $e.Estado = 'no-existe' }
         else {
             $sel = Select-KitPhp -Proyecto $s.Proyecto

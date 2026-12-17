@@ -4602,11 +4602,11 @@ Describe "PHP: varios servicios a la vez, un sistema (99)" {
         "$(@($r.Php | ForEach-Object { $_.ProcessId }) -join ',')|$(@($r.Ventanas | ForEach-Object { $_.ProcessId }) -join ',')" | Should Be '11,21|10,20'
     }
 
-    It "levantar: solo los que estan listos, cada uno en su ventana con la 84, que se queda abierta si no arranca" {
+    It "levantar: solo los que estan listos, cada uno en su ventana con la 84, que se queda abierta si no arranca; sin navegador, salvo la interfaz" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
-        $t | Should Match "(?s)if \(\`$e\.Estado -eq 'listo'\) \{\s+Start-Process -FilePath 'powershell\.exe' -ArgumentList @\('-NoProfile', '-NoExit',"
+        $t | Should Match "(?s)if \(\`$e\.Estado -eq 'listo'\) \{.*?\`$argsServidor = @\('-NoProfile', '-NoExit',.*?Start-Process -FilePath 'powershell\.exe' -ArgumentList \`$argsServidor"
         $t | Should Match "\`$servidor = Join-Path \`$PSScriptRoot 'Start-PhpServer\.ps1'"
-        $t | Should Match "'-Puerto', `"\`$\(\`$e\.Puerto\)`", '-SinNavegador'"
+        $t | Should Match "if \(-not \`$e\.Interfaz\) \{ \`$argsServidor \+= '-SinNavegador' \}"
     }
 
     It "la 84 titula su ventana con el puerto y el proyecto (y la deja como estaba)" {
@@ -5529,6 +5529,96 @@ Describe "PHP: la 82 y la 83 prueban antes los repositorios privados, y la 82 se
         $t | Should Match "\`$conVendor = Test-Path -LiteralPath \(Join-Path \`$carpeta 'vendor\\autoload\.php'\) -PathType Leaf"
         $t | Should Match '(?s)if \(\$e -and \$e\.Muerto\) \{\s+\$hayMuertos = \$true\s+if \(-not \$conVendor\) \{ \$problemas\+\+ \}'
         $t | Should Match "(?s)if \(\`$e -and \`$e\.Prueba\.Credenciales -eq 'no-valen'\) \{\s+if \(-not \`$conVendor\) \{ \`$problemas\+\+ \}"
+    }
+}
+
+Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -Interfaz)" {
+
+    It "los comentarios en JavaScript: # no lo es, y `...` es una cadena" {
+        $l = @('x = 1; # no es comentario en js', 'var s = `a // b`; // c')
+        ((Get-PhpComentarios -Lineas $l -Js) | ForEach-Object { ($_ | ForEach-Object { "$($_[0])-$($_[1])" }) -join ',' }) -join '|' | Should Be '|18-22'
+        ((Get-PhpComentarios -Lineas $l) | ForEach-Object { ($_ | ForEach-Object { "$($_[0])-$($_[1])" }) -join ',' }) -join '|' | Should Be '7-31|11-22'
+    }
+
+    It "la interfaz se apunta como un servicio mas, marcada; las lineas de antes (sin marca) siguen valiendo" {
+        $a = Join-Path $RaizTmp 'interfaz-servicios.txt'
+        Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue
+        Set-PhpServicio -Proyecto 'C:\sis\api-uno' -Puerto 8081 -Archivo $a
+        Set-PhpServicio -Proyecto 'C:\sis\web\dist' -Puerto 8000 -Interfaz -Archivo $a
+        Add-Content -LiteralPath $a -Value "principal`tC:\sis\otra`t8082`tno-se-que" -Encoding UTF8
+        (@(Get-PhpServicios -Archivo $a) | ForEach-Object { "$($_.Proyecto):$($_.Puerto):$($_.Interfaz)" }) -join '|' | Should Be 'C:\sis\api-uno:8081:False|C:\sis\web\dist:8000:True|C:\sis\otra:8082:False'
+        # Se vuelve a apuntar sin -Interfaz: deja de serlo; y la marca de los demas se conserva.
+        Set-PhpServicio -Proyecto 'C:\sis\api-uno' -Puerto 8083 -Archivo $a
+        (@(Get-PhpServicios -Archivo $a) | Where-Object { $_.Interfaz } | ForEach-Object { $_.Proyecto }) -join '|' | Should Be 'C:\sis\web\dist'
+        Set-PhpServicio -Proyecto 'C:\sis\web\dist' -Puerto 8000 -Archivo $a
+        @(Get-PhpServicios -Archivo $a | Where-Object { $_.Interfaz }).Count | Should Be 0
+    }
+
+    It "que cambia: las direcciones con el puerto de una API de este equipo, a 127.0.0.1 (y http); ni las demas, ni lo comentado, ni sus librerias" {
+        $w = Join-Path $RaizTmp 'interfaz-web'
+        if (Test-Path -LiteralPath $w) { Remove-Item -LiteralPath $w -Recurse -Force }
+        foreach ($d in 'app', 'data', 'lib') { New-Item -ItemType Directory -Path (Join-Path $w $d) -Force | Out-Null }
+        [IO.File]::WriteAllText((Join-Path $w 'app\apis.js'), (@(
+            'var apis = {'
+            "  api: 'http://10.0.0.5:9101/',"
+            "  otra: 'http://10.0.0.5:9100/api/',"
+            "  // vieja: 'http://10.0.0.9:9101/',"
+            "  segura: 'https://srv.ejemplo.com:9102/api', ya: 'http://127.0.0.1:9103/api',"
+            "  dos: `"http://a.ejemplo.com:9103/x`" + 'http://b.ejemplo.com:9101',"
+            "  sinPuerto: 'http://srv.ejemplo.com/api', mas: 'http://10.0.0.5:91010/'"
+            '};') -join "`r`n"))
+        [IO.File]::WriteAllText((Join-Path $w 'data\conf.json'), '{"url": "http://h.ejemplo.com:9102/api"}')
+        [IO.File]::WriteAllText((Join-Path $w 'lib\x.js'), "var u = 'http://10.0.0.5:9101/';")
+        [IO.File]::WriteAllText((Join-Path $w 'notas.txt'), 'http://10.0.0.5:9101/')
+        $servicios = @{ 9101 = 'api-uno'; 9102 = 'api-dos'; 9103 = 'api-tres' }
+        $c = @(Get-PhpInterfazCambios -Carpeta $w -Servicios $servicios)
+        ($c | ForEach-Object { "$($_.Archivo):$($_.Linea) $($_.Despues.Trim())" }) -join "`n" | Should BeExactly (@(
+            "app\apis.js:2 api: 'http://127.0.0.1:9101/',"
+            "app\apis.js:5 segura: 'http://127.0.0.1:9102/api', ya: 'http://127.0.0.1:9103/api',"
+            "app\apis.js:6 dos: `"http://127.0.0.1:9103/x`" + 'http://127.0.0.1:9101',"
+            'data\conf.json:1 {"url": "http://127.0.0.1:9102/api"}') -join "`n")
+        $c[2].Que | Should Be 'a tu api-tres de este equipo (:9103); a tu api-uno de este equipo (:9101)'
+        # La que ya llama a 127.0.0.1 (ya:) no es un cambio.
+        $c[1].Que | Should Be 'a tu api-dos de este equipo (:9102)'
+        @(Get-PhpInterfazCambios -Carpeta $w -Servicios @{}).Count | Should Be 0
+        # Y se aplica y se deshace como lo de la 83.
+        $base = Join-Path $RaizTmp 'interfaz-copias'
+        $r = Invoke-PhpAdaptacion -Carpeta $w -Cambios $c -Base $base
+        "$($r.Archivos -join ',')" | Should Be 'app\apis.js,data\conf.json'
+        @(Get-PhpInterfazCambios -Carpeta $w -Servicios $servicios).Count | Should Be 0
+        (Restore-PhpAdaptacion -Carpeta $w -Base $base).Restaurados.Count | Should Be 2
+        [IO.File]::ReadAllText((Join-Path $w 'app\apis.js')) | Should Match "api: 'http://10\.0\.0\.5:9101/'"
+    }
+
+    It "la 99: al levantar, lo que cambia en la interfaz se ensena y se pregunta (salvo -Apuntar); -Desapuntar lo deja como estaba; la interfaz, en el navegador" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t.IndexOf('Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales') | Should BeLessThan $t.IndexOf("Start-Process -FilePath 'powershell.exe'")
+        $t | Should Match '(?s)if \(\$Apuntar -or \(Read-SiNoServicios .*?\)\) \{\s+\$res = Invoke-PhpAdaptacion -Carpeta \$i\.Proyecto -Cambios \$cambios'
+        $t | Should Match '(?s)if \(\$Desapuntar\) \{.*?Restore-PhpAdaptacion -Carpeta \$i\.Proyecto'
+        $t | Should Match "foreach \(\`$e in @\(\`$plan \| Where-Object \{ -not \`$_\.Interfaz \}\)\) \{ \`$locales\[\[int\]\`$e\.Puerto\] = Split-Path -Leaf \`$e\.Proyecto \}"
+    }
+
+    It "el comando: -Agregar -Interfaz la marca, -Lista la ensena; -Desapuntar sin interfaz lo dice (en el %LOCALAPPDATA% que le toca)" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpServicios.ps1'
+        $w = Join-Path $RaizTmp 'interfaz-cmd-web'; $api = Join-Path $RaizTmp 'interfaz-cmd-api'
+        foreach ($d in $w, $api) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $RaizTmp 'interfaz-lad'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $api -Puerto 18081 2>&1 | Out-String
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Desapuntar 2>&1 | Out-String
+            $o | Should Match 'no tiene interfaz'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $w -Puerto 18000 -Interfaz 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'como su interfaz'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Lista 2>&1 | Out-String
+            $o | Should Match ':18000 .*\[interfaz\]'
+            $o | Should Not Match ':18081 .*\[interfaz\]'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Desapuntar 2>&1 | Out-String
+            $o | Should Match 'no tenia nada cambiado por el kit'
+        }
+        finally { $env:LOCALAPPDATA = $antes }
     }
 }
 
