@@ -374,7 +374,6 @@ por una version anterior del kit siguen en disco y tienen que seguir entendiendo
 | `Invoke-NativeCommand` | Ejecuta un `.exe` sin que su stderr aborte el script |
 | `Restore-EnvVar` | Devuelve una variable de entorno a su valor previo |
 | `Get-WebText` | GET que devuelve texto (listados HTML), con proxy |
-| `Test-UrlExists` | HEAD para saber si un archivo existe sin descargarlo |
 
 `Invoke-NativeCommand` es obligatorio para llamar a `python`, `pip`, `npm`, `ng`, `7z`
 o `innounp`. En PowerShell 5.1 todo lo que un `.exe` escribe en stderr se convierte en

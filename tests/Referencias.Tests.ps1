@@ -346,4 +346,31 @@ Describe "Funciones que se nombran en la documentacion y en los comentarios" {
         if ($mal.Count) { throw ("Nombran una funcion que no existe (renombrada o quitada):`n  " + ($mal -join "`n  ")) }
         $mal.Count | Should Be 0
     }
+
+    # Get-MenuTexto estaba en lib\menu\ y solo la usaban las pruebas: lo que es
+    # de las pruebas va en tests\Helpers.ps1. Y lo que nadie usa, fuera.
+    It "ninguna funcion de lib\ esta solo para las pruebas (ni sin usar): se usa en el kit, sin contar comentarios ni su definicion" {
+        $A = [System.Management.Automation.Language.Parser]
+        $definidas = @{}
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib') -Filter *.ps1 -File -Recurse)) {
+            foreach ($fn in $A::ParseFile($f.FullName, [ref]$null, [ref]$null).FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) { $definidas[$fn.Name] = $f.Name }
+        }
+        $definidas.Count | Should BeGreaterThan 500
+        # Cuantas veces sale cada nombre en el kit, sin las pruebas (tambien los de
+        # una palabra: las funciones de dentro de otras, como filaCopia).
+        $veces = @{}
+        $kit = @(Get-ChildItem -LiteralPath (Join-Path $KitRoot 'lib'), (Join-Path $KitRoot 'scripts'), (Join-Path $KitRoot 'tools'), (Join-Path $KitRoot 'bin') -File -Recurse | Where-Object { $_.Extension -in '.ps1', '.bat', '.cmd' })
+        foreach ($f in $kit) {
+            $t = [IO.File]::ReadAllText($f.FullName)
+            if ($f.Extension -eq '.ps1') {
+                $tok = $null; [void]$A::ParseInput($t, [ref]$tok, [ref]$null)
+                $sb = New-Object System.Text.StringBuilder; $desde = 0
+                foreach ($k in @($tok | Where-Object { $_.Kind -eq 'Comment' })) { [void]$sb.Append($t.Substring($desde, $k.Extent.StartOffset - $desde)); $desde = $k.Extent.EndOffset }
+                $t = $sb.Append($t.Substring($desde)).ToString()
+            }
+            foreach ($m in [regex]::Matches($t, '(?<![\w-])[A-Za-z]\w*(?:-[A-Za-z0-9]+)?(?![\w-])')) { $veces[$m.Value] = 1 + [int]$veces[$m.Value] }
+        }
+        $sinUso = @($definidas.Keys | Where-Object { [int]$veces[$_] -le 1 } | Sort-Object | ForEach-Object { "$_ ($($definidas[$_]))" })
+        ($sinUso -join ', ') | Should Be ''
+    }
 }

@@ -50,38 +50,6 @@ function Get-WebText {
     }
 }
 
-function Test-UrlExists {
-    <#
-        Comprueba con una peticion HEAD si un archivo existe en el servidor,
-        sin descargarlo. Util para probar versiones candidatas antes de elegir.
-    #>
-    param(
-        [Parameter(Mandatory=$true)][string]$Uri,
-        [int]$TimeoutSec = 30
-    )
-
-    # -Quiet: Test-UrlExists se usa en bucle para tantear versiones candidatas,
-    # y anunciar el espejo en cada intento llenaria la pantalla de ruido.
-    $Uri = Resolve-KitUrl -Uri $Uri -Quiet
-
-    $params = @{
-        Uri             = $Uri
-        Method          = 'Head'
-        UseBasicParsing = $true
-        TimeoutSec      = $TimeoutSec
-    }
-
-    Add-ProxyToRequest -Params $params -Uri ([Uri]$Uri)
-
-    try {
-        Invoke-WebRequest @params | Out-Null
-        return $true
-    }
-    catch {
-        return $false
-    }
-}
-
 function Get-Sha256FromShasums {
     <#
         Lee un archivo de checksums remoto con el formato "<hash>  <archivo>"
