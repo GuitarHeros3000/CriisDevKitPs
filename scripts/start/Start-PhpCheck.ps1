@@ -12,6 +12,8 @@
 
     Solo lee, salvo con -Arreglar: entonces pone las que falten (las que vienen
     con PHP se activan; las demas, como Phalcon, se bajan: Setup-PhpExtension).
+    Si tiene repositorios privados, prueba si responden (va a la red, solo a
+    esos servidores): uno que no, para a Composer al instalar.
 .PARAMETER Path
     La carpeta del proyecto (la que tiene composer.json). Por defecto, la actual.
 .PARAMETER Version
@@ -322,13 +324,29 @@ $privados = @(Get-ComposerRepositoriosEstado -Proyecto $carpeta)
 if ($privados.Count) {
     Write-Host ""
     Write-Host "Repositorios privados:" -ForegroundColor Yellow
+    # Si responden (como la 98 -Probar): uno que no, para a Composer con un
+    # "curl error" que no dice nada. Va a la red, a esos servidores.
+    $pruebas = @{}
+    foreach ($e in @(Test-ComposerRepositoriosDelProyecto -Proyecto $carpeta)) { $pruebas[$e.Repo.Url] = $e }
+    $hayMuertos = $false
     foreach ($r in $privados) {
+        $e = $pruebas[$r.Url]
+        if ($e -and $e.Muerto) {
+            $problemas++; $hayMuertos = $true
+            Write-Host "  $($r.Servidor) ($($r.Tipo)): NO responde: $($e.Prueba.Fallo.Que)." -ForegroundColor Red
+            continue
+        }
+        if ($e -and $e.Prueba.Credenciales -eq 'no-valen') {
+            $problemas++
+            Write-Host "  $($r.Servidor) ($($r.Tipo)): responde, pero tus credenciales NO valen: vuelve a darlas con la 98." -ForegroundColor Red
+            continue
+        }
         $estado = switch ($r.Credencial) {
             'cifrada'  { 'credenciales guardadas (98)' }
             'en-claro' { 'credenciales EN CLARO en el auth.json de Composer: pasalas a cifradas (Set-ComposerAuth -Importar)' }
             default    { 'sin credenciales guardadas: Composer las pedira' }
         }
-        Write-Host "  $($r.Servidor) ($($r.Tipo)): $estado" -ForegroundColor $(if ($r.Credencial -eq 'cifrada') { 'Green' } else { 'Yellow' })
+        Write-Host "  $($r.Servidor) ($($r.Tipo)): responde; $estado" -ForegroundColor $(if ($r.Credencial -eq 'cifrada') { 'Green' } else { 'Yellow' })
         if ($r.Http) { Write-Host "    Va por http, sin cifrar: el usuario y la clave viajan en claro por la red." -ForegroundColor Yellow }
         if ($r.Git -and -not $r.HayGit) {
             $problemas++
@@ -337,6 +355,10 @@ if ($privados.Count) {
     }
     if (@($privados | Where-Object { -not $_.Credencial }).Count) {
         Write-Host "  Para guardarlas cifradas:  .\bin\env\Set-ComposerAuth.bat -Path `"$carpeta`"" -ForegroundColor White
+    }
+    if ($hayMuertos) {
+        Write-Host "  La 82 se salta los que no responden. Lo que solo estaba en ellos, de una copia (la carpeta vendor de otro equipo):" -ForegroundColor White
+        Write-Host "    .\bin\start\Start-PhpProject.bat -Path `"$carpeta`" -Copia <esa carpeta>   (el detalle, con la 98:  -Probar)" -ForegroundColor White
     }
 }
 

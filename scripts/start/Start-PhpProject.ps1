@@ -10,12 +10,14 @@
     Con -Nuevo <framework>: 'composer create-project' del framework (laravel,
     symfony o slim) en la carpeta -Path.
 
-    Si los repositorios privados del proyecto (un Nexus, un GitLab) no responden,
-    lo que solo estaba alli se puede sacar de una COPIA (-Copia): la carpeta
-    vendor de otro equipo o de otro proyecto. De la copia sale lo que no esta en
-    Packagist; lo demas, de Packagist, al dia. El composer.json del proyecto no
-    se toca (ver lib\php\Copia.ps1). La copia se recuerda: la proxima vez se usa
-    sola en los proyectos con repositorios privados.
+    Antes de instalar prueba sus repositorios privados (un Nexus, un GitLab),
+    como la 98 -Probar, y se salta los que no responden: Composer se pararia en
+    ellos con un "curl error" que no dice nada. Lo que solo estaba alli se puede
+    sacar de una COPIA (-Copia): la carpeta vendor de otro equipo o de otro
+    proyecto. De la copia sale lo que no esta en Packagist; lo demas, de
+    Packagist, al dia. El composer.json del proyecto no se toca (ver
+    lib\php\Copia.ps1). La copia se recuerda: la proxima vez se usa sola si
+    alguno de sus repositorios privados no responde.
 
     Si Composer no instala versiones porque tienen avisos de seguridad (Composer
     2.9 o mas), lo dice y pregunta si instalarlas igual, solo en este equipo.
@@ -185,12 +187,27 @@ else {
     }
     $privados = @(Get-ComposerRepositoriosEstado -Proyecto $carpeta)
 
-    # Con una copia de paquetes, si se dio ahora o el proyecto tiene repositorios
-    # privados, y si en ella hay algo de lo que pide y no esta en Packagist: sin
-    # eso, usarla solo le quitaria sus repositorios.
+    # Antes de Composer, si sus repositorios privados responden (como la 98
+    # -Probar): en uno que no, Composer se para con un "curl error" que no dice nada.
+    $muertos = @(); $vivos = @()
+    if ($privados.Count) {
+        Write-Host "Probando sus repositorios privados..." -ForegroundColor Gray
+        foreach ($e in @(Test-ComposerRepositoriosDelProyecto -Proyecto $carpeta)) {
+            if ($e.Muerto) { $muertos += $e.Repo.Url; Write-Host "  $($e.Repo.Servidor): NO responde: $($e.Prueba.Fallo.Que)." -ForegroundColor Yellow; continue }
+            $vivos += $e.Repo.Url
+            if ($e.Prueba.Credenciales -eq 'no-valen') { Write-Host "  $($e.Repo.Servidor): responde, pero tus credenciales no valen (vuelve a darlas con la 98)" -ForegroundColor Yellow }
+            else { Write-Host "  $($e.Repo.Servidor): responde" -ForegroundColor Green }
+        }
+        Write-Host ""
+    }
+
+    # Con una copia de paquetes, si se dio ahora o alguno de sus repositorios
+    # privados no responde, y si en ella hay algo de lo que pide y no esta en
+    # Packagist: sin eso, usarla solo le quitaria sus repositorios. Los que
+    # responden se quedan.
     $temporal = $null
     $copias = @()
-    if (-not $SinCopia -and ($Copia -or $privados.Count)) {
+    if (-not $SinCopia -and ($Copia -or $muertos.Count)) {
         foreach ($c in @(Get-ComposerCopias)) {
             if (Resolve-ComposerCopia -Path $c) { $copias += $c }
             else { Write-Host "La copia de paquetes recordada ya no esta: $c  (para olvidarlas: -OlvidarCopias)" -ForegroundColor Yellow }
@@ -203,7 +220,7 @@ else {
         $respuestasPackagist = @{}
         $preguntarPackagist = { param($n) if (-not $respuestasPackagist.ContainsKey($n)) { $respuestasPackagist[$n] = Test-ComposerEnPackagist -Nombre $n }; $respuestasPackagist[$n] }
         Write-Host "Mirando que paquetes de la copia estan en Packagist..." -ForegroundColor Gray
-        $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar $Forzar -EnPackagist $preguntarPackagist
+        $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar $Forzar -EnPackagist $preguntarPackagist -Vivos $vivos
         if (-not $plan) { Write-Host "No pude leer el composer.json (no es JSON valido): $composerJson" -ForegroundColor Red; Write-Host ""; exit 1 }
         # Los que no encajan: si hay alguien delante, si usar igual la de la copia.
         $aceptados = @()
@@ -212,11 +229,11 @@ else {
             Write-Host "La copia trae $($x.Nombre) $($x.Trae), y el proyecto pide $($x.Pide)." -ForegroundColor Yellow
             if (Read-SiNoProyecto "  La uso igual? Si le falta algo, se vera al probar el proyecto [s/N]") { $aceptados += $x.Nombre }
         }
-        if ($aceptados.Count) { $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar (@($Forzar) + $aceptados) -EnPackagist $preguntarPackagist }
+        if ($aceptados.Count) { $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar (@($Forzar) + $aceptados) -EnPackagist $preguntarPackagist -Vivos $vivos }
         Write-Host ""
         if ($plan.Relevante) {
             Write-ComposerCopiaPlan -Plan $plan -Carpetas $copias -Proyecto $carpeta
-            $temporal = ConvertTo-ComposerJsonConCopia -Json $textoJson -Plan $plan
+            $temporal = ConvertTo-ComposerJsonConCopia -Json $textoJson -Plan $plan -Vivos $vivos
         }
         elseif ($Copia) {
             Write-Host "En la copia no hay nada de lo que pide el proyecto y no esta en Packagist: instalo sin ella." -ForegroundColor Yellow
@@ -224,11 +241,24 @@ else {
         }
     }
 
-    # Un repositorio privado sin credenciales: Composer las pedira, y si le dices
-    # que si a guardarlas, quedan EN CLARO en su auth.json. (Con la copia, los
-    # repositorios del proyecto no se usan.)
-    $sinCredenciales = @($privados | Where-Object { -not $_.Credencial })
-    if ($sinCredenciales.Count -and -not $temporal) {
+    # Sin copia: los que no responden, fuera, en un composer.json temporal (el suyo
+    # no se toca). Si no le queda ninguno y apagaba Packagist, se enciende.
+    if (-not $temporal -and $muertos.Count) {
+        $sin = ConvertTo-ComposerJsonSinMuertos -Json ([IO.File]::ReadAllText($composerJson)) -Muertos $muertos
+        if (-not $sin) { Write-Host "No pude leer el composer.json (no es JSON valido): $composerJson" -ForegroundColor Red; Write-Host ""; exit 1 }
+        $temporal = $sin.Json
+        Write-Host "Composer se salta los que no responden: $($muertos -join ', ')" -ForegroundColor Yellow
+        if ($sin.PackagistEncendido) { Write-Host "  Y con Packagist, que el proyecto apagaba (ninguno de sus repositorios responde): lo publico se baja de alli." -ForegroundColor Yellow }
+        Write-Host "  Lo que solo estaba en ellos no se podra bajar. Si tienes la carpeta vendor de otro equipo:  -Copia <esa carpeta>" -ForegroundColor Gray
+        Write-Host "  Tu composer.json no se toca: Composer lee uno temporal ($ComposerCopiaJson) que se borra al terminar." -ForegroundColor DarkGray
+        Write-Host ""
+    }
+
+    # Un repositorio privado que responde y sin credenciales: Composer las pedira,
+    # y si le dices que si a guardarlas, quedan EN CLARO en su auth.json. (Los que
+    # no responden no se usan.)
+    $sinCredenciales = @($privados | Where-Object { -not $_.Credencial -and (Test-ComposerMismaUrl -Url $_.Url -Lista $vivos) })
+    if ($sinCredenciales.Count) {
         Write-Host "Repositorios privados sin credenciales guardadas: $(($sinCredenciales | ForEach-Object { $_.Servidor }) -join ', ')." -ForegroundColor Yellow
         Write-Host "  Composer te las pedira. Para no darlas cada vez, guardalas cifradas:  .\bin\env\Set-ComposerAuth.bat -Path `"$carpeta`"" -ForegroundColor Yellow
         Write-Host "  Si no responden, y tienes la carpeta vendor de otro equipo:  -Copia <esa carpeta>" -ForegroundColor Yellow

@@ -607,6 +607,17 @@ Nexus del trabajo). Falta en el equipo del trabajo:
 - Con un repositorio que si responda (si algun dia hay acceso): que dice si las
   credenciales valen y si tiene lo de la casa.
 
+### 35. La 82 y la 83 prueban antes los repositorios privados (82 y 83)
+
+Probado en casa con la 82 entera (Composer 2.11.4): un proyecto con Packagist apagado y
+dos repositorios muertos (un puerto cerrado y un nombre que no existe) dice por que no
+responde cada uno, se los salta, enciende Packagist e instala lo publico; su
+`composer.json` no cambia. Falta en el equipo del trabajo:
+
+- La 82 en un proyecto con el Nexus y el GitLab que no responden: que lo dice antes de
+  Composer, sin el `curl error 35`, y que con la copia recordada la usa sola.
+- La 83 en ese proyecto: que los dos salen como problema, con el porque.
+
 
 ## Decisiones tomadas
 

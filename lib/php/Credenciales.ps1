@@ -388,6 +388,42 @@ function Test-ComposerRepositorio {
     return [PSCustomObject]$r
 }
 
+function Test-ComposerRepositoriosDelProyecto {
+    <#
+        Cada repositorio privado de -Proyecto (Get-ComposerRepositoriosPrivados)
+        probado con su credencial guardada (98): Repo, Usuario, NoDescifrada (la
+        habia y no se pudo descifrar: de otro usuario de Windows u otro equipo),
+        Prueba (Test-ComposerRepositorio, con -Paquetes en los de tipo composer) y
+        Muerto (no responde, o no es lo que dice: Composer se pararia en el). La
+        clave descifrada no sale de aqui. -Pedir, para probarlo sin red.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [string[]]$Paquetes = @(),
+        [string]$Archivo = $ComposerCredencialesArchivo,
+        [scriptblock]$Pedir
+    )
+    $guardadas = @(Get-ComposerCredenciales -Archivo $Archivo | Where-Object { $_.Tipo -eq 'basic' })
+    $r = @()
+    foreach ($repo in @(Get-ComposerRepositoriosPrivados -Proyecto $Proyecto)) {
+        $c = @($guardadas | Where-Object { $_.Servidor -ceq $repo.Servidor })[0]
+        $clave = if ($c) { Get-PhpVariableValor -Guardado $c.Guardado } else { $null }
+        $args2 = @{ Url = $repo.Url; Tipo = $repo.Tipo; Usuario = $(if ($c) { $c.Usuario }); Clave = $clave; Paquetes = $(if ($repo.Tipo -eq 'composer') { $Paquetes } else { @() }) }
+        if ($Pedir) { $args2.Pedir = $Pedir }
+        $p = Test-ComposerRepositorio @args2
+        $noDescifrada = [bool]($c -and $null -eq $clave)
+        $clave = $null; $args2 = $null
+        $r += [PSCustomObject]@{
+            Repo         = $repo
+            Usuario      = $(if ($c) { $c.Usuario })
+            NoDescifrada = $noDescifrada
+            Prueba       = $p
+            Muerto       = (-not $p.Responde) -or [bool]$p.Fallo
+        }
+    }
+    return $r
+}
+
 function Get-ComposerPaquetesPedidos {
     <# Los paquetes que pide un composer.json (-Json, el texto): los vendor/nombre de require y require-dev, sin php ni ext-*. #>
     param([AllowEmptyString()][string]$Json)

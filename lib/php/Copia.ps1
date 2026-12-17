@@ -148,7 +148,8 @@ function Split-ComposerCopiaRepositorios {
         escrito, ni se queda ni se dice: va encendido igual.
     #>
     param([Parameter(Mandatory=$true)]$Composer)
-    $r = [PSCustomObject]@{ Quedan = @(); Quitados = @(); PackagistApagado = $false }
+    # Remotos: los de fuera, tal cual (para dejar los que responden, -Vivos).
+    $r = [PSCustomObject]@{ Quedan = @(); Quitados = @(); Remotos = @(); PackagistApagado = $false }
     $repos = $Composer['repositories']
     $elementos = @()
     if ($repos -is [System.Collections.IDictionary]) {
@@ -169,9 +170,48 @@ function Split-ComposerCopiaRepositorios {
         if ($tipo -in @('path', 'artifact', 'package')) { $r.Quedan += , $e; continue }
         $url = "$($e['url'])"
         if ($url -match '^(https?://)?(repo\.)?packagist\.org(/|$)') { continue }
+        $r.Remotos += , $e
         $r.Quitados += $(if ($url) { $url } else { "($tipo)" })
     }
     return $r
+}
+
+function Test-ComposerMismaUrl {
+    <# Si -Url es una de -Lista: sin la barra final y sin mirar mayusculas. #>
+    param([AllowEmptyString()][string]$Url, [string[]]$Lista = @())
+    foreach ($l in $Lista) { if ("$l".TrimEnd('/') -eq "$Url".TrimEnd('/')) { return $true } }
+    return $false
+}
+
+function ConvertTo-ComposerJsonSinMuertos {
+    <#
+        El composer.json temporal sin los repositorios que no responden (-Muertos,
+        sus URL): para que Composer no se pare en uno muerto (un GitLab que ya no
+        existe) y saque lo suyo de los que si responden. Si con eso no le queda
+        ninguno de fuera y el proyecto apagaba Packagist, se enciende: lo publico,
+        al menos, se baja. Devuelve Json y PackagistEncendido; $null si -Json no
+        se puede leer. Lo demas, igual.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Json, [string[]]$Muertos = @())
+    $j = ConvertFrom-ComposerJsonTexto -Texto $Json
+    if ($j -isnot [System.Collections.IDictionary]) { return $null }
+    $repos = $j['repositories']
+    $elementos = @()
+    if ($repos -is [System.Collections.IDictionary]) { foreach ($k in @($repos.Keys)) { if ($repos[$k] -is [bool]) { $elementos += , @{ $k = $repos[$k] } } else { $elementos += , $repos[$k] } } }
+    elseif ($repos -is [array]) { $elementos = $repos }
+    $quedan = @(); $apagado = @(); $remotos = 0
+    foreach ($e in $elementos) {
+        if ($e -isnot [System.Collections.IDictionary]) { $quedan += , $e; continue }
+        $claves = @($e.Keys)
+        if ($claves.Count -eq 1 -and $claves[0] -in @('packagist', 'packagist.org') -and $e[$claves[0]] -eq $false) { $apagado += , $e; continue }
+        if (Test-ComposerMismaUrl -Url "$($e['url'])" -Lista $Muertos) { continue }
+        if ("$($e['type'])" -notin @('path', 'artifact', 'package')) { $remotos++ }
+        $quedan += , $e
+    }
+    $encendido = $apagado.Count -and -not $remotos
+    if (-not $encendido) { $quedan = @($apagado) + $quedan }
+    if ($quedan.Count) { $j['repositories'] = $quedan } else { [void]$j.Remove('repositories') }
+    return [PSCustomObject]@{ Json = (New-ComposerJsonSerializer).Serialize($j); PackagistEncendido = [bool]$encendido }
 }
 
 function Get-ComposerCopiaPlan {
@@ -203,13 +243,15 @@ function Get-ComposerCopiaPlan {
         Packagist. Lo de -Forzar sale siempre de la copia. -EnPackagist pregunta
         por un nombre ($true, $false o $null = no responde; ver
         Test-ComposerEnPackagist): una vez por nombre, y ni una mas desde que no
-        responde. $null si -Json no se puede leer.
+        responde. -Vivos: los repositorios de fuera que responden (sus URL), que
+        se quedan y no salen en Quitados. $null si -Json no se puede leer.
     #>
     param(
         [AllowEmptyString()][string]$Json,
         [object[]]$Paquetes = @(),
         [string[]]$Forzar = @(),
-        [scriptblock]$EnPackagist = { param($n) Test-ComposerEnPackagist -Nombre $n }
+        [scriptblock]$EnPackagist = { param($n) Test-ComposerEnPackagist -Nombre $n },
+        [string[]]$Vivos = @()
     )
     $j = ConvertFrom-ComposerJsonTexto -Texto $Json
     if ($j -isnot [System.Collections.IDictionary]) { return $null }
@@ -290,7 +332,7 @@ function Get-ComposerCopiaPlan {
         DePackagist      = $dePackagist
         NoForzados       = @($aForzar | Where-Object { -not $porNombre.ContainsKey($_) })
         SinRed           = [bool]$preguntas['|sin-red|']
-        Quitados         = $rep.Quitados
+        Quitados         = @($rep.Quitados | Where-Object { -not (Test-ComposerMismaUrl -Url $_ -Lista $Vivos) })
         PackagistApagado = $rep.PackagistApagado
         Relevante        = [bool](@($usados.Values | Where-Object { $_.Pide }).Count + $noEncajan.Count)
     }
@@ -301,18 +343,23 @@ function ConvertTo-ComposerJsonConCopia {
         El composer.json temporal (texto) para instalar -Json con el plan de
         Get-ComposerCopiaPlan: primero un repositorio path por cada paquete de la
         copia (por eso mandan sobre Packagist), luego los repositorios locales que
-        ya tenia; ni los de fuera ni el "packagist": false. Lo forzado se pide en
-        la version de la copia, en require o require-dev, donde estuviera. Lo
-        demas, igual. $null si -Json no se puede leer.
+        ya tenia y los de fuera que responden (-Vivos, sus URL); ni los demas de
+        fuera ni el "packagist": false. Lo forzado se pide en la version de la
+        copia, en require o require-dev, donde estuviera. Lo demas, igual. $null
+        si -Json no se puede leer.
     #>
-    param([Parameter(Mandatory=$true)][string]$Json, [Parameter(Mandatory=$true)]$Plan)
+    param([Parameter(Mandatory=$true)][string]$Json, [Parameter(Mandatory=$true)]$Plan, [string[]]$Vivos = @())
     $j = ConvertFrom-ComposerJsonTexto -Texto $Json
     if ($j -isnot [System.Collections.IDictionary]) { return $null }
     $repos = @()
     foreach ($p in @($Plan.DeLaCopia)) {
         $repos += , ([ordered]@{ type = 'path'; url = $p.Carpeta.Replace('\', '/'); options = [ordered]@{ symlink = $false; versions = @{ ($p.Nombre) = $p.Version } } })
     }
-    $repos += @((Split-ComposerCopiaRepositorios -Composer $j).Quedan)
+    $rep = Split-ComposerCopiaRepositorios -Composer $j
+    $repos += @($rep.Quedan)
+    # Con foreach y no con Where-Object: la tuberia los envuelve (PSObject) y el
+    # serializador de .NET no sabe con ellos.
+    foreach ($x in @($rep.Remotos)) { if (Test-ComposerMismaUrl -Url "$($x['url'])" -Lista $Vivos) { $repos += , $x } }
     if ($repos.Count) { $j['repositories'] = $repos } else { [void]$j.Remove('repositories') }
     foreach ($p in @($Plan.DeLaCopia | Where-Object { $_.Forzada })) {
         foreach ($sec in 'require', 'require-dev') {
