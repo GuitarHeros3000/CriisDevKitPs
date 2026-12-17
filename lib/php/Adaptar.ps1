@@ -1,0 +1,279 @@
+#Requires -Version 5.1
+<#
+    PHP: adaptar el codigo de un proyecto para que arranque en este equipo, solo
+    en la copia de quien trabaja (83, -Adaptar):
+      - de Phalcon 4 a Phalcon 5, cuando el PHP es 8.x (Phalcon 4 solo existe
+        para PHP 7.x): los nombres que cambiaron (Phalcon\Di es Phalcon\Di\Di,
+        registerNamespaces es setNamespaces...);
+      - de 'dblib:' a 'sqlsrv:' (en PHP para Windows no hay pdo_dblib), cuando el
+        proyecto ya trae al lado la linea de 'sqlsrv:' comentada.
+
+    Parte de lib\Php.ps1, que es quien la carga (ver alli el orden).
+
+    Con cuidado:
+      - Solo cambios mecanicos (un nombre por otro). Lo que no sabe cambiar con
+        seguridad lo dice, para hacerlo a mano.
+      - Los comentarios no se tocan: ni las lineas comentadas ni lo que va detras
+        de // o # ni lo de dentro de /* */ (aunque ocupe varias lineas). La unica
+        excepcion es la linea de 'sqlsrv:' comentada junto a una de 'dblib:': se
+        le quita el // (y a la de 'dblib:' se le pone), con su sangria.
+      - Los archivos se leen y se escriben byte a byte (Latin-1): lo que no cambia
+        queda igual, con sus tildes, su BOM y sus fines de linea.
+      - Antes de escribir se copia cada archivo fuera del proyecto
+        ($PhpAdaptarCopias). -Deshacer los deja como estaban; uno que se cambio
+        despues a mano no se pisa.
+#>
+
+# Las copias de antes de adaptar: aqui y no en el proyecto (se subirian al
+# repositorio sin querer). Una carpeta por vez (<proyecto>-<fecha>), con su
+# adaptacion.txt; se guardan las ultimas.
+$PhpAdaptarCopias    = Join-Path $env:LOCALAPPDATA 'CriisDevKit\adaptar-copias'
+$PhpAdaptarCopiasMax = 10
+
+# De Phalcon 4 a 5: lo que solo cambio de nombre. Sin distinguir mayusculas, como
+# PHP con los nombres de clase y de metodo (\Phalcon\DI es Phalcon\Di).
+$PhpPhalcon5Cambios = @(
+    @{ P = '\bPhalcon\\Di(?=\s*(::|;|\(|,|\)|[''"])|\s+(as\b|\$))'; Por = 'Phalcon\Di\Di';           Que = 'Phalcon\Di es Phalcon\Di\Di en Phalcon 5' }
+    @{ P = '\bPhalcon\\Loader\b(?!\\)';                             Por = 'Phalcon\Autoload\Loader'; Que = 'Phalcon\Loader es Phalcon\Autoload\Loader en Phalcon 5' }
+    @{ P = '(?<=->)registerNamespaces(?=\s*\()';                    Por = 'setNamespaces';           Que = 'registerNamespaces es setNamespaces en Phalcon 5' }
+    @{ P = '(?<=->)registerDirs(?=\s*\()';                          Por = 'setDirectories';          Que = 'registerDirs es setDirectories en Phalcon 5' }
+    @{ P = '(?<=->)registerClasses(?=\s*\()';                       Por = 'setClasses';              Que = 'registerClasses es setClasses en Phalcon 5' }
+    @{ P = '(?<=->)registerFiles(?=\s*\()';                         Por = 'setFiles';                Que = 'registerFiles es setFiles en Phalcon 5' }
+    @{ P = '(?<=->)registerExtensions(?=\s*\()';                    Por = 'setExtensions';           Que = 'registerExtensions es setExtensions en Phalcon 5' }
+)
+# Lo que se movio Y cambio por dentro: se dice, para hacerlo a mano.
+$PhpPhalcon5AMano = @(
+    @{ P = '\bPhalcon\\Text\b(?!\\)';    Que = 'Phalcon\Text no esta en Phalcon 5: sus funciones estan en Phalcon\Support\Helper\Str\ (una clase por funcion)' }
+    @{ P = '\bPhalcon\\Escaper\b(?!\\)'; Que = 'Phalcon\Escaper es Phalcon\Html\Escaper en Phalcon 5, y sus metodos cambian de nombre (escapeHtml es html...)' }
+    @{ P = '\bPhalcon\\Crypt\b(?!\\)';   Que = 'Phalcon\Crypt es Phalcon\Encryption\Crypt en Phalcon 5, y cambia como se crea' }
+    @{ P = '\bPhalcon\\Version\b(?!\\)'; Que = 'Phalcon\Version es Phalcon\Support\Version en Phalcon 5' }
+)
+
+function Get-PhpComentarios {
+    <#
+        De cada linea de -Lineas, los tramos que son comentario (@(inicio, fin),
+        fin sin incluir): lo que va detras de // o de # (fuera de una cadena; #[
+        es un atributo de PHP 8, no un comentario) y lo de dentro de /* */, aunque
+        ocupe varias lineas. Lo de dentro de una cadena ('...' o "...", con sus \,
+        aunque siga en la linea de abajo) no es comentario aunque lleve // (una
+        URL). Devuelve una lista por linea.
+    #>
+    param([AllowEmptyCollection()][string[]]$Lineas = @())
+    $r = New-Object 'System.Collections.Generic.List[object]'
+    $enBloque = $false; $comilla = [char]0
+    foreach ($l in $Lineas) {
+        $tramos = @(); $n = $l.Length; $i = 0; $ini = 0
+        while ($i -lt $n) {
+            $c = $l[$i]
+            $sig = if ($i + 1 -lt $n) { $l[$i + 1] } else { [char]0 }
+            if ($enBloque) {
+                if ($c -eq [char]'*' -and $sig -eq [char]'/') { $tramos += , @($ini, ($i + 2)); $enBloque = $false; $i += 2; continue }
+                $i++; continue
+            }
+            if ($comilla -ne [char]0) {
+                if ($c -eq [char]'\') { $i += 2; continue }
+                if ($c -eq $comilla) { $comilla = [char]0 }
+                $i++; continue
+            }
+            if ($c -eq [char]"'" -or $c -eq [char]'"') { $comilla = $c; $i++; continue }
+            if (($c -eq [char]'#' -and $sig -ne [char]'[') -or ($c -eq [char]'/' -and $sig -eq [char]'/')) { $tramos += , @($i, $n); break }
+            if ($c -eq [char]'/' -and $sig -eq [char]'*') { $enBloque = $true; $ini = $i; $i += 2; continue }
+            $i++
+        }
+        # Un /* que sigue abierto: hasta el final de esta, y en la de abajo desde el principio.
+        if ($enBloque) { $tramos += , @($ini, $n) }
+        $r.Add($tramos)
+    }
+    return , $r.ToArray()
+}
+
+function Test-PhpEnComentario {
+    <# Si la posicion -Indice cae en alguno de -Tramos (de Get-PhpComentarios). #>
+    param([object[]]$Tramos = @(), [int]$Indice)
+    foreach ($t in $Tramos) { if ($Indice -ge $t[0] -and $Indice -lt $t[1]) { return $true } }
+    return $false
+}
+
+function ConvertTo-PhpTextoLegible {
+    <# Una linea leida byte a byte (Latin-1), para ensenarla: si es UTF-8, con sus tildes. #>
+    param([AllowEmptyString()][string]$Linea)
+    $b = [Text.Encoding]::GetEncoding(28591).GetBytes($Linea)
+    try { return (New-Object System.Text.UTF8Encoding($false, $true)).GetString($b) } catch { return $Linea }
+}
+
+function Get-PhpAdaptacion {
+    <#
+        Lo que se puede adaptar en el codigo de -Carpeta (sin vendor ni caches,
+        Get-PhpArchivosDelProyecto): con -Phalcon, los nombres de Phalcon 4 que en
+        la 5 son otros ($PhpPhalcon5Cambios); con -Dblib, cada 'dblib:' que tenga
+        a 3 lineas como mucho la de 'sqlsrv:' comentada con //.
+
+        Devuelve Cambios (Archivo, Linea, Antes, Despues y Que; una por linea,
+        aunque cambie varias cosas, y de cada archivo en orden), AMano (Archivo,
+        Linea y Que: lo que no sabe cambiar) y Avisos (Archivo, Linea y Que). Las
+        lineas, tal cual estan en el archivo (byte a byte), sin el fin de linea.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [switch]$Phalcon, [switch]$Dblib, [int]$Max = 5000)
+    $raiz = $Carpeta.TrimEnd('\')
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $cambios = @(); $aMano = @(); $avisos = @()
+    if (-not $Phalcon -and -not $Dblib) { return [PSCustomObject]@{ Cambios = $cambios; AMano = $aMano; Avisos = $avisos } }
+    foreach ($f in @(Get-PhpArchivosDelProyecto -Carpeta $Carpeta -Max $Max)) {
+        $texto = try { $latin.GetString([IO.File]::ReadAllBytes($f)) } catch { continue }
+        # Solo se mira linea a linea lo que puede tener algo.
+        $hay = ($Phalcon -and $texto -match '(?i)Phalcon\\|->register(Namespaces|Dirs|Classes|Files|Extensions)\b') -or ($Dblib -and $texto -match '(?i)[''"]dblib:')
+        if (-not $hay) { continue }
+        $rel = $f.Substring($raiz.Length + 1)
+        $lineas = @($texto.Split([char]"`n") | ForEach-Object { $_.TrimEnd([char]"`r") })
+        $coment = Get-PhpComentarios -Lineas $lineas
+        $nuevas = @{}; $ques = @{}
+
+        if ($Phalcon) {
+            for ($i = 0; $i -lt $lineas.Count; $i++) {
+                $l = $lineas[$i]
+                foreach ($c in $PhpPhalcon5Cambios) {
+                    # De derecha a izquierda: cambiar una no mueve las de antes.
+                    $ms = @([regex]::Matches($l, $c.P, 'IgnoreCase') | Where-Object { -not (Test-PhpEnComentario -Tramos $coment[$i] -Indice $_.Index) })
+                    if (-not $ms.Count) { continue }
+                    [array]::Reverse($ms)
+                    foreach ($m in $ms) { $l = $l.Substring(0, $m.Index) + $c.Por + $l.Substring($m.Index + $m.Length) }
+                    if (-not $ques.ContainsKey($i)) { $ques[$i] = @() }
+                    $ques[$i] += $c.Que
+                }
+                if ($l -ne $lineas[$i]) { $nuevas[$i] = $l }
+                foreach ($a in $PhpPhalcon5AMano) {
+                    $m = [regex]::Match($lineas[$i], $a.P, 'IgnoreCase')
+                    if ($m.Success -and -not (Test-PhpEnComentario -Tramos $coment[$i] -Indice $m.Index)) { $aMano += [PSCustomObject]@{ Archivo = $rel; Linea = $i + 1; Que = $a.Que } }
+                }
+            }
+        }
+
+        if ($Dblib) {
+            $usadas = @{}
+            for ($i = 0; $i -lt $lineas.Count; $i++) {
+                $m = [regex]::Match($lineas[$i], '[''"]dblib:', 'IgnoreCase')
+                if (-not $m.Success -or (Test-PhpEnComentario -Tramos $coment[$i] -Indice $m.Index)) { continue }
+                $alt = $null
+                for ($j = [Math]::Max(0, $i - 3); $j -le [Math]::Min($lineas.Count - 1, $i + 3); $j++) {
+                    if ($j -ne $i -and -not $usadas.ContainsKey($j) -and $lineas[$j] -match '^\s*//' -and $lineas[$j] -match '[''"]sqlsrv:') { $alt = $j; break }
+                }
+                if ($null -eq $alt -or $nuevas.ContainsKey($i)) {
+                    $aMano += [PSCustomObject]@{ Archivo = $rel; Linea = $i + 1; Que = "'dblib:' sin la de 'sqlsrv:' comentada al lado: cambiala a mano (sqlsrv:server=host,puerto;Database=base)" }
+                    continue
+                }
+                $usadas[$alt] = $true
+                $nuevas[$alt] = $lineas[$alt] -replace '^(\s*)//[ \t]?', '$1'
+                $ques[$alt] = @("la de 'sqlsrv:', que estaba comentada (en PHP para Windows no hay 'dblib:')")
+                $nuevas[$i] = $lineas[$i] -replace '^(\s*)', '$1//'
+                $ques[$i] = @("la de 'dblib:', comentada")
+                $conPuerto = $lineas[$i] -match '(?i)dblib:host=[^;''"]*:'
+                $sqlsrvConPuerto = $lineas[$alt] -match '(?i)server=[^;''"]*,'
+                if ($conPuerto -and -not $sqlsrvConPuerto) {
+                    $avisos += [PSCustomObject]@{ Archivo = $rel; Linea = $alt + 1; Que = "la de 'dblib:' lleva el puerto (host:puerto) y la de 'sqlsrv:' no: si tu SQL Server no esta en el de siempre (1433), ponlo con coma, server=host,puerto" }
+                }
+            }
+        }
+
+        foreach ($i in @($nuevas.Keys | Sort-Object)) {
+            $cambios += [PSCustomObject]@{ Archivo = $rel; Linea = $i + 1; Antes = $lineas[$i]; Despues = $nuevas[$i]; Que = (@($ques[$i] | Select-Object -Unique) -join '; ') }
+        }
+    }
+    return [PSCustomObject]@{ Cambios = $cambios; AMano = $aMano; Avisos = $avisos }
+}
+
+function Invoke-PhpAdaptacion {
+    <#
+        Aplica -Cambios (de Get-PhpAdaptacion) en -Carpeta. Antes, copia cada
+        archivo que va a cambiar a una carpeta nueva de -Base (<proyecto>-<fecha>)
+        con un adaptacion.txt (la carpeta del proyecto y, de cada archivo, el
+        SHA-256 de como queda: para deshacerlo sin pisar lo que se cambie despues).
+        Cada linea se cambia solo si sigue siendo la que se ensenio (Antes); si en
+        un archivo alguna ya no lo es, ese archivo no se toca. Byte a byte: lo
+        demas queda igual (tildes, BOM, fines de linea).
+
+        Devuelve Copia (la carpeta; $null si no se cambio nada), Archivos (los
+        cambiados, relativos) y NoTocados (los que habian cambiado).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Carpeta,
+        [AllowEmptyCollection()][object[]]$Cambios = @(),
+        [string]$Base = $PhpAdaptarCopias,
+        [int]$MaxCopias = $PhpAdaptarCopiasMax,
+        [datetime]$Ahora = (Get-Date)
+    )
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $raiz = $Carpeta.TrimEnd('\')
+    $dest = Join-Path $Base ((Split-Path -Leaf $raiz) + '-' + $Ahora.ToString('yyyyMMdd-HHmmss'))
+    $hechos = @(); $noTocados = @(); $manifiesto = @("proyecto`t$raiz")
+    foreach ($g in @($Cambios | Group-Object Archivo)) {
+        $f = Join-Path $raiz $g.Name
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { $noTocados += $g.Name; continue }
+        $bytes = [IO.File]::ReadAllBytes($f)
+        $trozos = $latin.GetString($bytes).Split([char]"`n")
+        $vale = $true
+        foreach ($c in $g.Group) {
+            $k = $c.Linea - 1
+            if ($k -ge $trozos.Count -or $trozos[$k].TrimEnd([char]"`r") -cne $c.Antes) { $vale = $false; break }
+            $cr = if ($trozos[$k].EndsWith("`r")) { "`r" } else { '' }
+            $trozos[$k] = $c.Despues + $cr
+        }
+        if (-not $vale) { $noTocados += $g.Name; continue }
+        $copia = Join-Path $dest $g.Name
+        New-Item -ItemType Directory -Path (Split-Path -Parent $copia) -Force | Out-Null
+        [IO.File]::WriteAllBytes($copia, $bytes)
+        $nuevo = $latin.GetBytes(($trozos -join "`n"))
+        [IO.File]::WriteAllBytes($f, $nuevo)
+        $sha = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($nuevo)).Replace('-', '')
+        $manifiesto += "$($g.Name)`t$sha"
+        $hechos += $g.Name
+    }
+    if (-not $hechos.Count) { return [PSCustomObject]@{ Copia = $null; Archivos = @(); NoTocados = $noTocados } }
+    [IO.File]::WriteAllLines((Join-Path $dest 'adaptacion.txt'), [string[]]$manifiesto, (New-Object System.Text.UTF8Encoding($false)))
+    $viejas = @(Get-ChildItem -LiteralPath $Base -Directory | Sort-Object LastWriteTimeUtc -Descending | Select-Object -Skip $MaxCopias)
+    foreach ($v in $viejas) { Remove-Item -LiteralPath $v.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    return [PSCustomObject]@{ Copia = $dest; Archivos = $hechos; NoTocados = $noTocados }
+}
+
+function Get-PhpAdaptacionPendiente {
+    <#
+        La ultima adaptacion de -Carpeta que no se ha deshecho: Copia (su
+        carpeta en -Base), Fecha y Archivos (relativo y SHA-256 de como lo dejo el
+        kit). $null si no hay.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [string]$Base = $PhpAdaptarCopias)
+    if (-not (Test-Path -LiteralPath $Base -PathType Container)) { return $null }
+    $raiz = $Carpeta.TrimEnd('\')
+    foreach ($d in @(Get-ChildItem -LiteralPath $Base -Directory | Sort-Object Name -Descending)) {
+        $m = Join-Path $d.FullName 'adaptacion.txt'
+        if (-not (Test-Path -LiteralPath $m -PathType Leaf)) { continue }
+        $lineas = @([IO.File]::ReadAllLines($m))
+        if (-not $lineas.Count -or ($lineas[0] -split "`t", 2)[1] -ne $raiz) { continue }
+        $archivos = @($lineas | Select-Object -Skip 1 | Where-Object { $_ -match "`t" } | ForEach-Object { $p = $_ -split "`t", 2; [PSCustomObject]@{ Archivo = $p[0]; Sha = $p[1] } })
+        return [PSCustomObject]@{ Copia = $d.FullName; Fecha = (Get-Item -LiteralPath $m).LastWriteTime; Archivos = $archivos }
+    }
+    return $null
+}
+
+function Restore-PhpAdaptacion {
+    <#
+        Deja como estaban los archivos de la ultima adaptacion de -Carpeta
+        (Get-PhpAdaptacionPendiente): los que siguen como los dejo el kit (mismo
+        SHA-256) vuelven a su copia; los que se cambiaron despues no se tocan. Esa
+        copia queda como deshecha (adaptacion-deshecha.txt) y no se vuelve a usar.
+        Devuelve Copia, Restaurados y CambiadosDespues; $null si no habia ninguna.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [string]$Base = $PhpAdaptarCopias)
+    $p = Get-PhpAdaptacionPendiente -Carpeta $Carpeta -Base $Base
+    if (-not $p) { return $null }
+    $raiz = $Carpeta.TrimEnd('\')
+    $restaurados = @(); $cambiados = @()
+    foreach ($a in $p.Archivos) {
+        $f = Join-Path $raiz $a.Archivo
+        $ahora = if (Test-Path -LiteralPath $f -PathType Leaf) { (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash } else { '' }
+        if ($ahora -ne $a.Sha) { $cambiados += $a.Archivo; continue }
+        Copy-Item -LiteralPath (Join-Path $p.Copia $a.Archivo) -Destination $f -Force
+        $restaurados += $a.Archivo
+    }
+    Move-Item -LiteralPath (Join-Path $p.Copia 'adaptacion.txt') -Destination (Join-Path $p.Copia 'adaptacion-deshecha.txt') -Force
+    return [PSCustomObject]@{ Copia = $p.Copia; Restaurados = $restaurados; CambiadosDespues = $cambiados }
+}

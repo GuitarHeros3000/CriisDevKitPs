@@ -744,11 +744,15 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 82; R = @('c', '');          E = 'CANCELA' }
             @{ N = 82; R = @('c', 'C:\v', '');  E = 'CANCELA' }
             @{ N = 82; R = @('SIN', 'C:\p');    E = '-SinCopia|-Path|C:\p' }
-            @{ N = 83; R = @('');               E = 'CANCELA' }
-            @{ N = 83; R = @('C:\p', 'n', '');  E = '-Path|C:\p' }
-            @{ N = 83; R = @('C:\p', '', '');   E = '-Path|C:\p|-Audit' }
+            @{ N = 83; R = @('', '');           E = 'CANCELA' }
+            @{ N = 83; R = @('', 'C:\p', 'n', ''); E = '-Path|C:\p' }
+            @{ N = 83; R = @('', 'C:\p', '', ''); E = '-Path|C:\p|-Audit' }
+            # d = deshacer lo que el kit adapto en su codigo (solo la carpeta).
+            @{ N = 83; R = @('D', 'C:\p');      E = '-Deshacer|-Path|C:\p' }
+            @{ N = 83; R = @('d', '');          E = 'CANCELA' }
+            @{ N = 83; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro o d" }
             # Poner las que falten cambia el PHP: no por defecto.
-            @{ N = 83; R = @('C:\p', 'n', 's'); E = '-Path|C:\p|-Arreglar' }
+            @{ N = 83; R = @('', 'C:\p', 'n', 's'); E = '-Path|C:\p|-Arreglar' }
             @{ N = 84; R = @('');               E = 'CANCELA' }
             @{ N = 84; R = @('C:\p', '');       E = '-Path|C:\p' }
             @{ N = 84; R = @('C:\p', '8080');   E = '-Path|C:\p|-Puerto|8080' }

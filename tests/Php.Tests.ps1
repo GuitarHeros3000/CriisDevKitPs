@@ -22,6 +22,8 @@ $PhpVariablesProyectos = Join-Path $RaizTmp 'php-variables.txt'
 $ComposerCredencialesArchivo = Join-Path $RaizTmp 'composer-credenciales.txt'
 # Y las copias de paquetes recordadas (Start-PhpProject -Copia).
 $ComposerCopiasArchivo = Join-Path $RaizTmp 'composer-copias.txt'
+# Y las copias de antes de adaptar el codigo (Start-PhpCheck -Adaptar).
+$PhpAdaptarCopias = Join-Path $RaizTmp 'adaptar-copias'
 
 Describe "PHP: elegir del indice" {
 
@@ -5152,6 +5154,168 @@ Your requirements could not be resolved to an installable set of packages.
         ((Get-Item -LiteralPath (Join-Path $proy 'vendor\casa\marco')).Attributes -band [IO.FileAttributes]::ReparsePoint) | Should Be 0
         $autoload = (Join-Path $proy 'vendor\autoload.php').Replace('\', '/')
         (& $phpReal -r "require '$autoload'; echo Casa\Marco\Hola::di(), ' ', Casa\Util\Hola::di(), ' ', Composer\InstalledVersions::getPrettyVersion('casa/marco');") | Should Be 'casa/marco casa/util 2.0.0'
+    }
+}
+
+Describe "PHP: adaptar el codigo a este equipo (83, -Adaptar y -Deshacer)" {
+
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    # Un proyecto de Phalcon 4 con 'dblib:'. Module.php en UTF-8 con BOM, CRLF y una
+    # tilde; con comentarios de todas las formas (que no se tocan).
+    $modulo = @(
+        '<?php'                                                                       # 1
+        '// configuraci' + [char]0xF3 + 'n del m' + [char]0xF3 + 'dulo'               # 2
+        'use Phalcon\Di;'                                                             # 3
+        'use Phalcon\Di\FactoryDefault;'                                              # 4
+        'class Module {'                                                              # 5
+        '    public function registerLoader($loader) {'                               # 6
+        '        // $loader->registerNamespaces(['                                    # 7
+        '        $loader->registerNamespaces(['                                       # 8
+        '        $di = \Phalcon\DI::getDefault(); // \Phalcon\DI::getDefault() de antes'  # 9
+        '        /* \Phalcon\DI::getDefault()'                                        # 10
+        '           $loader->registerDirs([]); */ $loader->registerDirs([]);'         # 11
+        '        $u = "http://x"; $l2 = new \Phalcon\Loader();'                       # 12
+        '    }'                                                                       # 13
+        '    function f(\Phalcon\Di $di) { return ''Phalcon\Loader''; }'             # 14
+        '    #[Atributo] function g() { return new \Phalcon\Escaper(); }'             # 15
+        '    function h() { # \Phalcon\Escaper, en un comentario'                     # 16
+        '    }'                                                                       # 17
+        '    function conexion($h, $p) { return new PDO('                             # 18
+        '        //"sqlsrv:server={$h};Database=x",'                                  # 19
+        '        "dblib:host={$h}:{$p};dbname=x",'                                    # 20
+        '    ''u'', ''c''); }'                                                        # 21
+        '    function otra() { return new PDO("dblib:host=y;dbname=z"); }'            # 22
+        '}'                                                                           # 23
+    )
+    function Proyecto {
+        param([string]$Nombre)
+        $p = Join-Path $RaizTmp $Nombre
+        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+        New-Item -ItemType Directory -Path (Join-Path $p 'vendor\x') -Force | Out-Null
+        $utf8 = [Text.Encoding]::UTF8.GetBytes(($modulo -join "`r`n") + "`r`n")
+        [IO.File]::WriteAllBytes((Join-Path $p 'Module.php'), [byte[]](@(0xEF, 0xBB, 0xBF) + $utf8))
+        # Dos en una linea; una 'dblib:' comentada (no se toca); y una 'dblib:' en una
+        # linea que ademas cambia por Phalcon: no se comenta entera, se deja a mano.
+        [IO.File]::WriteAllText((Join-Path $p 'otro.php'), (@(
+            '<?php'
+            '$di = \Phalcon\DI::getDefault();'
+            '$a = \Phalcon\DI::getDefault(); $b = \Phalcon\DI::getDefault();'
+            '// $c = new PDO("dblib:host=a;dbname=b");'
+            '//$p = new PDO("sqlsrv:server=a;Database=b");'
+            '$p = new PDO("dblib:host=a;dbname=b"); $d = \Phalcon\DI::getDefault();'
+        ) -join "`n") + "`n")
+        [IO.File]::WriteAllText((Join-Path $p 'vendor\x\y.php'), "<?php`n`$di = \Phalcon\DI::getDefault();`n")
+        [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"name":"yo/app"}')
+        return $p
+    }
+
+    It "los comentarios: detras de // y de # (no #[, que es un atributo), y /* */ aunque ocupe varias lineas; un // dentro de una cadena, no" {
+        $t = Get-PhpComentarios -Lineas @('a; // b', '$u = "http://x"; # c', '#[Attr] x', '/* a', 'b', 'c */ d', 'echo "a', '// sigue en la cadena', '";', 'x = "a\" // b";')
+        ($t | ForEach-Object { ($_ | ForEach-Object { "$($_[0])-$($_[1])" }) -join ',' }) -join '|' | Should Be '3-7|17-20||0-4|0-1|0-4||||'
+        Test-PhpEnComentario -Tramos $t[0] -Indice 3 | Should Be $true
+        Test-PhpEnComentario -Tramos $t[0] -Indice 2 | Should Be $false
+    }
+
+    It "que cambia: solo codigo (ni lineas comentadas, ni lo de detras de //, ni /* */), sin vendor; la 'sqlsrv:' comentada por la 'dblib:'" {
+        $p = Proyecto 'adaptar-ver'
+        $ad = Get-PhpAdaptacion -Carpeta $p -Phalcon -Dblib
+        ($ad.Cambios | ForEach-Object { "$($_.Archivo):$($_.Linea) $($_.Despues.Trim())" }) -join "`n" | Should BeExactly (@(
+            'Module.php:3 use Phalcon\Di\Di;'
+            'Module.php:8 $loader->setNamespaces(['
+            'Module.php:9 $di = \Phalcon\Di\Di::getDefault(); // \Phalcon\DI::getDefault() de antes'
+            'Module.php:11 $loader->registerDirs([]); */ $loader->setDirectories([]);'
+            'Module.php:12 $u = "http://x"; $l2 = new \Phalcon\Autoload\Loader();'
+            'Module.php:14 function f(\Phalcon\Di\Di $di) { return ''Phalcon\Autoload\Loader''; }'
+            'Module.php:19 "sqlsrv:server={$h};Database=x",'
+            'Module.php:20 //"dblib:host={$h}:{$p};dbname=x",'
+            'otro.php:2 $di = \Phalcon\Di\Di::getDefault();'
+            'otro.php:3 $a = \Phalcon\Di\Di::getDefault(); $b = \Phalcon\Di\Di::getDefault();'
+            'otro.php:6 $p = new PDO("dblib:host=a;dbname=b"); $d = \Phalcon\Di\Di::getDefault();') -join "`n")
+        # Con su sangria, y el Antes tal cual.
+        (@($ad.Cambios | Where-Object { $_.Archivo -eq 'Module.php' -and $_.Linea -in 19, 20 }) | ForEach-Object { "[$($_.Antes)] [$($_.Despues)]" }) -join "`n" |
+            Should BeExactly ('[        //"sqlsrv:server={$h};Database=x",] [        "sqlsrv:server={$h};Database=x",]' + "`n" + '[        "dblib:host={$h}:{$p};dbname=x",] [        //"dblib:host={$h}:{$p};dbname=x",]')
+        ($ad.AMano | ForEach-Object { "$($_.Archivo):$($_.Linea)" }) -join ',' | Should Be 'Module.php:15,Module.php:22,otro.php:6'
+        ($ad.Avisos | ForEach-Object { "$($_.Archivo):$($_.Linea)" }) -join ',' | Should Be 'Module.php:19'
+        # Solo lo que se pide (sin Phalcon, la 'dblib:' de otro.php si se cambia).
+        (@((Get-PhpAdaptacion -Carpeta $p -Dblib).Cambios | ForEach-Object { "$($_.Archivo):$($_.Linea)" }) -join ',') | Should Be 'Module.php:19,Module.php:20,otro.php:5,otro.php:6'
+        @((Get-PhpAdaptacion -Carpeta $p -Phalcon).Cambios | Where-Object { $_.Linea -in 19, 20 }).Count | Should Be 0
+        @((Get-PhpAdaptacion -Carpeta $p).Cambios).Count | Should Be 0
+        # Para ensenarla, con sus tildes.
+        ConvertTo-PhpTextoLegible -Linea ($latin.GetString([IO.File]::ReadAllBytes((Join-Path $p 'Module.php'))).Split("`n")[1].TrimEnd("`r")) | Should BeExactly ('// configuraci' + [char]0xF3 + 'n del m' + [char]0xF3 + 'dulo')
+    }
+
+    It "aplicarlo: copia antes (fuera del proyecto), byte a byte (BOM, CRLF, tildes), y no toca un archivo que cambio mientras tanto" {
+        $p = Proyecto 'adaptar-aplicar'
+        $base = Join-Path $RaizTmp 'adaptar-copias-aplicar'
+        $antes = [IO.File]::ReadAllBytes((Join-Path $p 'Module.php'))
+        $ad = Get-PhpAdaptacion -Carpeta $p -Phalcon -Dblib
+        [IO.File]::WriteAllText((Join-Path $p 'otro.php'), "<?php`n`$di = \Phalcon\DI::getDefault(); // cambiado a mano`n")
+        $r = Invoke-PhpAdaptacion -Carpeta $p -Cambios $ad.Cambios -Base $base -Ahora ([datetime]'2026-12-16 10:00:00')
+        "$($r.Archivos -join ',') | $($r.NoTocados -join ',')" | Should Be 'Module.php | otro.php'
+        $r.Copia | Should Be (Join-Path $base 'adaptar-aplicar-20261216-100000')
+        [IO.File]::ReadAllText((Join-Path $p 'otro.php')) | Should Match 'cambiado a mano'
+        # La copia es el archivo de antes, tal cual; el manifiesto dice de que proyecto es.
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $r.Copia 'Module.php'))) | Should Be ([Convert]::ToBase64String($antes))
+        ([IO.File]::ReadAllLines((Join-Path $r.Copia 'adaptacion.txt')))[0] | Should Be "proyecto`t$p"
+        $despues = [IO.File]::ReadAllBytes((Join-Path $p 'Module.php'))
+        "$($despues[0]) $($despues[1]) $($despues[2])" | Should Be '239 187 191'
+        $t = $latin.GetString($despues)
+        "$(([regex]::Matches($t, "`r`n")).Count) $(([regex]::Matches($t, "(?<!`r)`n")).Count)" | Should Be '23 0'
+        $l = $t.Split("`n")
+        $l[1].TrimEnd("`r") | Should BeExactly $latin.GetString([Text.Encoding]::UTF8.GetBytes('// configuraci' + [char]0xF3 + 'n del m' + [char]0xF3 + 'dulo'))
+        "$($l[7].Trim()) | $($l[6].Trim())" | Should BeExactly '$loader->setNamespaces([ | // $loader->registerNamespaces(['
+    }
+
+    It "deshacerlo: vuelve lo que sigue como lo dejo el kit; lo cambiado despues no se pisa; y no se deshace dos veces" {
+        $p = Proyecto 'adaptar-deshacer'
+        $base = Join-Path $RaizTmp 'adaptar-copias-deshacer'
+        $antes = [IO.File]::ReadAllBytes((Join-Path $p 'Module.php'))
+        Get-PhpAdaptacionPendiente -Carpeta $p -Base $base | Should BeNullOrEmpty
+        $r = Invoke-PhpAdaptacion -Carpeta $p -Cambios (Get-PhpAdaptacion -Carpeta $p -Phalcon -Dblib).Cambios -Base $base
+        (@((Get-PhpAdaptacionPendiente -Carpeta "$p\" -Base $base).Archivos | ForEach-Object { $_.Archivo }) -join ',') | Should Be 'Module.php,otro.php'
+        Add-Content -LiteralPath (Join-Path $p 'otro.php') -Value '// y despues, a mano'
+        $d = Restore-PhpAdaptacion -Carpeta $p -Base $base
+        "$($d.Restaurados -join ',') | $($d.CambiadosDespues -join ',')" | Should Be 'Module.php | otro.php'
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $p 'Module.php'))) | Should Be ([Convert]::ToBase64String($antes))
+        [IO.File]::ReadAllText((Join-Path $p 'otro.php')) | Should Match 'a mano'
+        Test-Path -LiteralPath (Join-Path $r.Copia 'adaptacion-deshecha.txt') | Should Be $true
+        Restore-PhpAdaptacion -Carpeta $p -Base $base | Should BeNullOrEmpty
+        Get-PhpAdaptacionPendiente -Carpeta $p -Base $base | Should BeNullOrEmpty
+    }
+
+    It "se guardan las ultimas copias, no todas" {
+        $p = Proyecto 'adaptar-podar'
+        $base = Join-Path $RaizTmp 'adaptar-copias-podar'
+        $c = @([PSCustomObject]@{ Archivo = 'otro.php'; Linea = 2; Antes = '$di = \Phalcon\DI::getDefault();'; Despues = '$di = 1;' })
+        [void](Invoke-PhpAdaptacion -Carpeta $p -Cambios $c -Base $base -MaxCopias 1 -Ahora ([datetime]'2026-12-16 10:00:00'))
+        Start-Sleep -Milliseconds 50
+        [IO.File]::WriteAllText((Join-Path $p 'otro.php'), "<?php`n`$di = \Phalcon\DI::getDefault();`n")
+        [void](Invoke-PhpAdaptacion -Carpeta $p -Cambios $c -Base $base -MaxCopias 1 -Ahora ([datetime]'2026-12-16 11:00:00'))
+        (@(Get-ChildItem -LiteralPath $base -Name) -join ',') | Should Be 'adaptar-podar-20261216-110000'
+    }
+
+    It "la 83: deshacer sin PHP; adaptar antes de revisar (y revisar lo adaptado), preguntando salvo -Adaptar, y php -l despues" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw
+        $t.IndexOf('Restore-PhpAdaptacion -Carpeta $carpeta') | Should BeLessThan $t.IndexOf('Select-KitPhp -Version')
+        $i = $t.IndexOf('$ad = Get-PhpAdaptacion -Carpeta $carpeta')
+        "$($i -gt $t.IndexOf('$problemas = 0')) $($i -lt $t.IndexOf('# La version de PHP que pide el proyecto'))" | Should Be 'True True'
+        $t | Should Match '\(\$Adaptar -or \(Read-SiNoCheck "  Aplicar los \$n cambios\?'
+        $t | Should Match '(?s)Invoke-PhpAdaptacion -Carpeta \$carpeta -Cambios \$ad\.Cambios.*?Invoke-PhpLint -Php \$exe.*?\$nec = Get-PhpProyectoNecesita -Carpeta \$carpeta'
+        # Phalcon solo si su codigo es de la 4 y este PHP es 8.x; dblib siempre.
+        $t | Should Match "\(\`$nec\.Phalcon\.Mayor -eq 4 -or \`$nec\.Phalcon\.Conflicto\) -and \`$lineaPhp -ge \[version\]'8\.0'"
+    }
+
+    It "el comando: -Deshacer sin nada que deshacer lo dice (en el %LOCALAPPDATA% que le toca)" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $p = Proyecto 'adaptar-comando'
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $RaizTmp 'adaptar-lad'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Path $p -Deshacer 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'No hay nada que deshacer'
+        }
+        finally { $env:LOCALAPPDATA = $antes }
     }
 }
 
