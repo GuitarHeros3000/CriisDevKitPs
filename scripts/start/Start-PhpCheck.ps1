@@ -31,6 +31,13 @@
     Pone en ese PHP las extensiones que falten: las que vienen con PHP (pdo_pgsql,
     gd...) se activan en su php.ini, y las que no (Phalcon...) se bajan, como con
     Setup-PhpExtension. Va a la red solo para las que hay que bajar.
+.PARAMETER Adaptar
+    Si su codigo se puede adaptar a este equipo (de Phalcon 4 a 5 con un PHP 8.x;
+    de 'dblib:' a la 'sqlsrv:' comentada al lado), lo hace sin preguntar. Sin
+    esto, ensena cada cambio y pregunta. Solo en tu copia: no lo subas.
+.PARAMETER Deshacer
+    Deja como estaba lo que adapto el kit en su codigo (lo que cambiaste despues
+    a mano no se pisa).
 .EXAMPLE
     .\Start-PhpCheck.ps1
 .EXAMPLE
@@ -45,7 +52,9 @@ param(
     [string]$Version,
     [switch]$Outdated,
     [switch]$Audit,
-    [switch]$Arreglar
+    [switch]$Arreglar,
+    [switch]$Adaptar,
+    [switch]$Deshacer
 )
 
 . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\Common.ps1")
@@ -54,6 +63,26 @@ param(
 Write-Host ""
 Write-KitTitulo "PHP - lo que necesita el proyecto"
 Write-Host ""
+
+function Read-SiNoCheck {
+    <# Una pregunta de si o no; sin nadie delante (o con -NonInteractive), no. #>
+    param([string]$Pregunta)
+    try { return ("$(Read-Host $Pregunta)".Trim() -match '^(s|si)$') } catch { return $false }
+}
+
+function Write-PhpAdaptacionPlan {
+    <# Cada cambio de Get-PhpAdaptacion (antes y despues), y lo que no sabe cambiar. #>
+    param($Adaptacion, [switch]$DeCuatro, [string]$Proyecto)
+    Write-Host "Se puede adaptar su codigo a este equipo, solo en tu copia (no lo subas):" -ForegroundColor Yellow
+    foreach ($c in @($Adaptacion.Cambios)) {
+        Write-Host "  $($c.Archivo):$($c.Linea)  ($($c.Que))" -ForegroundColor White
+        Write-Host "    - $((ConvertTo-PhpTextoLegible -Linea $c.Antes).Trim())" -ForegroundColor Red
+        Write-Host "    + $((ConvertTo-PhpTextoLegible -Linea $c.Despues).Trim())" -ForegroundColor Green
+    }
+    foreach ($a in @($Adaptacion.Avisos)) { Write-Host "  OJO, $($a.Archivo):$($a.Linea): $($a.Que)" -ForegroundColor Yellow }
+    foreach ($a in @($Adaptacion.AMano)) { Write-Host "  A mano, $($a.Archivo):$($a.Linea): $($a.Que)" -ForegroundColor Yellow }
+    if ($DeCuatro) { Write-Host "  (O sin tocar el codigo: PHP 7.4 con Phalcon 4.  .\bin\env\Use-PhpVersion.bat -Path `"$Proyecto`" -Version 7.4)" -ForegroundColor DarkGray }
+}
 
 # --------------------------------------------------------------------------
 # El proyecto y su composer.json
@@ -70,6 +99,19 @@ if (-not (Test-Path -LiteralPath $composer)) {
 }
 Write-Host "Proyecto:" -ForegroundColor Yellow
 Write-Host "  $carpeta" -ForegroundColor Gray
+
+# Deshacer lo que adapto el kit en su codigo: no hace falta PHP para eso.
+if ($Deshacer) {
+    $d = Restore-PhpAdaptacion -Carpeta $carpeta
+    Write-Host ""
+    if (-not $d) { Write-Log "No hay nada que deshacer: el kit no ha adaptado el codigo de este proyecto (o ya se deshizo)." "SUCCESS"; Write-Host ""; exit 0 }
+    foreach ($a in @($d.Restaurados)) { Write-Host "  como estaba: $a" -ForegroundColor Green }
+    foreach ($a in @($d.CambiadosDespues)) { Write-Host "  NO tocado, lo cambiaste despues: $a" -ForegroundColor Yellow }
+    if (@($d.CambiadosDespues).Count) { Write-Host "  Su copia de antes de adaptar esta en: $($d.Copia)" -ForegroundColor Gray }
+    Write-Log "Deshecho: $(@($d.Restaurados).Count) archivo(s) como estaban." "SUCCESS"
+    Write-Host ""
+    exit $(if (@($d.CambiadosDespues).Count) { 1 } else { 0 })
+}
 
 $composerTxt = [IO.File]::ReadAllText($composer)
 # Lo que necesita, con su porque: su composer.json, su composer.lock y su codigo.
@@ -101,6 +143,46 @@ Write-Host ""
 # Comparar
 # --------------------------------------------------------------------------
 $problemas = 0
+
+# Adaptar su codigo a este equipo, solo en esta copia: de Phalcon 4 a 5 si este
+# PHP es 8.x (Phalcon 4 solo existe para PHP 7.x), y de 'dblib:' a la 'sqlsrv:'
+# que trae comentada al lado (en PHP para Windows no hay dblib). Primero, para que
+# lo de despues ya hable del codigo adaptado. Se ensena cada cambio y se pregunta.
+$lineaPhp = [version](($ver -split '\.')[0..1] -join '.')
+$deCuatro = [bool]($nec.Phalcon -and ($nec.Phalcon.Mayor -eq 4 -or $nec.Phalcon.Conflicto) -and $lineaPhp -ge [version]'8.0')
+$ad = Get-PhpAdaptacion -Carpeta $carpeta -Phalcon:$deCuatro -Dblib:(@($nec.Dblib).Count -gt 0)
+if (@($ad.Cambios).Count -or @($ad.AMano).Count) {
+    Write-PhpAdaptacionPlan -Adaptacion $ad -DeCuatro:$deCuatro -Proyecto $carpeta
+    $n = @($ad.Cambios).Count
+    if ($n -and ($Adaptar -or (Read-SiNoCheck "  Aplicar los $n cambios? Se guarda una copia de cada archivo para deshacerlo [s/N]"))) {
+        $res = Invoke-PhpAdaptacion -Carpeta $carpeta -Cambios $ad.Cambios
+        foreach ($a in @($res.NoTocados)) { Write-Host "  NO tocado (cambio mientras tanto): $a" -ForegroundColor Yellow }
+        if ($res.Copia) {
+            Write-Log "Adaptado: $(@($res.Archivos).Count) archivo(s). La copia de antes esta en $($res.Copia)" "SUCCESS"
+            # Que siga siendo PHP valido (php -l).
+            foreach ($m in @(Invoke-PhpLint -Php $exe -Archivos @($res.Archivos | ForEach-Object { Join-Path $carpeta $_ }) | Where-Object { -not $_.Ok })) {
+                $problemas++
+                Write-Host "  php -l no lo acepta: $($m.Archivo): $($m.Error)" -ForegroundColor Red
+            }
+            Write-Host "  No lo subas: git lo vera como cambiado (en produccion sigue como estaba)." -ForegroundColor Gray
+            Write-Host "  Para dejarlo como estaba:  .\bin\start\Start-PhpCheck.bat -Path `"$carpeta`" -Deshacer   (en el menu, la 83 y d)" -ForegroundColor Gray
+            # Lo de despues, sobre el codigo ya adaptado.
+            $nec = Get-PhpProyectoNecesita -Carpeta $carpeta
+            $necesita = @($nec.Extensiones | ForEach-Object { $_.Nombre })
+        }
+    }
+    elseif ($n) { Write-Host "  Para aplicarlos:  .\bin\start\Start-PhpCheck.bat -Path `"$carpeta`" -Adaptar   (en el menu, la 83 lo pregunta)" -ForegroundColor Gray }
+    Write-Host ""
+}
+else {
+    if ($Adaptar) { Write-Host "No hay nada que adaptar en su codigo." -ForegroundColor Green; Write-Host "" }
+    $pend = Get-PhpAdaptacionPendiente -Carpeta $carpeta
+    if ($pend) {
+        Write-Host "Su codigo lo adapto el kit ($($pend.Fecha.ToString('dd/MM/yyyy HH:mm')), $(@($pend.Archivos).Count) archivo(s)): no lo subas." -ForegroundColor Yellow
+        Write-Host "  Para dejarlo como estaba:  .\bin\start\Start-PhpCheck.bat -Path `"$carpeta`" -Deshacer   (en el menu, la 83 y d)" -ForegroundColor Gray
+        Write-Host ""
+    }
+}
 
 # La version de PHP que pide el proyecto (la clave "php" del composer.json).
 $restr = Get-ComposerPhpConstraint -Json $composerTxt

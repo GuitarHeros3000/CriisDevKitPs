@@ -582,6 +582,20 @@ proyectos tienen avisos de seguridad: Composer no las instala, y con "si" (o
 - La pregunta de los avisos de seguridad con el Composer que tenga ese equipo, y que el
   proyecto arranca despues con la 84.
 
+### 33. Adaptar el codigo de Phalcon 4 a 5 y de dblib a sqlsrv, en el equipo del trabajo (83)
+
+Probado en casa con un proyecto de Phalcon 4 de verdad (solo su codigo, con un
+`config.json` vacio): los cambios que ensena son los esperados, `php -l` limpio, y con
+PHP 8.4 y Phalcon 5.9.3 arranca (la raiz lista sus rutas y una ruta llega a conectar).
+Con Phalcon 5.24.1 no arranca, pero por el framework de la casa (su `Application`
+redeclara `$eventsManager` sin tipo, y las Phalcon 5 recientes lo tipan), no por la
+adaptacion. Falta en el equipo del trabajo:
+
+- La 83 sobre ese proyecto: que ensena los cambios, que pregunta, y que despues de "s"
+  la revision ya dice Phalcon 5 y sin `dblib:`.
+- Que conecta con el SQL Server de verdad por `sqlsrv:` (y si hace falta el puerto).
+- La 83 y `d`: que lo deja como estaba.
+
 
 ## Decisiones tomadas
 

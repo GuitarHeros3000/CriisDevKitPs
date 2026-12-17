@@ -295,7 +295,8 @@ SQL Server con 'dblib:' (FreeTDS), que no existe en PHP para Windows: en tu copi
 ```
 
 Ese cambio es del codigo y va **solo en tu copia** (no se sube): en un servidor Linux
-`dblib:` si funciona. El kit no toca el proyecto.
+`dblib:` si funciona. La 83 lo puede hacer por ti (ver "Adaptar el codigo a este
+equipo", abajo).
 
 **Que Phalcon pide el codigo**, si usa Phalcon: la **4** (que solo existe para PHP 7.x; la
 3 no esta en PECL y la 4 es lo mas cerca) o la **5** (PHP 8.0 en adelante). Un codigo de
@@ -316,6 +317,57 @@ Si el PHP del proyecto no vale para esa Phalcon (o tiene la otra activa), o el c
 mezcla las dos, o una dependencia pide la otra, cuenta como problema. Con `-Arreglar`
 baja **esa**: hasta la 4.x o desde la 5.0 (con la 4, tambien `psr`, que necesita).
 Comprobado con PHP 7.4.33 y 8.3.37 de verdad.
+
+### Adaptar el codigo a este equipo (Phalcon 4 a 5, dblib)
+
+Si el codigo es de **Phalcon 4** y el PHP del proyecto es 8.x, o conecta con **`dblib:`**
+y trae al lado la linea de `sqlsrv:` comentada, la 83 ensena **cada cambio** (archivo,
+linea, antes y despues) y pregunta si hacerlo, **solo en tu copia**:
+
+```
+Se puede adaptar su codigo a este equipo, solo en tu copia (no lo subas):
+  Module.php:16  (registerNamespaces es setNamespaces en Phalcon 5)
+    - $loader->registerNamespaces([
+    + $loader->setNamespaces([
+  Module.php:56  (la de 'sqlsrv:', que estaba comentada (en PHP para Windows no hay 'dblib:'))
+    - //"sqlsrv:server={$config->host};Database={$config->dbname};",
+    + "sqlsrv:server={$config->host};Database={$config->dbname};",
+  Module.php:57  (la de 'dblib:', comentada)
+    - "dblib:host={$config->host}:$config->port;dbname={$config->dbname}",
+    + //"dblib:host={$config->host}:$config->port;dbname={$config->dbname}",
+  OJO, Module.php:56: la de 'dblib:' lleva el puerto (host:puerto) y la de 'sqlsrv:' no: ...
+  Aplicar los 3 cambios? Se guarda una copia de cada archivo para deshacerlo [s/N]
+```
+
+```powershell
+.\bin\start\Start-PhpCheck.bat -Path C:\proyectos\mi-api -Adaptar     sin preguntar
+.\bin\start\Start-PhpCheck.bat -Path C:\proyectos\mi-api -Deshacer    dejarlo como estaba
+```
+
+En el menu, la 83 lo pregunta; para deshacer, la 83 y `d`.
+
+- **Solo cambios mecanicos** de nombre: `Phalcon\Di` es `Phalcon\Di\Di`, `Phalcon\Loader`
+  es `Phalcon\Autoload\Loader`, y `registerNamespaces`, `registerDirs`,
+  `registerClasses`, `registerFiles` y `registerExtensions` son `setNamespaces`,
+  `setDirectories`, `setClasses`, `setFiles` y `setExtensions`. Lo que se movio y ademas
+  cambio por dentro (`Phalcon\Text`, `Phalcon\Escaper`, `Phalcon\Crypt`,
+  `Phalcon\Version`) lo dice, para hacerlo **a mano**.
+- **Los comentarios no se tocan**: ni las lineas comentadas, ni lo que va detras de `//`
+  o `#`, ni lo de dentro de `/* */`. La unica excepcion es la linea de `sqlsrv:`
+  comentada junto a la de `dblib:`: se le quita el `//` (y a la de `dblib:` se le pone),
+  con su sangria. Una `dblib:` sin esa linea al lado, a mano.
+- **Byte a byte**: lo que no cambia queda igual (tildes, BOM, fines de linea). Despues
+  pasa `php -l` por cada archivo cambiado.
+- **Se puede deshacer**: antes de escribir copia cada archivo en
+  `%LOCALAPPDATA%\CriisDevKit\adaptar-copias` (fuera del proyecto: no se sube). Con
+  `-Deshacer` vuelven los que siguen como los dejo el kit; uno que cambiaste despues no
+  se pisa (te dice donde esta su copia).
+- **No lo subas**: git lo vera como cambiado, y en produccion sigue como estaba. Mientras
+  este adaptado, la 83 lo recuerda.
+- La otra salida, sin tocar el codigo: PHP 7.4 con Phalcon 4 (`Use-PhpVersion`, 96).
+
+Comprobado con un proyecto de Phalcon 4 de verdad: adaptado, `php -l` limpio, y con
+PHP 8.4 y Phalcon 5.9.3 arranca (sus rutas responden y llega a conectar con la base).
 
 Tambien comprueba la **version de PHP** que pide el proyecto (la clave `"php"`, p. ej.
 `">=8.2"`, `"^8.1"`, `"8.*"`, con `||`) y avisa si la linea del kit no encaja, para no
