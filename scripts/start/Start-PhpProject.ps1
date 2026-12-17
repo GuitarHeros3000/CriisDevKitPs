@@ -206,11 +206,12 @@ else {
     $copias = @($usables.Usables)
     if ($copias.Count) {
         $paquetes = @(foreach ($c in $copias) { Get-ComposerCopiaPaquetes -Vendor $c })
-        # Una pregunta a Packagist por nombre, aunque el plan se haga dos veces.
+        # Las preguntas a Packagist, a la vez, y una por nombre aunque el plan se
+        # haga dos veces (-Respuestas).
         $respuestasPackagist = @{}
-        $preguntarPackagist = { param($n) if (-not $respuestasPackagist.ContainsKey($n)) { $respuestasPackagist[$n] = Test-ComposerEnPackagist -Nombre $n }; $respuestasPackagist[$n] }
+        $varios = { param($ns) Test-ComposerEnPackagistVarios -Nombres $ns }
         Write-Host "Mirando que paquetes de la copia estan en Packagist..." -ForegroundColor Gray
-        $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar $Forzar -EnPackagist $preguntarPackagist -Vivos $vivos
+        $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar $Forzar -EnPackagistVarios $varios -Respuestas $respuestasPackagist -Vivos $vivos
         if (-not $plan) { Write-Host "No pude leer el composer.json (no es JSON valido): $composerJson" -ForegroundColor Red; Write-Host ""; exit 1 }
         # Los que no encajan: si hay alguien delante, si usar igual la de la copia.
         $aceptados = @()
@@ -219,7 +220,7 @@ else {
             Write-Host "La copia trae $($x.Nombre) $($x.Trae), y el proyecto pide $($x.Pide)." -ForegroundColor Yellow
             if (Read-KitSiNo "  La uso igual? Si le falta algo, se vera al probar el proyecto [s/N]") { $aceptados += $x.Nombre }
         }
-        if ($aceptados.Count) { $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar (@($Forzar) + $aceptados) -EnPackagist $preguntarPackagist -Vivos $vivos }
+        if ($aceptados.Count) { $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar (@($Forzar) + $aceptados) -EnPackagistVarios $varios -Respuestas $respuestasPackagist -Vivos $vivos }
         Write-Host ""
         if ($plan.Relevante) { Write-ComposerCopiaPlan -Plan $plan -Carpetas $copias -Proyecto $carpeta }
         elseif ($Copia) {

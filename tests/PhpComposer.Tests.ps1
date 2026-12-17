@@ -750,6 +750,41 @@ Describe "PHP: instalar con una copia de paquetes (82, -Copia) y los avisos de s
         Test-ComposerEnPackagist -Nombre 'casa/marco' | Should BeNullOrEmpty
     }
 
+    # Una por una, 30 paquetes eran 9,5 s; a la vez, 1,3 s (medido).
+    It "a la vez (Test-ComposerEnPackagistVarios): una tanda, sin repetir y en minusculas; si esta, si; un 404, no; lo demas, no se sabe" {
+        if (-not ('KitPruebaWebEx' -as [type])) {
+            Add-Type -TypeDefinition 'public class KitPruebaRespuesta { public int StatusCode; } public class KitPruebaWebEx : System.Exception { public KitPruebaRespuesta Response; public KitPruebaWebEx(int c) : base("http " + c) { Response = new KitPruebaRespuesta(); Response.StatusCode = c; } }'
+        }
+        $tandas = New-Object System.Collections.ArrayList
+        $probar = { param($Peticiones) [void]$tandas.Add(@($Peticiones | ForEach-Object { $_.Name }))
+            foreach ($p in $Peticiones) {
+                $e = switch ($p.Name) { 'pub/log' { $null } 'casa/marco' { [PSCustomObject]@{ Exception = (New-Object KitPruebaWebEx 404) } } default { [PSCustomObject]@{ Exception = (New-Object KitPruebaWebEx 500) } } }
+                [PSCustomObject]@{ Name = $p.Name; Ok = ($null -eq $e); Error = $e }
+            } }.GetNewClosure()
+        $r = Test-ComposerEnPackagistVarios -Nombres @('Pub/Log', 'casa/marco', 'pub/log', 'red/http') -Probar $probar
+        "$($tandas.Count)|$($tandas[0] -join ',')" | Should Be '1|pub/log,casa/marco,red/http'
+        "$($r['pub/log'])|$($r['casa/marco'])|$($null -eq $r['red/http'])" | Should Be 'True|False|True'
+        $p = New-ComposerPeticionPackagist -Nombre 'Pub/Log'
+        "$($p.Method) $($p.Uri)" | Should Match '^Head .*/p2/pub/log\.json$'
+        @((Test-ComposerEnPackagistVarios -Nombres @() -Probar { throw 'no' }).Keys).Count | Should Be 0
+    }
+
+    It "con -EnPackagistVarios, todo lo que puede preguntar de una vez (lo de la copia que pide el proyecto y lo que estos necesitan de ella), y el mismo plan; con -Respuestas, la segunda vez ni eso" {
+        $uno = Get-ComposerCopiaPlan -Json $proyecto -Paquetes $copia -EnPackagist $enPackagist
+        $tandas = New-Object System.Collections.ArrayList
+        $varios = { param($ns) [void]$tandas.Add(@($ns | Sort-Object)); $h = @{}; foreach ($n in $ns) { $h[$n] = $n -notlike 'casa/*' }; $h }.GetNewClosure()
+        $suelto = { param($n) throw "pregunto suelto por $n" }
+        $resp = @{}
+        $dos = Get-ComposerCopiaPlan -Json $proyecto -Paquetes $copia -EnPackagist $suelto -EnPackagistVarios $varios -Respuestas $resp
+        $foto = { param($p) "$(@($p.DeLaCopia | ForEach-Object { "$($_.Nombre) $($_.Version) $($_.Forzada)" } | Sort-Object) -join ',')|$(@($p.DePackagist | ForEach-Object { $_.Nombre }) -join ',')|$(@($p.NoEncajan | ForEach-Object { $_.Nombre }) -join ',')|$($p.SinRed)" }
+        (& $foto $dos) | Should Be (& $foto $uno)
+        "$($tandas.Count)|$($tandas[0] -join ',')" | Should Be '1|casa/hondo,casa/marco,casa/util,pub/log,red/http'
+        [void](Get-ComposerCopiaPlan -Json $proyecto -Paquetes $copia -EnPackagist $suelto -EnPackagistVarios $varios -Respuestas $resp)
+        $tandas.Count | Should Be 1
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpProject.ps1') -Raw
+        ([regex]::Matches($t, '-EnPackagistVarios \$varios -Respuestas \$respuestasPackagist')).Count | Should Be 2
+    }
+
     It "si Packagist no responde: no se le vuelve a preguntar, y sale de la copia todo lo que tenga" {
         $script:Preguntas = @()
         $plan = Get-ComposerCopiaPlan -Json $proyecto -Paquetes $copia -EnPackagist { param($n) $script:Preguntas += $n; $null }

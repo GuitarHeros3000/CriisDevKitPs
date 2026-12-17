@@ -944,3 +944,54 @@ function Invoke-JsonApi {
         return $null
     }
 }
+
+function Invoke-ParallelProbes {
+    <#
+        Peticiones de red a la vez en vez de una tras otra: el total es el de la
+        mas lenta. Las usan Doctor (con un dominio bloqueado que no contesta,
+        cada uno podia sumarle hasta 25 s) y la 82 (si cada paquete de una copia
+        esta en Packagist: decenas de preguntas).
+
+        Cada peticion llega con sus parametros de Invoke-WebRequest ya
+        montados, proxy incluido: eso se hace en el hilo principal, porque las
+        funciones del kit no existen en los otros. Devuelve, en el MISMO orden,
+        Name, Ok, Ms y Error (el ErrorRecord, para traducirlo despues).
+    #>
+    param(
+        [Parameter(Mandatory=$true)][object[]]$Peticiones,
+        [int]$Hilos = 8
+    )
+
+    $pool = [RunspaceFactory]::CreateRunspacePool(1, [Math]::Max(1, [Math]::Min($Hilos, $Peticiones.Count)))
+    $pool.Open()
+    try {
+        $trabajos = @()
+        foreach ($p in $Peticiones) {
+            $ps = [PowerShell]::Create()
+            $ps.RunspacePool = $pool
+            [void]$ps.AddScript({
+                param($Params)
+                $ProgressPreference = 'SilentlyContinue'
+                $sw = [Diagnostics.Stopwatch]::StartNew()
+                try {
+                    Invoke-WebRequest @Params | Out-Null
+                    [PSCustomObject]@{ Ok = $true; Ms = $sw.ElapsedMilliseconds; Error = $null }
+                }
+                catch {
+                    [PSCustomObject]@{ Ok = $false; Ms = $sw.ElapsedMilliseconds; Error = $_ }
+                }
+            }).AddArgument($p.Params)
+            $trabajos += [PSCustomObject]@{ Name = $p.Name; PS = $ps; Async = $ps.BeginInvoke() }
+        }
+
+        foreach ($t in $trabajos) {
+            $r = @($t.PS.EndInvoke($t.Async))[0]
+            $t.PS.Dispose()
+            [PSCustomObject]@{ Name = $t.Name; Ok = [bool]$r.Ok; Ms = $r.Ms; Error = $r.Error }
+        }
+    }
+    finally {
+        $pool.Close()
+        $pool.Dispose()
+    }
+}
