@@ -77,6 +77,9 @@ $ComposerCopiaJson     = 'composer.criisdevkit-copia.json'
 # Los servicios de un sistema (Start-PhpServicios, opcion 99): varios proyectos que
 # se levantan a la vez, cada uno en su puerto. sistema<TAB>carpeta<TAB>puerto.
 $PhpServiciosArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-servicios.txt'
+# Y, de la interfaz de un sistema, a que servidor van las APIs que no estan en este
+# equipo (lo que se contesto en la 99): interfaz<TAB>servidor<TAB>al que va.
+$PhpInterfazServidoresArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-interfaz-servidores.txt'
 
 # Xdebug (depurar paso a paso en VS Code): la DLL se baja de xdebug.org, que sirve
 # el .dll directo y publica su SHA-256 en el title de cada enlace de la pagina de

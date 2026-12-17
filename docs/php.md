@@ -1050,6 +1050,13 @@ APIs que no tienes en tu equipo) siguen yendo a su servidor. Por eso conviene da
 API **su puerto de produccion**: lo unico que cambia es el servidor. La interfaz se abre
 en el navegador; las APIs, no. No subas ese cambio: git lo vera.
 
+**Las demas APIs, a otro servidor.** La primera vez, la 99 pregunta a que servidor van
+las APIs de la interfaz que no estan en tu equipo, agrupadas por el servidor al que
+llaman ahora ("Las demas APIs de la interfaz (71 direcciones) van a 10.0.0.5. A que
+servidor? [Intro = ese mismo]"). Si das otro (un nombre o una IP), sus direcciones
+pasan a el, con su mismo puerto, en el mismo cambio que ensena y pregunta. Se recuerda;
+para cambiarlo: la 99 y `s` (`-CambiarServidor`). `-Desapuntar` deshace todo.
+
 Comprobado con una interfaz de verdad (AngularJS compilada, unas 50 APIs en su
 configuracion): cambia solo las 3 de este equipo, y el servidor del kit la sirve entera.
 
