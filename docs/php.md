@@ -405,6 +405,22 @@ Sin `-Nuevo`, hace `composer install` en un proyecto que ya tiene `composer.json
 `-Nuevo <framework>`, empieza uno nuevo con `composer create-project` en la carpeta
 `-Path`; los frameworks que conoce son **laravel**, **symfony** y **slim**.
 
+**Antes de instalar, prueba sus repositorios privados** (como la 98 `-Probar`) y dice de
+cada uno si responde y, si no, por que. **Los que no responden se los salta**: Composer
+se pararia en ellos con un `curl error` que no dice nada. Lo hace con un
+`composer.json` temporal (el tuyo no se toca; ver la copia de paquetes, abajo), y si
+no le queda ninguno y el proyecto apagaba Packagist (`"packagist": false`), lo
+enciende: lo publico, al menos, se baja. Lo que solo estaba en ellos no se podra bajar;
+para eso, la copia de paquetes.
+
+```
+Probando sus repositorios privados...
+  nexus.empresa.com: NO responde: se corta la conexion segura nada mas empezar: ...
+  gitlab.empresa.com: NO responde: ese nombre no existe (DNS): ...
+Composer se salta los que no responden: https://nexus.empresa.com/..., https://gitlab.empresa.com/...
+  Y con Packagist, que el proyecto apagaba (ninguno de sus repositorios responde): lo publico se baja de alli.
+```
+
 **Avisos de seguridad.** Composer, desde la 2.9, no instala versiones con
 vulnerabilidades conocidas, y un proyecto viejo pide a veces justo esas. Si
 `composer install` falla por eso, la 82 lo repite de prueba (`--dry-run`, sin
@@ -438,12 +454,13 @@ En el menu, en la 82, `c` (y la carpeta de la copia) o `sin`.
   vendor/paquete`, sin preguntar. Si le faltara algo, se veria al probar el proyecto.
 - **Tu `composer.json` no se toca.** Composer lee uno temporal
   (`composer.criisdevkit-copia.json`, junto al tuyo, por la variable `COMPOSER`) con
-  los paquetes de la copia, sin los repositorios del proyecto y con Packagist, y al
-  terminar se borra, con su `.lock`. Los paquetes se **copian** al `vendor` del
-  proyecto: despues, la copia se puede borrar.
+  los paquetes de la copia, con los repositorios del proyecto que **responden** (los
+  demas, no) y con Packagist, y al terminar se borra, con su `.lock`. Los paquetes se
+  **copian** al `vendor` del proyecto: despues, la copia se puede borrar.
 - **Se recuerda** (en `%LOCALAPPDATA%\CriisDevKit\composer-copias.txt`): la proxima
-  vez, la 82 la usa sola en los proyectos con repositorios privados en los que tenga
-  algo que no este en Packagist. `-SinCopia`, esa vez no; `-OlvidarCopias`, nunca mas.
+  vez, la 82 la usa sola si alguno de sus repositorios privados **no responde** y en
+  ella hay algo de lo que pide que no este en Packagist. `-SinCopia`, esa vez no;
+  `-OlvidarCopias`, nunca mas.
 - La copia es la carpeta `vendor` (con su `composer\installed.json`, que es lo que dice
   que hay dentro) o la carpeta que la tiene. Puede haber varias: de cada paquete, la
   version mas alta que encaje.
@@ -489,7 +506,9 @@ los busca Composer; mejor copiarla de ahi que escribirla a mano. Una por servido
 hace falta Git en el PATH (`Setup-GitEnv.bat`). Como clave, un **token personal** de
 GitLab con permiso `read_repository`, y tu usuario; Composer los usa para el `git clone`.
 
-**La 83 lo revisa**: lista los repositorios privados del `composer.json`, si tienen
+**La 83 lo revisa**: lista los repositorios privados del `composer.json`, **si
+responden** (los prueba: va a la red, solo a esos servidores; uno que no, o con
+credenciales que no valen, cuenta como problema), si tienen
 credenciales (cifradas, en claro en el `auth.json` de Composer, o ninguna), si alguno va
 por `http` (la clave viajaria en claro) y si falta Git para los que se leen con git (eso
 si cuenta como problema: sin git, `composer install` no puede). La **82** avisa antes de

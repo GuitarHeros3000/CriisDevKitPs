@@ -5085,8 +5085,8 @@ Your requirements could not be resolved to an installable set of packages.
         @([regex]::Matches($t, 'Use-ComposerSinBloqueo')).Count | Should Be 2
         $t | Should Match 'if \(\$PermitirVulnerables\) \{ Use-ComposerSinBloqueo \}'
         $t | Should Match '(?s)if \(-not \(Read-SiNoProyecto "  Instalarlas igual, solo en este equipo\? \[s/N\]"\)\) \{.*?return\s+\}\s+Use-ComposerSinBloqueo'
-        # Con la copia, los repositorios del proyecto no se usan: no se piden sus credenciales.
-        $t | Should Match 'if \(\$sinCredenciales\.Count -and -not \$temporal\)'
+        # Los repositorios que no responden no se usan: no se piden sus credenciales.
+        $t | Should Match '\$sinCredenciales = @\(\$privados \| Where-Object \{ -not \$_\.Credencial -and \(Test-ComposerMismaUrl -Url \$_\.Url -Lista \$vivos\) \}\)'
     }
 
     It "el comando: olvida las copias; una carpeta que no es una copia, o con -Nuevo, no (y en el %LOCALAPPDATA% que le toca)" {
@@ -5459,6 +5459,75 @@ Describe "PHP: probar los repositorios privados sin Composer (98, -Probar)" {
             $o | Should Match 'no usa repositorios privados: nada que probar'
         }
         finally { $env:LOCALAPPDATA = $antes; Parar $srv }
+    }
+}
+
+Describe "PHP: la 82 y la 83 prueban antes los repositorios privados, y la 82 se salta los que no responden" {
+
+    $json = '{"name":"yo/app","require":{"casa/marco":"^2"},"autoload":{"psr-4":{"":"src/"}},"repositories":[{"packagist":false},{"type":"composer","url":"https://nexus.ejemplo.com/r/"},{"type":"vcs","url":"https://gitlab.ejemplo.com/g/m.git"},{"type":"path","url":"../x"}]}'
+    function Repos { param($Texto) @((ConvertFrom-ComposerJsonTexto -Texto $Texto)['repositories'] | ForEach-Object { if ($_.ContainsKey('url')) { "$($_['type']) $($_['url'])" } else { @($_.Keys)[0] + '=' + $_[@($_.Keys)[0]] } }) -join ' | ' }
+
+    It "sin copia: fuera los que no responden (sin mirar mayusculas ni la barra final); lo demas, igual" {
+        $r = ConvertTo-ComposerJsonSinMuertos -Json $json -Muertos 'https://GITLAB.ejemplo.com/g/m.git/'
+        "$(Repos $r.Json) || $($r.PackagistEncendido)" | Should Be 'packagist=False | composer https://nexus.ejemplo.com/r/ | path ../x || False'
+        $o = ConvertFrom-ComposerJsonTexto -Texto $r.Json
+        "$($o['require']['casa/marco']) $($o['autoload']['psr-4'][''])" | Should Be '^2 src/'
+        ConvertTo-ComposerJsonSinMuertos -Json '{ roto' -Muertos 'x' | Should BeNullOrEmpty
+    }
+
+    It "si no queda ninguno de fuera y el proyecto apagaba Packagist, se enciende (en lista o en objeto)" {
+        $r = ConvertTo-ComposerJsonSinMuertos -Json $json -Muertos 'https://nexus.ejemplo.com/r', 'https://gitlab.ejemplo.com/g/m.git'
+        "$(Repos $r.Json) || $($r.PackagistEncendido)" | Should Be 'path ../x || True'
+        $r = ConvertTo-ComposerJsonSinMuertos -Json '{"repositories":{"packagist.org":false,"casa":{"type":"composer","url":"https://nexus.ejemplo.com/r/"}}}' -Muertos 'https://nexus.ejemplo.com/r/'
+        "$((ConvertFrom-ComposerJsonTexto -Texto $r.Json).ContainsKey('repositories')) $($r.PackagistEncendido)" | Should Be 'False True'
+        # Sin Packagist apagado no hay nada que encender.
+        (ConvertTo-ComposerJsonSinMuertos -Json '{"repositories":[{"type":"vcs","url":"https://g.ejemplo.com/a"}]}' -Muertos 'https://g.ejemplo.com/a').PackagistEncendido | Should Be $false
+    }
+
+    It "con la copia, los que responden se quedan (y no salen como quitados)" {
+        $copia = @([PSCustomObject]@{ Nombre = 'casa/marco'; Version = '2.0.0'; Carpeta = 'C:\c\casa\marco'; Requiere = @{}; Usable = $true })
+        $plan = Get-ComposerCopiaPlan -Json $json -Paquetes $copia -EnPackagist { param($n) $false } -Vivos 'https://nexus.ejemplo.com/r'
+        ($plan.Quitados -join ',') | Should Be 'https://gitlab.ejemplo.com/g/m.git'
+        Repos (ConvertTo-ComposerJsonConCopia -Json $json -Plan $plan -Vivos 'https://nexus.ejemplo.com/r') | Should Be 'path C:/c/casa/marco | path ../x | composer https://nexus.ejemplo.com/r/'
+        Repos (ConvertTo-ComposerJsonConCopia -Json $json -Plan $plan) | Should Be 'path C:/c/casa/marco | path ../x'
+    }
+
+    It "cada repositorio del proyecto, con su credencial guardada: muerto si no responde o no es lo que dice; la que no se descifra, se dice" {
+        $p = Join-Path $RaizTmp 'avisar-proy'
+        New-Item -ItemType Directory -Path $p -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"repositories":[{"type":"composer","url":"https://nexus.ejemplo.com/r/"},{"type":"vcs","url":"https://gitlab.ejemplo.com/g/m.git"},{"type":"composer","url":"https://satis.ejemplo.com"},{"type":"composer","url":"https://otro.ejemplo.com"}]}')
+        $a = Join-Path $RaizTmp 'avisar-credenciales.txt'
+        [void](Set-ComposerCredencial -Servidor 'nexus.ejemplo.com' -Usuario 'mi.usuario' -Clave (ConvertTo-SecureString -String 'la clave' -AsPlainText -Force) -Archivo $a)
+        Add-Content -LiteralPath $a -Value "basic`totro.ejemplo.com`tu`tdpapi:0102abcd" -Encoding UTF8
+        $script:Pedidas = @()
+        $pedir = { param($u, $c)
+            $script:Pedidas += "$u|$($c['Authorization'])"
+            switch -Wildcard ($u) {
+                'https://nexus.*'  { [PSCustomObject]@{ Codigo = 200; Cuerpo = '{}' } }
+                'https://gitlab.*' { throw (New-Object System.Net.WebException('x', [System.Net.WebExceptionStatus]::SendFailure)) }
+                'https://satis.*'  { [PSCustomObject]@{ Codigo = 404; Cuerpo = '' } }
+                default            { [PSCustomObject]@{ Codigo = 401; Cuerpo = '' } }
+            } }
+        $r = @(Test-ComposerRepositoriosDelProyecto -Proyecto $p -Archivo $a -Pedir $pedir)
+        ($r | ForEach-Object { "$($_.Repo.Servidor) muerto=$($_.Muerto) [$($_.Usuario)] $($_.Prueba.Credenciales) nodesc=$($_.NoDescifrada)" }) -join ' | ' |
+            Should Be 'nexus.ejemplo.com muerto=False [mi.usuario] valen nodesc=False | gitlab.ejemplo.com muerto=True []  nodesc=False | satis.ejemplo.com muerto=True []  nodesc=False | otro.ejemplo.com muerto=False [u] faltan nodesc=True'
+        $script:Pedidas[0] | Should BeExactly ('https://nexus.ejemplo.com/r/packages.json|Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('mi.usuario:la clave')))
+        $r[1].Prueba.Fallo.Tipo | Should Be 'tls'
+    }
+
+    It "la 82: prueba antes de decidir; la copia, solo si alguno no responde (o se da); sin copia, se salta los muertos" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpProject.ps1') -Raw
+        $prueba = $t.IndexOf('Test-ComposerRepositoriosDelProyecto -Proyecto $carpeta')
+        "$($prueba -gt 0) $($prueba -lt $t.IndexOf('if (-not $SinCopia -and ($Copia -or $muertos.Count))'))" | Should Be 'True True'
+        $t | Should Match 'ConvertTo-ComposerJsonConCopia -Json \$textoJson -Plan \$plan -Vivos \$vivos'
+        $t | Should Match '(?s)if \(-not \$temporal -and \$muertos\.Count\) \{\s+\$sin = ConvertTo-ComposerJsonSinMuertos -Json .*?-Muertos \$muertos'
+        $t.IndexOf('$sin = ConvertTo-ComposerJsonSinMuertos') | Should BeLessThan $t.IndexOf('$instalar = {')
+    }
+
+    It "la 83: los que no responden, o con credenciales que no valen, cuentan como problema" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw
+        $t | Should Match '(?s)if \(\$e -and \$e\.Muerto\) \{\s+\$problemas\+\+'
+        $t | Should Match "(?s)if \(\`$e -and \`$e\.Prueba\.Credenciales -eq 'no-valen'\) \{\s+\`$problemas\+\+"
     }
 }
 

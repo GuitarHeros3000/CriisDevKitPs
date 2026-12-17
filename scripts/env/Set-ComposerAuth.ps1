@@ -141,22 +141,15 @@ if ($Probar) {
         if ($esta -ne $true) { $deLaCasa += $n }
     }
     if ($sinPackagist) { Write-Log "Packagist no respondio: se mira en cada repositorio todo lo que pide el proyecto." "WARN"; Write-Host "" }
-    $guardadas = @(Get-ComposerCredenciales | Where-Object { $_.Tipo -eq 'basic' })
     $mal = 0
-    foreach ($r in $repos) {
+    foreach ($e in @(Test-ComposerRepositoriosDelProyecto -Proyecto $carpeta -Paquetes $deLaCasa)) {
+        $r = $e.Repo; $p = $e.Prueba
         Write-Host "$($r.Servidor) ($($r.Tipo)):  $($r.Url)" -ForegroundColor Yellow
-        $c = @($guardadas | Where-Object { $_.Servidor -ceq $r.Servidor })[0]
-        $clave = $null
-        if ($c) {
-            $clave = Get-PhpVariableValor -Guardado $c.Guardado
-            if ($null -eq $clave) { Write-Host "  No pude descifrar su credencial (de otro usuario de Windows u otro equipo): vuelve a darla con la 98." -ForegroundColor Yellow }
-        }
-        $p = Test-ComposerRepositorio -Url $r.Url -Tipo $r.Tipo -Usuario $(if ($c) { $c.Usuario }) -Clave $clave -Paquetes $(if ($r.Tipo -eq 'composer') { $deLaCasa } else { @() })
-        $clave = $null
+        if ($e.NoDescifrada) { Write-Host "  No pude descifrar su credencial (de otro usuario de Windows u otro equipo): vuelve a darla con la 98." -ForegroundColor Yellow }
         if (-not $p.Responde) { $mal++; Write-Host "  responde: NO. $($p.Fallo.Que)." -ForegroundColor Red; Write-Host ""; continue }
         Write-Host "  responde: si (HTTP $($p.Codigo))" -ForegroundColor Green
         switch ($p.Credenciales) {
-            'valen'          { Write-Host "  credenciales: valen (usuario $($c.Usuario))" -ForegroundColor Green }
+            'valen'          { Write-Host "  credenciales: valen (usuario $($e.Usuario))" -ForegroundColor Green }
             'no-valen'       { $mal++; Write-Host "  credenciales: NO valen (HTTP $($p.Codigo)): vuelve a darlas con la 98, o tu usuario no tiene permiso en ese servidor." -ForegroundColor Red }
             'faltan'         { $mal++; Write-Host "  credenciales: las pide y no hay guardadas:  .\bin\env\Set-ComposerAuth.bat -Path `"$carpeta`"" -ForegroundColor Red }
             'no-hacen-falta' { Write-Host "  credenciales: no las pide" -ForegroundColor Gray }
