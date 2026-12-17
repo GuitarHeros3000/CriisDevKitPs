@@ -4,7 +4,8 @@
 
     Cada pantalla es una lista de lineas, y cada linea, trozos de texto con su
     color. Se construyen aparte de pintarlas (Write-MenuLineas) para que las
-    pruebas comparen la maqueta del README con lo que el menu pinta de verdad.
+    pruebas comparen la maqueta del README con lo que el menu pinta de verdad
+    (como texto, con Get-MenuTexto de tests\Helpers.ps1).
 
     Parte de lib\Menu.ps1, que es quien la carga (ver alli el orden).
 #>
@@ -28,12 +29,6 @@ function Write-MenuLineas {
             Write-Host @w
         }
     }
-}
-
-function Get-MenuTexto {
-    <# Las lineas como texto, sin colores ni espacios al final: lo que se ve. #>
-    param([object[]]$Lineas)
-    return (@($Lineas | ForEach-Object { ((@($_.Partes) | ForEach-Object { $_.Texto }) -join '').TrimEnd() }) -join "`n")
 }
 
 function Get-MenuCabecera {

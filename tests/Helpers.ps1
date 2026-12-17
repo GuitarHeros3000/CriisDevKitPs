@@ -69,6 +69,17 @@ function Get-TextoDelMenu {
     return (@($archivos | ForEach-Object { Get-Content -LiteralPath $_ -Raw }) -join "`r`n")
 }
 
+function Get-MenuTexto {
+    <#
+        Una pantalla del menu (sus lineas, de lib\menu\Pantallas.ps1) como texto,
+        sin colores ni espacios al final: lo que se ve. Para comparar con la
+        maqueta del README y mirar lo que pinta. Estaba en lib\menu\, y solo la
+        usaban las pruebas.
+    #>
+    param([object[]]$Lineas)
+    return (@($Lineas | ForEach-Object { ((@($_.Partes) | ForEach-Object { $_.Texto }) -join '').TrimEnd() }) -join "`n")
+}
+
 function New-NodeDePrueba {
     <#
         Una Node del kit falsa: <Workspace>\Node\node-NN\node.exe, que escribe
