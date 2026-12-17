@@ -81,6 +81,13 @@ $PhpServiciosArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-servicios.tx
 # equipo (lo que se contesto en la 99): interfaz<TAB>servidor<TAB>al que va.
 $PhpInterfazServidoresArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-interfaz-servidores.txt'
 
+# Las conexiones a base de datos de cada proyecto, como se contestaron (97, b):
+# carpeta<TAB>seccion<TAB>campo<TAB>valor, las claves cifradas ("dpapi:"). Y las
+# copias de su config.json de antes de escribirlas (llevan claves: fuera del
+# proyecto, y aparte al desinstalar).
+$PhpConexionesArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-conexiones.txt'
+$PhpConexionesCopias  = Join-Path $env:LOCALAPPDATA 'CriisDevKit\conexiones-copias'
+
 # Xdebug (depurar paso a paso en VS Code): la DLL se baja de xdebug.org, que sirve
 # el .dll directo y publica su SHA-256 en el title de cada enlace de la pagina de
 # descargas. El nombre depende de la build de PHP (linea, compilador vs16/vs17,

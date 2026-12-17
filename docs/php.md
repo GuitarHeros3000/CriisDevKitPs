@@ -1098,6 +1098,37 @@ las pruebas (88), solo a ellos: el entorno de tu usuario no cambia.
   serie del repositorio), y tambien van a `$_SERVER`, como con `SetEnv`.
 - Si apuntas una ruta que no existe, lo avisa: la app no la encontrara.
 
+### Las conexiones a base de datos de su config.json (97, b)
+
+Una API que lee sus conexiones de un `config.json` en su raiz (una seccion por base:
+`"db": { "host": ..., "port": ..., "dbname": ..., "username": ..., "password": ... }`)
+tiene que llevarlas rellenas para arrancar en tu equipo, y el del repositorio suele
+venir vacio. En la 97, con su carpeta, `b`:
+
+```powershell
+.\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api -Conexiones
+.\bin\env\Set-PhpVariables.bat -Path C:\proyectos\mi-api -Conexiones -Deshacer
+```
+
+- Encuentra sus conexiones (las secciones con `dbname`, `username` o `password`) y,
+  de cada una, **pregunta** sus campos: servidor, puerto, base, usuario y clave. Intro
+  deja lo que tiene (o lo que contestaste la ultima vez); la clave **no se ve** al
+  escribirla.
+- Si su codigo lee una seccion (`$config->db`) que su `config.json` no tiene, la ofrece
+  **crear**, con esos cinco campos.
+- Lo que contestas **se recuerda** (en `%LOCALAPPDATA%\CriisDevKit\php-conexiones.txt`,
+  las claves **cifradas** con tu cuenta de Windows): si un `git pull` le vuelve a dejar
+  el `config.json` vacio, la proxima vez basta con Intro.
+- Antes de escribir, ensena que cambia (**nunca las claves**: "cambiada") y pregunta.
+  Escribe con una **copia** de antes (fuera del proyecto, en
+  `%LOCALAPPDATA%\CriisDevKit\conexiones-copias`: lleva claves, y al desinstalar se
+  pregunta aparte); `b d` lo deja como estaba. Si solo cambian valores, cambian en su
+  sitio y lo demas queda igual; si hay que crear secciones, el archivo se reescribe
+  entero, ordenado.
+- **No subas ese `config.json`**: lleva tus claves.
+- La 99, al levantarlos, avisa de los que tienen conexiones sin datos o les falta una
+  seccion que lee su codigo.
+
 ## Si algo falla
 
 - **Composer no se fia del HTTPS ("SSL certificate problem"):** falta la CA. En la red

@@ -629,6 +629,19 @@ configuracion y sus librerias. Falta en el equipo del trabajo:
   que se abre en el navegador, que se inicia sesion, y que las pantallas de esas APIs
   llaman a 127.0.0.1 (F12, Red) y las demas a su servidor.
 - La 99 y `d`: que la interfaz vuelve a llamar a su servidor.
+- La primera vez, la pregunta del servidor de las demas APIs: con el que te den, que
+  sus pantallas llaman a ese (F12, Red); y la 99 y `s` para cambiarlo.
+
+### 37. Las conexiones a base de datos de cada API (97, b)
+
+Probado en casa con los `config.json` de verdad (solo leidos): encuentra sus secciones,
+las vacias y las que lee el codigo y faltan. Escribir y deshacer, con copias de prueba.
+Falta en el equipo del trabajo:
+
+- La 97 y `b` con cada API y los datos que te den: que la API conecta (una ruta que vaya
+  a la base) y que la proxima vez Intro lo deja igual.
+- En una API con el `config.json` vacio: crear sus secciones.
+- La 97 y `b d`: que el `config.json` vuelve a estar como estaba.
 
 
 ## Decisiones tomadas

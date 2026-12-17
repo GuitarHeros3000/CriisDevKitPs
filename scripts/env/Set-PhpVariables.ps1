@@ -36,6 +36,16 @@
     Quita -Nombre; sin -Nombre, todas las del proyecto.
 .PARAMETER Lista
     Los proyectos con variables guardadas, y sus nombres.
+.PARAMETER Conexiones
+    Las conexiones a base de datos de su config.json (servidor, puerto, base,
+    usuario y clave de cada una): las pregunta (Intro deja la que tiene; la
+    clave, sin que se vea), las recuerda (las claves, cifradas) y las escribe en
+    su config.json con una copia. Si su codigo lee una seccion que no esta, la
+    ofrece crear. Las claves nunca se ensenan.
+.PARAMETER Deshacer
+    Con -Conexiones: deja su config.json como estaba.
+.EXAMPLE
+    .\Set-PhpVariables.ps1 -Path C:\proyectos\mi-api -Conexiones
 .EXAMPLE
     .\Set-PhpVariables.ps1 -Path C:\proyectos\mi-api -Nombre APP_CONFIG -Valor C:\config\mi-api.json
 .EXAMPLE
@@ -64,7 +74,11 @@ param(
 
     [switch]$Quitar,
 
-    [switch]$Lista
+    [switch]$Lista,
+
+    [switch]$Conexiones,
+
+    [switch]$Deshacer
 )
 
 $ErrorActionPreference = "Stop"
@@ -90,6 +104,74 @@ if ($Lista) {
 $carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 }
 Write-Host "Proyecto:  $carpeta" -ForegroundColor Gray
 Write-Host ""
+
+# --------------------------------------------------------------------------
+# Las conexiones a base de datos de su config.json (b en el menu)
+# --------------------------------------------------------------------------
+if ($Conexiones) {
+    if ($Deshacer) {
+        $vueltas = 0
+        while ($vueltas -lt 20 -and ($d = Restore-PhpAdaptacion -Carpeta $carpeta -Base $PhpConexionesCopias)) {
+            $vueltas++
+            foreach ($a in @($d.CambiadosDespues)) { Write-Host "  NO tocado, lo cambiaste despues: $a  (su copia: $($d.Copia))" -ForegroundColor Yellow }
+        }
+        if ($vueltas) { Write-Log "Su config.json, como estaba antes de escribirle las conexiones." "SUCCESS" } else { Write-Log "El kit no le habia escrito conexiones a su config.json: nada que deshacer." "SUCCESS" }
+        exit 0
+    }
+    $con = Get-PhpConexionesDelProyecto -Proyecto $carpeta
+    if ($con.Error -and $con.Error -ne 'no tiene config.json') { Write-Log "$(Split-Path -Leaf $carpeta): $($con.Error)." "ERROR"; exit 1 }
+    $guardadas = Get-PhpConexionesGuardadas -Proyecto $carpeta
+    # Las que lee su codigo y no estan: se ofrecen crear, con los cinco campos.
+    $secciones = @($con.Secciones | ForEach-Object { [PSCustomObject]@{ Nombre = $_.Nombre; Campos = $_.Campos; Valores = $_.Valores } })
+    foreach ($n in @($con.Faltan)) {
+        $r = try { "$(Read-Host "Su codigo lee la seccion '$n' de su config.json, y no esta. Crearla como conexion (servidor, puerto, base, usuario y clave)? [s/N]")".Trim() } catch { '' }
+        if ($r -match '^(s|si)$') { $secciones += [PSCustomObject]@{ Nombre = $n; Campos = $PhpConexionCampos; Valores = [ordered]@{} } }
+    }
+    if (-not $secciones.Count) { Write-Log "Su config.json no tiene conexiones a base de datos (secciones con dbname, username o password)." "WARN"; exit 0 }
+    Write-Host "Intro deja lo que tiene (o lo que contestaste la ultima vez); la clave no se ve al escribirla." -ForegroundColor Gray
+    $valores = @{}; $resumen = @()
+    foreach ($s in $secciones) {
+        Write-Host ""
+        Write-Host "Conexion '$($s.Nombre)':" -ForegroundColor Yellow
+        $valores[$s.Nombre] = [ordered]@{}
+        foreach ($c in $s.Campos) {
+            $actual = "$($s.Valores[$c])"
+            $recordado = $guardadas["$($s.Nombre)|$c"]
+            $propuesto = if ($recordado) { $recordado } else { $actual }
+            if ($c -eq 'password') {
+                $estado = if ($recordado) { 'la que contestaste' } elseif ($actual) { 'la que tiene' } else { 'vacia' }
+                $ss = try { Read-Host "  password (no se ve; Intro = $estado)" -AsSecureString } catch { $null }
+                $nuevo = if ($ss -and $ss.Length) { (New-Object System.Net.NetworkCredential('', $ss)).Password } else { $propuesto }
+            }
+            else {
+                $r = try { "$(Read-Host "  $c [$propuesto]")".Trim() } catch { '' }
+                $nuevo = if ($r) { $r } else { $propuesto }
+            }
+            if ($nuevo -ne $actual) {
+                $valores[$s.Nombre][$c] = $nuevo
+                $resumen += "  $($s.Nombre).$c" + $(if ($c -eq 'password') { ': cambiada' } else { ": $(if ($actual) { $actual } else { '(vacio)' }) -> $nuevo" })
+            }
+            if ($nuevo) { Set-PhpConexionGuardada -Proyecto $carpeta -Seccion $s.Nombre -Campo $c -Valor $nuevo }
+            $nuevo = $null; $ss = $null
+        }
+        if (-not $valores[$s.Nombre].Count) { $valores.Remove($s.Nombre) }
+    }
+    Write-Host ""
+    if (-not $valores.Count) { Write-Log "Su config.json ya tiene eso: nada que escribir." "SUCCESS"; exit 0 }
+    Write-Host "Se escribe en su config.json (solo en tu copia: no lo subas, lleva claves):" -ForegroundColor Yellow
+    $resumen | ForEach-Object { Write-Host $_ -ForegroundColor White }
+    $r = try { "$(Read-Host '  Escribirlo? Se guarda una copia para deshacerlo (97, b d) [s/N]')".Trim() } catch { '' }
+    if ($r -notmatch '^(s|si)$') { Write-Log "Sin escribir (lo que contestaste se recuerda para la proxima)." "INFO"; exit 0 }
+    $f = Join-Path $carpeta 'config.json'
+    $bytes = if (Test-Path -LiteralPath $f -PathType Leaf) { [IO.File]::ReadAllBytes($f) } else { [byte[]]@() }
+    $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+    $texto = (New-Object System.Text.UTF8Encoding($false)).GetString($bytes, $(if ($bom) { 3 } else { 0 }), $bytes.Length - $(if ($bom) { 3 } else { 0 }))
+    $nuevoTexto = Get-PhpConfigConConexiones -Texto $texto -Valores $valores
+    $copia = Invoke-PhpArchivoConCopia -Carpeta $carpeta -Archivo 'config.json' -Texto $nuevoTexto.Texto -Base $PhpConexionesCopias -ConBom:$bom
+    $valores = $null
+    Write-Log "Escritas en su config.json$(if ($nuevoTexto.Reescrito) { ' (reescrito entero, ordenado: habia que crear secciones)' }). Para dejarlo como estaba: la 97 y 'b d'." "SUCCESS"
+    exit 0
+}
 
 $Nombre = "$Nombre".Trim()
 if ($Nombre -and -not (Test-PhpVariableNombre -Nombre $Nombre)) {

@@ -373,9 +373,10 @@ function Get-Opciones {
     # su repositorio. El valor lo pregunta el propio comando: una clave, sin que se vea.
     $ops += Nueva 97 'PHP' 'El proyecto'      'Variables de entorno de un proyecto'          'Set-PhpVariables.bat' 'variables entorno env getenv setenv config clave secreto' {
         Read-CarpetaPhp
-        Write-Ayuda "Intro = ver las suyas. Un NOMBRE = darle valor (lo pregunta; las claves, cifradas y sin que se vean)." "'c NOMBRE' = guardarla cifrada aunque no lo parezca; 'q NOMBRE' = quitarla; 'l' = las de todos los proyectos."
+        Write-Ayuda "Intro = ver las suyas. Un NOMBRE = darle valor (lo pregunta; las claves, cifradas y sin que se vean)." "'c NOMBRE' = guardarla cifrada aunque no lo parezca; 'q NOMBRE' = quitarla; 'l' = las de todos los proyectos." "'b' = sus conexiones a base de datos (su config.json: servidor, puerto, base, usuario y clave); 'b d' = su config.json como estaba."
         $r = Read-Texto -Prompt 'Variable'
         if (-not $r) { return }
+        if ($r -match '^b(\s+d)?$') { return @('-Conexiones') + @($(if ($Matches[1]) { '-Deshacer' })) }
         if ($r -in @('l', 'lista')) { return @('-Lista') }
         $a = @()
         if ($r -match '^([cq])\s+(\S+)$') { $a += $(if ($Matches[1] -eq 'q') { '-Quitar' } else { '-Secreta' }); $r = $Matches[2] }

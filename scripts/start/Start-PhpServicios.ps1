@@ -211,6 +211,16 @@ if ($Desapuntar) {
 Write-PhpServiciosPlan -De $nombre -Servicios $plan
 Write-Host ""
 
+# Sus conexiones a base de datos (su config.json): si les falta algo, se dice
+# antes, y no al primer error de la API.
+foreach ($e in @($plan | Where-Object { -not $_.Interfaz -and $_.Estado -ne 'no-existe' })) {
+    $con = Get-PhpConexionesDelProyecto -Proyecto $e.Proyecto
+    $vacias = @($con.Secciones | Where-Object { @($_.Vacios).Count } | ForEach-Object { "$($_.Nombre) ($(@($_.Vacios) -join ', '))" })
+    $nombreServicio = Split-Path -Leaf $e.Proyecto
+    if (@($con.Faltan).Count) { Write-Host "  ${nombreServicio}: su codigo lee de su config.json $(@($con.Faltan) -join ', '), y no estan. La 97 y b." -ForegroundColor Yellow }
+    if ($vacias.Count) { Write-Host "  ${nombreServicio}: conexiones sin datos en su config.json: $($vacias -join '; '). La 97 y b." -ForegroundColor Yellow }
+}
+
 # Que la interfaz llame a las APIs de este equipo (las de este sistema, por su
 # puerto) y no a las de su servidor; las demas siguen yendo alli. Se ensena cada
 # cambio y se pregunta (con -Apuntar, no); copia y deshacer, como la 83.
