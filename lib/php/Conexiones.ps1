@@ -9,8 +9,10 @@
     Parte de lib\Php.ps1, que es quien la carga (ver alli el orden).
 
     Una conexion es una seccion del config.json (un objeto) con dbname, username
-    o password. Si el codigo lee una seccion ($config->db) que el config.json no
-    tiene, se puede crear (con host, port, dbname, username y password). Al
+    o password. Si el codigo usa como conexion una seccion que el config.json no
+    tiene (lee sus campos, $config->db->dbname, o se la pasa entera a un
+    adaptador de base de datos), se puede crear (con host, port, dbname, username
+    y password); lo demas que lea ($config->apiUrl) no es una conexion. Al
     escribir: si solo cambian valores, se cambian en su sitio (lo demas del
     archivo queda igual); si hay que crear secciones, el archivo se reescribe
     entero, ordenado. Siempre en UTF-8, que es lo que lee json_decode.
@@ -23,8 +25,10 @@ function Get-PhpConexionesDelProyecto {
         Las conexiones de -Proyecto: Secciones (las de su config.json: Nombre,
         Campos -los que tiene de host, port, dbname, username y password, en su
         orden-, Valores -campo -> texto- y Vacios -los que estan vacios-), Faltan
-        (las que lee su codigo, $config->X o get('config')->X, y no estan) y Error
-        (sin config.json, o no es JSON).
+        (las que su codigo usa como conexion y no estan: lee sus campos,
+        $config->X->dbname o get('config')->X->username, o la pasa entera a un
+        adaptador en esa linea, new DbAdapter($config->X->toArray())) y Error (sin
+        config.json, o no es JSON).
     #>
     param([Parameter(Mandatory=$true)][string]$Proyecto)
     $r = [PSCustomObject]@{ Secciones = @(); Faltan = @(); Error = $null }
@@ -47,13 +51,24 @@ function Get-PhpConexionesDelProyecto {
             $r.Secciones += [PSCustomObject]@{ Nombre = $k; Campos = $campos; Valores = $valores; Vacios = @($campos | Where-Object { -not $valores[$_] }) }
         }
     }
-    # Lo que lee el codigo: $config->X (o get('config')->X), sin los campos (host...).
+    # Lo que el codigo usa como conexion: $config->X (o get('config')->X) con uno
+    # de sus campos detras (->dbname...), o entera ($config->X->toArray(), o
+    # $config->X cerrando el parentesis) para un adaptador de base de datos en la
+    # misma linea. Antes contaba cualquier $config->X, y la 97 ofrecia crear con
+    # usuario y clave una URL ($config->apiUrl).
+    $lee = "(?:\`$config|get\(\s*['""]config['""]\s*\))->(?<n>\w+)(?!\w)(?:->(?<campo>\w+)|(?<cierra>\s*\)))?"
+    $adaptador = '(?i)\bpdo|\bdb\\?adapter|\b(mysql|postgresql|sqlite|sqlsrv)\b'
     $leidas = @()
     foreach ($a in @(Get-PhpArchivosDelProyecto -Carpeta $Proyecto)) {
         $t = try { [IO.File]::ReadAllText($a) } catch { '' }
-        foreach ($m in [regex]::Matches($t, "\`$config->(\w+)|get\(\s*['""]config['""]\s*\)->(\w+)")) {
-            $n = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
-            if ($n -and $PhpConexionCampos -notcontains $n -and $leidas -notcontains $n) { $leidas += $n }
+        foreach ($linea in ($t -split "`n")) {
+            $conAdaptador = $linea -match $adaptador
+            foreach ($m in [regex]::Matches($linea, $lee)) {
+                $n = $m.Groups['n'].Value; $campo = $m.Groups['campo'].Value
+                $entera = $m.Groups['cierra'].Success -or $campo -eq 'toArray'
+                $esConexion = ($campo -and $PhpConexionCampos -contains $campo) -or ($conAdaptador -and $entera)
+                if ($esConexion -and $PhpConexionCampos -notcontains $n -and $leidas -notcontains $n) { $leidas += $n }
+            }
         }
     }
     $tiene = if ($j) { @($j.Keys) } else { @() }

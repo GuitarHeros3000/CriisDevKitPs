@@ -596,7 +596,7 @@ Describe "PHP: las conexiones a base de datos de un proyecto, en su config.json 
         if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
         New-Item -ItemType Directory -Path $p -Force | Out-Null
         if ($null -ne $Texto) { [IO.File]::WriteAllText((Join-Path $p 'config.json'), $Texto) }
-        [IO.File]::WriteAllText((Join-Path $p 'Module.php'), "<?php`n`$a = `$config->db; `$b = `$di->get('config')->nuevo; `$c = `$config->host; `$d = `$di->get('config')->auth;`n")
+        [IO.File]::WriteAllText((Join-Path $p 'Module.php'), "<?php`n`$a = `$config->db->dbname; `$b = `$di->get('config')->nuevo->username; `$c = `$config->host; `$d = `$di->get('config')->auth;`n")
         return $p
     }
 
@@ -609,7 +609,23 @@ Describe "PHP: las conexiones a base de datos de un proyecto, en su config.json 
         (Get-PhpConexionesDelProyecto -Proyecto (Proyecto 'conexiones-sin' $null)).Error | Should Be 'no tiene config.json'
         (Get-PhpConexionesDelProyecto -Proyecto (Proyecto 'conexiones-rota' '{ roto')).Error | Should Be 'su config.json no es JSON valido'
         $v = Get-PhpConexionesDelProyecto -Proyecto (Proyecto 'conexiones-vacio' '')
-        "$($v.Error)|$(@($v.Secciones).Count)|$($v.Faltan -join ',')" | Should Be '|0|db,nuevo,auth'
+        "$($v.Error)|$(@($v.Secciones).Count)|$($v.Faltan -join ',')" | Should Be '|0|db,nuevo'
+    }
+
+    # Contaba cualquier $config->X que no estuviera, y la 97 ofrecia crear con
+    # usuario y clave una URL ($config->apiUrl) o una seccion de otra cosa.
+    It "falta solo lo que el codigo usa como conexion: lee sus campos, o la pasa entera a un adaptador; una URL o una seccion de otra cosa, no" {
+        $p = Proyecto 'conexiones-solo-bd' '{}'
+        [IO.File]::WriteAllText((Join-Path $p 'Module.php'), (@(
+            '<?php'
+            '$url = $config->apiUrl; $base = $config->application->baseUri; $x = $config->otraCosa;'
+            '$h = $config->ventas->host; $u = $di->get("config")->ventas->username; $y = $config->ventas;'
+            'use Phalcon\Db\Adapter\Pdo\Mysql as DbAdapter;'
+            '$db = new DbAdapter($config->bodega2->toArray());'
+            '$m = new Mysql((array) $config->reportes); $n = new Mysql($config->historico);'
+            '$p = new Mysql(["host" => $config->servidorBd, "dbname" => $config->nombreBd]);'
+            '$q = new PDO($config->dsn, $config->username, $config->password);') -join "`n"))
+        ((Get-PhpConexionesDelProyecto -Proyecto $p).Faltan -join ',') | Should Be 'ventas,bodega2,reportes,historico'
     }
 
     It "lo contestado se recuerda por proyecto; la clave, cifrada (no esta en el archivo)" {
