@@ -573,7 +573,7 @@ Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -I
     It "la 99: al levantar, lo que cambia en la interfaz se ensena y se pregunta (salvo -Apuntar); -Desapuntar lo deja como estaba; la interfaz, en el navegador" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
         $t.IndexOf('Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales') | Should BeLessThan $t.IndexOf("Start-Process -FilePath 'powershell.exe'")
-        $t | Should Match '(?s)if \(\$Apuntar -or \(Read-SiNoServicios .*?\)\) \{\s+\$res = Invoke-PhpAdaptacion -Carpeta \$i\.Proyecto -Cambios \$cambios'
+        $t | Should Match '(?s)if \(\$Apuntar -or \(Read-KitSiNo .*?\)\) \{\s+\$res = Invoke-PhpAdaptacion -Carpeta \$i\.Proyecto -Cambios \$cambios'
         $t | Should Match '(?s)if \(\$Desapuntar\) \{.*?Restore-PhpAdaptacion -Carpeta \$i\.Proyecto'
         $t | Should Match "foreach \(\`$e in @\(\`$plan \| Where-Object \{ -not \`$_\.Interfaz \}\)\) \{ \`$locales\[\[int\]\`$e\.Puerto\] = Split-Path -Leaf \`$e\.Proyecto \}"
     }

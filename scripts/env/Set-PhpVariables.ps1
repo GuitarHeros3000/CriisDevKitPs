@@ -127,8 +127,7 @@ if ($Conexiones) {
     # Las que lee su codigo y no estan: se ofrecen crear, con los cinco campos.
     $secciones = @($con.Secciones | ForEach-Object { [PSCustomObject]@{ Nombre = $_.Nombre; Campos = $_.Campos; Valores = $_.Valores } })
     foreach ($n in @($con.Faltan)) {
-        $r = try { "$(Read-Host "Su codigo lee la seccion '$n' de su config.json, y no esta. Crearla como conexion (servidor, puerto, base, usuario y clave)? [s/N]")".Trim() } catch { '' }
-        if ($r -match '^(s|si)$') { $secciones += [PSCustomObject]@{ Nombre = $n; Campos = $PhpConexionCampos; Valores = [ordered]@{} } }
+        if (Read-KitSiNo "Su codigo lee la seccion '$n' de su config.json, y no esta. Crearla como conexion (servidor, puerto, base, usuario y clave)? [s/N]") { $secciones +=[PSCustomObject]@{ Nombre = $n; Campos = $PhpConexionCampos; Valores = [ordered]@{} } }
     }
     if (-not $secciones.Count) { Write-Log "Su config.json no tiene conexiones a base de datos (secciones con dbname, username o password)." "WARN"; exit 0 }
     Write-Host "Intro deja lo que tiene (o lo que contestaste la ultima vez); la clave no se ve al escribirla." -ForegroundColor Gray
@@ -143,11 +142,11 @@ if ($Conexiones) {
             $propuesto = if ($recordado) { $recordado } else { $actual }
             if ($c -eq 'password') {
                 $estado = if ($recordado) { 'la que contestaste' } elseif ($actual) { 'la que tiene' } else { 'vacia' }
-                $ss = try { Read-Host "  password (no se ve; Intro = $estado)" -AsSecureString } catch { $null }
+                $ss = Read-KitTexto "  password (no se ve; Intro = $estado)" -Secreto
                 $nuevo = if ($ss -and $ss.Length) { (New-Object System.Net.NetworkCredential('', $ss)).Password } else { $propuesto }
             }
             else {
-                $r = try { "$(Read-Host "  $c [$propuesto]")".Trim() } catch { '' }
+                $r = Read-KitTexto "  $c [$propuesto]"
                 $nuevo = if ($r) { $r } else { $propuesto }
             }
             if ($nuevo -ne $actual) {
@@ -163,8 +162,7 @@ if ($Conexiones) {
     if (-not $valores.Count) { Write-Log "Su config.json ya tiene eso: nada que escribir." "SUCCESS"; exit 0 }
     Write-Host "Se escribe en su config.json (solo en tu copia: no lo subas, lleva claves):" -ForegroundColor Yellow
     $resumen | ForEach-Object { Write-Host $_ -ForegroundColor White }
-    $r = try { "$(Read-Host '  Escribirlo? Se guarda una copia para deshacerlo (97, b d) [s/N]')".Trim() } catch { '' }
-    if ($r -notmatch '^(s|si)$') { Write-Log "Sin escribir (lo que contestaste se recuerda para la proxima)." "INFO"; exit 0 }
+    if (-not (Read-KitSiNo '  Escribirlo? Se guarda una copia para deshacerlo (97, b d) [s/N]')) { Write-Log "Sin escribir (lo que contestaste se recuerda para la proxima)." "INFO"; exit 0 }
     $f = Join-Path $carpeta 'config.json'
     $bytes = if (Test-Path -LiteralPath $f -PathType Leaf) { [IO.File]::ReadAllBytes($f) } else { [byte[]]@() }
     $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF

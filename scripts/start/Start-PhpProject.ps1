@@ -75,12 +75,6 @@ Write-Host ""
 Write-KitTitulo "Preparar un proyecto PHP (Composer)"
 Write-Host ""
 
-function Read-SiNoProyecto {
-    <# Una pregunta de si o no; sin nadie delante (o con -NonInteractive), no. #>
-    param([string]$Pregunta)
-    try { return ("$(Read-Host $Pregunta)".Trim() -match '^(s|si)$') } catch { return $false }
-}
-
 function Write-ComposerCopiaPlan {
     <# Lo que sale de la copia y lo que no (Get-ComposerCopiaPlan), antes de instalar. #>
     param($Plan, [string[]]$Carpetas, [string]$Proyecto)
@@ -227,7 +221,7 @@ else {
         foreach ($x in @($plan.NoEncajan)) {
             Write-Host ""
             Write-Host "La copia trae $($x.Nombre) $($x.Trae), y el proyecto pide $($x.Pide)." -ForegroundColor Yellow
-            if (Read-SiNoProyecto "  La uso igual? Si le falta algo, se vera al probar el proyecto [s/N]") { $aceptados += $x.Nombre }
+            if (Read-KitSiNo "  La uso igual? Si le falta algo, se vera al probar el proyecto [s/N]") { $aceptados += $x.Nombre }
         }
         if ($aceptados.Count) { $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar (@($Forzar) + $aceptados) -EnPackagist $preguntarPackagist -Vivos $vivos }
         Write-Host ""
@@ -285,7 +279,7 @@ else {
         foreach ($b in $bloqueados) { Write-Host "  $($b.Paquete)  ($($b.Versiones))" -ForegroundColor White }
         Write-Host "  Son las que pide el proyecto. Lo seguro es subirlas en su composer.json; para tener en este" -ForegroundColor Gray
         Write-Host "  equipo lo mismo que en produccion, se pueden instalar igual." -ForegroundColor Gray
-        if (-not (Read-SiNoProyecto "  Instalarlas igual, solo en este equipo? [s/N]")) {
+        if (-not (Read-KitSiNo "  Instalarlas igual, solo en este equipo? [s/N]")) {
             Write-Host "  Sin instalar. Para no preguntar:  -PermitirVulnerables" -ForegroundColor Gray
             return
         }

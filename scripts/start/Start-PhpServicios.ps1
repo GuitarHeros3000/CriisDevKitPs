@@ -122,18 +122,6 @@ if (-not $sistemas.Count) {
     exit $(if ($Lista) { 0 } else { 1 })
 }
 
-function Read-SiNoServicios {
-    <# Una pregunta de si o no; sin nadie delante (o con -NonInteractive), no. #>
-    param([string]$Pregunta)
-    try { return ("$(Read-Host $Pregunta)".Trim() -match '^(s|si)$') } catch { return $false }
-}
-
-function Read-TextoServicios {
-    <# Lo que se escribe; sin nadie delante (o con -NonInteractive), nada. #>
-    param([string]$Pregunta)
-    try { return "$(Read-Host $Pregunta)".Trim() } catch { return '' }
-}
-
 function Format-PhpRecorte {
     <# De una linea (que puede ser enorme, si esta minificada), el trozo donde cambia: -Desde es donde empieza el cambio. #>
     param([string]$Linea, [int]$Desde)
@@ -235,7 +223,7 @@ foreach ($i in $interfaces) {
         $dicho = $guardados[$h.Host]
         if ($dicho -and -not $CambiarServidor) { if ($dicho -ne $h.Host) { $servidoresNuevos[$h.Host] = $dicho }; continue }
         if ($Apuntar) { continue }
-        $r = Read-TextoServicios "Las demas APIs de la interfaz ($($h.Direcciones) direcciones) van a $($h.Host). A que servidor? [Intro = $(if ($dicho) { $dicho } else { 'ese mismo' })]"
+        $r = Read-KitTexto "Las demas APIs de la interfaz ($($h.Direcciones) direcciones) van a $($h.Host). A que servidor? [Intro = $(if ($dicho) { $dicho } else { 'ese mismo' })]"
         if (-not $r) { $r = if ($dicho) { $dicho } else { $h.Host } }
         if (-not (Test-PhpNombreServidor $r)) { Write-Host "  '$r' no es un servidor (un nombre o una IP, sin http ni puerto): se quedan en $($h.Host)." -ForegroundColor Yellow; $r = $h.Host }
         Set-PhpInterfazServidorGuardado -Interfaz $i.Proyecto -Viejo $h.Host -Nuevo $r
@@ -255,7 +243,7 @@ foreach ($i in $interfaces) {
         Write-Host "    - $(Format-PhpRecorte -Linea $antes -Desde $k)" -ForegroundColor Red
         Write-Host "    + $(Format-PhpRecorte -Linea $despues -Desde $k)" -ForegroundColor Green
     }
-    if ($Apuntar -or (Read-SiNoServicios "  Cambiar $(if ($cambios.Count -eq 1) { 'esa' } else { "esas $($cambios.Count)" })? Se guarda una copia para deshacerlo [s/N]")) {
+    if ($Apuntar -or (Read-KitSiNo "  Cambiar $(if ($cambios.Count -eq 1) { 'esa' } else { "esas $($cambios.Count)" })? Se guarda una copia para deshacerlo [s/N]")) {
         $res = Invoke-PhpAdaptacion -Carpeta $i.Proyecto -Cambios $cambios
         foreach ($a in @($res.NoTocados)) { Write-Host "  NO tocado (cambio mientras tanto): $a" -ForegroundColor Yellow }
         if ($res.Copia) { Write-Log "La interfaz ya llama a tus APIs de este equipo. Para dejarla como estaba:  .\bin\start\Start-PhpServicios.bat -Desapuntar   (en el menu, la 99 y d)" "SUCCESS" }
