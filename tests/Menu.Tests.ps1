@@ -744,16 +744,16 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 82; R = @('c', '');          E = 'CANCELA' }
             @{ N = 82; R = @('c', 'C:\v', '');  E = 'CANCELA' }
             @{ N = 82; R = @('SIN', 'C:\p');    E = '-SinCopia|-Path|C:\p' }
-        @{ N = 82; R = @('p', 'C:\p');      E = '-Preguntar|-Path|C:\p' }
-            @{ N = 83; R = @('', '');           E = 'CANCELA' }
-            @{ N = 83; R = @('', 'C:\p', 'n', ''); E = '-Path|C:\p' }
-            @{ N = 83; R = @('', 'C:\p', '', ''); E = '-Path|C:\p|-Audit' }
-            # d = deshacer lo que el kit adapto en su codigo (solo la carpeta).
+            @{ N = 82; R = @('p', 'C:\p');      E = '-Preguntar|-Path|C:\p' }
+            # La 83 empieza por la carpeta: pedia un Intro de mas para revisarlo.
+            @{ N = 83; R = @('');               E = 'CANCELA' }
+            @{ N = 83; R = @('C:\p', 'n', '');  E = '-Path|C:\p' }
+            @{ N = 83; R = @('C:\p', '', '');   E = '-Path|C:\p|-Audit' }
+            # d en vez de la carpeta = deshacer lo que el kit adapto en su codigo (y despues, la carpeta).
             @{ N = 83; R = @('D', 'C:\p');      E = '-Deshacer|-Path|C:\p' }
             @{ N = 83; R = @('d', '');          E = 'CANCELA' }
-            @{ N = 83; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro o d" }
             # Poner las que falten cambia el PHP: no por defecto.
-            @{ N = 83; R = @('', 'C:\p', 'n', 's'); E = '-Path|C:\p|-Arreglar' }
+            @{ N = 83; R = @('C:\p', 'n', 's'); E = '-Path|C:\p|-Arreglar' }
             @{ N = 84; R = @('');               E = 'CANCELA' }
             @{ N = 84; R = @('C:\p', '');       E = '-Path|C:\p' }
             @{ N = 84; R = @('C:\p', '8080');   E = '-Path|C:\p|-Puerto|8080' }
@@ -946,6 +946,17 @@ public static class EcoMenu { public static void Main(string[] a) {
         It "todas las opciones salen en algun caso" {
             $probadas = @($casos | ForEach-Object { $_.N } | Sort-Object -Unique)
             @($Ops | Where-Object { $probadas -notcontains $_.Num } | ForEach-Object { $_.Num }) -join ',' | Should Be ''
+        }
+    }
+
+    # La 83 empezaba por "Intro para revisarlo, o d": un Intro de mas. Ahora pide
+    # la carpeta de primeras, y la pregunta dice que 'd' deshace.
+    Context "la pregunta de la carpeta, con lo que se puede escribir" {
+        Mock Read-Host { $script:Preguntado = "$Prompt"; 'C:\p' }
+        It "Read-CarpetaPhp pregunta con el texto que le da la opcion; la 83, con el de la d" {
+            @(Read-CarpetaPhp -Prompt 'Carpeta del proyecto (o d para deshacer lo adaptado)')[1] | Should Be 'C:\p'
+            $script:Preguntado | Should Match 'o d para deshacer lo adaptado'
+            (Get-TextoDelMenu) | Should Match "Read-CarpetaPhp -Prompt 'Carpeta del proyecto \(o d para deshacer lo adaptado\)'"
         }
     }
 }

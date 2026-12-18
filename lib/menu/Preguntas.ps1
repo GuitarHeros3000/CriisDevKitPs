@@ -132,9 +132,10 @@ function Read-CarpetaPhp {
         ciclo de trabajo es volver a la opcion y darle a Intro. Sin ella, hay que
         darla: vacio era "la carpeta actual", y desde el menu esa es la del kit
         (la 85 dejaba alli un .vscode\launch.json, la 94 creaba una base con su
-        nombre).
+        nombre). -Prompt, si la opcion dice algo mas (la 83: "o d para deshacer").
     #>
-    return @('-Path', (Read-Ruta -Prompt 'Carpeta del proyecto' -PorDefecto (Get-PhpLastProject) -Obligatoria))
+    param([string]$Prompt = 'Carpeta del proyecto')
+    return @('-Path', (Read-Ruta -Prompt $Prompt -PorDefecto (Get-PhpLastProject) -Obligatoria))
 }
 
 function Read-LineaPhpInstalada {

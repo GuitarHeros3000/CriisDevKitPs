@@ -354,7 +354,8 @@ Se puede adaptar su codigo a este equipo, solo en tu copia (no lo subas):
 .\bin\start\Start-PhpCheck.bat -Path C:\proyectos\mi-api -Deshacer    dejarlo como estaba
 ```
 
-En el menu, la 83 lo pregunta; para deshacer, la 83 y `d`.
+En el menu, la 83 lo pregunta; para deshacer, la 83 y `d` donde pide la carpeta (despues
+pide cual).
 
 - **Solo cambios mecanicos** de nombre: `Phalcon\Di` es `Phalcon\Di\Di`, `Phalcon\Loader`
   es `Phalcon\Autoload\Loader`, y `registerNamespaces`, `registerDirs`,

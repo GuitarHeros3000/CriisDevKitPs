@@ -265,11 +265,11 @@ function Get-Opciones {
         '-Nuevo', $r.ToLower(), '-Path', (Read-Ruta -Prompt 'Carpeta NUEVA del proyecto' -Obligatoria)
     }
     $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar el proyecto (extensiones, seguridad)' 'Start-PhpCheck.bat'   'extensiones ext requisitos composer.json composer.lock audit vulnerabilidades cve adaptar phalcon dblib deshacer' {
-        Write-Ayuda 'Revisa la version de PHP y las extensiones que necesita el proyecto (su composer.json, sus dependencias' 'y su codigo) y, si quieres, si alguna dependencia tiene una vulnerabilidad conocida. Si su codigo se puede' 'adaptar a este equipo (de Phalcon 4 a 5, de dblib a sqlsrv), ensena cada cambio y pregunta.' "Intro = revisarlo; 'd' = deshacer lo que el kit adapto en su codigo."
-        $r = Read-Texto -Prompt 'Intro para revisarlo, o d para deshacer'
-        if ($r -eq 'd') { return @('-Deshacer') + @(Read-CarpetaPhp) }
-        if ($r) { Stop-Pregunta -Mensaje "'$r' no es ninguna: Intro o d" }
-        Read-CarpetaPhp
+        Write-Ayuda 'Revisa la version de PHP y las extensiones que necesita el proyecto (su composer.json, sus dependencias' 'y su codigo) y, si quieres, si alguna dependencia tiene una vulnerabilidad conocida. Si su codigo se puede' 'adaptar a este equipo (de Phalcon 4 a 5, de dblib a sqlsrv), ensena cada cambio y pregunta.' "'d' en vez de la carpeta = deshacer lo que el kit adapto en su codigo."
+        # La carpeta, de primeras (lo normal es revisarlo): 'd' ahi mismo, deshacer.
+        $c = @(Read-CarpetaPhp -Prompt 'Carpeta del proyecto (o d para deshacer lo adaptado)')
+        if ($c[1] -eq 'd') { return @('-Deshacer') + @(Read-CarpetaPhp) }
+        $c
         if (Read-SiNo -Prompt 'Buscar tambien vulnerabilidades conocidas (composer audit, va a la red)?' -SiPorDefecto) { '-Audit' }
         if (Read-SiNo -Prompt 'Y poner las extensiones que falten (las de PHP se activan; las demas, como Phalcon, se bajan)?') { '-Arreglar' }
     }
