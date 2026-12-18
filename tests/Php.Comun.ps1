@@ -30,6 +30,8 @@ $PhpVariablesProyectos = Join-Path $RaizTmp 'php-variables.txt'
 $ComposerCredencialesArchivo = Join-Path $RaizTmp 'composer-credenciales.txt'
 # Y las copias de paquetes recordadas (Start-PhpProject -Copia).
 $ComposerCopiasArchivo = Join-Path $RaizTmp 'composer-copias.txt'
+# Y lo que se contesto en la 82 para cada proyecto.
+$ComposerRespuestasArchivo = Join-Path $RaizTmp 'composer-respuestas.txt'
 # Y las copias de antes de adaptar el codigo (Start-PhpCheck -Adaptar).
 $PhpAdaptarCopias = Join-Path $RaizTmp 'adaptar-copias'
 # Y a que servidor van las APIs de la interfaz de un sistema (99).

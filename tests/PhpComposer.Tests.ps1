@@ -895,11 +895,54 @@ Your requirements could not be resolved to an installable set of packages.
         $t | Should Match 'if \(\$temporal\) \{ Invoke-ComposerConCopia -Proyecto \$carpeta -Json \$temporal -Comando \$instalar \}\s+else \{ & \$instalar \}'
         $i = $t.IndexOf('$instalar = {')
         $t.IndexOf('Get-ComposerBloqueados -PhpExe') | Should BeGreaterThan $t.IndexOf("& `$phpExe `$phar 'install'", $i)
-        $t | Should Match 'if \(\$script:rcInstalar -eq 0 -or \$PermitirVulnerables\) \{ return \}'
+        $t | Should Match 'if \(\$script:rcInstalar -eq 0 -or \$sinBloqueo\) \{ return \}'
         @([regex]::Matches($t, 'Use-ComposerSinBloqueo')).Count | Should Be 2
-        $t | Should Match 'if \(\$PermitirVulnerables\) \{ Use-ComposerSinBloqueo \}'
-        $t | Should Match '(?s)if \(-not \(Read-KitSiNo "  Instalarlas igual, solo en este equipo\? \[s/N\]"\)\) \{.*?return\s+\}\s+Use-ComposerSinBloqueo'
+        $t | Should Match '\$sinBloqueo = \[bool\]\(\$PermitirVulnerables -or \$recordado\.Vulnerables\)'
+        $t | Should Match 'if \(\$sinBloqueo\) \{\s+Use-ComposerSinBloqueo'
+        $t | Should Match '(?s)if \(-not \(Read-KitSiNo "  Instalarlas igual, solo en este equipo \(se recuerda para este proyecto\)\? \[s/N\]"\)\) \{.*?return\s+\}\s+Add-ComposerRespuesta -Proyecto \$carpeta -Vulnerables\s+Use-ComposerSinBloqueo'
         $t | Should Match '\$sinCredenciales = @\(Get-ComposerSinCredenciales -Privados \$privados -Vivos \$vivos\)'
+    }
+
+    # Lo que se contesta en la 82 se recuerda por proyecto: no se vuelve a preguntar.
+    It "lo contestado, por proyecto (sin la barra final ni mayusculas): los forzados sin repetir y en minusculas, y si se instalan las vulnerables; se olvida por proyecto" {
+        $a = Join-Path $RaizTmp 'respuestas.txt'; Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue
+        $r = Get-ComposerRespuestas -Proyecto 'C:\p\api' -Archivo $a
+        "$(@($r.Forzar).Count) $($r.Vulnerables)" | Should Be '0 False'
+        Add-ComposerRespuesta -Proyecto 'C:\p\api\' -Forzar 'Casa/Marco' -Archivo $a
+        Add-ComposerRespuesta -Proyecto 'C:\P\API' -Forzar 'casa/marco' -Archivo $a
+        Add-ComposerRespuesta -Proyecto 'C:\p\api' -Forzar 'casa/util' -Archivo $a
+        Add-ComposerRespuesta -Proyecto 'C:\p\api' -Vulnerables -Archivo $a
+        Add-ComposerRespuesta -Proyecto 'C:\p\otra' -Forzar 'casa/otra' -Archivo $a
+        $r = Get-ComposerRespuestas -Proyecto 'c:\p\api' -Archivo $a
+        "$($r.Forzar -join ',') $($r.Vulnerables)" | Should BeExactly 'casa/marco,casa/util True'
+        @([IO.File]::ReadAllLines($a)).Count | Should Be 4
+        Clear-ComposerRespuestas -Proyecto 'C:\p\api' -Archivo $a | Should Be $true
+        Clear-ComposerRespuestas -Proyecto 'C:\p\api' -Archivo $a | Should Be $false
+        "$((Get-ComposerRespuestas -Proyecto 'C:\p\api' -Archivo $a).Vulnerables) $((Get-ComposerRespuestas -Proyecto 'C:\p\otra' -Archivo $a).Forzar -join ',')" | Should Be 'False casa/otra'
+        [void](Clear-ComposerRespuestas -Proyecto 'C:\p\otra' -Archivo $a)
+        Test-Path -LiteralPath $a | Should Be $false
+    }
+
+    It "la 82: lo recordado se usa sin preguntar (y lo dice); lo que se contesta, se recuerda; -Preguntar lo olvida (en el %LOCALAPPDATA% que le toca)" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpProject.ps1') -Raw
+        $t | Should Match '\$forzados = @\(@\(\$Forzar\) \+ @\(\$recordado\.Forzar\)'
+        $t | Should Match 'Get-ComposerCopiaPlan -Json \$textoJson -Paquetes \$paquetes -Forzar \$forzados '
+        $t | Should Match '\{ \$aceptados \+= \$x\.Nombre; Add-ComposerRespuesta -Proyecto \$carpeta -Forzar \$x\.Nombre \}'
+        $t.IndexOf('$recordado = Get-ComposerRespuestas -Proyecto $carpeta') | Should BeLessThan $t.IndexOf('$sel = Select-KitPhp')
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpProject.ps1'
+        $p = Join-Path $RaizTmp 'respuestas-proyecto'; New-Item -ItemType Directory -Path $p -Force | Out-Null
+        $lad = Join-Path $RaizTmp 'respuestas-lad'
+        $arch = Join-Path $lad 'CriisDevKit\composer-respuestas.txt'
+        Add-ComposerRespuesta -Proyecto $p -Vulnerables -Archivo $arch
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = $lad
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Preguntar 2>&1 | Out-String
+            $o | Should Match 'Olvidado lo que contestaste la otra vez'
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+        (Get-ComposerRespuestas -Proyecto $p -Archivo $arch).Vulnerables | Should Be $false
     }
 
     # Los que no responden no se usan: no hace falta pedir sus credenciales.

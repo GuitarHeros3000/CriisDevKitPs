@@ -21,6 +21,10 @@
 
     Si Composer no instala versiones porque tienen avisos de seguridad (Composer
     2.9 o mas), lo dice y pregunta si instalarlas igual, solo en este equipo.
+
+    Lo que se contesta (usar igual un paquete de la copia que no encaja,
+    instalar igual las versiones con avisos) se recuerda para ese proyecto: la
+    proxima vez no se pregunta, y se dice. -Preguntar lo olvida.
 .PARAMETER Path
     Con install, la carpeta del proyecto (por defecto la actual). Con -Nuevo, la
     carpeta NUEVA donde crear el proyecto.
@@ -43,6 +47,9 @@
 .PARAMETER PermitirVulnerables
     Instalar aunque las versiones tengan avisos de seguridad, sin preguntar. Solo
     para un equipo de desarrollo que tiene que tener lo mismo que produccion.
+.PARAMETER Preguntar
+    Olvida lo que se contesto la otra vez para este proyecto, y vuelve a
+    preguntarlo.
 .EXAMPLE
     .\Start-PhpProject.ps1
 .EXAMPLE
@@ -62,7 +69,8 @@ param(
     [switch]$SinCopia,
     [string[]]$Forzar,
     [switch]$OlvidarCopias,
-    [switch]$PermitirVulnerables
+    [switch]$PermitirVulnerables,
+    [switch]$Preguntar
 )
 
 $ErrorActionPreference = "Stop"
@@ -130,6 +138,13 @@ if ($Copia) {
 # aun no tiene composer.json: el mas reciente.
 $carpeta = $null
 if ([string]::IsNullOrWhiteSpace($Nuevo)) { $carpeta = Resolve-PhpProyecto -Path $Path; if (-not $carpeta) { exit 1 } }
+# Lo que se contesto la otra vez para este proyecto (-Preguntar: se olvida).
+$recordado = [PSCustomObject]@{ Forzar = @(); Vulnerables = $false }
+if ($carpeta) {
+    if ($Preguntar -and (Clear-ComposerRespuestas -Proyecto $carpeta)) { Write-Host "Olvidado lo que contestaste la otra vez para este proyecto: se vuelve a preguntar." -ForegroundColor Gray; Write-Host "" }
+    $recordado = Get-ComposerRespuestas -Proyecto $carpeta
+}
+$sinBloqueo = [bool]($PermitirVulnerables -or $recordado.Vulnerables)
 $sel = Select-KitPhp -Version $Version -Proyecto $carpeta
 if (-not (Write-KitPhpSeleccion -Seleccion $sel)) { exit 1 }
 $elegido = $sel.Php
@@ -149,7 +164,10 @@ $ce = Get-ComposerEntorno -PhpPath $elegido.FullName -Proxy (Resolve-DownloadPro
 foreach ($k in $ce.Keys) { Set-Item -LiteralPath "Env:\$k" -Value $ce[$k] }
 # Las de los repositorios privados (98), en memoria.
 $null = Use-ComposerCredenciales
-if ($PermitirVulnerables) { Use-ComposerSinBloqueo }
+if ($sinBloqueo) {
+    Use-ComposerSinBloqueo
+    if (-not $PermitirVulnerables) { Write-Host "Instala igual las versiones con avisos de seguridad, como contestaste la otra vez (para que vuelva a preguntar: -Preguntar; en el menu, la 82 y 'p')." -ForegroundColor Yellow; Write-Host "" }
+}
 
 # --------------------------------------------------------------------------
 # Crear uno nuevo, o instalar las dependencias
@@ -211,16 +229,19 @@ else {
         $respuestasPackagist = @{}
         $varios = { param($ns) Test-ComposerEnPackagistVarios -Nombres $ns }
         Write-Host "Mirando que paquetes de la copia estan en Packagist..." -ForegroundColor Gray
-        $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar $Forzar -EnPackagistVarios $varios -Respuestas $respuestasPackagist -Vivos $vivos
+        # Los que se dijo la otra vez que se usaran aunque no encajen, sin preguntar.
+        $forzados = @(@($Forzar) + @($recordado.Forzar) | Where-Object { $_ } | ForEach-Object { "$_".Trim().ToLowerInvariant() } | Select-Object -Unique)
+        if (@($recordado.Forzar).Count) { Write-Host "De la copia aunque no encajen, como contestaste la otra vez: $(@($recordado.Forzar) -join ', ')  (para que vuelva a preguntar: -Preguntar; en el menu, la 82 y 'p')" -ForegroundColor Yellow }
+        $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar $forzados -EnPackagistVarios $varios -Respuestas $respuestasPackagist -Vivos $vivos
         if (-not $plan) { Write-Host "No pude leer el composer.json (no es JSON valido): $composerJson" -ForegroundColor Red; Write-Host ""; exit 1 }
-        # Los que no encajan: si hay alguien delante, si usar igual la de la copia.
+        # Los que no encajan: si hay alguien delante, si usar igual la de la copia (y se recuerda).
         $aceptados = @()
         foreach ($x in @($plan.NoEncajan)) {
             Write-Host ""
             Write-Host "La copia trae $($x.Nombre) $($x.Trae), y el proyecto pide $($x.Pide)." -ForegroundColor Yellow
-            if (Read-KitSiNo "  La uso igual? Si le falta algo, se vera al probar el proyecto [s/N]") { $aceptados += $x.Nombre }
+            if (Read-KitSiNo "  La uso igual? Si le falta algo, se vera al probar el proyecto (se recuerda) [s/N]") { $aceptados += $x.Nombre; Add-ComposerRespuesta -Proyecto $carpeta -Forzar $x.Nombre }
         }
-        if ($aceptados.Count) { $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar (@($Forzar) + $aceptados) -EnPackagistVarios $varios -Respuestas $respuestasPackagist -Vivos $vivos }
+        if ($aceptados.Count) { $plan = Get-ComposerCopiaPlan -Json $textoJson -Paquetes $paquetes -Forzar (@($forzados) + $aceptados) -EnPackagistVarios $varios -Respuestas $respuestasPackagist -Vivos $vivos }
         Write-Host ""
         if ($plan.Relevante) { Write-ComposerCopiaPlan -Plan $plan -Carpetas $copias -Proyecto $carpeta }
         elseif ($Copia) {
@@ -262,7 +283,7 @@ else {
     $instalar = {
         & $phpExe $phar 'install' '--working-dir' $carpeta
         $script:rcInstalar = $LASTEXITCODE
-        if ($script:rcInstalar -eq 0 -or $PermitirVulnerables) { return }
+        if ($script:rcInstalar -eq 0 -or $sinBloqueo) { return }
         Write-Host ""
         Write-Host "Mirando por que fallo..." -ForegroundColor Gray
         $bloqueados = @(Get-ComposerBloqueados -PhpExe $phpExe -Phar $phar -Proyecto $carpeta)
@@ -272,10 +293,11 @@ else {
         foreach ($b in $bloqueados) { Write-Host "  $($b.Paquete)  ($($b.Versiones))" -ForegroundColor White }
         Write-Host "  Son las que pide el proyecto. Lo seguro es subirlas en su composer.json; para tener en este" -ForegroundColor Gray
         Write-Host "  equipo lo mismo que en produccion, se pueden instalar igual." -ForegroundColor Gray
-        if (-not (Read-KitSiNo "  Instalarlas igual, solo en este equipo? [s/N]")) {
+        if (-not (Read-KitSiNo "  Instalarlas igual, solo en este equipo (se recuerda para este proyecto)? [s/N]")) {
             Write-Host "  Sin instalar. Para no preguntar:  -PermitirVulnerables" -ForegroundColor Gray
             return
         }
+        Add-ComposerRespuesta -Proyecto $carpeta -Vulnerables
         Use-ComposerSinBloqueo
         Write-Host ""
         & $phpExe $phar 'install' '--working-dir' $carpeta

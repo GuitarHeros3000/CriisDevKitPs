@@ -455,6 +455,52 @@ function Clear-ComposerCopias {
     Remove-Item -LiteralPath $Archivo -Force -ErrorAction SilentlyContinue
 }
 
+function Get-ComposerRespuestas {
+    <#
+        Lo que se contesto en la 82 para -Proyecto: Forzar (los paquetes de la
+        copia que se usan aunque no encajen, en minusculas) y Vulnerables (si se
+        instalan las versiones con avisos de seguridad). La carpeta, sin la barra
+        del final y sin distinguir mayusculas.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Archivo = $ComposerRespuestasArchivo)
+    $r = [PSCustomObject]@{ Forzar = @(); Vulnerables = $false }
+    if (-not (Test-Path -LiteralPath $Archivo -PathType Leaf)) { return $r }
+    $k = $Proyecto.Trim().Trim('"').TrimEnd('\')
+    foreach ($l in [IO.File]::ReadAllLines($Archivo)) {
+        $c = @($l -split "`t")
+        if ($c.Count -ne 3 -or $c[0].TrimEnd('\') -ne $k) { continue }
+        if ($c[1] -eq 'forzar' -and $c[2] -like '*/*' -and $r.Forzar -notcontains $c[2]) { $r.Forzar += $c[2] }
+        elseif ($c[1] -eq 'vulnerables' -and $c[2] -eq 'si') { $r.Vulnerables = $true }
+    }
+    return $r
+}
+
+function Add-ComposerRespuesta {
+    <# Apunta lo que se contesto en la 82 para -Proyecto: un paquete que se usa de la copia aunque no encaje (-Forzar), o que se instalan las versiones con avisos (-Vulnerables). #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Forzar, [switch]$Vulnerables, [string]$Archivo = $ComposerRespuestasArchivo)
+    $k = $Proyecto.Trim().Trim('"').TrimEnd('\')
+    $ya = Get-ComposerRespuestas -Proyecto $k -Archivo $Archivo
+    $nuevas = @()
+    if ($Forzar -and $Forzar.Trim().ToLowerInvariant() -notin $ya.Forzar) { $nuevas += "$k`tforzar`t$($Forzar.Trim().ToLowerInvariant())" }
+    if ($Vulnerables -and -not $ya.Vulnerables) { $nuevas += "$k`tvulnerables`tsi" }
+    if (-not $nuevas.Count) { return }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::AppendAllText($Archivo, (($nuevas -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Clear-ComposerRespuestas {
+    <# Olvida lo que se contesto en la 82 para -Proyecto (la proxima vez se vuelve a preguntar). Devuelve si habia algo. #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Archivo = $ComposerRespuestasArchivo)
+    if (-not (Test-Path -LiteralPath $Archivo -PathType Leaf)) { return $false }
+    $k = $Proyecto.Trim().Trim('"').TrimEnd('\')
+    $todas = @([IO.File]::ReadAllLines($Archivo))
+    $quedan = @($todas | Where-Object { $c = @($_ -split "`t"); $_ -and -not ($c.Count -eq 3 -and $c[0].TrimEnd('\') -eq $k) })
+    if ($quedan.Count -eq @($todas | Where-Object { $_ }).Count) { return $false }
+    if ($quedan.Count) { [IO.File]::WriteAllText($Archivo, (($quedan -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false))) }
+    else { Remove-Item -LiteralPath $Archivo -Force }
+    return $true
+}
+
 function Get-ComposerCopiasUsables {
     <#
         Las copias de paquetes que la 82 usa al instalar: las recordadas que

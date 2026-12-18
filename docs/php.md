@@ -437,7 +437,9 @@ vulnerabilidades conocidas, y un proyecto viejo pide a veces justo esas. Si
 instalar) para saber que paquetes fueron, los dice y pregunta si instalarlas igual,
 **solo en este equipo** (`[s/N]`). Lo seguro es subirlas en el `composer.json`; para
 tener en desarrollo lo mismo que en produccion, se puede decir que si. Con
-`-PermitirVulnerables` no pregunta. No se recuerda: cada vez lo decides tu.
+`-PermitirVulnerables` no pregunta. Lo que contestas **se recuerda para ese proyecto**:
+la proxima vez instala igual sin preguntar, y lo dice. Para que vuelva a preguntar,
+`-Preguntar` (en el menu, la 82 y `p`).
 
 ### Sin acceso a un repositorio privado: una copia de paquetes
 
@@ -462,6 +464,7 @@ En el menu, en la 82, `c` (y la carpeta de la copia) o `sin`.
 - **Si la version de la copia no encaja** con lo que pide el proyecto (la copia trae
   la 2.0 y pide la 2.1), lo dice y pregunta si usarla igual; con `-Forzar
   vendor/paquete`, sin preguntar. Si le faltara algo, se veria al probar el proyecto.
+  Lo que contestas se recuerda para ese proyecto (`-Preguntar` lo olvida).
 - **Tu `composer.json` no se toca.** Composer lee uno temporal
   (`composer.criisdevkit-copia.json`, junto al tuyo, por la variable `COMPOSER`) con
   los paquetes de la copia, con los repositorios del proyecto que **responden** (los
