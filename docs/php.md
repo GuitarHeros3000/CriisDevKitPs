@@ -308,6 +308,19 @@ Ese cambio es del codigo y va **solo en tu copia** (no se sube): en un servidor 
 `dblib:` si funciona. La 83 lo puede hacer por ti (ver "Adaptar el codigo a este
 equipo", abajo).
 
+**Su `config.json`, contra lo que lee su codigo** (si lo tiene): las conexiones que usa y
+no tiene, lo demas que lee y no tiene, y lo que tiene con otra forma (una conexion donde
+su codigo espera un texto, o al reves), con el archivo y la linea. Lo que tiene con otra
+forma cuenta como **problema**: la API falla en esa linea. Se cambia a mano, en tu copia
+(lleva claves); el detalle, en la 97 `b` (abajo).
+
+```
+Su config.json, contra lo que lee su codigo:
+  Le faltan conexiones que usa: central. Se las pones con la 97 y b.
+  En su config.json, 'urlServicio' es una conexion (host, port, dbname, username, password), y su codigo lo usa como un valor (models\Empleados.php:16): ...
+  Su codigo lee de su config.json lo que no tiene: rutas (Module.php:11).
+```
+
 **Que Phalcon pide el codigo**, si usa Phalcon: la **4** (que solo existe para PHP 7.x; la
 3 no esta en PECL y la 4 es lo mas cerca) o la **5** (PHP 8.0 en adelante). Un codigo de
 una no arranca con la otra: en la 5, `Phalcon\Di` paso a `Phalcon\Di\Di` y
@@ -1113,7 +1126,9 @@ cada cosa dice con que opcion se arregla. No cambia nada:
 - **Sus repositorios privados**, probados como la 98 `p`: si responden y si tu credencial
   vale. Va a la red; cada repositorio se prueba una vez aunque lo usen varias APIs.
 - **Sus conexiones** a base de datos: las que su codigo usa y su `config.json` no tiene, y
-  las que estan sin datos (la 97 y `b`).
+  las que estan sin datos (la 97 y `b`). Y **lo demas que lee de su `config.json`**, si
+  no encaja (abajo, en la 97 `b`): en rojo lo que tiene con otra forma, en amarillo lo que
+  no tiene.
 - **Codigo adaptado por el kit** que sigue sin deshacer (la 83 en una API, la 99 en la
   interfaz): para no subirlo sin querer.
 - De **la interfaz**: cuantas direcciones van ya a este equipo, cuantas de tus APIs aun
@@ -1177,7 +1192,20 @@ venir vacio. En la 97, con su carpeta, `b`:
 - Si su codigo usa como conexion una seccion que su `config.json` no tiene (lee sus
   campos, `$config->db->dbname`, o se la pasa entera a un adaptador de base de datos),
   la ofrece **crear**, con esos cinco campos. Lo demas que lea (`$config->apiUrl`) no
-  es una conexion y no se ofrece.
+  es una conexion y no se ofrece. Tambien la ve a traves de una variable
+  (`$cfg = $config->db;` y despues `$cfg->host`).
+- **Lo demas que lee su codigo** de su `config.json` (una URL, un texto) no se pregunta:
+  se dice, con el archivo y la linea donde lo lee, para cambiarlo a mano.
+  - En **rojo**, lo que tiene con otra forma, porque asi la API falla en esa linea: una
+    conexion (con `dbname`, `username` o `password`) donde su codigo espera un valor
+    (`$uri = $di->get('config')->urlServicio;` y `new SoapClient($uri)`: "must be of type
+    ?string, stdClass given"), o un texto donde lee campos. La primera es como la 97 `b`
+    de antes del 17/12/2026 creaba lo que no era una conexion: esa ya **no se toma por
+    conexion** ni se pregunta; pon en su sitio su valor.
+  - En **amarillo**, lo que lee y no tiene, salvo lo que mira con `isset()`, `empty()`
+    o `??` (cuenta con que falte).
+  - Lo dicen igual la 83, la 99 (`-Estado`, y al levantarlos) y aqui. Sin `config.json`
+    no se compara: puede leer su configuracion de otro sitio.
 - Lo que contestas **se recuerda** (en `%LOCALAPPDATA%\CriisDevKit\php-conexiones.txt`,
   las claves **cifradas** con tu cuenta de Windows): si un `git pull` le vuelve a dejar
   el `config.json` vacio, la proxima vez basta con Intro.
@@ -1194,7 +1222,7 @@ venir vacio. En la 97, con su carpeta, `b`:
   entero, ordenado.
 - **No subas ese `config.json`**: lleva tus claves.
 - La 99, al levantarlos, avisa de los que tienen conexiones sin datos o les falta una
-  seccion que lee su codigo.
+  seccion que lee su codigo, y de lo demas de su `config.json` que no encaja.
 
 ## Si algo falla
 

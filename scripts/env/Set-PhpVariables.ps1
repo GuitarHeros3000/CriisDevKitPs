@@ -119,6 +119,11 @@ if ($Conexiones) {
     }
     $con = Get-PhpConexionesDelProyecto -Proyecto $carpeta
     if ($con.Error -and $con.Error -ne 'no tiene config.json') { Write-Log "$(Split-Path -Leaf $carpeta): $($con.Error)." "ERROR"; exit 1 }
+    # Lo demas que lee su codigo de su config.json no son conexiones: aqui no se
+    # pregunta (una URL, un texto), se dice que falta o que no encaja, y donde.
+    $avisos = @(Get-PhpConfigAvisos -Conexiones $con)
+    foreach ($a in $avisos) { Write-Host $a.Texto -ForegroundColor $(if ($a.Grave) { 'Red' } else { 'Yellow' }) }
+    if ($avisos.Count) { Write-Host "  Eso no es una conexion: se cambia a mano en su config.json." -ForegroundColor Gray; Write-Host "" }
     $guardadas = Get-PhpConexionesGuardadas -Proyecto $carpeta
     # Las que lee su codigo y no estan: se ofrecen crear, con los cinco campos.
     $secciones = @($con.Secciones | ForEach-Object { [PSCustomObject]@{ Nombre = $_.Nombre; Campos = $_.Campos; Valores = $_.Valores } })

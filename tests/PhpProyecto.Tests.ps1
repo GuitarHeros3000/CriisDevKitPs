@@ -688,6 +688,97 @@ Describe "PHP: las conexiones a base de datos de un proyecto, en su config.json 
         ((Get-PhpConexionesDelProyecto -Proyecto $p).Faltan -join ',') | Should Be 'ventas,bodega2,reportes,historico'
     }
 
+    # Lo demas que lee del config.json. Un SoapClient con una URL de su config
+    # ($uri = ...->get('config')->urlServicio) recibio una conexion (la 97 b antigua la
+    # creaba asi): "must be of type ?string, stdClass given", al entrar.
+    $codigoConfig = (@(
+        '<?php'
+        '$di->set("db", function () use ($di) {'
+        '    $config = $di->get("config");'
+        '    $cfg = $config->ventas;'
+        '    return new PDO("pgsql:host={$cfg->host}", $cfg->username, $cfg->password);'
+        '});'
+        '$url = DI::getDefault()->get("config")->urlServicio;'
+        '$ws = new \SoapClient($url, []);'
+        '// $x = $config->comentado;'
+        '$t = isset($config->tiempo) ? $config->tiempo : 30;'
+        'foreach ($config->rutas as $r) { }'
+        '$app = $config->app->nombre;'
+        '$central = $di->get("config")->central;'
+        '$pdo = new PDO("sqlsrv:Server={$central->host}", $central->username, $central->password);'
+        '$config = $di->get("config")->bodega;'
+        '$h = $config->host;'
+        '$lista = $di->get("config")->lista;'
+        'foreach ($lista as $x) { }'
+        '$cx = $di->get("config")->cx;'
+        '$db2 = new DbAdapter($cx);'
+        '$cfg = new Algo();'
+        '$n2 = $cfg->nombre;') -join "`n")
+
+    It "lo que lee su codigo de su config: conexion, seccion o valor; tambien por una variable (`$v = `$config->X); sin lo comentado; con isset, opcional" {
+        $p = Proyecto 'config-usos' '{}'
+        New-Item -ItemType Directory -Path (Join-Path $p 'src') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $p 'src\Module.php'), $codigoConfig)
+        Remove-Item -LiteralPath (Join-Path $p 'Module.php') -Force
+        $u = @(Get-PhpConfigUsos -Proyecto $p | ForEach-Object { "$($_.Nombre)=$($_.Uso)$(if ($_.Opcional) { '?' })@$($_.Archivo):$($_.Linea)" } | Select-Object -Unique)
+        ($u -join ' ') | Should BeExactly 'ventas=conexion@src\Module.php:5 tiempo=valor?@src\Module.php:10 rutas=seccion@src\Module.php:11 app=seccion@src\Module.php:12 central=conexion@src\Module.php:14 bodega=conexion@src\Module.php:16 lista=seccion@src\Module.php:18 cx=conexion@src\Module.php:20 urlServicio=valor@src\Module.php:7'
+    }
+
+    It "contra su config.json: lo que falta (no lo opcional), una conexion que su codigo usa como valor (no se pregunta), y un texto donde lee campos" {
+        $p = Proyecto 'config-contra' (@(
+            '{'
+            '    "urlServicio": { "host": "", "port": "", "dbname": "", "username": "", "password": "" },'
+            '    "ventas": { "host": "h", "dbname": "v", "username": "u", "password": "p" },'
+            '    "central": "Server=x",'
+            '    "app": { "nombre": "a" }'
+            '}') -join "`r`n")
+        [IO.File]::WriteAllText((Join-Path $p 'Module.php'), $codigoConfig)
+        $c = Get-PhpConexionesDelProyecto -Proyecto $p
+        (@($c.Secciones | ForEach-Object { $_.Nombre }) -join ',') | Should BeExactly 'ventas'
+        ($c.Faltan -join ',') | Should BeExactly 'bodega,cx'
+        (@($c.FaltanValores | ForEach-Object { "$($_.Nombre)@$($_.Archivo):$($_.Linea)" }) -join ',') | Should BeExactly 'rutas@Module.php:11,lista@Module.php:18'
+        (@($c.ComoValor | ForEach-Object { "$($_.Nombre)[$(@($_.Campos) -join ',')]@$($_.Archivo):$($_.Linea)" }) -join ',') | Should BeExactly 'urlServicio[host,port,dbname,username,password]@Module.php:7'
+        (@($c.NoEsSeccion | ForEach-Object { "$($_.Nombre)=$($_.Es)@$($_.Archivo):$($_.Linea)" }) -join ',') | Should BeExactly 'central=un texto@Module.php:14'
+        (@(Get-PhpConfigAvisos -Conexiones $c) | ForEach-Object { "$($_.Grave)|$($_.Texto)" }) -join "`n" | Should BeExactly (@(
+            "True|En su config.json, 'urlServicio' es una conexion (host, port, dbname, username, password), y su codigo lo usa como un valor (Module.php:7): pon ahi su valor (una URL, un texto) en vez de la conexion. La 97 b antigua creaba asi lo que no era una conexion."
+            "True|En su config.json, 'central' es un texto, y su codigo lee sus campos (Module.php:14): ahi va un objeto, { ... }."
+            'False|Su codigo lee de su config.json lo que no tiene: rutas (Module.php:11), lista (Module.php:18).') -join "`n")
+        # Sin config.json no se compara (puede leer otra config); los nombres distinguen mayusculas, como en PHP.
+        $sin = Get-PhpConexionesDelProyecto -Proyecto (Proyecto 'config-sin' $null)
+        "$(@($sin.FaltanValores).Count)|$(@($sin.ComoValor).Count)|$(@($sin.NoEsSeccion).Count)" | Should Be '0|0|0'
+        $q = Proyecto 'config-mayusculas' '{ "Rutas": {} }'
+        [IO.File]::WriteAllText((Join-Path $q 'Module.php'), "<?php`n`$r = `$config->rutas->a;`n")
+        (@((Get-PhpConexionesDelProyecto -Proyecto $q).FaltanValores | ForEach-Object { $_.Nombre }) -join ',') | Should BeExactly 'rutas'
+        @(Get-PhpConfigAvisos -Conexiones ([PSCustomObject]@{ Secciones = @(); Faltan = @(); Error = 'no tiene config.json' })).Count | Should Be 0
+    }
+
+    It "el comando (97 b) dice lo que no es una conexion y no lo pregunta; la 99 y la 83 lo dicen tambien" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $p = Proyecto 'config-cmd' '{ "urlServicio": { "host": "", "dbname": "", "username": "", "password": "" }, "ventas": { "host": "h", "dbname": "", "username": "u", "password": "p" } }'
+        [IO.File]::WriteAllText((Join-Path $p 'Module.php'), $codigoConfig)
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $RaizTmp 'config-lad'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Resolve-KitScript -Nombre 'Set-PhpVariables.ps1') -Path $p -Conexiones 2>&1 | Out-String
+            $o | Should Match "'urlServicio' es una conexion \(host, dbname, username, password\), y su codigo lo usa como un valor \(Module\.php:7\)"
+            $o | Should Match 'lee de su config\.json lo que no tiene: rutas \(Module\.php:11\)'
+            $o | Should Match "Conexion 'ventas'"
+            $o | Should Not Match "Conexion 'urlServicio'"
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+        $a = @(Get-PhpServiciosAvisosConexiones -Plan @([PSCustomObject]@{ Proyecto = $p; Interfaz = $false; Estado = 'listo' }))
+        (@($a | ForEach-Object { "$($_.Grave)" }) -join ',') | Should Be 'False,False,True,False'
+        $a[1].Texto | Should BeExactly 'config-cmd: conexiones sin datos en su config.json: ventas (dbname). La 97 y b.'
+        $a[2].Texto | Should Match "^config-cmd: En su config\.json, 'urlServicio' es una conexion"
+        $a[3].Texto | Should Match '^config-cmd: Su codigo lee de su config\.json lo que no tiene: rutas \(Module\.php:11\), app \(Module\.php:12\), lista \(Module\.php:18\)\.$'
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t | Should Match ([regex]::Escape("Write-Host `"  `$(`$aviso.Texto)`" -ForegroundColor `$(if (`$aviso.Grave) { 'Red' } else { 'Yellow' })"))
+        # La 83: un aviso grave es un problema (sale con 1); lo que falta, no.
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw
+        $t | Should Match '(?s)\$conf = Get-PhpConexionesDelProyecto -Proyecto \$carpeta.*?\$avisos = @\(Get-PhpConfigAvisos -Conexiones \$conf\).*?foreach \(\$a in \$avisos\) \{\s*if \(\$a\.Grave\) \{ \$problemas\+\+ \}'
+        $t.IndexOf('$conf = Get-PhpConexionesDelProyecto') | Should BeLessThan $t.IndexOf('exit $(if ($problemas -gt 0)')
+    }
+
     It "lo contestado se recuerda por proyecto; la clave, cifrada (no esta en el archivo)" {
         $a = Join-Path $RaizTmp 'conexiones-guardadas.txt'
         Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue
@@ -843,7 +934,7 @@ Describe "PHP: las conexiones a base de datos de un proyecto, en su config.json 
             [PSCustomObject]@{ Proyecto = $p; Interfaz = $false; Estado = 'listo' }
             [PSCustomObject]@{ Proyecto = $p; Interfaz = $true; Estado = 'listo' }
             [PSCustomObject]@{ Proyecto = $p; Interfaz = $false; Estado = 'no-existe' })
-        (@(Get-PhpServiciosAvisosConexiones -Plan $plan) -join ' | ') | Should Be 'conexiones-avisos: su codigo usa conexiones que su config.json no tiene: nuevo. La 97 y b. | conexiones-avisos: conexiones sin datos en su config.json: db (host); bodega (dbname, username, password). La 97 y b.'
+        (@(Get-PhpServiciosAvisosConexiones -Plan $plan | ForEach-Object { $_.Texto }) -join ' | ') | Should Be 'conexiones-avisos: su codigo usa conexiones que su config.json no tiene: nuevo. La 97 y b. | conexiones-avisos: conexiones sin datos en su config.json: db (host); bodega (dbname, username, password). La 97 y b.'
     }
 }
 

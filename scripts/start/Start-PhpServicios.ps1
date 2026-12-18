@@ -203,9 +203,9 @@ if ($Desapuntar) {
 Write-PhpServiciosPlan -De $nombre -Servicios $plan
 Write-Host ""
 
-# Sus conexiones a base de datos (su config.json): si les falta algo, se dice
-# antes, y no al primer error de la API.
-foreach ($aviso in @(Get-PhpServiciosAvisosConexiones -Plan $plan)) { Write-Host "  $aviso" -ForegroundColor Yellow }
+# Sus conexiones a base de datos (su config.json), y lo demas que lee su codigo:
+# si les falta algo, se dice antes, y no al primer error de la API.
+foreach ($aviso in @(Get-PhpServiciosAvisosConexiones -Plan $plan)) { Write-Host "  $($aviso.Texto)" -ForegroundColor $(if ($aviso.Grave) { 'Red' } else { 'Yellow' }) }
 
 # Que la interfaz llame a las APIs de este equipo (las de este sistema, por su
 # puerto) y no a las de su servidor; las demas siguen yendo alli. Se ensena cada
