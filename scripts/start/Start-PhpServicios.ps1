@@ -9,9 +9,10 @@
     (Start-PhpServer), asi que cada uno usa su PHP (el fijado con la 96, o el
     que pide su composer.json), sus variables de entorno (97) y su .htaccess.
 
-    Antes de abrir nada dice, de cada uno, con que PHP ira y si su puerto ya
-    esta ocupado (ya levantado: no se abre otra vez). -Parar los cierra: solo
-    los "php -S" del kit en esos puertos, y su ventana.
+    Antes de abrir nada dice, de cada uno, con que PHP ira (de la interfaz no:
+    son archivos estaticos) y si su puerto ya esta ocupado (ya levantado: no se
+    abre otra vez). -Parar los cierra: solo los "php -S" del kit en esos
+    puertos, y su ventana.
 
     La lista se guarda en el kit (%LOCALAPPDATA%\CriisDevKit\php-servicios.txt),
     no en los proyectos. Puede haber varios sistemas (-Sistema); si solo hay uno,
@@ -29,7 +30,8 @@
 .PARAMETER Quitar
     Quita -Path de la lista.
 .PARAMETER Lista
-    Los sistemas y sus servicios: carpeta, puerto, PHP y si ya estan en marcha.
+    Los sistemas y sus servicios: carpeta, puerto, PHP (la interfaz, "archivos
+    estaticos") y si ya estan en marcha.
 .PARAMETER Parar
     Cierra los servicios del sistema que esten levantados.
 .PARAMETER Interfaz
@@ -126,14 +128,8 @@ function Write-PhpServiciosPlan {
     param([string]$De, [object[]]$Servicios)
     Write-Host "Sistema '$De':" -ForegroundColor Yellow
     foreach ($e in $Servicios) {
-        $estado = switch ($e.Estado) {
-            'listo'     { "PHP $($e.Php)" }
-            'ocupado'   { "PHP $($e.Php); su puerto ya esta ocupado (levantado)" }
-            'no-existe' { 'su carpeta ya no existe' }
-            default     { $e.Error }
-        }
-        $color = switch ($e.Estado) { 'listo' { 'Gray' } 'ocupado' { 'Green' } default { 'Red' } }
-        Write-Host ("  :{0,-6} {1}  ({2}){3}" -f $e.Puerto, $e.Proyecto, $estado, $(if ($e.Interfaz) { '  [interfaz]' } else { '' })) -ForegroundColor $color
+        $l = Format-PhpServicioLinea -Servicio $e
+        Write-Host $l.Texto -ForegroundColor $l.Color
     }
 }
 

@@ -659,6 +659,26 @@ Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -I
         $l[9102] | Should Be 'api-dos'
     }
 
+    It "en la lista de la 99, la interfaz son archivos estaticos: sin version de PHP (las APIs, con la suya)" {
+        $casos = @(
+            @{ S = @{ Proyecto = 'C:\sis\api-uno';  Puerto = 9101; Interfaz = $false; Php = '8.4'; Estado = 'listo' };     T = '  :9101   C:\sis\api-uno  (PHP 8.4)'; C = 'Gray' }
+            @{ S = @{ Proyecto = 'C:\sis\api-uno';  Puerto = 9101; Interfaz = $false; Php = '7.4'; Estado = 'ocupado' };   T = '  :9101   C:\sis\api-uno  (PHP 7.4; su puerto ya esta ocupado (levantado))'; C = 'Green' }
+            @{ S = @{ Proyecto = 'C:\sis\web\dist'; Puerto = 9000; Interfaz = $true;  Php = '8.4'; Estado = 'listo' };     T = '  :9000   C:\sis\web\dist  (archivos estaticos)  [interfaz]'; C = 'Gray' }
+            @{ S = @{ Proyecto = 'C:\sis\web\dist'; Puerto = 9000; Interfaz = $true;  Php = '8.4'; Estado = 'ocupado' };   T = '  :9000   C:\sis\web\dist  (archivos estaticos; su puerto ya esta ocupado (levantado))  [interfaz]'; C = 'Green' }
+            @{ S = @{ Proyecto = 'C:\sis\web\dist'; Puerto = 9000; Interfaz = $true;  Php = $null; Estado = 'no-existe' }; T = '  :9000   C:\sis\web\dist  (su carpeta ya no existe)  [interfaz]'; C = 'Red' }
+            # Sin PHP tampoco se sirve la interfaz: el servidor es el de PHP.
+            @{ S = @{ Proyecto = 'C:\sis\web\dist'; Puerto = 9000; Interfaz = $true;  Php = $null; Estado = 'sin-php'; Error = 'no hay ningun PHP instalado (la 80)' }; T = '  :9000   C:\sis\web\dist  (no hay ningun PHP instalado (la 80))  [interfaz]'; C = 'Red' }
+        )
+        foreach ($c in $casos) {
+            $l = Format-PhpServicioLinea -Servicio ([PSCustomObject]$c.S)
+            $l.Texto | Should BeExactly $c.T
+            $l.Color | Should BeExactly $c.C
+        }
+        # Y es lo que escribe la 99.
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t | Should Match '\$l = Format-PhpServicioLinea -Servicio \$e\s+Write-Host \$l\.Texto -ForegroundColor \$l\.Color'
+    }
+
     It "el comando: -Agregar -Interfaz la marca, -Lista la ensena; -Desapuntar sin interfaz lo dice (en el %LOCALAPPDATA% que le toca)" {
         $env:CRIISDEVKIT_NOLOG = '1'
         $s = Resolve-KitScript -Nombre 'Start-PhpServicios.ps1'

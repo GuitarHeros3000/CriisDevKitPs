@@ -220,6 +220,27 @@ function Get-PhpServiciosPlan {
     }
 }
 
+function Format-PhpServicioLinea {
+    <#
+        Como sale un servicio (de Get-PhpServiciosPlan) en la lista de la 99: su
+        puerto, su carpeta y como esta, en Texto, y su Color. La interfaz son
+        archivos estaticos (HTML, JS, CSS): el servidor de PHP los sirve tal cual,
+        y su version no pinta nada (no tiene composer.json que la pida). Salia
+        "PHP 8.4" como en una API; ahora, "archivos estaticos".
+    #>
+    param([Parameter(Mandatory=$true)]$Servicio)
+    $que = if ($Servicio.Interfaz) { 'archivos estaticos' } else { "PHP $($Servicio.Php)" }
+    $estado = switch ($Servicio.Estado) {
+        'listo'     { $que }
+        'ocupado'   { "$que; su puerto ya esta ocupado (levantado)" }
+        'no-existe' { 'su carpeta ya no existe' }
+        default     { $Servicio.Error }
+    }
+    $color = switch ($Servicio.Estado) { 'listo' { 'Gray' } 'ocupado' { 'Green' } default { 'Red' } }
+    $marca = if ($Servicio.Interfaz) { '  [interfaz]' } else { '' }
+    return [PSCustomObject]@{ Texto = ("  :{0,-6} {1}  ({2}){3}" -f $Servicio.Puerto, $Servicio.Proyecto, $estado, $marca); Color = $color }
+}
+
 function Resolve-PhpSistema {
     <#
         El sistema de la 99 si no se dice (-Nombre): el unico que hay; al agregar
