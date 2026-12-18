@@ -256,11 +256,12 @@ function Get-Opciones {
     # 'c': lo que no se puede bajar (un Nexus que no responde) sale de la carpeta
     # vendor de otro equipo. Se recuerda: la proxima vez, Intro ya la usa.
     $ops += Nueva 82 'PHP' 'El proyecto'      'Preparar un proyecto (composer)'              'Start-PhpProject.bat' 'composer install laravel symfony slim nuevo copia vendor nexus vulnerables' {
-        Write-Ayuda "Intro = 'composer install' en un proyecto que ya tiene composer.json." "'c' = instalarlo con una copia de paquetes (la carpeta vendor de otro equipo), para lo que no se puede" "bajar; se recuerda, y la proxima vez Intro ya la usa. 'sin' = esta vez sin ella." 'O escribe un framework para empezar uno nuevo: laravel, symfony o slim.'
-        $r = Read-Texto -Prompt 'Framework para uno nuevo, c, sin, o Intro para instalar dependencias'
+        Write-Ayuda "Intro = 'composer install' en un proyecto que ya tiene composer.json." "'c' = instalarlo con una copia de paquetes (la carpeta vendor de otro equipo), para lo que no se puede" "bajar; se recuerda, y la proxima vez Intro ya la usa. 'sin' = esta vez sin ella. 'p' = volver a preguntar lo que contestaste la otra vez." 'O escribe un framework para empezar uno nuevo: laravel, symfony o slim.'
+        $r = Read-Texto -Prompt 'Framework para uno nuevo, c, sin, p, o Intro para instalar dependencias'
         if (-not $r) { return (Read-CarpetaPhp) }
         if ($r -eq 'c') { return @('-Copia', (Read-Ruta -Prompt 'Copia de paquetes (la carpeta vendor, o la que la tiene)' -Obligatoria)) + @(Read-CarpetaPhp) }
         if ($r -eq 'sin') { return @('-SinCopia') + @(Read-CarpetaPhp) }
+        if ($r -eq 'p') { return @('-Preguntar') + @(Read-CarpetaPhp) }
         '-Nuevo', $r.ToLower(), '-Path', (Read-Ruta -Prompt 'Carpeta NUEVA del proyecto' -Obligatoria)
     }
     $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar el proyecto (extensiones, seguridad)' 'Start-PhpCheck.bat'   'extensiones ext requisitos composer.json composer.lock audit vulnerabilidades cve adaptar phalcon dblib deshacer' {

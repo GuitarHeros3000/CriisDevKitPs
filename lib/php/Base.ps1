@@ -78,6 +78,10 @@ $ComposerCredencialesArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\composer
 # mientras Composer instala con ellas, y se borra al terminar: el del proyecto no
 # se toca (ver lib\php\Copia.ps1).
 $ComposerCopiasArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\composer-copias.txt'
+# Lo que se contesto en la 82 para cada proyecto, para no preguntarlo otra vez: los
+# paquetes de la copia que se usan aunque no encajen (forzar) y si se instalan las
+# versiones con avisos de seguridad (vulnerables). carpeta<TAB>clave<TAB>valor.
+$ComposerRespuestasArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\composer-respuestas.txt'
 $ComposerCopiaJson     = 'composer.criisdevkit-copia.json'
 
 # Los servicios de un sistema (Start-PhpServicios, opcion 99): varios proyectos que

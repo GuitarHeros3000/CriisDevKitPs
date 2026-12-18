@@ -744,6 +744,7 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 82; R = @('c', '');          E = 'CANCELA' }
             @{ N = 82; R = @('c', 'C:\v', '');  E = 'CANCELA' }
             @{ N = 82; R = @('SIN', 'C:\p');    E = '-SinCopia|-Path|C:\p' }
+        @{ N = 82; R = @('p', 'C:\p');      E = '-Preguntar|-Path|C:\p' }
             @{ N = 83; R = @('', '');           E = 'CANCELA' }
             @{ N = 83; R = @('', 'C:\p', 'n', ''); E = '-Path|C:\p' }
             @{ N = 83; R = @('', 'C:\p', '', ''); E = '-Path|C:\p|-Audit' }
