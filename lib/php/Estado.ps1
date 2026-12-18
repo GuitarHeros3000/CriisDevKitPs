@@ -211,6 +211,8 @@ function Format-PhpSistemaEstado {
             if ($vacias.Count) { & $l "Conexiones sin datos en su config.json: $($vacias -join '; '). La 97 y b." 'Yellow' }
             if ($c.Error -and $c.Error -ne 'no tiene config.json') { & $l "Conexiones: $($c.Error)." 'Red' }
             elseif (@($c.Secciones).Count -and -not @($c.Faltan).Count -and -not $vacias.Count) { & $l "Conexiones: $(@($c.Secciones).Count) en su config.json, con todos sus datos." 'Green' }
+            # Lo demas que lee su codigo de su config.json, si no encaja.
+            foreach ($a in @(Get-PhpConfigAvisos -Conexiones $c)) { & $l $a.Texto $(if ($a.Grave) { 'Red' } else { 'Yellow' }) }
         }
 
         # Lo que cambio la 83 en su codigo.

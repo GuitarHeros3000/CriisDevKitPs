@@ -270,17 +270,19 @@ function Get-PhpServiciosLocales {
 function Get-PhpServiciosAvisosConexiones {
     <#
         De un plan (Get-PhpServiciosPlan), lo que les falta a sus APIs en las
-        conexiones a base de datos de su config.json (Get-PhpConexionesDelProyecto):
-        un aviso por cosa, para decirlo antes de levantarlas y no al primer error.
-        Ni la interfaz ni las que ya no existen.
+        conexiones a base de datos de su config.json (Get-PhpConexionesDelProyecto),
+        y lo demas que lee su codigo y no encaja con el (Get-PhpConfigAvisos): un
+        aviso por cosa (Texto y Grave), para decirlo antes de levantarlas y no al
+        primer error. Ni la interfaz ni las que ya no existen.
     #>
     param([AllowEmptyCollection()][object[]]$Plan = @())
     foreach ($e in @($Plan | Where-Object { -not $_.Interfaz -and $_.Estado -ne 'no-existe' })) {
         $con = Get-PhpConexionesDelProyecto -Proyecto $e.Proyecto
         $servicio = Split-Path -Leaf $e.Proyecto
         $vacias = @($con.Secciones | Where-Object { @($_.Vacios).Count } | ForEach-Object { "$($_.Nombre) ($(@($_.Vacios) -join ', '))" })
-        if (@($con.Faltan).Count) { "${servicio}: su codigo usa conexiones que su config.json no tiene: $(@($con.Faltan) -join ', '). La 97 y b." }
-        if ($vacias.Count) { "${servicio}: conexiones sin datos en su config.json: $($vacias -join '; '). La 97 y b." }
+        if (@($con.Faltan).Count) { [PSCustomObject]@{ Grave = $false; Texto = "${servicio}: su codigo usa conexiones que su config.json no tiene: $(@($con.Faltan) -join ', '). La 97 y b." } }
+        if ($vacias.Count) { [PSCustomObject]@{ Grave = $false; Texto = "${servicio}: conexiones sin datos en su config.json: $($vacias -join '; '). La 97 y b." } }
+        foreach ($a in @(Get-PhpConfigAvisos -Conexiones $con)) { [PSCustomObject]@{ Grave = $a.Grave; Texto = "${servicio}: $($a.Texto)" } }
     }
 }
 

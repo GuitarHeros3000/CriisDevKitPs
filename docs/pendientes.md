@@ -643,6 +643,18 @@ Falta en el equipo del trabajo:
 - En una API con el `config.json` vacio: crear sus secciones.
 - La 97 y `b d`: que el `config.json` vuelve a estar como estaba.
 
+### 38. Lo demas que lee cada API de su config.json (83, 97 b y 99)
+
+Probado en casa con los `config.json` y el codigo de verdad (solo leidos, y una copia
+con valores inventados): en las APIs que estaban bien no avisa de nada; en la que leia
+una URL para un SoapClient y tenia en su lugar una conexion (la creaba asi la 97 `b` de
+antes del 17/12/2026), lo dice en rojo con su archivo y su linea. Falta en el equipo del
+trabajo:
+
+- La 83 y la 99 `e` con esa API antes de arreglarla: que salen en rojo y la 83 con 1.
+- Con la URL puesta a mano en su `config.json`: que ya no avisan y que la API contesta
+  (la pantalla que la llama).
+
 
 ## Decisiones tomadas
 

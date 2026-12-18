@@ -16,9 +16,142 @@
     escribir: si solo cambian valores, se cambian en su sitio (lo demas del
     archivo queda igual); si hay que crear secciones, el archivo se reescribe
     entero, ordenado. Siempre en UTF-8, que es lo que lee json_decode.
+
+    Y lo demas que su codigo lee del config.json, para decir lo que no encaja
+    antes del primer error: lo que no tiene, y lo que tiene con otra forma (una
+    conexion donde el codigo espera un texto, como la URL de un SoapClient, o un
+    texto donde lee campos). Lo dicen la 83, la 97 b y la 99.
 #>
 
 $PhpConexionCampos = @('host', 'port', 'dbname', 'username', 'password')
+
+function Get-PhpConfigUsos {
+    <#
+        Lo que el codigo de -Proyecto lee de su config (el config.json, que el
+        framework le da como 'config'): cada vez que lee algo de su primer nivel,
+        con $config->X o get('config')->X, o con una variable que lo guarda ($uri =
+        $config->X, y despues $uri). De cada vez: Nombre (X), Uso ('conexion': lee
+        sus campos de conexion -host, port, dbname, username, password- o la pasa
+        entera a un adaptador de base de datos en esa linea; 'seccion': lee otros
+        campos suyos, la recorre o la pasa a (array); 'valor': la usa tal cual,
+        como un texto, p. ej. a un SoapClient), Opcional (en esa linea hay isset(),
+        empty() o ??: el codigo cuenta con que falte), Archivo (desde la carpeta del
+        proyecto) y Linea. Sin las lineas comentadas.
+
+        $config es la config entera, salvo que el archivo le de otra cosa
+        ($config = $di->get('config')->db la hace la seccion db, y $config->host es
+        entonces un campo de db). Un campo de conexion suelto ($config->host) no
+        cuenta: suele ser de una seccion que llego por otro camino.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto)
+    $raiz = $Proyecto.TrimEnd('\')
+    $adaptador = '(?i)\bpdo|\bdb\\?adapter|\b(mysql|postgresql|sqlite|sqlsrv)\b'
+    $get = "get\(\s*['""]config['""]\s*\)"
+    # $v = <la config>; o $v = <la config o una variable que la guarda>->X;
+    $asigna = "\`$(?<v>\w+)\s*=(?![=>])\s*(?:(?<get>[^;=]*?$get)|\`$(?<src>\w+))(?:\s*->\s*(?<n>\w+))?\s*;"
+    $otraAsigna = "\`$(?<v>\w+)\s*=(?![=>])"
+    $detras = "(?!\w)(?<metodo>\s*\()?(?:->(?<campo>\w+)|(?<cierra>\s*\)))?"
+    $leeGet = "$get->(?<n>\w+)$detras"
+    $leeVar = "\`$(?<v>\w+)->(?<n>\w+)$detras"
+    $usos = New-Object System.Collections.ArrayList
+    $uso = { param($Nombre, $Uso, $Opcional, $Linea) [void]$usos.Add([PSCustomObject]@{ Nombre = $Nombre; Uso = $Uso; Opcional = [bool]$Opcional; Archivo = $rel; Linea = $Linea }) }
+    # De lo que se lee entero (sin campo detras): conexion si va a un adaptador en
+    # esa linea, seccion si se recorre o se pasa a (array), y si no, un valor.
+    $entera = {
+        param($m, $linea)
+        $antes = $linea.Substring(0, $m.Index)
+        $alArray = $antes -match '\(array\)\s*$'
+        if ($conAdaptador -and ($m.Groups['cierra'].Success -or $alArray)) { return 'conexion' }
+        if ($alArray -or $antes -match 'foreach\s*\(\s*$') { return 'seccion' }
+        return 'valor'
+    }
+    foreach ($a in @(Get-PhpArchivosDelProyecto -Carpeta $Proyecto)) {
+        $rel = if ($a.StartsWith("$raiz\", [StringComparison]::OrdinalIgnoreCase)) { $a.Substring($raiz.Length + 1) } else { $a }
+        $t = try { [IO.File]::ReadAllText($a) } catch { '' }
+        # Que guarda cada variable: '' la config entera; un nombre, eso de ella. En
+        # PHP las variables distinguen mayusculas: diccionarios, no @{}.
+        $es = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+        $es['config'] = ''
+        # Las que guardan algo de la config ($uri = $config->X) y aun no se sabe
+        # como se usa: si despues se lee $uri->campo, es una seccion; si no, un valor.
+        $guardada = New-Object 'System.Collections.Generic.Dictionary[string,object]'
+        $soltar = {
+            param($v)
+            if ($guardada.ContainsKey($v)) {
+                $g = $guardada[$v]
+                if (-not $g.Usada) { & $uso $g.Nombre 'valor' $g.Opcional $g.Linea }
+                [void]$guardada.Remove($v)
+            }
+            [void]$es.Remove($v)
+        }
+        $numero = 0
+        foreach ($linea in ($t -split "`n")) {
+            $numero++
+            if ($linea -match '^\s*(//|#|\*|/\*)') { continue }
+            $conAdaptador = $linea -match $adaptador
+            $opcional = $linea -match '\b(isset|empty|property_exists)\s*\(|\?\?'
+
+            # Lo que se guarda en variables en esta linea (se aplica al final: lo de la
+            # derecha se lee con lo que habia antes).
+            $cambios = @(); $saltar = @()
+            foreach ($m in [regex]::Matches($linea, $asigna)) {
+                $v = $m.Groups['v'].Value; $n = $m.Groups['n'].Value
+                $base = if ($m.Groups['get'].Success) { '' } elseif ($es.ContainsKey($m.Groups['src'].Value)) { $es[$m.Groups['src'].Value] } else { $null }
+                if ($null -eq $base -or ($base -eq '' -and $PhpConexionCampos -contains $n) -or ($base -ne '' -and $n)) { continue }
+                if ($base -eq '' -and $n) { $cambios += @{ V = $v; Es = $n; Guarda = $true }; $saltar += $m }
+                else { $cambios += @{ V = $v; Es = $base; Guarda = ($base -ne '') } }
+            }
+            $enSaltar = { param($x) @($saltar | Where-Object { $x.Index -ge $_.Index -and $x.Index -lt $_.Index + $_.Length }).Count -gt 0 }
+
+            # Las dos formas de leer, en el orden en que estan en la linea.
+            $lecturas = @(@([regex]::Matches($linea, $leeGet) | ForEach-Object { @{ M = $_; Get = $true } }) +
+                          @([regex]::Matches($linea, $leeVar) | ForEach-Object { @{ M = $_; Get = $false } }) | Sort-Object { $_.M.Index })
+            foreach ($lectura in $lecturas) {
+                $m = $lectura.M; $n = $m.Groups['n'].Value
+                if ($lectura.Get) {
+                    if ((& $enSaltar $m) -or $m.Groups['metodo'].Success -or $PhpConexionCampos -contains $n) { continue }
+                    $campo = $m.Groups['campo'].Value
+                    $u = if (-not $campo) { & $entera $m $linea } elseif ($PhpConexionCampos -contains $campo -or ($campo -eq 'toArray' -and $conAdaptador)) { 'conexion' } else { 'seccion' }
+                    & $uso $n $u $opcional $numero
+                    continue
+                }
+                $v = $m.Groups['v'].Value
+                if (-not $es.ContainsKey($v) -or (& $enSaltar $m)) { continue }
+                if ($es[$v] -eq '') {
+                    if ($m.Groups['metodo'].Success -or $PhpConexionCampos -contains $n) { continue }
+                    $campo = $m.Groups['campo'].Value
+                    $u = if (-not $campo) { & $entera $m $linea } elseif ($PhpConexionCampos -contains $campo -or ($campo -eq 'toArray' -and $conAdaptador)) { 'conexion' } else { 'seccion' }
+                    & $uso $n $u $opcional $numero
+                    continue
+                }
+                # Un campo de lo que guarda: es una seccion (o una conexion).
+                $u = if ($PhpConexionCampos -contains $n -or ($n -eq 'toArray' -and $conAdaptador)) { 'conexion' } else { 'seccion' }
+                & $uso $es[$v] $u $opcional $numero
+                if ($guardada.ContainsKey($v)) { $guardada[$v].Usada = $true }
+            }
+            # Las guardadas de antes, usadas enteras como seccion: $v[...], foreach
+            # ($v as ...), (array) $v, o a un adaptador.
+            foreach ($v in @($guardada.Keys)) {
+                $g = $guardada[$v]
+                if ($g.Usada) { continue }
+                $u = if ($conAdaptador -and $linea -match "(\(array\)\s*\`$$v(?!\w)|\`$$v\s*\))") { 'conexion' }
+                     elseif ($linea -match "\`$$v\s*\[|foreach\s*\(\s*\`$$v\s+as\b|\(array\)\s*\`$$v(?!\w)") { 'seccion' }
+                if ($u) { & $uso $g.Nombre $u $opcional $numero; $g.Usada = $true }
+            }
+
+            # Y ahora, lo que guarda cada variable desde esta linea.
+            $nuevas = @($cambios | ForEach-Object { $_.V })
+            foreach ($m in [regex]::Matches($linea, $otraAsigna)) { if ($nuevas -cnotcontains $m.Groups['v'].Value) { & $soltar $m.Groups['v'].Value } }
+            foreach ($c in $cambios) {
+                & $soltar $c.V
+                $es[$c.V] = $c.Es
+                if ($c.Guarda) { $guardada[$c.V] = [PSCustomObject]@{ Nombre = $c.Es; Linea = $numero; Opcional = $opcional; Usada = $false } }
+            }
+        }
+        foreach ($v in @($guardada.Keys)) { & $soltar $v }
+    }
+    return $usos.ToArray()
+}
 
 function Get-PhpConexionesDelProyecto {
     <#
@@ -29,9 +162,19 @@ function Get-PhpConexionesDelProyecto {
         $config->X->dbname o get('config')->X->username, o la pasa entera a un
         adaptador en esa linea, new DbAdapter($config->X->toArray())) y Error (sin
         config.json, o no es JSON).
+
+        Y lo demas que lee su codigo (Get-PhpConfigUsos), si tiene config.json:
+          - FaltanValores: lo que lee y no tiene, sin ser una conexion (Nombre,
+            Archivo y Linea de la primera vez; no si siempre lo mira con isset);
+          - ComoValor: lo que tiene como una conexion (con dbname, username o
+            password) y su codigo usa como un valor (Nombre, Campos, Archivo,
+            Linea). Asi creaba la 97 b antigua lo que no era una conexion (la URL
+            de un SoapClient): no esta en Secciones, no se pregunta;
+          - NoEsSeccion: lo que tiene como un valor y su codigo lee sus campos
+            (Nombre, Es -que es-, Archivo, Linea).
     #>
     param([Parameter(Mandatory=$true)][string]$Proyecto)
-    $r = [PSCustomObject]@{ Secciones = @(); Faltan = @(); Error = $null }
+    $r = [PSCustomObject]@{ Secciones = @(); Faltan = @(); FaltanValores = @(); ComoValor = @(); NoEsSeccion = @(); Error = $null }
     $f = Join-Path $Proyecto 'config.json'
     $j = $null
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { $r.Error = 'no tiene config.json' }
@@ -56,24 +199,58 @@ function Get-PhpConexionesDelProyecto {
     # $config->X cerrando el parentesis) para un adaptador de base de datos en la
     # misma linea. Antes contaba cualquier $config->X, y la 97 ofrecia crear con
     # usuario y clave una URL ($config->apiUrl).
-    $lee = "(?:\`$config|get\(\s*['""]config['""]\s*\))->(?<n>\w+)(?!\w)(?:->(?<campo>\w+)|(?<cierra>\s*\)))?"
-    $adaptador = '(?i)\bpdo|\bdb\\?adapter|\b(mysql|postgresql|sqlite|sqlsrv)\b'
+    $usos = @(Get-PhpConfigUsos -Proyecto $Proyecto)
     $leidas = @()
-    foreach ($a in @(Get-PhpArchivosDelProyecto -Carpeta $Proyecto)) {
-        $t = try { [IO.File]::ReadAllText($a) } catch { '' }
-        foreach ($linea in ($t -split "`n")) {
-            $conAdaptador = $linea -match $adaptador
-            foreach ($m in [regex]::Matches($linea, $lee)) {
-                $n = $m.Groups['n'].Value; $campo = $m.Groups['campo'].Value
-                $entera = $m.Groups['cierra'].Success -or $campo -eq 'toArray'
-                $esConexion = ($campo -and $PhpConexionCampos -contains $campo) -or ($conAdaptador -and $entera)
-                if ($esConexion -and $PhpConexionCampos -notcontains $n -and $leidas -notcontains $n) { $leidas += $n }
-            }
-        }
-    }
+    foreach ($u in $usos) { if ($u.Uso -eq 'conexion' -and $leidas -cnotcontains $u.Nombre) { $leidas += $u.Nombre } }
     $tiene = if ($j) { @($j.Keys) } else { @() }
     $r.Faltan = @($leidas | Where-Object { $tiene -notcontains $_ })
+    if (-not $j) { return $r }
+
+    # Lo demas que lee, contra lo que tiene (sus nombres distinguen mayusculas, como en PHP).
+    $nombres = @(); foreach ($u in $usos) { if ($nombres -cnotcontains $u.Nombre) { $nombres += $u.Nombre } }
+    foreach ($x in $nombres) {
+        $de = @($usos | Where-Object { $_.Nombre -ceq $x })
+        $conCampos = @($de | Where-Object { $_.Uso -ne 'valor' })
+        if (-not $j.ContainsKey($x)) {
+            if ($leidas -ccontains $x) { continue }
+            $primera = @($de | Where-Object { -not $_.Opcional }) | Select-Object -First 1
+            if ($primera) { $r.FaltanValores += [PSCustomObject]@{ Nombre = $x; Archivo = $primera.Archivo; Linea = $primera.Linea } }
+        }
+        elseif ($j[$x] -is [System.Collections.IDictionary]) {
+            $sec = @($r.Secciones | Where-Object { $_.Nombre -ceq $x }) | Select-Object -First 1
+            if ($sec -and -not $conCampos.Count) { $r.ComoValor += [PSCustomObject]@{ Nombre = $x; Campos = $sec.Campos; Archivo = $de[0].Archivo; Linea = $de[0].Linea } }
+        }
+        elseif ($conCampos.Count) {
+            $v = $j[$x]
+            $que = if ($null -eq $v) { 'null' } elseif ($v -is [string]) { 'un texto' } elseif ($v -is [bool]) { 'un true o false' } elseif ($v -is [System.Collections.IList]) { 'una lista' } else { 'un numero' }
+            $r.NoEsSeccion += [PSCustomObject]@{ Nombre = $x; Es = $que; Archivo = $conCampos[0].Archivo; Linea = $conCampos[0].Linea }
+        }
+    }
+    $comoValor = @($r.ComoValor | ForEach-Object { $_.Nombre })
+    $r.Secciones = @($r.Secciones | Where-Object { $comoValor -cnotcontains $_.Nombre })
     return $r
+}
+
+function Get-PhpConfigAvisos {
+    <#
+        De lo que da Get-PhpConexionesDelProyecto (-Conexiones), lo que no encaja
+        entre su config.json y lo que lee su codigo, fuera de las conexiones (que
+        cada opcion dice a su manera): Texto y Grave (asi no va a funcionar: una
+        conexion donde el codigo espera un texto, o al reves). Lo dicen igual la 83,
+        la 97 b y la 99.
+    #>
+    param($Conexiones)
+    # Sin Where-Object, una propiedad que no esta seria @($null): una vuelta con nada.
+    foreach ($x in @($Conexiones.ComoValor | Where-Object { $_ })) {
+        [PSCustomObject]@{ Grave = $true; Texto = "En su config.json, '$($x.Nombre)' es una conexion ($(@($x.Campos) -join ', ')), y su codigo lo usa como un valor ($($x.Archivo):$($x.Linea)): pon ahi su valor (una URL, un texto) en vez de la conexion. La 97 b antigua creaba asi lo que no era una conexion." }
+    }
+    foreach ($x in @($Conexiones.NoEsSeccion | Where-Object { $_ })) {
+        [PSCustomObject]@{ Grave = $true; Texto = "En su config.json, '$($x.Nombre)' es $($x.Es), y su codigo lee sus campos ($($x.Archivo):$($x.Linea)): ahi va un objeto, { ... }." }
+    }
+    $faltan = @($Conexiones.FaltanValores | Where-Object { $_ })
+    if ($faltan.Count) {
+        [PSCustomObject]@{ Grave = $false; Texto = "Su codigo lee de su config.json lo que no tiene: $(($faltan | ForEach-Object { "$($_.Nombre) ($($_.Archivo):$($_.Linea))" }) -join ', ')." }
+    }
 }
 
 # Los puertos de siempre de cada tipo de base, por como empieza su DSN.

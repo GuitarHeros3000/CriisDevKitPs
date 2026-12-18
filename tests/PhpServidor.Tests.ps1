@@ -878,6 +878,19 @@ Describe "PHP: el estado de un sistema, todo junto (99, -Estado)" {
         ) -join "`n")
     }
 
+    It "lo que lee su codigo de su config.json y no encaja: en rojo lo que no va a funcionar, en amarillo lo que falta" {
+        $c = [PSCustomObject]@{ Secciones = @(); Faltan = @(); Error = $null
+            ComoValor = @([PSCustomObject]@{ Nombre = 'urlServicio'; Campos = @('host', 'dbname'); Archivo = 'models\A.php'; Linea = 16 })
+            NoEsSeccion = @([PSCustomObject]@{ Nombre = 'central'; Es = 'un texto'; Archivo = 'Module.php'; Linea = 9 })
+            FaltanValores = @([PSCustomObject]@{ Nombre = 'rutas'; Archivo = 'Module.php'; Linea = 3 }, [PSCustomObject]@{ Nombre = 'app'; Archivo = 'B.php'; Linea = 1 }) }
+        $s = [PSCustomObject]@{ Proyecto = 'C:\a'; Puerto = 1; Estado = 'listo'; Php = '8.2.1'; Motivo = 'mas-reciente'; Restriccion = $null; Error = $null; Levantado = $null; Interfaz = $false
+            Adaptado = $null; Vendor = [PSCustomObject]@{ Estado = 'no-hace-falta' }; Repos = @(); Conexiones = $c; ALocal = 0; SinCambiar = 0; Servidores = @() }
+        (@(Format-PhpSistemaEstado -Servicios @($s) | Select-Object -Skip 3 | ForEach-Object { "$($_.Color): $($_.Texto.Trim())" }) -join "`n") | Should BeExactly (@(
+            "Red: En su config.json, 'urlServicio' es una conexion (host, dbname), y su codigo lo usa como un valor (models\A.php:16): pon ahi su valor (una URL, un texto) en vez de la conexion. La 97 b antigua creaba asi lo que no era una conexion."
+            "Red: En su config.json, 'central' es un texto, y su codigo lee sus campos (Module.php:9): ahi va un objeto, { ... }."
+            'Yellow: Su codigo lee de su config.json lo que no tiene: rutas (Module.php:3), app (B.php:1).') -join "`n")
+    }
+
     It "el comando: -Estado de cada sistema, y la 99 lo escribe; sin servicios no es un error; un sistema que no hay, si" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
         $t | Should Match '(?s)if \(\$Estado\) \{.*?Get-PhpSistemaEstado -Sistema \$s.*?Format-PhpSistemaEstado -Servicios \$servicios.*?Write-Host \$l\.Texto -ForegroundColor \$l\.Color'

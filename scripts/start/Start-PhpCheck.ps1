@@ -332,6 +332,31 @@ if (@($necesita | Where-Object { $_ -in @('pdo_sqlsrv', 'sqlsrv') }).Count) {
     }
 }
 
+# Su config.json, contra lo que lee su codigo: lo que no tiene, y lo que tiene con
+# otra forma (una conexion donde espera un texto, como la URL de un SoapClient,
+# rompe la API en esa linea). Es de cada equipo (lleva claves): se dice donde, y se
+# cambia a mano (las conexiones, con la 97 y b).
+$conf = Get-PhpConexionesDelProyecto -Proyecto $carpeta
+if ($conf.Error -and $conf.Error -ne 'no tiene config.json') {
+    $problemas++
+    Write-Host ""
+    Write-Host "Su config.json: $($conf.Error)." -ForegroundColor Red
+}
+elseif (-not $conf.Error) {
+    $avisos = @(Get-PhpConfigAvisos -Conexiones $conf)
+    Write-Host ""
+    if (-not $avisos.Count -and -not @($conf.Faltan).Count) { Write-Host "Su config.json: tiene lo que lee su codigo." -ForegroundColor Green }
+    else {
+        Write-Host "Su config.json, contra lo que lee su codigo:" -ForegroundColor Yellow
+        if (@($conf.Faltan).Count) { Write-Host "  Le faltan conexiones que usa: $(@($conf.Faltan) -join ', '). Se las pones con la 97 y b." -ForegroundColor Yellow }
+        foreach ($a in $avisos) {
+            if ($a.Grave) { $problemas++ }
+            Write-Host "  $($a.Texto)" -ForegroundColor $(if ($a.Grave) { 'Red' } else { 'Yellow' })
+        }
+        Write-Host "  Solo en tu copia (lleva claves): no lo subas." -ForegroundColor Gray
+    }
+}
+
 # Repositorios privados (un Nexus, un GitLab): Composer les pide usuario y clave.
 # Se dice cuales tienen credenciales (98) y si Composer necesitara git para leerlos.
 # Sin credenciales no es un problema (Composer las pide); sin git, si (no instala).
