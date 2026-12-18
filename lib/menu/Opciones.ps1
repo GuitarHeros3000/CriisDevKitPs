@@ -469,6 +469,8 @@ function Get-Opciones {
             New-Accion 'La interfaz como estaba (que llame a su servidor)' -Letras 'd', 'deshacer' -Hacer { '-Desapuntar' }
             # Las APIs de la interfaz que no estan en este equipo: a que servidor van.
             New-Accion 'Levantarlos preguntando otra vez el servidor' -Letras 's', 'servidor' -Hacer { '-CambiarServidor' }
+            # Uno solo, sin bajar los demas (r, o r y su nombre: "r api-uno").
+            New-Accion 'Reiniciar uno (lo para y lo vuelve a levantar)' -Letras 'r', 'reiniciar' -Hacer { param($Resto) '-Reiniciar'; if ($Resto) { '-Path', $Resto } }
         )
     }
 

@@ -878,10 +878,14 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 99; R = @('E');              E = '-Estado' }
             @{ N = 99; R = @('2');              E = '-Estado' }
             @{ N = 99; R = @('estado');         E = '-Estado' }
+            # r = reiniciar uno (sin nombre, lo pregunta el comando con la lista).
+            @{ N = 99; R = @('r');              E = '-Reiniciar' }
+            @{ N = 99; R = @('R api-uno');      E = '-Reiniciar|-Path|api-uno' }
+            @{ N = 99; R = @('9 8081');         E = '-Reiniciar|-Path|8081' }
             @{ N = 99; R = @('a', 'C:\p', '');  E = 'CANCELA'; Aviso = 'Falta el puerto' }
             @{ N = 99; R = @('a', '');          E = 'CANCELA' }
-            @{ N = 99; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: del 1 al 8" }
-            @{ N = 99; R = @('0');              E = 'CANCELA'; Aviso = "'0' no es ninguna: del 1 al 8" }
+            @{ N = 99; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: del 1 al 9" }
+            @{ N = 99; R = @('0');              E = 'CANCELA'; Aviso = "'0' no es ninguna: del 1 al 9" }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })
