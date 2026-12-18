@@ -105,7 +105,17 @@ PostgreSQL. Menu, opcion **95**, o desde una consola:
 .\bin\setup\Setup-PhpExtension.bat pdo_pgsql                    una que viene apagada: la activa
 .\bin\setup\Setup-PhpExtension.bat phalcon -Quitar
 .\bin\setup\Setup-PhpExtension.bat -Lista                       las que puso el kit en cada PHP
+.\bin\setup\Setup-PhpExtension.bat phalcon -Version 5.9.3 -Path C:\proyectos\mi-api   fijada para ese proyecto
+.\bin\setup\Setup-PhpExtension.bat phalcon -Path C:\proyectos\mi-api                  la fijada (en otro equipo)
+.\bin\setup\Setup-PhpExtension.bat phalcon -Path C:\proyectos\mi-api -Soltar          deja de fijarla
 ```
+
+**Una version fijada por proyecto.** Hay librerias que solo funcionan con una version de
+la extension (con Phalcon 5.9.3, y no con la mas nueva). Con `-Path` y `-Version`, la 95 la
+pone en el PHP de ese proyecto y la deja **fijada** para el (como la linea de PHP de la 96:
+en `%LOCALAPPDATA%\CriisDevKit\php-extensiones.txt`, no en el proyecto). Desde entonces la
+83 la vigila: si su PHP tiene otra, o no la tiene, es un problema, y con `-Arreglar` pone
+la fijada. En el menu, al dar una version, la 95 pregunta para que proyecto fijarla.
 
 Una extension se compila para **una linea de PHP y un compilador** concretos: la de PHP
 8.3 no carga en PHP 8.4. El equipo de PHP las compila para Windows y las sirve en

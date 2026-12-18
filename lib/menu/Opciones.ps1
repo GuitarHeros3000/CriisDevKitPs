@@ -353,6 +353,9 @@ function Get-Opciones {
             if ($v) {
                 if ($v -notmatch '^\d+(\.\d+)+$') { Stop-Pregunta "'$v' no es una version (como 5.9.3)." }
                 $a += @('-Version', $v)
+                # Fijada para un proyecto: en su PHP, y la 83 la vigila.
+                $p = Read-Ruta -Prompt 'Fijarla para un proyecto (su carpeta; Intro = no)'
+                if ($p) { return ($a + @('-Path', $p)) }
             }
         }
         $a + @(Read-LineaPhpInstalada)

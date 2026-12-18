@@ -236,6 +236,9 @@ if ($phalcon -and ($phalcon.Mayor -or $phalcon.Conflicto)) {
 }
 
 # Las extensiones: las del composer.json, las de sus dependencias y las de su codigo.
+# Las de version fijada para el proyecto (95 con -Path), en esa version.
+$fijadasProyecto = Get-PhpExtensionesFijadas -Proyecto $carpeta
+$faltan = @()
 if ($necesita.Count -eq 0) {
     Write-Host "No necesita ninguna extension aparte: ni la pide su composer.json, ni sus dependencias, ni se ve en su codigo." -ForegroundColor Green
 }
@@ -256,9 +259,11 @@ else {
     }
     elseif ($Arreglar) {
         foreach ($n in ($faltan | Sort-Object)) {
-            # Phalcon, la que pide su codigo: 4 (hasta la 4.x) o 5 (desde la 5.0).
+            # La fijada para el proyecto; si no, Phalcon, la que pide su codigo: 4
+            # (hasta la 4.x) o 5 (desde la 5.0).
             $acotar = @{}
-            if ($n -eq 'phalcon' -and $phalcon -and $phalcon.Mayor -eq 4) { $acotar.Maxima = [version]'4.9999' }
+            if ($fijadasProyecto.Contains($n)) { $acotar.Version = $fijadasProyecto[$n] }
+            elseif ($n -eq 'phalcon' -and $phalcon -and $phalcon.Mayor -eq 4) { $acotar.Maxima = [version]'4.9999' }
             elseif ($n -eq 'phalcon' -and $phalcon -and $phalcon.Mayor -eq 5) { $acotar.Minima = [version]'5.0' }
             $r = Install-PhpExtension -PhpPath $elegido.FullName -Nombre $n @acotar
             if ($r.Ok) { Write-Host ("  {0}: {1}{2}{3}" -f $n, $(if ($r.Accion -eq 'instalada') { 'bajada y activa' } else { 'activada' }), $(if ($r.Version) { " ($($r.Version))" }), $(if ($r.Tambien) { "; y $($r.Tambien), que necesita cargada antes" })) -ForegroundColor Green }
@@ -270,10 +275,30 @@ else {
         Write-Host ("Faltan {0}:" -f $faltan.Count) -ForegroundColor Red
         foreach ($n in ($faltan | Sort-Object)) {
             $deTrae = Test-Path -LiteralPath (Join-Path $elegido.FullName "ext\php_$n.dll")
-            $cual = if ($n -eq 'phalcon' -and $phalcon -and $phalcon.Mayor) { ", la $($phalcon.Mayor).x" } else { '' }
+            $cual = if ($fijadasProyecto.Contains($n)) { ", la $($fijadasProyecto[$n]) (la fijada para este proyecto)" } elseif ($n -eq 'phalcon' -and $phalcon -and $phalcon.Mayor) { ", la $($phalcon.Mayor).x" } else { '' }
             Write-Host ("  - {0}: {1}{2}" -f $n, $(if ($deTrae) { 'viene con PHP, apagada' } else { 'no viene con PHP (se baja)' }), $cual) -ForegroundColor Gray
         }
         Write-Host "Para ponerlas todas:  .\bin\start\Start-PhpCheck.bat -Path `"$carpeta`" -Arreglar   (o una a una con la 95)" -ForegroundColor White
+    }
+}
+
+# Las versiones fijadas para el proyecto (95 con -Path y -Version): otra en este
+# PHP es un problema (hay librerias que solo funcionan con una); con -Arreglar
+# se pone la fijada. Una que falta ya se conto arriba.
+$fijadas = @(Get-PhpExtensionesFijadasEstado -Proyecto $carpeta -PhpPath $elegido.FullName)
+if ($fijadas.Count) {
+    Write-Host ""
+    foreach ($x in $fijadas) {
+        if ($x.Bien) { Write-Host "$($x.Nombre) $($x.Fijada): la fijada para este proyecto, y la tiene este PHP." -ForegroundColor Green; continue }
+        if ($Arreglar) {
+            $r = Install-PhpExtension -PhpPath $elegido.FullName -Nombre $x.Nombre -Version $x.Fijada
+            if ($r.Ok) { Write-Host "$($x.Nombre): puesta la $($x.Fijada), la fijada para este proyecto$(if ($x.Tiene) { " (tenia la $($x.Tiene))" })." -ForegroundColor Green }
+            else { $problemas++; Write-Host "$($x.Nombre) $($x.Fijada): $($r.Error)" -ForegroundColor Red }
+            continue
+        }
+        if (-not ($null -eq $x.Tiene -and $faltan -contains $x.Nombre)) { $problemas++ }
+        Write-Host "$($x.Nombre): este proyecto la tiene fijada en la $($x.Fijada), y este PHP $(if ($x.Tiene) { "tiene la $($x.Tiene)" } else { 'no la tiene' })." -ForegroundColor Red
+        Write-Host "  Para ponerla:  .\bin\start\Start-PhpCheck.bat -Path `"$carpeta`" -Arreglar   (o la 95 con -Path)" -ForegroundColor Gray
     }
 }
 

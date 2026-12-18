@@ -789,7 +789,8 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 94; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, b, c, e, i o p" }
             # Con un PHP no pregunta en cual; con varios, Intro es el mas reciente.
             @{ N = 95; R = @('phalcon', '');    Php = @('8.3');        E = '-Nombre|phalcon' }
-            @{ N = 95; R = @('Phalcon', '5.9.3', ''); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Version|5.9.3|-PhpVersion|8.4' }
+            @{ N = 95; R = @('Phalcon', '5.9.3', '', ''); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Version|5.9.3|-PhpVersion|8.4' }
+        @{ N = 95; R = @('phalcon', '5.9.3', '"C:\proy\mi api"'); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Version|5.9.3|-Path|C:\proy\mi api' }
             @{ N = 95; R = @('pdo_pgsql', '', '8.3'); Php = @('8.4', '8.3'); E = '-Nombre|pdo_pgsql|-PhpVersion|8.3' }
             @{ N = 95; R = @('q phalcon', '8.3'); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Quitar|-PhpVersion|8.3' }
             @{ N = 95; R = @('l');              Php = @('8.3');        E = '-Lista' }
