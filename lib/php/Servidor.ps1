@@ -275,6 +275,32 @@ function Get-PhpServicioArgumentos {
     return $a
 }
 
+function Wait-PhpServicios {
+    <#
+        Despues de abrir sus ventanas (99): espera a que escuche cada puerto de
+        -Puertos (su php -S arrancado), -Segundos como mucho entre todos. Abrir la
+        ventana no es que responda: un PHP que no arranca deja la ventana abierta
+        con el porque, y la interfaz llamaria a nada. Devuelve de cada uno Puerto
+        y Responde. -Probar y -Esperar, para probarlo sin red ni esperas.
+    #>
+    param(
+        [AllowEmptyCollection()][int[]]$Puertos = @(),
+        [int]$Segundos = 15,
+        [scriptblock]$Probar = { param($p) Test-PhpPuertoAbierto -Servidor '127.0.0.1' -Puerto $p -TimeoutMs 500 },
+        [scriptblock]$Esperar = { Start-Sleep -Milliseconds 300 }
+    )
+    $faltan = New-Object 'System.Collections.Generic.List[int]'
+    foreach ($p in $Puertos) { $faltan.Add($p) }
+    $responden = @{}
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    while ($faltan.Count) {
+        foreach ($p in @($faltan)) { if (& $Probar $p) { $responden[$p] = $true; [void]$faltan.Remove($p) } }
+        if (-not $faltan.Count -or $reloj.Elapsed.TotalSeconds -ge $Segundos) { break }
+        & $Esperar
+    }
+    foreach ($p in $Puertos) { [PSCustomObject]@{ Puerto = $p; Responde = [bool]$responden[$p] } }
+}
+
 function Get-PhpServidoresParaParar {
     <#
         De -Procesos (los de Win32_Process: ProcessId, ParentProcessId, Name,

@@ -220,17 +220,27 @@ foreach ($i in $interfaces) {
 }
 
 $servidor = Join-Path $PSScriptRoot 'Start-PhpServer.ps1'
-$levantados = 0; $mal = 0
+$abiertos = @(); $mal = 0
 foreach ($e in $plan) {
     if ($e.Estado -eq 'listo') {
         # La interfaz se abre en el navegador; las APIs, no.
         Start-Process -FilePath 'powershell.exe' -ArgumentList (Get-PhpServicioArgumentos -Servicio $e -Servidor $servidor) | Out-Null
-        Write-Log "Levantado en su ventana: http://127.0.0.1:$($e.Puerto)  ($(Split-Path -Leaf $e.Proyecto))" "SUCCESS"
-        $levantados++
+        Write-Log "Abierto en su ventana: http://127.0.0.1:$($e.Puerto)  ($(Split-Path -Leaf $e.Proyecto))"
+        $abiertos += $e
     }
     elseif ($e.Estado -ne 'ocupado') { $mal++ }
 }
+# Que respondan de verdad: abrir la ventana no es que arranque.
+if ($abiertos.Count) {
+    Write-Host ""
+    Write-Host "Esperando a que respondan..." -ForegroundColor Gray
+    $respuestas = @(Wait-PhpServicios -Puertos @($abiertos | ForEach-Object { [int]$_.Puerto }))
+    foreach ($e in $abiertos) {
+        if (@($respuestas | Where-Object { $_.Puerto -eq [int]$e.Puerto -and $_.Responde }).Count) { Write-Log "Responde: http://127.0.0.1:$($e.Puerto)  ($(Split-Path -Leaf $e.Proyecto))" "SUCCESS" }
+        else { $mal++; Write-Log "NO responde: http://127.0.0.1:$($e.Puerto)  ($(Split-Path -Leaf $e.Proyecto)). Mira su ventana: se queda abierta con el porque." "ERROR" }
+    }
+}
 Write-Host ""
-if (-not $levantados -and -not $mal) { Write-Log "Ya estaban todos levantados." "SUCCESS" }
+if (-not $abiertos.Count -and -not $mal) { Write-Log "Ya estaban todos levantados." "SUCCESS" }
 else { Write-Log "Cada uno se para con Ctrl+C en su ventana; todos a la vez:  .\bin\start\Start-PhpServicios.bat -Parar" }
 exit $(if ($mal) { 1 } else { 0 })
