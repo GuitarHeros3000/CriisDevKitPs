@@ -23,7 +23,9 @@
 .PARAMETER Agregar
     Apunta -Path como servicio, en -Puerto.
 .PARAMETER Path
-    La carpeta del proyecto (con -Agregar o -Quitar).
+    La carpeta del proyecto (con -Agregar o -Quitar). Con -Reiniciar vale
+    tambien su numero en la lista, su puerto o el nombre de su carpeta (o un
+    trozo que solo lleve uno).
 .PARAMETER Puerto
     Su puerto (con -Agregar). El que use en produccion, si se sabe: asi el
     frontal no cambia.
@@ -40,6 +42,12 @@
     adaptado por el kit y, de la interfaz, a donde llama. No cambia nada.
 .PARAMETER Parar
     Cierra los servicios del sistema que esten levantados.
+.PARAMETER Reiniciar
+    Para uno solo (el de -Path; sin -Path, lo pregunta con la lista) y lo
+    vuelve a levantar, sin tocar los demas ni abrir otra vez el navegador. Es
+    para lo que el servidor lee al arrancar: las variables de la 97, el
+    .htaccess, su PHP y su php.ini. El codigo, el config.json y los archivos
+    nuevos no lo necesitan: se leen en cada peticion.
 .PARAMETER Interfaz
     Con -Agregar: -Path es la web del sistema (la interfaz, unos archivos que se
     sirven tal cual y que llaman a las APIs). Al levantarlos, el kit busca en
@@ -67,6 +75,8 @@
     .\Start-PhpServicios.ps1 -Estado
 .EXAMPLE
     .\Start-PhpServicios.ps1 -Parar
+.EXAMPLE
+    .\Start-PhpServicios.ps1 -Reiniciar -Path api-uno
 #>
 #Requires -Version 5.1
 
@@ -86,6 +96,8 @@ param(
     [switch]$Estado,
 
     [switch]$Parar,
+
+    [switch]$Reiniciar,
 
     [switch]$Interfaz,
 
@@ -168,6 +180,47 @@ if ($cual.Error) { Write-Log $cual.Error "ERROR"; exit 1 }
 $nombre = $cual.Nombre
 $plan =@(Get-PhpServiciosPlan -Sistema $nombre)
 if (-not $plan.Count) { Write-Log "No hay ningun servicio en '$nombre'. Los que hay: $($sistemas -join ', ')" "ERROR"; exit 1 }
+
+# Uno solo: se para (si lo levanto el kit) y se vuelve a levantar, sin tocar los
+# demas. Bajarlos todos para eso era lo lento: cada uno abre su ventana y se
+# espera a que responda.
+if ($Reiniciar) {
+    $elegido = "$Path".Trim()
+    if (-not $elegido) {
+        Write-Host "Sistema '$nombre':" -ForegroundColor Yellow
+        $numero = 0
+        foreach ($e in $plan) { $numero++; $l = Format-PhpServicioLinea -Servicio $e; Write-Host ("{0,3}{1}" -f $numero, $l.Texto) -ForegroundColor $l.Color }
+        Write-Host ""
+        $elegido = Read-KitTexto 'Cual reiniciar (su numero, su puerto o el nombre de su carpeta)'
+    }
+    $cualUno = Resolve-PhpServicioElegido -Plan $plan -Texto $elegido
+    if ($cualUno.Error) { Write-Log $cualUno.Error "ERROR"; exit 1 }
+    $e = $cualUno.Servicio
+    $quien = "http://127.0.0.1:$($e.Puerto)  ($(Split-Path -Leaf $e.Proyecto))"
+    if ($e.Estado -eq 'no-existe') { Write-Log "No se puede levantar ${quien}: su carpeta ya no existe (quitalo con la 99 y q)." "ERROR"; exit 1 }
+    if ($e.Estado -eq 'sin-php') { Write-Log "No se puede levantar ${quien}: $($e.Error)." "ERROR"; exit 1 }
+    $procesos = @(Get-PhpProcesos)
+    $enMarcha = Get-PhpServidoresParaParar -Procesos $procesos -Puertos @([int]$e.Puerto)
+    if (-not @($enMarcha.Php).Count -and $e.Estado -eq 'ocupado') { Write-Log "El puerto de $quien lo usa otro programa (no un php -S del kit): no se toca, y ahi no se puede levantar." "ERROR"; exit 1 }
+    # Su php y su ventana; y la ventana de antes aunque su php ya no este (parado
+    # con Ctrl+C, se queda abierta): si no, quedaria una de mas.
+    foreach ($proceso in @($enMarcha.Php) + @($enMarcha.Ventanas) + @(Get-PhpVentanasDelPuerto -Procesos $procesos -Puerto ([int]$e.Puerto))) {
+        Stop-Process -Id $proceso.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    if (@($enMarcha.Php).Count) {
+        # Hasta que suelte el puerto (en un momento; 5 s como mucho).
+        for ($espera = 0; $espera -lt 25 -and (Test-PuertoOcupado -Puerto ([int]$e.Puerto)); $espera++) { Start-Sleep -Milliseconds 200 }
+        Write-Log "Parado: $quien" "SUCCESS"
+    }
+    # Sin abrir otra vez el navegador: la interfaz ya estaba abierta.
+    $argumentos = @(Get-PhpServicioArgumentos -Servicio $e -Servidor (Join-Path $PSScriptRoot 'Start-PhpServer.ps1'))
+    if ($argumentos -notcontains '-SinNavegador') { $argumentos += '-SinNavegador' }
+    Start-Process -FilePath 'powershell.exe' -ArgumentList $argumentos | Out-Null
+    Write-Log "Abierto en su ventana: $quien"
+    if (@(Wait-PhpServicios -Puertos @([int]$e.Puerto) | Where-Object { $_.Responde }).Count) { Write-Log "Responde: $quien" "SUCCESS"; exit 0 }
+    Write-Log "NO responde: $quien. Mira su ventana: se queda abierta con el porque." "ERROR"
+    exit 1
+}
 
 if ($Parar) {
     # (No $parar: en PowerShell es el parametro -Parar.)

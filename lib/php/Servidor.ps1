@@ -259,6 +259,34 @@ function Resolve-PhpSistema {
     return [PSCustomObject]@{ Nombre = $null; Error = 'Todavia no hay servicios apuntados.' }
 }
 
+function Resolve-PhpServicioElegido {
+    <#
+        Cual de los servicios de -Plan (Get-PhpServiciosPlan) dice -Texto (99,
+        reiniciar uno): su numero en la lista (1, 2...), su puerto, su carpeta, el
+        nombre de su carpeta, o un trozo de ese nombre que solo lleve uno ('ventas'
+        de 'api-ventas'). Devuelve Servicio y Error.
+    #>
+    param([AllowEmptyCollection()][object[]]$Plan = @(), [AllowEmptyString()][string]$Texto)
+    $t = "$Texto".Trim().Trim('"').Trim()
+    $todos = @($Plan)
+    $nombres = { param($Lista) (@($Lista) | ForEach-Object { Split-Path -Leaf $_.Proyecto } | Select-Object -Unique) -join ', ' }
+    $fallo = { param($Que) [PSCustomObject]@{ Servicio = $null; Error = $Que } }
+    if (-not $t) { return & $fallo 'Di cual: su numero en la lista, su puerto o el nombre de su carpeta.' }
+    $n = 0
+    if ([int]::TryParse($t, [ref]$n)) {
+        $dePuerto = @($todos | Where-Object { [int]$_.Puerto -eq $n })
+        if ($n -ge 1 -and $n -le $todos.Count) { return [PSCustomObject]@{ Servicio = $todos[$n - 1]; Error = $null } }
+        if ($dePuerto.Count) { return [PSCustomObject]@{ Servicio = $dePuerto[0]; Error = $null } }
+        return & $fallo "Ninguno es el ${n}: ni su numero en la lista (del 1 al $($todos.Count)) ni su puerto."
+    }
+    $exactos = @($todos | Where-Object { $_.Proyecto.TrimEnd('\') -eq $t.TrimEnd('\') -or (Split-Path -Leaf $_.Proyecto) -eq $t })
+    if ($exactos.Count -eq 1) { return [PSCustomObject]@{ Servicio = $exactos[0]; Error = $null } }
+    $conTrozo = @($todos | Where-Object { (Split-Path -Leaf $_.Proyecto).IndexOf($t, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
+    if ($exactos.Count -gt 1 -or $conTrozo.Count -gt 1) { return & $fallo "'$t' lo llevan varios ($(& $nombres (@($exactos) + @($conTrozo)))): di su numero o su puerto." }
+    if ($conTrozo.Count -eq 1) { return [PSCustomObject]@{ Servicio = $conTrozo[0]; Error = $null } }
+    return & $fallo "Ninguno es '$t'. Los que hay: $(& $nombres $todos)."
+}
+
 function Get-PhpServiciosLocales {
     <# De un plan (Get-PhpServiciosPlan), las APIs de este equipo: puerto -> nombre de su carpeta. La interfaz no. #>
     param([AllowEmptyCollection()][object[]]$Plan = @())
@@ -355,6 +383,21 @@ function Get-PhpServidoresParaParar {
     $padres = @($php | ForEach-Object { $_.ParentProcessId })
     $ventanas = @($Procesos | Where-Object { $_.Name -eq 'powershell.exe' -and "$($_.CommandLine)" -match 'Start-PhpServer\.ps1' -and $padres -contains $_.ProcessId })
     return [PSCustomObject]@{ Php = $php; Ventanas = $ventanas }
+}
+
+function Get-PhpVentanasDelPuerto {
+    <#
+        De -Procesos (como en Get-PhpServidoresParaParar), las ventanas que abrio la
+        99 para -Puerto (powershell -NoExit ... Start-PhpServer.ps1 ... -Puerto N),
+        aunque su php ya no este: parado con Ctrl+C, la ventana se queda abierta, y
+        al reiniciarlo quedaba una de mas. Una consola tuya con la 84 (sin -NoExit)
+        no se toca.
+    #>
+    param([object[]]$Procesos, [Parameter(Mandatory=$true)][int]$Puerto)
+    return @($Procesos | Where-Object {
+        $_.Name -eq 'powershell.exe' -and "$($_.CommandLine)" -match 'Start-PhpServer\.ps1' -and
+        "$($_.CommandLine)" -match '(^|\s)-NoExit(\s|$)' -and "$($_.CommandLine)" -match "(^|\s)-Puerto\s+`"?$Puerto`"?(\s|$)"
+    })
 }
 
 function Get-PhpHtaccessResumen {

@@ -1052,6 +1052,7 @@ levantan **todos de golpe**, cada uno en su ventana:
 .\bin\start\Start-PhpServicios.bat -Lista          cuales hay, con que PHP, y cuales estan en marcha
 .\bin\start\Start-PhpServicios.bat -Estado         todo de cada uno (abajo): vendor, repositorios, conexiones...
 .\bin\start\Start-PhpServicios.bat -Parar          pararlos
+.\bin\start\Start-PhpServicios.bat -Reiniciar -Path api-uno    reiniciar solo ese (99 y r, o "r api-uno")
 ```
 
 Cada ventana es la **84 de siempre** (`Start-PhpServer`), asi que cada servicio va con
@@ -1066,6 +1067,17 @@ uno, si lo sabes: asi el frontal no cambia.
 Despues de abrir las ventanas **espera a que cada uno responda** (15 s como mucho entre
 todos) y lo dice: abrir la ventana no es que arranque. El que no responde cuenta como
 fallo (el comando sale con 1), y su ventana se queda abierta con el porque.
+
+**Cuando hace falta reiniciar** (y cuando no). El codigo PHP, el `config.json`, los
+archivos nuevos o borrados y los de la interfaz se leen **en cada peticion**: basta con
+recargar el navegador (el kit no enciende opcache). Lo que se lee **al arrancar** si pide
+reiniciar: las variables de la 97, el `.htaccess`, y su PHP o sus extensiones (95, 96).
+Para eso, **uno solo**, sin bajar los demas: la 99 y `r` (o `r` y su nombre: `r api-uno`;
+vale su numero en la lista, su puerto, su carpeta o un trozo de su nombre que solo lleve
+uno). Lo para (su `php -S` y su ventana, y la de antes si lo habias parado con Ctrl+C,
+que se queda abierta), espera a que suelte el puerto, lo vuelve a levantar **sin abrir
+otra vez el navegador** y espera a que responda: unos 3 s. Los demas ni se enteran. Si
+estaba parado, solo lo levanta; si su puerto es de otro programa, no lo toca.
 
 `-Parar` cierra solo los `php -S` **del kit** que escuchan en esos puertos (y su
 ventana); un PHP de otro sitio en ese puerto no se toca. La lista se guarda en el kit

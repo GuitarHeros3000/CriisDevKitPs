@@ -471,6 +471,78 @@ Describe "PHP: varios servicios a la vez, un sistema (99)" {
         $t | Should Match 'if \(\$tituloAntes\) \{ try \{ \$Host\.UI\.RawUI\.WindowTitle = \$tituloAntes \}'
     }
 
+    # Para cambiar lo que el servidor lee al arrancar (variables, .htaccess, su PHP)
+    # se bajaban todos y se volvian a levantar, y eso tarda.
+    It "reiniciar uno: cual es (su numero, su puerto, su carpeta, su nombre, o un trozo que solo lleve uno)" {
+        $plan = @(
+            [PSCustomObject]@{ Proyecto = 'C:\s\api-uno'; Puerto = 8081 }
+            [PSCustomObject]@{ Proyecto = 'C:\s\api-dos'; Puerto = 8082 }
+            [PSCustomObject]@{ Proyecto = 'C:\s\web\dist'; Puerto = 8000 })
+        foreach ($caso in @(
+            @{ T = '1'; E = 'api-uno' }; @{ T = '8082'; E = 'api-dos' }; @{ T = 'C:\s\web\dist\'; E = 'dist' }
+            @{ T = 'API-DOS'; E = 'api-dos' }; @{ T = ' "dist" '; E = 'dist' }; @{ T = 'uno'; E = 'api-uno' })) {
+            $r = Resolve-PhpServicioElegido -Plan $plan -Texto $caso.T
+            "$($caso.T)=$(Split-Path -Leaf $r.Servicio.Proyecto)|$($r.Error)" | Should BeExactly "$($caso.T)=$($caso.E)|"
+        }
+        (Resolve-PhpServicioElegido -Plan $plan -Texto 'api').Error | Should BeExactly "'api' lo llevan varios (api-uno, api-dos): di su numero o su puerto."
+        (Resolve-PhpServicioElegido -Plan $plan -Texto 'nada').Error | Should BeExactly "Ninguno es 'nada'. Los que hay: api-uno, api-dos, dist."
+        (Resolve-PhpServicioElegido -Plan $plan -Texto '7').Error | Should BeExactly 'Ninguno es el 7: ni su numero en la lista (del 1 al 3) ni su puerto.'
+        (Resolve-PhpServicioElegido -Plan $plan -Texto '  ').Error | Should Match '^Di cual'
+        $null -eq (Resolve-PhpServicioElegido -Plan $plan -Texto 'api').Servicio | Should Be $true
+        # Su nombre entero manda sobre un trozo: 'web' es la de 'web', aunque 'web-viejo' tambien lo lleve.
+        $dos = @([PSCustomObject]@{ Proyecto = 'C:\s\web-viejo'; Puerto = 1 }, [PSCustomObject]@{ Proyecto = 'C:\s\web'; Puerto = 2 })
+        (Resolve-PhpServicioElegido -Plan $dos -Texto 'web').Servicio.Puerto | Should Be 2
+    }
+
+    # Parado con Ctrl+C, su ventana (-NoExit) se quedaba abierta, y al reiniciarlo habia una de mas.
+    It "reiniciar uno: su ventana de antes, aunque su php ya no este; ni la de otro puerto ni una consola sin -NoExit" {
+        $v = { param($Id, $Linea) [PSCustomObject]@{ ProcessId = $Id; ParentProcessId = 1; Name = 'powershell.exe'; ExecutablePath = 'C:\Windows\powershell.exe'; CommandLine = $Linea } }
+        $procesos = @(
+            (& $v 1 'powershell.exe -NoProfile -NoExit -ExecutionPolicy Bypass -File "C:\kit\scripts\start\Start-PhpServer.ps1" -Path "C:\p\uno" -Puerto 8081 -SinNavegador')
+            (& $v 2 'powershell.exe -NoProfile -NoExit -ExecutionPolicy Bypass -File "C:\kit\scripts\start\Start-PhpServer.ps1" -Path "C:\p\dos" -Puerto 80810 -SinNavegador')
+            (& $v 3 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\kit\scripts\start\Start-PhpServer.ps1" -Puerto 8081')
+            (& $v 4 'powershell.exe -NoExit -File Otra.ps1 -Puerto 8081')
+            (& $v 5 'powershell.exe -NoProfile -NoExit -ExecutionPolicy Bypass -File "C:\kit\scripts\start\Start-PhpServer.ps1" -Path "C:\web" -Puerto "8081"')
+            [PSCustomObject]@{ ProcessId = 6; ParentProcessId = 1; Name = 'php.exe'; ExecutablePath = 'C:\x\php.exe'; CommandLine = 'php -NoExit Start-PhpServer.ps1 -Puerto 8081' })
+        (@(Get-PhpVentanasDelPuerto -Procesos $procesos -Puerto 8081 | ForEach-Object { $_.ProcessId }) -join ',') | Should Be '1,5'
+    }
+
+    It "reiniciar uno, el comando: solo su puerto, espera a que lo suelte, lo levanta sin navegador y espera a que responda; uno de otro programa no se toca" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t | Should Match ("(?s)if \(\`$Reiniciar\) \{.*?\`$procesos = @\(Get-PhpProcesos\)\s+\`$enMarcha = Get-PhpServidoresParaParar -Procesos \`$procesos -Puertos @\(\[int\]\`$e\.Puerto\)" +
+            "\s+if \(-not @\(\`$enMarcha\.Php\)\.Count -and \`$e\.Estado -eq 'ocupado'\) \{[^}]*exit 1 \}" +
+            ".*?foreach \(\`$proceso in @\(\`$enMarcha\.Php\) \+ @\(\`$enMarcha\.Ventanas\) \+ @\(Get-PhpVentanasDelPuerto -Procesos \`$procesos -Puerto \(\[int\]\`$e\.Puerto\)\)\) \{\s+Stop-Process -Id \`$proceso\.ProcessId" +
+            ".*?Test-PuertoOcupado -Puerto \(\[int\]\`$e\.Puerto\)" +
+            ".*?if \(\`$argumentos -notcontains '-SinNavegador'\) \{ \`$argumentos \+= '-SinNavegador' \}" +
+            ".*?Start-Process -FilePath 'powershell\.exe' -ArgumentList \`$argumentos" +
+            ".*?Wait-PhpServicios -Puertos @\(\[int\]\`$e\.Puerto\)")
+        # Antes de parar todos (y de levantarlos todos): no llega a ninguno de los dos.
+        $t.IndexOf('if ($Reiniciar) {') | Should BeLessThan $t.IndexOf('if ($Parar) {')
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpServicios.ps1'
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $RaizTmp 'reiniciar-lad'
+            $null = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $uno -Puerto 18281 2>&1
+            $null = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $dos -Puerto 18282 2>&1
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Reiniciar -Path 'nada' 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match "Ninguno es 'nada'\. Los que hay: api-uno, api-dos\."
+            # Sin decir cual: la lista numerada, y la pregunta (sin nadie delante, nada).
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Reiniciar 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match ('(?s)  1  :18281 +' + [regex]::Escape($uno) + '.*  2  :18282 +' + [regex]::Escape($dos) + '.*Di cual')
+            # Su carpeta ya no esta: no se levanta.
+            $ido = Join-Path $RaizTmp 'reiniciar-ido'; New-Item -ItemType Directory -Path $ido -Force | Out-Null
+            $null = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $ido -Puerto 18283 2>&1
+            Remove-Item -LiteralPath $ido -Recurse -Force
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Reiniciar -Path 3 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'No se puede levantar http://127\.0\.0\.1:18283  \(reiniciar-ido\): su carpeta ya no existe'
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+    }
+
     It "el comando: agrega, lista y quita en el %LOCALAPPDATA% que le toca; sin puerto no agrega" {
         $env:CRIISDEVKIT_NOLOG = '1'
         $s = Resolve-KitScript -Nombre 'Start-PhpServicios.ps1'
@@ -648,7 +720,8 @@ Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -I
 
     It "la 99: al levantar, lo que cambia en la interfaz se ensena y se pregunta (salvo -Apuntar); -Desapuntar lo deja como estaba; la interfaz, en el navegador" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
-        $t.IndexOf('Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales') | Should BeLessThan $t.IndexOf("Start-Process -FilePath 'powershell.exe'")
+        # (El de levantarlos todos; el de reiniciar uno no toca la interfaz.)
+        $t.IndexOf('Get-PhpInterfazCambios -Carpeta $i.Proyecto -Servicios $locales') | Should BeLessThan $t.IndexOf("Start-Process -FilePath 'powershell.exe' -ArgumentList (Get-PhpServicioArgumentos -Servicio `$e -Servidor `$servidor)")
         $t | Should Match '(?s)if \(\$Apuntar -or \(Read-KitSiNo .*?\)\) \{\s+\$res = Invoke-PhpAdaptacion -Carpeta \$i\.Proyecto -Cambios \$cambios'
         $t | Should Match '(?s)if \(\$Desapuntar\) \{.*?Restore-PhpAdaptacionTodas -Carpeta \$i\.Proyecto'
         $t | Should Match '\$locales = Get-PhpServiciosLocales -Plan \$plan'
