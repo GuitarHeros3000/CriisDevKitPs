@@ -423,6 +423,26 @@ Describe "PHP: varios servicios a la vez, un sistema (99)" {
         "$(@($r.Php | ForEach-Object { $_.ProcessId }) -join ',')|$(@($r.Ventanas | ForEach-Object { $_.ProcessId }) -join ',')" | Should Be '11,21|10,20'
     }
 
+    # Abrir la ventana no es que arranque: la 99 espera a que cada uno responda.
+    It "despues de abrirlos, espera a que cada puerto escuche (-Segundos como mucho entre todos); el que responde ya no se vuelve a probar" {
+        $veces = @{}
+        $probar = { param($p) $veces[$p] = 1 + [int]$veces[$p]; $p -eq 9101 -and $veces[$p] -ge 2 }.GetNewClosure()
+        # La pausa cuenta: con -Segundos 1 son unas 20; si no mirara -Segundos, no pararia.
+        $esperas = New-Object System.Collections.ArrayList
+        $esperar = { [void]$esperas.Add(1); if ($esperas.Count -gt 200) { throw 'no para: no mira -Segundos' }; Start-Sleep -Milliseconds 50 }.GetNewClosure()
+        $r = @(Wait-PhpServicios -Puertos 9101, 9102 -Segundos 1 -Probar $probar -Esperar $esperar)
+        (@($r | ForEach-Object { "$($_.Puerto):$($_.Responde)" }) -join ',') | Should Be '9101:True,9102:False'
+        "$($veces[9101]) $($veces[9102] -gt 2)" | Should Be '2 True'
+        @(Wait-PhpServicios -Puertos @() -Probar { throw 'no' }).Count | Should Be 0
+        # Con uno de verdad: un puerto que escucha.
+        $l = New-Object System.Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0); $l.Start()
+        try { (@(Wait-PhpServicios -Puertos $l.LocalEndpoint.Port -Segundos 5))[0].Responde | Should Be $true }
+        finally { $l.Stop() }
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t.IndexOf('Wait-PhpServicios -Puertos') | Should BeGreaterThan $t.IndexOf("Start-Process -FilePath 'powershell.exe'")
+        $t | Should Match 'else \{ \$mal\+\+; Write-Log "NO responde: '
+    }
+
     It "levantar: solo los que estan listos, cada uno en su ventana con la 84, que se queda abierta si no arranca; sin navegador, salvo la interfaz" {
         $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
         $t | Should Match "(?s)if \(\`$e\.Estado -eq 'listo'\) \{.*?Start-Process -FilePath 'powershell\.exe' -ArgumentList \(Get-PhpServicioArgumentos -Servicio \`$e -Servidor \`$servidor\)"

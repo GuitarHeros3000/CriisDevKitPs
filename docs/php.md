@@ -1037,6 +1037,10 @@ de cada uno con que PHP ira, y si su puerto ya esta ocupado (ya levantado: no se
 otra vez) o su carpeta ya no existe. Pon el **puerto de produccion** de cada uno, si lo
 sabes: asi el frontal no cambia.
 
+Despues de abrir las ventanas **espera a que cada uno responda** (15 s como mucho entre
+todos) y lo dice: abrir la ventana no es que arranque. El que no responde cuenta como
+fallo (el comando sale con 1), y su ventana se queda abierta con el porque.
+
 `-Parar` cierra solo los `php -S` **del kit** que escuchan en esos puertos (y su
 ventana); un PHP de otro sitio en ese puerto no se toca. La lista se guarda en el kit
 (`%LOCALAPPDATA%\CriisDevKit\php-servicios.txt`), no en los proyectos; puede haber varios
