@@ -113,7 +113,7 @@ function Test-ComposerEnPackagist {
 function New-ComposerPeticionPackagist {
     <# Los parametros de Invoke-WebRequest para preguntar a Packagist por -Nombre: HEAD a su p2/<nombre>.json, con el espejo y el proxy del kit. #>
     param([Parameter(Mandatory=$true)][string]$Nombre, [int]$TimeoutSec = 15)
-    $uri = Resolve-KitUrl -Uri ('https://repo.packagist.org/p2/{0}.json' -f $Nombre.ToLowerInvariant()) -Quiet
+    $uri = Resolve-KitUrl -Uri ('{0}/p2/{1}.json' -f $ComposerPackagistUrl, $Nombre.ToLowerInvariant()) -Quiet
     $params = @{ Uri = $uri; Method = 'Head'; UseBasicParsing = $true; TimeoutSec = $TimeoutSec }
     Add-ProxyToRequest -Params $params -Uri ([Uri]$uri)
     return $params

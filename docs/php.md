@@ -548,6 +548,12 @@ cada uno de los del proyecto y dice:
 - **Si tiene lo de la casa**: lo que pide el proyecto y no esta en Packagist, mirado en
   su `available-packages`, su `metadata-url` o sus paquetes escritos. Un `vcs` (un
   GitLab) se prueba como lo lee git (`info/refs`).
+- **Packagist, de referencia**, antes que ellos (por el mismo proxy que Composer). Al
+  final dice que quiere decir: si llegas a Packagist y no a tu repositorio, es ese
+  servidor o el camino hasta el (la VPN, un cortafuegos, su certificado); si tampoco
+  llegas a Packagist, es la salida de este equipo (la red, el proxy o la CA: la 33 lo
+  mira entero). Packagist sin responder tambien cuenta como problema: Composer no
+  podria bajar lo publico.
 
 Sale con 1 si algo no esta bien, y entonces recuerda la copia de paquetes (82,
 `-Copia`) por si el repositorio no responde.

@@ -435,6 +435,24 @@ function Test-ComposerRepositoriosDelProyecto {
     return $r
 }
 
+function Get-ComposerDiagnosticoRed {
+    <#
+        Que quiere decir lo que respondio (98, -Probar), con Packagist (-Packagist,
+        de Test-ComposerRepositorio) de referencia y los repositorios del proyecto
+        (-Repos, de Test-ComposerRepositoriosDelProyecto): si llegas a Packagist y
+        no a un repositorio, es ese servidor o el camino hasta el; si tampoco a
+        Packagist, es la salida de este equipo. $null si todos responden.
+    #>
+    param($Packagist, [AllowEmptyCollection()][object[]]$Repos = @())
+    $muertos = @($Repos | Where-Object { $_.Muerto -and -not $_.Prueba.Responde } | ForEach-Object { $_.Repo.Servidor } | Select-Object -Unique)
+    if (-not $Packagist.Responde) {
+        if ($muertos.Count) { return "Tampoco llegas a Packagist ($($Packagist.Fallo.Que)): no es solo $($muertos -join ', '), es la salida de este equipo (la red, el proxy o la CA de la empresa). La 33 (probar la red de la empresa) lo mira entero." }
+        return "Packagist no responde ($($Packagist.Fallo.Que)), y los repositorios del proyecto si: Composer no podra bajar lo publico. La 33 (probar la red de la empresa) lo mira entero."
+    }
+    if ($muertos.Count) { return "Packagist responde: llegas a Internet. Lo que falla es $($muertos -join ', ') o el camino hasta el (la VPN, un firewall, su certificado)." }
+    return $null
+}
+
 function Get-ComposerPaquetesPedidos {
     <# Los paquetes que pide un composer.json (-Json, el texto): los vendor/nombre de require y require-dev, sin php ni ext-*. #>
     param([AllowEmptyString()][string]$Json)

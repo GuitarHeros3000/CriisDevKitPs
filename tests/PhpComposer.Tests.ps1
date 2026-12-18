@@ -766,6 +766,9 @@ Describe "PHP: instalar con una copia de paquetes (82, -Copia) y los avisos de s
         "$($r['pub/log'])|$($r['casa/marco'])|$($null -eq $r['red/http'])" | Should Be 'True|False|True'
         $p = New-ComposerPeticionPackagist -Nombre 'Pub/Log'
         "$($p.Method) $($p.Uri)" | Should Match '^Head .*/p2/pub/log\.json$'
+        # A Packagist, el de $ComposerPackagistUrl (CRIISDEVKIT_PACKAGIST lo cambia: las pruebas no salen a la red).
+        $ComposerPackagistUrl = 'http://pk.ejemplo.com'
+        (New-ComposerPeticionPackagist -Nombre 'a/b').Uri | Should Be 'http://pk.ejemplo.com/p2/a/b.json'
         @((Test-ComposerEnPackagistVarios -Nombres @() -Probar { throw 'no' }).Keys).Count | Should Be 0
     }
 
@@ -1159,6 +1162,20 @@ Describe "PHP: probar los repositorios privados sin Composer (98, -Probar)" {
         finally { Parar $corta }
     }
 
+    # Packagist de referencia: si tampoco llegas a el, no es solo el repositorio privado.
+    It "que quiere decir: con Packagist y sin un repositorio, es ese servidor; sin ninguno, la salida de este equipo; todos responden, nada" {
+        $bien = [PSCustomObject]@{ Responde = $true }
+        $mal = [PSCustomObject]@{ Responde = $false; Fallo = [PSCustomObject]@{ Que = 'no encuentra ese nombre (DNS)' } }
+        $vivo = [PSCustomObject]@{ Repo = [PSCustomObject]@{ Servidor = 'gitlab.ejemplo.com' }; Prueba = $bien; Muerto = $false }
+        $caido = [PSCustomObject]@{ Repo = [PSCustomObject]@{ Servidor = 'nexus.ejemplo.com' }; Prueba = [PSCustomObject]@{ Responde = $false }; Muerto = $true }
+        # Responde pero le falta algo (credenciales, un paquete): eso no es la red.
+        $incompleto = [PSCustomObject]@{ Repo = [PSCustomObject]@{ Servidor = 'satis.ejemplo.com' }; Prueba = $bien; Muerto = $true }
+        Get-ComposerDiagnosticoRed -Packagist $bien -Repos @($vivo, $caido, $incompleto) | Should Match '^Packagist responde: llegas a Internet\. Lo que falla es nexus\.ejemplo\.com o el camino'
+        Get-ComposerDiagnosticoRed -Packagist $mal -Repos @($caido) | Should Match '^Tampoco llegas a Packagist \(no encuentra ese nombre \(DNS\)\): no es solo nexus\.ejemplo\.com, es la salida de este equipo'
+        Get-ComposerDiagnosticoRed -Packagist $mal -Repos @($vivo) | Should Match '^Packagist no responde .*y los repositorios del proyecto si'
+        Get-ComposerDiagnosticoRed -Packagist $bien -Repos @($vivo, $incompleto) | Should BeNullOrEmpty
+    }
+
     It "lo que pide un composer.json: vendor/nombre de require y require-dev, sin php ni ext-*" {
         (Get-ComposerPaquetesPedidos -Json '{"require":{"php":">=8","ext-json":"*","casa/marco":"^2"},"require-dev":{"pub/log":"^1","casa/marco":"*"},"autoload":{"psr-4":{"":"src/"}}}') -join ',' | Should Be 'casa/marco,pub/log'
         @(Get-ComposerPaquetesPedidos -Json '{ roto').Count | Should Be 0
@@ -1169,21 +1186,35 @@ Describe "PHP: probar los repositorios privados sin Composer (98, -Probar)" {
         $s = Resolve-KitScript -Nombre 'Set-ComposerAuth.ps1'
         $p = Join-Path $RaizTmp 'probar-proy'
         New-Item -ItemType Directory -Path $p -Force | Out-Null
-        $srv = ServidorFalso -Rutas @{ '/r/packages.json' = '200|{}' }
-        $antes = $env:LOCALAPPDATA
+        # Packagist, de mentira tambien (CRIISDEVKIT_PACKAGIST): ninguna prueba sale a la red.
+        $srv = ServidorFalso -Rutas @{ '/r/packages.json' = '200|{}'; '/pk/packages.json' = '200|{}' }
+        $antes = $env:LOCALAPPDATA; $antesPk = $env:CRIISDEVKIT_PACKAGIST
         try {
             $env:LOCALAPPDATA = Join-Path $RaizTmp 'probar-lad'
+            $env:CRIISDEVKIT_PACKAGIST = "http://127.0.0.1:$($srv.Puerto)/pk"
             [IO.File]::WriteAllText((Join-Path $p 'composer.json'), "{`"repositories`":[{`"type`":`"composer`",`"url`":`"http://127.0.0.1:$($srv.Puerto)/r/`"},{`"type`":`"composer`",`"url`":`"https://127.0.0.1:1/x/`"}]}")
             $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Probar 2>&1 | Out-String
             $LASTEXITCODE | Should Be 1
+            $o | Should Match "Packagist \(127\.0\.0\.1:$($srv.Puerto)\): responde \(HTTP 200\)"
             $o | Should Match "(?s)127\.0\.0\.1:$($srv.Puerto) \(composer\).*?responde: si \(HTTP 200\).*?credenciales: no las pide"
             $o | Should Match '(?s)127\.0\.0\.1:1 \(composer\).*?responde: NO\. no acepta la conexion'
+            $o | Should Match 'Packagist responde: llegas a Internet\. Lo que falla es 127\.0\.0\.1'
+            # Sin Packagist tampoco: es la salida de este equipo.
+            $env:CRIISDEVKIT_PACKAGIST = 'http://127.0.0.1:1/pk'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Probar 2>&1 | Out-String
+            $o | Should Match 'Packagist \(127\.0\.0\.1:1\): NO responde'
+            $o | Should Match 'Tampoco llegas a Packagist'
+            # Los suyos responden y Packagist no: tambien es un problema (lo publico no se bajaria).
+            [IO.File]::WriteAllText((Join-Path $p 'composer.json'), "{`"repositories`":[{`"type`":`"composer`",`"url`":`"http://127.0.0.1:$($srv.Puerto)/r/`"}]}")
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Probar 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match 'Packagist no responde .*y los repositorios del proyecto si'
             [IO.File]::WriteAllText((Join-Path $p 'composer.json'), '{"require":{"php":">=8"}}')
             $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Probar 2>&1 | Out-String
             $LASTEXITCODE | Should Be 0
             $o | Should Match 'no usa repositorios privados: nada que probar'
         }
-        finally { $env:LOCALAPPDATA = $antes; Parar $srv }
+        finally { $env:LOCALAPPDATA = $antes; $env:CRIISDEVKIT_PACKAGIST = $antesPk; Parar $srv }
     }
 }
 
