@@ -841,9 +841,12 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 99; R = @('a', 'C:\web\dist', '8000', 's'); E = '-Agregar|-Path|C:\web\dist|-Puerto|8000|-Interfaz' }
             @{ N = 99; R = @('D');              E = '-Desapuntar' }
             @{ N = 99; R = @('s');              E = '-CambiarServidor' }
+            # e = el estado de cada servicio, todo junto.
+            @{ N = 99; R = @('E');              E = '-Estado' }
+            @{ N = 99; R = @('estado');         E = '-Estado' }
             @{ N = 99; R = @('a', 'C:\p', '');  E = 'CANCELA'; Aviso = 'Falta el puerto' }
             @{ N = 99; R = @('a', '');          E = 'CANCELA' }
-            @{ N = 99; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, a, q, l, p, d o s" }
+            @{ N = 99; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, a, q, l, p, d, s o e" }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })

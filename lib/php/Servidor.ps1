@@ -191,7 +191,8 @@ function Get-PhpServiciosPlan {
     <#
         Lo que pasaria al levantar los servicios de -Sistema. De cada uno:
         Proyecto, Puerto, Php (la version con la que iria: la fijada, la de su
-        composer.json o la mas reciente; Select-KitPhp) y Estado: 'listo',
+        composer.json o la mas reciente; Select-KitPhp), Motivo y Restriccion
+        (por que esa, y lo que pide su composer.json) y Estado: 'listo',
         'ocupado' (algo ya escucha en su puerto: ya esta levantado, o es de
         otro), 'no-existe' (su carpeta ya no esta) o 'sin-php' (y Error: por
         que). -Ocupado dice si un puerto lo esta, para probarlo sin sockets.
@@ -202,7 +203,7 @@ function Get-PhpServiciosPlan {
         [scriptblock]$Ocupado = { param($p) Test-PuertoOcupado -Puerto $p }
     )
     foreach ($s in @(Get-PhpServicios -Sistema $Sistema -Archivo $Archivo)) {
-        $e = [ordered]@{ Proyecto = $s.Proyecto; Puerto = $s.Puerto; Interfaz = $s.Interfaz; Php = $null; Estado = 'listo'; Error = $null }
+        $e = [ordered]@{ Proyecto = $s.Proyecto; Puerto = $s.Puerto; Interfaz = $s.Interfaz; Php = $null; Motivo = $null; Restriccion = $null; Estado = 'listo'; Error = $null }
         if (-not (Test-Path -LiteralPath $s.Proyecto -PathType Container)) { $e.Estado = 'no-existe' }
         else {
             $sel = Select-KitPhp -Proyecto $s.Proyecto
@@ -212,7 +213,7 @@ function Get-PhpServiciosPlan {
                            else { 'no hay ningun PHP instalado (la 80)' }
             }
             else {
-                $e.Php = $sel.Version
+                $e.Php = $sel.Version; $e.Motivo = $sel.Motivo; $e.Restriccion = $sel.Restriccion
                 if (& $Ocupado $s.Puerto) { $e.Estado = 'ocupado' }
             }
         }
@@ -320,6 +321,18 @@ function Wait-PhpServicios {
         & $Esperar
     }
     foreach ($p in $Puertos) { [PSCustomObject]@{ Puerto = $p; Responde = [bool]$responden[$p] } }
+}
+
+function Get-PhpProcesos {
+    <#
+        Los php.exe y powershell.exe en marcha (Win32_Process): ProcessId,
+        ParentProcessId, Name, ExecutablePath y CommandLine, lo que lee
+        Get-PhpServidoresParaParar. Para pararlos (99, -Parar) y para saber si lo
+        que hay en un puerto es un php -S del kit (99, -Estado).
+    #>
+    return @(Get-CimInstance Win32_Process -Filter "Name='php.exe' OR Name='powershell.exe'" | ForEach-Object {
+        [PSCustomObject]@{ ProcessId = $_.ProcessId; ParentProcessId = $_.ParentProcessId; Name = $_.Name; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine }
+    })
 }
 
 function Get-PhpServidoresParaParar {

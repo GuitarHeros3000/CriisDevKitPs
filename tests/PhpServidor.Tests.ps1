@@ -703,6 +703,208 @@ Describe "PHP: la interfaz de un sistema llama a sus APIs de este equipo (99, -I
     }
 }
 
+Describe "PHP: el estado de un sistema, todo junto (99, -Estado)" {
+
+    $base = Join-Path $RaizTmp 'estado'
+    $PhpServiciosArchivo = Join-Path $base 'php-servicios.txt'
+    $PhpAdaptarCopias = Join-Path $base 'copias'
+    $PhpInterfazServidoresArchivo = Join-Path $base 'php-interfaz-servidores.txt'
+    $ComposerCredencialesArchivo = Join-Path $base 'composer-credenciales.txt'
+    function Set-Archivo { param($Ruta, $Texto) New-Item -ItemType Directory -Path (Split-Path -Parent $Ruta) -Force | Out-Null; [IO.File]::WriteAllText($Ruta, $Texto) }
+
+    It "el vendor, contra su composer.lock: falta, al dia, distinto (le faltan o con otra version), sin lock; sin paquetes no hace falta" {
+        $p = Join-Path $base 'vendor-casos'
+        Get-ComposerVendorEstado -Proyecto $p | ForEach-Object { $_.Estado } | Should BeExactly 'no-hace-falta'
+        Set-Archivo (Join-Path $p 'composer.json') '{ "require": { "php": ">=7.4", "ext-json": "*" } }'
+        (Get-ComposerVendorEstado -Proyecto $p).Estado | Should BeExactly 'no-hace-falta'
+        Set-Archivo (Join-Path $p 'composer.json') '{ "require": { "acme/uno": "^1.0" }, "require-dev": { "acme/prueba": "^3.0" } }'
+        (Get-ComposerVendorEstado -Proyecto $p).Estado | Should BeExactly 'falta'
+        Set-Archivo (Join-Path $p 'vendor\autoload.php') '<?php'
+        Set-Archivo (Join-Path $p 'vendor\composer\installed.json') '{ "packages": [ { "name": "Acme/Uno", "version": "1.2.0", "install-path": "../acme/uno" }, { "name": "acme/prueba", "version": "3.1.0", "install-path": "../acme/prueba" } ] }'
+        $v = Get-ComposerVendorEstado -Proyecto $p
+        "$($v.Estado) $($v.Paquetes)" | Should BeExactly 'sin-lock 2'
+        # Los de packages-dev cuentan; un metapaquete no esta en vendor y no falta.
+        Set-Archivo (Join-Path $p 'composer.lock') '{ "packages": [ { "name": "acme/uno", "version": "1.2.0" }, { "name": "acme/todo", "version": "1.0.0", "type": "metapackage" } ], "packages-dev": [ { "name": "acme/prueba", "version": "3.1.0" } ] }'
+        (Get-ComposerVendorEstado -Proyecto $p).Estado | Should BeExactly 'al-dia'
+        Set-Archivo (Join-Path $p 'composer.lock') '{ "packages": [ { "name": "acme/uno", "version": "1.3.0" }, { "name": "acme/dos", "version": "2.0.0" } ], "packages-dev": [ { "name": "acme/prueba", "version": "3.2.0" } ] }'
+        $v = Get-ComposerVendorEstado -Proyecto $p
+        "$($v.Estado)|$($v.Faltan -join ',')|$(@($v.OtraVersion | ForEach-Object { "$($_.Nombre) $($_.EnLock)>$($_.Hay)" }) -join ',')" | Should BeExactly 'distinto|acme/dos|acme/uno 1.3.0>1.2.0,acme/prueba 3.2.0>3.1.0'
+        Set-Archivo (Join-Path $p 'composer.lock') 'no es json'
+        (Get-ComposerVendorEstado -Proyecto $p).Estado | Should BeExactly 'sin-lock'
+    }
+
+    # Un sistema entero: dos APIs con el mismo repositorio privado, su interfaz y
+    # una carpeta que ya no esta.
+    $uno = Join-Path $base 'sis\api-uno'; $dos = Join-Path $base 'sis\api-dos'; $web = Join-Path $base 'sis\web'
+    $repo = '"repositories": [ { "type": "composer", "url": "https://repo.ejemplo.test/repository/php/" } ]'
+    Set-Archivo (Join-Path $uno 'composer.json') "{ `"require`": { `"acme/uno`": `"^1.0`" }, $repo }"
+    Set-Archivo (Join-Path $uno 'composer.lock') '{ "packages": [ { "name": "acme/uno", "version": "1.2.0" }, { "name": "acme/dos", "version": "2.0.0" } ] }'
+    Set-Archivo (Join-Path $uno 'vendor\autoload.php') '<?php'
+    Set-Archivo (Join-Path $uno 'vendor\composer\installed.json') '{ "packages": [ { "name": "acme/uno", "version": "1.2.0", "install-path": "../acme/uno" } ] }'
+    Set-Archivo (Join-Path $uno 'config.json') '{ "db": { "host": "", "dbname": "ventas", "username": "app", "password": "" } }'
+    Set-Archivo (Join-Path $uno 'index.php') '<?php $x = $config->historico->dbname;'
+    Set-Archivo (Join-Path $dos 'composer.json') "{ `"require`": { `"acme/uno`": `"^1.0`" }, $repo }"
+    Set-Archivo (Join-Path $dos 'composer.lock') '{ "packages": [ { "name": "acme/uno", "version": "1.2.0" } ] }'
+    Set-Archivo (Join-Path $dos 'vendor\autoload.php') '<?php'
+    Set-Archivo (Join-Path $dos 'vendor\composer\installed.json') '{ "packages": [ { "name": "acme/uno", "version": "1.2.0", "install-path": "../acme/uno" } ] }'
+    Set-Archivo (Join-Path $dos 'config.json') '{ "db": { "host": "localhost", "dbname": "ventas", "username": "app", "password": "x" } }'
+    # La 83 cambio su codigo y no se ha deshecho.
+    $adaptado = Join-Path $PhpAdaptarCopias 'api-dos-20261217-103000\adaptacion.txt'
+    Set-Archivo $adaptado "proyecto`t$dos`r`na.php`tABC`r`nb.php`tDEF`r`n"
+    $fecha = Get-Date -Year 2026 -Month 12 -Day 17 -Hour 10 -Minute 30 -Second 0
+    (Get-Item -LiteralPath $adaptado).LastWriteTime = $fecha
+    # La interfaz: una a la api-uno que aun va a su servidor, una a la api-dos ya
+    # cambiada a este equipo, dos a otro servidor, una a uno que se dijo cambiar y
+    # una al que se dijo (ese se queda: no "pasa a" si mismo).
+    Set-Archivo (Join-Path $web 'config.js') "var c = {`n a: 'http://servidor-apis:8081/api/',`n b: 'http://127.0.0.1:8082/api/',`n c: 'http://servidor-apis:9300/x', d: 'https://servidor-apis:9301/y',`n e: 'http://srv-viejo:9400/z', f: 'http://srv-nuevo:9500/w'`n};"
+    Set-PhpInterfazServidorGuardado -Interfaz $web -Viejo 'srv-viejo' -Nuevo 'srv-nuevo'
+    Set-PhpServicio -Proyecto $uno -Puerto 8081
+    Set-PhpServicio -Proyecto $dos -Puerto 8082
+    Set-PhpServicio -Proyecto $web -Puerto 8000 -Interfaz
+    Set-PhpServicio -Proyecto (Join-Path $base 'sis\ya-no-esta') -Puerto 8083
+
+    Mock Select-KitPhp {
+        switch (Split-Path -Leaf $Proyecto) {
+            'api-uno' { [PSCustomObject]@{ Php = 'x'; Version = '8.4.1'; Motivo = 'proyecto'; Restriccion = '^8.1'; Error = $null } }
+            'api-dos' { [PSCustomObject]@{ Php = 'x'; Version = '7.4.33'; Motivo = 'fijada'; Restriccion = $null; Error = $null } }
+            default   { [PSCustomObject]@{ Php = 'x'; Version = '8.4.1'; Motivo = 'mas-reciente'; Restriccion = $null; Error = $null } }
+        }
+    }
+    # En :8081, el php -S del kit; en :8000, otro programa.
+    $kitPhp = Join-Path $PhpRoot 'php-8.4\php.exe'
+    $procesos = @([PSCustomObject]@{ ProcessId = 11; ParentProcessId = 10; Name = 'php.exe'; ExecutablePath = $kitPhp; CommandLine = "`"$kitPhp`" -S 127.0.0.1:8081 -t $uno" })
+    $ocupado = { param($p) $p -in @(8081, 8000) }
+
+    It "de cada servicio, todo: su PHP y por que, si esta levantado (el kit u otro), vendor, repositorios (cada uno una vez), conexiones, codigo adaptado y a donde llama la interfaz" {
+        $pedidas = New-Object System.Collections.ArrayList
+        $pedir = { param($u, $c) [void]$pedidas.Add($u); [PSCustomObject]@{ Codigo = 200; Cuerpo = '{}' } }.GetNewClosure()
+        $e = @(Get-PhpSistemaEstado -Sistema 'principal' -Ocupado $ocupado -Procesos $procesos -Pedir $pedir)
+        # Las dos APIs usan el mismo repositorio: se pide una vez.
+        $pedidas.Count | Should Be 1
+        $pedidas[0] | Should BeExactly 'https://repo.ejemplo.test/repository/php/packages.json'
+        $l = (@(Format-PhpSistemaEstado -Servicios $e) | ForEach-Object { "$($_.Color): $($_.Texto)" }) -join "`n"
+        $f = $fecha.ToString('dd/MM/yyyy HH:mm')
+        $l | Should BeExactly (@(
+            "White:   :8081   $uno"
+            'Gray:          PHP 8.4.1, el que pide su composer.json (^8.1).'
+            'Green:          Levantado (php -S del kit).'
+            'Yellow:          vendor NO coincide con su composer.lock: le faltan 1 (acme/dos). Vuelve a instalar con la 82.'
+            'Green:          Repositorio repo.ejemplo.test responde.'
+            'Yellow:          Su codigo usa conexiones que su config.json no tiene: historico. La 97 y b.'
+            'Yellow:          Conexiones sin datos en su config.json: db (host, password). La 97 y b.'
+            "White:   :8082   $dos"
+            'Gray:          PHP 7.4.33, el fijado para este proyecto (la 96).'
+            'Gray:          Parado.'
+            'Green:          vendor al dia con su composer.lock (1 paquetes).'
+            'Green:          Repositorio repo.ejemplo.test responde.'
+            'Green:          Conexiones: 1 en su config.json, con todos sus datos.'
+            "Yellow:          Codigo adaptado por el kit el $f (2 archivos): no lo subas; la 83 y d lo deshace."
+            "White:   :8000   $web  [interfaz]"
+            'Gray:          Archivos estaticos (el servidor de PHP los sirve tal cual).'
+            'Yellow:          Su puerto lo usa otro programa: la 99 no puede levantarlo ahi.'
+            'Gray:          Llama a este equipo en 1 direcciones.'
+            'Yellow:          1 direcciones de tus APIs de este equipo aun van a su servidor: al levantarla, la 99 las cambia.'
+            'Gray:          Las demas APIs (2 direcciones) van a servidor-apis.'
+            'Gray:          Las demas APIs (1 direcciones) van a srv-viejo; al levantarla pasan a srv-nuevo (lo dijiste en la 99).'
+            'Gray:          Las demas APIs (1 direcciones) van a srv-nuevo.'
+            "White:   :8083   $(Join-Path $base 'sis\ya-no-esta')"
+            'Red:          Su carpeta ya no existe: quitalo con la 99 y q.'
+        ) -join "`n")
+    }
+
+    It "un repositorio que no responde: se pide una vez y sale en las dos APIs, con el porque" {
+        $pedidas = New-Object System.Collections.ArrayList
+        $pedir = { param($u, $c) [void]$pedidas.Add($u); throw (New-Object System.Net.WebException('x', [System.Net.WebExceptionStatus]::NameResolutionFailure)) }.GetNewClosure()
+        # Sin -Procesos: con nada ocupado no hace falta mirarlos.
+        Mock Get-PhpProcesos { throw 'no tenia que mirar los procesos' }
+        $e = @(Get-PhpSistemaEstado -Sistema 'principal' -Ocupado { param($p) $false } -Pedir $pedir)
+        $pedidas.Count | Should Be 1
+        $rojas = @(Format-PhpSistemaEstado -Servicios $e | Where-Object { $_.Texto -match 'Repositorio' })
+        $rojas.Count | Should Be 2
+        foreach ($r in $rojas) {
+            $r.Color | Should BeExactly 'Red'
+            $r.Texto | Should BeExactly '         Repositorio repo.ejemplo.test NO responde: ese nombre no existe (DNS): el servidor ya no esta, o solo se ve desde la red de la empresa (o con la VPN). La 98 y p lo mira.'
+        }
+        # Sin nada ocupado, no mira los procesos (ni Win32_Process).
+        @($e | Where-Object { $_.Levantado }).Count | Should Be 0
+    }
+
+    It "las demas formas de cada cosa: sin PHP, ninguno encaja, el mas reciente, vendor sin lock o sin vendor, credenciales, un 404, config.json roto, interfaz cambiada o sin APIs" {
+        $sinNada = @{ Adaptado = $null; Vendor = $null; Repos = @(); Conexiones = $null; ALocal = 0; SinCambiar = 0; Servidores = @(); Levantado = $null; Interfaz = $false; Restriccion = $null; Error = $null }
+        function Nuevo { param([hashtable]$Con) $h = $sinNada.Clone(); foreach ($k in $Con.Keys) { $h[$k] = $Con[$k] }; [PSCustomObject]$h }
+        function Repo { param($Prueba, [switch]$NoDescifrada) [PSCustomObject]@{ Repo = [PSCustomObject]@{ Servidor = 'repo.test' }; NoDescifrada = [bool]$NoDescifrada; Prueba = [PSCustomObject]$Prueba } }
+        $s = @(
+            Nuevo @{ Proyecto = 'C:\a'; Puerto = 1; Estado = 'sin-php'; Error = 'no hay ningun PHP instalado (la 80)'; Vendor = [PSCustomObject]@{ Estado = 'falta' } }
+            Nuevo @{ Proyecto = 'C:\b'; Puerto = 2; Estado = 'listo'; Php = '8.4.1'; Motivo = 'ninguna-encaja'; Restriccion = '^7.2'; Vendor = [PSCustomObject]@{ Estado = 'sin-lock'; Paquetes = 5 }
+                     Repos = @((Repo @{ Responde = $true; Credenciales = 'no-valen' } -NoDescifrada), (Repo @{ Responde = $true; Credenciales = 'faltan' }), (Repo @{ Responde = $true; Credenciales = 'sin-probar' }), (Repo @{ Responde = $true; Fallo = [PSCustomObject]@{ Que = 'ese repositorio no esta ahi (404)' } }))
+                     Conexiones = [PSCustomObject]@{ Secciones = @(); Faltan = @(); Error = 'su config.json no es JSON valido' } }
+            Nuevo @{ Proyecto = 'C:\c'; Puerto = 3; Estado = 'listo'; Php = '8.4.1'; Motivo = 'mas-reciente'; Vendor = [PSCustomObject]@{ Estado = 'no-hace-falta' }; Conexiones = [PSCustomObject]@{ Secciones = @(); Faltan = @(); Error = 'no tiene config.json' }
+                     Adaptado = $null }
+            Nuevo @{ Proyecto = 'C:\w'; Puerto = 4; Estado = 'listo'; Interfaz = $true; ALocal = 3; Adaptado = [PSCustomObject]@{ Fecha = $fecha; Archivos = @(1) } }
+            Nuevo @{ Proyecto = 'C:\v'; Puerto = 5; Estado = 'listo'; Interfaz = $true }
+            Nuevo @{ Proyecto = 'C:\d'; Puerto = 6; Estado = 'listo'; Php = '8.2.1'; Motivo = 'proyecto'; Restriccion = '^8.2'; Vendor = [PSCustomObject]@{ Estado = 'distinto'; Faltan = @('a/1', 'a/2', 'a/3', 'a/4'); OtraVersion = @([PSCustomObject]@{ Nombre = 'b/1'; EnLock = '2.0'; Hay = '1.0' }) } }
+        )
+        $f = $fecha.ToString('dd/MM/yyyy HH:mm')
+        ((@(Format-PhpSistemaEstado -Servicios $s) | ForEach-Object { "$($_.Color): $($_.Texto)" }) -join "`n") | Should BeExactly (@(
+            'White:   :1      C:\a'
+            'Red:          Sin PHP: no hay ningun PHP instalado (la 80).'
+            'Gray:          Parado.'
+            'Yellow:          Sin vendor: instala sus paquetes con la 82.'
+            'White:   :2      C:\b'
+            'Yellow:          PHP 8.4.1: su composer.json pide ^7.2 y no tienes ninguno que encaje (la 80).'
+            'Gray:          Parado.'
+            'Gray:          vendor con 5 paquetes (sin composer.lock con que compararlo).'
+            'Yellow:          Repositorio repo.test: su credencial guardada no se puede descifrar (es de otro usuario de Windows u otro equipo): vuelve a darla con la 98.'
+            'Yellow:          Repositorio repo.test responde, pero tu credencial no vale: la 98.'
+            'Yellow:          Repositorio repo.test responde y pide credenciales: dalas con la 98.'
+            'Yellow:          Repositorio repo.test responde (va por http: tu credencial no se envia en claro).'
+            'Red:          Repositorio repo.test: ese repositorio no esta ahi (404).'
+            'Red:          Conexiones: su config.json no es JSON valido.'
+            'White:   :3      C:\c'
+            'Gray:          PHP 8.4.1, el mas reciente.'
+            'Gray:          Parado.'
+            'White:   :4      C:\w  [interfaz]'
+            'Gray:          Archivos estaticos (el servidor de PHP los sirve tal cual).'
+            'Gray:          Parado.'
+            "Yellow:          Llama a tus APIs de este equipo (3 direcciones): lo cambio el kit el $f. No lo subas; la 99 y d la deja como estaba."
+            'White:   :5      C:\v  [interfaz]'
+            'Gray:          Archivos estaticos (el servidor de PHP los sirve tal cual).'
+            'Gray:          Parado.'
+            'Gray:          No llama a ninguna API con puerto (en sus .js y .json).'
+            'White:   :6      C:\d'
+            'Gray:          PHP 8.2.1, el que pide su composer.json (^8.2).'
+            'Gray:          Parado.'
+            'Yellow:          vendor NO coincide con su composer.lock: le faltan 4 (a/1, a/2, a/3...); 1 con otra version (b/1 1.0 y no 2.0). Vuelve a instalar con la 82.'
+        ) -join "`n")
+    }
+
+    It "el comando: -Estado de cada sistema, y la 99 lo escribe; sin servicios no es un error; un sistema que no hay, si" {
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpServicios.ps1') -Raw
+        $t | Should Match '(?s)if \(\$Estado\) \{.*?Get-PhpSistemaEstado -Sistema \$s.*?Format-PhpSistemaEstado -Servicios \$servicios.*?Write-Host \$l\.Texto -ForegroundColor \$l\.Color'
+        $t | Should Match 'Get-PhpServidoresParaParar -Procesos \(Get-PhpProcesos\)'
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Start-PhpServicios.ps1'
+        $api = Join-Path $base 'cmd\api'; $w = Join-Path $base 'cmd\web'
+        foreach ($d in $api, $w) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $base 'cmd-lad'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Estado 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match 'Todavia no hay servicios apuntados'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $api -Puerto 18181 2>&1 | Out-String
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Agregar -Path $w -Puerto 18100 -Interfaz 2>&1 | Out-String
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Estado 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 0
+            $o | Should Match "(?s)Sistema 'principal':.*:18181 .*:18100 .*\[interfaz\].*No llama a ninguna API con puerto"
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Estado -Sistema 'no-hay' 2>&1 | Out-String
+            $LASTEXITCODE | Should Be 1
+            $o | Should Match "No hay ningun servicio en 'no-hay'"
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+    }
+}
+
 # Como en las demas pruebas: la carpeta temporal se va al terminar. Sin esto se
 # quedaba en %TEMP% una por ejecucion (250 en ocho meses, con las mutaciones).
 Remove-Item -LiteralPath $RaizTmp -Recurse -Force -ErrorAction SilentlyContinue
