@@ -118,6 +118,10 @@ $env:CRIISDEVKIT_PRUEBAS_PHP = 'C:\...\Php\php-8.3\php.exe'
 .\bin\kit\Run-Tests.bat -Name Php
 ```
 
+En el CI no se salta ninguna: tiene su PHP (ver abajo) y corre con
+`CRIISDEVKIT_SIN_SALTADAS=1`, con la que `Run-Tests` da **una saltada por fallo**. Hasta
+la 2.12 alli salian "N pruebas OK" con estas 9 sin probar.
+
 ### En cada push: un Windows que nadie ha tocado
 
 `.github\workflows\pruebas.yml` corre la suite en `windows-latest` en cada push y en
@@ -137,6 +141,15 @@ argumento de *Por que Pester 3.4*, aqui arriba.
 Y antes de las pruebas pasa todos los `.ps1` por el analizador de sintaxis. Las pruebas
 cargan `lib\` entera, pero de `scripts\` solo leen el texto de unos cuantos: un error
 de sintaxis en un comando poco visitado no lo notaba nadie hasta ejecutarlo.
+
+Despues pone **un PHP del kit** para las pruebas que lo necesitan
+(`.github\actions\php-del-kit`, que usan este flujo y el de publicar): lo instala la 80
+(`Setup-PhpEnv`) desde una copia del kit fuera del repositorio, asi que la 80 queda
+probada de verdad en un Windows limpio (descarga, SHA-256, `php.ini`, la CA, Composer).
+El PHP queda junto a esa copia, no donde lo buscaria el kit que se prueba: el resto de
+la suite sigue viendo un equipo sin PHP. Lo que la 80 pone en el PATH de usuario se
+quita en el mismo paso, y las pruebas lo encuentran por `CRIISDEVKIT_PRUEBAS_PHP`. Las
+pruebas siguen sin ir a la red; la instalacion si, como la de cualquiera.
 
 Lo que el CI **no** da: una prueba que no comprueba nada pasa en verde tambien alli.
 Eso solo lo caza romperla a proposito y ver que se pone en rojo.

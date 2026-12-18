@@ -58,6 +58,33 @@ Describe "Merge-PesterResults" {
         $r = Get-Content -LiteralPath (Join-Path $KitRoot 'lib\TestRunner.ps1') -Raw
         ([regex]::Matches($r, 'Saltadas = \[int\]\$r\.SkippedCount')).Count | Should Be 2
     }
+
+    # En el CI hay todo lo que piden (un PHP del kit): alli una saltada es un
+    # fallo, y no "N pruebas OK" con 9 sin probar, como hasta la 2.12.
+    It "con CRIISDEVKIT_SIN_SALTADAS, una saltada es un fallo (y se dice antes que el OK)" {
+        $t = Get-Content -LiteralPath (Join-Path $KitRoot 'scripts\kit\Run-Tests.ps1') -Raw
+        $t | Should Match '(?s)if \(\$saltadas -gt 0 -and \$env:CRIISDEVKIT_SIN_SALTADAS\) \{[^}]*SALTADA\(S\)[^}]*exit 1\s*\}'
+        $t.IndexOf('$env:CRIISDEVKIT_SIN_SALTADAS') | Should BeGreaterThan $t.IndexOf('PRUEBA(S) FALLIDA(S)')
+        $t.IndexOf('$env:CRIISDEVKIT_SIN_SALTADAS') | Should BeLessThan $t.IndexOf('Write-KitTitulo "$passed pruebas OK"')
+    }
+
+    It "los dos flujos de GitHub ponen el PHP del kit antes de la suite, y alli no se salta ninguna" {
+        foreach ($f in 'pruebas.yml', 'publicar.yml') {
+            $y = Get-Content -LiteralPath (Join-Path $KitRoot ".github\workflows\$f") -Raw
+            $php = $y.IndexOf('uses: ./.github/actions/php-del-kit')
+            $suite = $y.IndexOf('- name: Suite del kit')
+            "$f $($php -ge 0) $($php -lt $suite)" | Should Be "$f True True"
+            $y.Substring($suite) | Should Match '(?s)^- name: Suite del kit\s+shell: powershell\s+env:\s+(#[^\n]*\n\s+)*CRIISDEVKIT_SIN_SALTADAS: "1"'
+        }
+        # Con la 80, desde una copia fuera del repositorio (el resto de la suite
+        # sigue sin ver PHP), sin dejar nada en el PATH de usuario.
+        $a = Get-Content -LiteralPath (Join-Path $KitRoot '.github\actions\php-del-kit\action.yml') -Raw
+        $a | Should Match ([regex]::Escape("`$base = Join-Path `$env:RUNNER_TEMP 'kit-php'"))
+        $a | Should Match ([regex]::Escape("(Join-Path `$copia 'scripts\setup\Setup-PhpEnv.ps1')"))
+        $a | Should Match ([regex]::Escape("Remove-UserPathEntry -UnderFolder (Join-Path `$base 'Php')"))
+        $a | Should Match ([regex]::Escape("'composer.phar'"))
+        $a | Should Match ([regex]::Escape('"CRIISDEVKIT_PRUEBAS_PHP=$($php.FullName)`n"'))
+    }
 }
 
 Describe "El orden en que arrancan los archivos en paralelo" {

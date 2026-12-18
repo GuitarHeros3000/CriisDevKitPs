@@ -1,0 +1,50 @@
+# Un PHP del kit para las pruebas que lo necesitan, en el runner.
+#
+# Sin un php.exe (con su composer.phar al lado) se saltaban 9 pruebas: las del
+# router del servidor (84), que arrancan un php -S de verdad, y la de instalar
+# con una copia de paquetes (82), que llama a Composer. Se instala con el propio
+# kit (la 80, Setup-PhpEnv), que asi queda probada de verdad en un Windows limpio:
+# la descarga de windows.php.net con su SHA-256, el php.ini, la CA y Composer.
+#
+# Desde una copia del kit FUERA del repositorio: el PHP queda junto a esa copia y
+# no donde lo buscaria el kit que se prueba, asi que el resto de la suite sigue
+# viendo un equipo sin PHP. Su %LOCALAPPDATA%, aparte por lo mismo, y lo que la
+# 80 pone en el PATH de usuario se quita al terminar. Las pruebas lo encuentran
+# por CRIISDEVKIT_PRUEBAS_PHP (ver docs\desarrollo.md, "Pruebas que se saltan").
+#
+# Lo usan pruebas.yml y publicar.yml, antes de la suite.
+
+name: Un PHP del kit para las pruebas
+description: Instala PHP y Composer con el kit (la 80) fuera del repositorio y deja su php.exe en CRIISDEVKIT_PRUEBAS_PHP.
+
+runs:
+  using: composite
+  steps:
+    - name: PHP y Composer con la 80, en una copia del kit
+      shell: powershell
+      run: |
+        $base = Join-Path $env:RUNNER_TEMP 'kit-php'
+        $copia = Join-Path $base 'CriisDevKitPs'
+        robocopy . $copia /E /XD .git /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { Write-Host "::error::No se pudo copiar el kit a $copia."; exit 1 }
+
+        $env:LOCALAPPDATA = Join-Path $base 'localappdata'
+        New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $copia 'scripts\setup\Setup-PhpEnv.ps1') -SinResumen
+        if ($LASTEXITCODE -ne 0) { Write-Host "::error::La 80 (Setup-PhpEnv) no instalo PHP en un Windows limpio."; exit 1 }
+
+        $php = @(Get-ChildItem -LiteralPath (Join-Path $base 'Php') -Filter php.exe -Recurse -File -ErrorAction SilentlyContinue)[0]
+        if (-not $php -or -not (Test-Path -LiteralPath (Join-Path $php.DirectoryName 'composer.phar'))) {
+          Write-Host "::error::Tras la 80 no hay un php.exe con su composer.phar en $base\Php."
+          exit 1
+        }
+        & $php.FullName -r 'echo "PHP ", PHP_VERSION, PHP_EOL;'
+
+        # Lo que la 80 puso en el PATH de usuario: las pruebas no deben verlo.
+        . (Join-Path $copia 'lib\Common.ps1')
+        [void](Remove-UserPathEntry -UnderFolder (Join-Path $base 'Php'))
+
+        # Sin BOM: con el, el nombre de la variable empezaria por un caracter invisible.
+        [IO.File]::AppendAllText($env:GITHUB_ENV, "CRIISDEVKIT_PRUEBAS_PHP=$($php.FullName)`n", (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "CRIISDEVKIT_PRUEBAS_PHP = $($php.FullName)"
+        exit 0

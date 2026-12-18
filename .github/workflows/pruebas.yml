@@ -81,8 +81,17 @@ jobs:
           }
           Write-Host "Sintaxis correcta en los $((Get-ChildItem -Path lib, scripts, tests -Filter *.ps1 -File -Recurse).Count) archivos."
 
+      # Para las pruebas que necesitan un php.exe (se saltaban): con la 80, fuera
+      # del repositorio. Ver .github\actions\php-del-kit\action.yml.
+      - name: Un PHP del kit, para las pruebas que lo necesitan
+        uses: ./.github/actions/php-del-kit
+
       - name: Suite del kit
         shell: powershell
+        env:
+          # Aqui hay todo lo que piden las pruebas (el PHP del paso de antes): una
+          # que se salta es que falta algo, y no puede pasar por probada.
+          CRIISDEVKIT_SIN_SALTADAS: "1"
         # Por el .bat y no por el .ps1: es la interfaz publica del kit, y asi se
         # comprueba tambien que el comando arranca y devuelve su codigo de salida.
         run: .\bin\kit\Run-Tests.bat
