@@ -1043,8 +1043,9 @@ Cada ventana es la **84 de siempre** (`Start-PhpServer`), asi que cada servicio 
 **su** PHP (el fijado con la 96 o el que pide su `composer.json`: uno en 7.4 y otro en
 8.2 a la vez, sin problema), sus variables de entorno (97) y su `.htaccess`. La ventana
 lleva en el titulo el puerto y el proyecto, para distinguirlas. Antes de abrir nada dice
-de cada uno con que PHP ira, y si su puerto ya esta ocupado (ya levantado: no se abre
-otra vez) o su carpeta ya no existe. Pon el **puerto de produccion** de cada uno, si lo
+de cada uno con que PHP ira (de la interfaz, "archivos estaticos": el servidor de PHP la
+sirve tal cual y su version no cuenta), y si su puerto ya esta ocupado (ya levantado: no
+se abre otra vez) o su carpeta ya no existe. Pon el **puerto de produccion** de cada uno, si lo
 sabes: asi el frontal no cambia.
 
 Despues de abrir las ventanas **espera a que cada uno responda** (15 s como mucho entre
