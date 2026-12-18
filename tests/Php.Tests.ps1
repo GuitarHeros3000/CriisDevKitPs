@@ -1657,6 +1657,62 @@ Describe "PHP: extensiones que no vienen con PHP (Phalcon...) y las que vienen a
         }
     }
 
+    # Hay librerias que solo funcionan con una version (Phalcon 5.9.3, y no con la
+    # mas nueva): se fija por proyecto, como la linea de PHP (96).
+    It "la version de una extension, fijada por proyecto: por carpeta (sin la barra final ni mayusculas), se sustituye y se suelta; lo que no vale, no" {
+        $a = Join-Path $RaizTmp 'ext-fijadas.txt'; Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue
+        Set-PhpExtensionFijada -Proyecto 'C:\p\api\' -Nombre 'Phalcon' -Version '5.9.3' -Archivo $a
+        Set-PhpExtensionFijada -Proyecto 'C:\p\api' -Nombre 'redis' -Version '6.0.2' -Archivo $a
+        Set-PhpExtensionFijada -Proyecto 'C:\P\API' -Nombre 'phalcon' -Version '5.8.0' -Archivo $a
+        Set-PhpExtensionFijada -Proyecto 'C:\p\otra' -Nombre 'phalcon' -Version '5.9.3' -Archivo $a
+        $f = Get-PhpExtensionesFijadas -Proyecto 'c:\p\api' -Archivo $a
+        (@($f.Keys | ForEach-Object { "$_ $($f[$_])" }) -join ',') | Should Be 'redis 6.0.2,phalcon 5.8.0'
+        Set-PhpExtensionFijada -Proyecto 'C:\p\api' -Nombre 'redis' -Quitar -Archivo $a
+        (@((Get-PhpExtensionesFijadas -Proyecto 'C:\p\api' -Archivo $a).Keys) -join ',') | Should Be 'phalcon'
+        { Set-PhpExtensionFijada -Proyecto 'C:\p' -Nombre 'php-cs' -Version '1.0' -Archivo $a } | Should Throw
+        { Set-PhpExtensionFijada -Proyecto 'C:\p' -Nombre 'phalcon' -Version 'cinco' -Archivo $a } | Should Throw
+        Set-PhpExtensionFijada -Proyecto 'C:\p\api' -Nombre 'phalcon' -Quitar -Archivo $a
+        Set-PhpExtensionFijada -Proyecto 'C:\p\otra' -Nombre 'phalcon' -Quitar -Archivo $a
+        Test-Path -LiteralPath $a | Should Be $false
+    }
+
+    It "la 83 compara lo fijado con lo que carga su PHP: la misma, bien; otra o ninguna, no" {
+        $a = Join-Path $RaizTmp 'ext-fijadas-estado.txt'; Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue
+        foreach ($x in @(@('phalcon', '5.9.3'), @('redis', '6.0.2'), @('apcu', '5.1.23'))) { Set-PhpExtensionFijada -Proyecto 'C:\p\api' -Nombre $x[0] -Version $x[1] -Archivo $a }
+        $carga = { param($php, $n) switch ($n) { 'phalcon' { [PSCustomObject]@{ Cargada = $true; Version = '5.24.1' } } 'redis' { [PSCustomObject]@{ Cargada = $true; Version = '6.0.2' } } default { [PSCustomObject]@{ Cargada = $false; Version = $null } } } }
+        (@(Get-PhpExtensionesFijadasEstado -Proyecto 'C:\p\api' -PhpPath 'C:\php' -Archivo $a -Carga $carga) | ForEach-Object { "$($_.Nombre) $($_.Fijada) [$($_.Tiene)] $($_.Bien)" }) -join ' | ' |
+            Should Be 'phalcon 5.9.3 [5.24.1] False | redis 6.0.2 [6.0.2] True | apcu 5.1.23 [] False'
+        @(Get-PhpExtensionesFijadasEstado -Proyecto 'C:\p\otra' -PhpPath 'C:\php' -Archivo $a -Carga $carga).Count | Should Be 0
+        $c = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Start-PhpCheck.ps1') -Raw
+        $c | Should Match 'if \(\$fijadasProyecto\.Contains\(\$n\)\) \{ \$acotar\.Version = \$fijadasProyecto\[\$n\] \}'
+        $c | Should Match '\$fijadas = @\(Get-PhpExtensionesFijadasEstado -Proyecto \$carpeta -PhpPath \$elegido\.FullName\)'
+        $c | Should Match 'Install-PhpExtension -PhpPath \$elegido\.FullName -Nombre \$x\.Nombre -Version \$x\.Fijada'
+    }
+
+    It "el comando: -Path -Lista dice las fijadas y -Soltar las suelta, sin tocar su PHP (en el %LOCALAPPDATA% que le toca); con -Path y -Version, la fija despues de ponerla" {
+        $env:CRIISDEVKIT_NOLOG = '1'
+        $s = Resolve-KitScript -Nombre 'Setup-PhpExtension.ps1'
+        $p = Join-Path $RaizTmp 'ext-proyecto'; New-Item -ItemType Directory -Path $p -Force | Out-Null
+        $lad = Join-Path $RaizTmp 'ext-lad'
+        Set-PhpExtensionFijada -Proyecto $p -Nombre 'phalcon' -Version '5.9.3' -Archivo (Join-Path $lad 'CriisDevKit\php-extensiones.txt')
+        $antes = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = $lad
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Path $p -Lista 2>&1 | Out-String
+            $o | Should Match 'Fijadas para ext-proyecto: phalcon 5\.9\.3'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Nombre phalcon -Path $p -Soltar 2>&1 | Out-String
+            $o | Should Match 'phalcon ya no esta fijada para ext-proyecto'
+            $o = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $s -Nombre phalcon -Path $p -Soltar 2>&1 | Out-String
+            $o | Should Match 'no estaba fijada'
+        }
+        finally { $env:LOCALAPPDATA = $antes }
+        $t = Get-Content -LiteralPath $s -Raw
+        $t.IndexOf('Set-PhpExtensionFijada -Proyecto $carpeta -Nombre $Nombre -Version $Version') | Should BeGreaterThan $t.IndexOf('if (-not $r.Ok)')
+        $t | Should Match 'if \(\$carpeta -and \$Version\) \{\s+Set-PhpExtensionFijada -Proyecto \$carpeta -Nombre \$Nombre -Version \$Version'
+        $t | Should Match '\$sel = Select-KitPhp -Version \$PhpVersion -Proyecto \$carpeta'
+        $t | Should Match 'if \(-not \$Version -and \$fijada -and -not \$Quitar\) \{ \$Version = \$fijada'
+    }
+
     # La ultima: lo que deja se puede borrar. Con la DLL de prueba cargada en
     # este proceso no se podia, y la temporal se quedaba en %TEMP%.
     It "lo que deja se puede borrar: ninguna DLL de prueba queda cargada" {

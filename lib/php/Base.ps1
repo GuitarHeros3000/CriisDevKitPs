@@ -52,6 +52,12 @@ $PhpUltimoProyecto  = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-proyecto.txt'
 # lo que pida el composer.json y sobre "la mas reciente" (Select-KitPhp).
 $PhpLineasProyectos = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-lineas.txt'
 
+# La version de una extension fijada para un proyecto (95 con -Path y -Version): una
+# por linea, carpeta<TAB>extension<TAB>version. Como las lineas: fuera del proyecto.
+# La 83 la vigila (otra en su PHP es un problema) y la pone con -Arreglar: hay
+# librerias que solo funcionan con una (Phalcon 5.9.3, y no con la mas nueva).
+$PhpExtensionesProyectos = Join-Path $env:LOCALAPPDATA 'CriisDevKit\php-extensiones.txt'
+
 # Las variables de entorno de cada proyecto (Set-PhpVariables, opcion 97): una por
 # linea, carpeta<TAB>NOMBRE<TAB>valor. Como las lineas fijadas, fuera del proyecto:
 # en su repositorio no entra nada (y alguna es una clave). Las claves van cifradas

@@ -22,6 +22,8 @@ $KitRoot = Split-Path -Parent $PSScriptRoot
 # Las lineas de PHP fijadas por proyecto (Use-PhpVersion), en la temporal: Select-KitPhp
 # las lee, y ninguna prueba debe ver (ni tocar) las de quien pasa las pruebas.
 $PhpLineasProyectos = Join-Path $RaizTmp 'php-lineas.txt'
+# Y las versiones de extension fijadas por proyecto (95 con -Path).
+$PhpExtensionesProyectos = Join-Path $RaizTmp 'php-extensiones.txt'
 # Y las variables de entorno de cada proyecto (Set-PhpVariables), igual.
 $PhpVariablesProyectos = Join-Path $RaizTmp 'php-variables.txt'
 # Y las credenciales de Composer (Set-ComposerAuth).

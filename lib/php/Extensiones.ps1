@@ -306,6 +306,72 @@ function Set-PhpExtensionesKit {
     else { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
 }
 
+function Get-PhpExtensionesFijadas {
+    <#
+        Las versiones de extension fijadas para la carpeta -Proyecto (95, -Path y
+        -Version): extension -> version, en el orden en que se fijaron. La carpeta,
+        sin la barra del final y sin distinguir mayusculas. Lo que no tenga esa
+        forma se ignora.
+    #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto, [string]$Archivo = $PhpExtensionesProyectos)
+    $r = [ordered]@{}
+    if (-not (Test-Path -LiteralPath $Archivo -PathType Leaf)) { return $r }
+    $k = $Proyecto.Trim().Trim('"').TrimEnd('\')
+    foreach ($l in [IO.File]::ReadAllLines($Archivo)) {
+        $c = @($l -split "`t")
+        if ($c.Count -eq 3 -and $c[0].TrimEnd('\') -eq $k -and (Test-PhpExtensionNombre -Nombre $c[1]) -and $c[2] -match '^\d+(\.\d+)+$') { $r[$c[1]] = $c[2] }
+    }
+    return $r
+}
+
+function Set-PhpExtensionFijada {
+    <#
+        Fija -Version de la extension -Nombre para la carpeta -Proyecto (la de
+        antes, si la habia, se sustituye), o la suelta con -Quitar. Sin ninguna,
+        el archivo se borra.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [Parameter(Mandatory=$true)][string]$Nombre,
+        [string]$Version,
+        [switch]$Quitar,
+        [string]$Archivo = $PhpExtensionesProyectos
+    )
+    $n = $Nombre.Trim().ToLowerInvariant()
+    if (-not (Test-PhpExtensionNombre -Nombre $n)) { throw "'$Nombre' no es un nombre de extension (como phalcon o pdo_pgsql)." }
+    if (-not $Quitar -and "$Version".Trim() -notmatch '^\d+(\.\d+)+$') { throw "'$Version' no es una version (como 5.9.3)." }
+    $k = $Proyecto.Trim().Trim('"').TrimEnd('\')
+    $lineas = @()
+    if (Test-Path -LiteralPath $Archivo -PathType Leaf) {
+        $lineas = @([IO.File]::ReadAllLines($Archivo) | Where-Object { $c = @($_ -split "`t"); $_ -and -not ($c.Count -eq 3 -and $c[0].TrimEnd('\') -eq $k -and $c[1] -eq $n) })
+    }
+    if (-not $Quitar) { $lineas += "$k`t$n`t$("$Version".Trim())" }
+    if (-not $lineas.Count) { Remove-Item -LiteralPath $Archivo -Force -ErrorAction SilentlyContinue; return }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Archivo) -Force | Out-Null
+    [IO.File]::WriteAllText($Archivo, (($lineas -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Get-PhpExtensionesFijadasEstado {
+    <#
+        Las extensiones fijadas de -Proyecto frente a lo que carga el PHP de
+        -PhpPath: de cada una, Nombre, Fijada, Tiene (la version que carga, o
+        $null si no la carga) y Bien (si carga la fijada). Lo mira la 83. -Carga,
+        para probarlo sin PHP.
+    #>
+    param(
+        [Parameter(Mandatory=$true)][string]$Proyecto,
+        [Parameter(Mandatory=$true)][string]$PhpPath,
+        [string]$Archivo = $PhpExtensionesProyectos,
+        [scriptblock]$Carga = { param($php, $nombre) Test-PhpExtensionCarga -PhpPath $php -Nombre $nombre }
+    )
+    $fijadas = Get-PhpExtensionesFijadas -Proyecto $Proyecto -Archivo $Archivo
+    foreach ($n in @($fijadas.Keys)) {
+        $c = & $Carga $PhpPath $n
+        $tiene = if ($c.Cargada) { "$($c.Version)" } else { $null }
+        [PSCustomObject]@{ Nombre = $n; Fijada = $fijadas[$n]; Tiene = $tiene; Bien = [bool]($tiene -and $tiene -eq $fijadas[$n]) }
+    }
+}
+
 function Get-PhpExtensionDeZip {
     <#
         De la carpeta donde se saco el zip de una extension, su DLL
