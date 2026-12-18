@@ -76,6 +76,103 @@ function Get-PhpConexionesDelProyecto {
     return $r
 }
 
+# Los puertos de siempre de cada tipo de base, por como empieza su DSN.
+$PhpBasePuertos = [ordered]@{ pgsql = 5432; sqlsrv = 1433; dblib = 1433; mysql = 3306 }
+
+function Get-PhpMotoresDelCodigo {
+    <# Los tipos de base que usa el codigo de -Proyecto, por como empiezan sus DSN ('pgsql:', 'sqlsrv:', 'dblib:', 'mysql:'), sin los comentados. #>
+    param([Parameter(Mandatory=$true)][string]$Proyecto)
+    $vistos = [ordered]@{}
+    foreach ($f in @(Get-PhpArchivosDelProyecto -Carpeta $Proyecto)) {
+        $t = try { [IO.File]::ReadAllText($f) } catch { '' }
+        foreach ($m in [regex]::Matches($t, "(?i)['""](pgsql|sqlsrv|dblib|mysql):")) {
+            if (-not (Test-PhpLineaComentada -Texto $t -Indice $m.Index)) { $vistos[$m.Groups[1].Value.ToLowerInvariant()] = $true }
+        }
+    }
+    return @($vistos.Keys)
+}
+
+function Get-PhpConexionDestino {
+    <#
+        A que servidor y puertos probar una conexion: de -Servidor (el host, que
+        puede llevar el puerto: "srv,1433", como SQL Server, o "srv:5432") y de
+        -Puerto; sin puerto, los de siempre de -Motores (los tipos de base de su
+        codigo), o los de todos si no se sabe. Devuelve Servidor, Puertos e
+        Instancia (de un "srv\INSTANCIA" de SQL Server, que puede no estar en el
+        1433).
+    #>
+    param([AllowEmptyString()][string]$Servidor, [AllowEmptyString()][string]$Puerto, [AllowEmptyCollection()][string[]]$Motores = @())
+    $s = "$Servidor".Trim(); $p = "$Puerto".Trim(); $instancia = $null
+    if ($s -match '^(.+?)[,:](\d{1,5})$') { $s = $Matches[1]; if (-not $p) { $p = $Matches[2] } }
+    if ($s -match '^([^\\]+)\\(.+)$') { $s = $Matches[1]; $instancia = $Matches[2] }
+    $puertos = @()
+    if ($p -match '^\d{1,5}$') { $puertos = @([int]$p) }
+    else { $puertos = @($Motores | Where-Object { $PhpBasePuertos.Contains($_) } | ForEach-Object { $PhpBasePuertos[$_] } | Select-Object -Unique) }
+    if (-not $puertos.Count) { $puertos = @($PhpBasePuertos.Values | Select-Object -Unique) }
+    return [PSCustomObject]@{ Servidor = $s; Puertos = $puertos; Instancia = $instancia }
+}
+
+function Test-PhpPuertoAbierto {
+    <# Si algo escucha en -Puerto de -Servidor: una conexion TCP, sin mandar nada, de -TimeoutMs como mucho. #>
+    param([Parameter(Mandatory=$true)][string]$Servidor, [Parameter(Mandatory=$true)][int]$Puerto, [int]$TimeoutMs = 3000)
+    $c = New-Object System.Net.Sockets.TcpClient
+    try {
+        $a = $c.BeginConnect($Servidor, $Puerto, $null, $null)
+        if (-not $a.AsyncWaitHandle.WaitOne($TimeoutMs)) { return $false }
+        $c.EndConnect($a)
+        return $true
+    }
+    catch { return $false }
+    finally { $c.Close() }
+}
+
+function Test-PhpConexionAlcanzable {
+    <#
+        Si el servidor de una conexion contesta (Get-PhpConexionDestino): sus
+        puertos, hasta que uno conteste. Devuelve Servidor, Puertos, EnPuerto (el
+        que contesto, o $null) e Instancia. Solo eso: el usuario y la clave no se
+        prueban (para eso habria que saber el tipo de cada base y su DSN entero, y
+        una opcion de cifrado haria fallar una clave buena). -Probar, sin red.
+    #>
+    param(
+        [AllowEmptyString()][string]$Servidor,
+        [AllowEmptyString()][string]$Puerto,
+        [AllowEmptyCollection()][string[]]$Motores = @(),
+        [scriptblock]$Probar = { param($s, $p) Test-PhpPuertoAbierto -Servidor $s -Puerto $p }
+    )
+    $d = Get-PhpConexionDestino -Servidor $Servidor -Puerto $Puerto -Motores $Motores
+    $en = $null
+    if ($d.Servidor) { foreach ($p in $d.Puertos) { if (& $Probar $d.Servidor $p) { $en = $p; break } } }
+    return [PSCustomObject]@{ Servidor = $d.Servidor; Puertos = $d.Puertos; EnPuerto = $en; Instancia = $d.Instancia }
+}
+
+function Test-PhpConexionesAEscribir {
+    <#
+        Antes de escribir (97, b): de cada seccion de -Secciones que se va a
+        escribir (esta en -Valores: seccion -> campos que cambian), si contesta su
+        servidor, con su host y su puerto como quedaran (Test-PhpConexionAlcanzable).
+        Devuelve Seccion, Servidor, Puertos, EnPuerto e Instancia. Las que no
+        tienen servidor, no.
+    #>
+    param(
+        [AllowEmptyCollection()][object[]]$Secciones = @(),
+        [hashtable]$Valores = @{},
+        [AllowEmptyCollection()][string[]]$Motores = @(),
+        [scriptblock]$Probar
+    )
+    foreach ($s in $Secciones) {
+        if (-not $Valores.ContainsKey($s.Nombre)) { continue }
+        $v = $Valores[$s.Nombre]
+        $servidor = if ($v.Contains('host')) { "$($v['host'])" } else { "$($s.Valores['host'])" }
+        $puerto = if ($v.Contains('port')) { "$($v['port'])" } else { "$($s.Valores['port'])" }
+        if (-not $servidor) { continue }
+        $prueba = @{ Servidor = $servidor; Puerto = $puerto; Motores = $Motores }
+        if ($Probar) { $prueba.Probar = $Probar }
+        $a = Test-PhpConexionAlcanzable @prueba
+        [PSCustomObject]@{ Seccion = $s.Nombre; Servidor = $a.Servidor; Puertos = $a.Puertos; EnPuerto = $a.EnPuerto; Instancia = $a.Instancia }
+    }
+}
+
 function Get-PhpConexionesGuardadas {
     <#
         Lo que se contesto para las conexiones de -Proyecto: "seccion|campo" ->

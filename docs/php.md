@@ -1131,7 +1131,11 @@ venir vacio. En la 97, con su carpeta, `b`:
 - Lo que contestas **se recuerda** (en `%LOCALAPPDATA%\CriisDevKit\php-conexiones.txt`,
   las claves **cifradas** con tu cuenta de Windows): si un `git pull` le vuelve a dejar
   el `config.json` vacio, la proxima vez basta con Intro.
-- Antes de escribir, ensena que cambia (**nunca las claves**: "cambiada") y pregunta.
+- Antes de escribir, ensena que cambia (**nunca las claves**: "cambiada"), dice si el
+  **servidor de cada una contesta** en su puerto (el de la seccion, el que lleve el host,
+  `srv,1433`, o los de los tipos de base que usa su codigo: 5432, 1433, 3306) y pregunta.
+  Solo eso: **el usuario y la clave no se prueban** (habria que saber el tipo de cada base
+  y su DSN entero). Si no contesta, avisa; escribirlo lo decides tu.
   Escribe con una **copia** de antes (fuera del proyecto, en
   `%LOCALAPPDATA%\CriisDevKit\conexiones-copias`: lleva claves, y al desinstalar se
   pregunta aparte); `b d` lo deja como estaba (si no tenia `config.json`, quita el que

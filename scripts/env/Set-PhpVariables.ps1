@@ -158,6 +158,12 @@ if ($Conexiones) {
     if (-not $valores.Count) { Write-Log "Su config.json ya tiene eso: nada que escribir." "SUCCESS"; exit 0 }
     Write-Host "Se escribe en su config.json (solo en tu copia: no lo subas, lleva claves):" -ForegroundColor Yellow
     $resumen | ForEach-Object { Write-Host $_ -ForegroundColor White }
+    # Antes de escribir: si el servidor de cada una contesta (el usuario y la
+    # clave no se prueban). Avisa; escribirlo lo decides tu.
+    foreach ($alcance in @(Test-PhpConexionesAEscribir -Secciones $secciones -Valores $valores -Motores @(Get-PhpMotoresDelCodigo -Proyecto $carpeta))) {
+        if ($alcance.EnPuerto) { Write-Host "  $($alcance.Seccion): $($alcance.Servidor) contesta en el puerto $($alcance.EnPuerto) (el usuario y la clave no se prueban)." -ForegroundColor Green }
+        else { Write-Host "  $($alcance.Seccion): $($alcance.Servidor) NO contesta en el puerto $($alcance.Puertos -join ' ni en el ')$(if ($alcance.Instancia) { " (es la instancia $($alcance.Instancia): puede estar en otro puerto)" }). Revisa la IP y el puerto (o la VPN); se puede escribir igual." -ForegroundColor Yellow }
+    }
     if (-not (Read-KitSiNo '  Escribirlo? Se guarda una copia para deshacerlo (97, b d) [s/N]')) { Write-Log "Sin escribir (lo que contestaste se recuerda para la proxima)." "INFO"; exit 0 }
     $f = Join-Path $carpeta 'config.json'
     $bytes = if (Test-Path -LiteralPath $f -PathType Leaf) { [IO.File]::ReadAllBytes($f) } else { [byte[]]@() }

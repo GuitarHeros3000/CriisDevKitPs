@@ -791,6 +791,52 @@ Describe "PHP: las conexiones a base de datos de un proyecto, en su config.json 
         $t | Should Match 'foreach \(\$aviso in @\(Get-PhpServiciosAvisosConexiones -Plan \$plan\)\)'
     }
 
+    # Antes de escribir, si el servidor de cada una contesta. Solo eso: para probar
+    # el usuario y la clave habria que saber el tipo de cada base y su DSN entero.
+    It "a que servidor y puertos probar: el puerto de la seccion, o el que lleve el host (srv,1433 / srv:5432), o los de los tipos de base de su codigo, o todos" {
+        foreach ($caso in @(
+            @{ S = 'srv.ejemplo.com'; P = ''; M = @('pgsql'); E = 'srv.ejemplo.com|5432|' }
+            @{ S = 'srv,1450'; P = ''; M = @(); E = 'srv|1450|' }
+            @{ S = 'srv:5433'; P = '9999'; M = @(); E = 'srv|9999|' }
+            @{ S = 'SRV\SQLEXPRESS'; P = ''; M = @('sqlsrv', 'dblib'); E = 'SRV|1433|SQLEXPRESS' }
+            @{ S = 'srv'; P = ''; M = @(); E = 'srv|5432,1433,3306|' }
+            @{ S = 'srv'; P = 'abc'; M = @('mysql', 'pgsql'); E = 'srv|3306,5432|' })) {
+            $d = Get-PhpConexionDestino -Servidor $caso.S -Puerto $caso.P -Motores $caso.M
+            "$($caso.S)=$($d.Servidor)|$($d.Puertos -join ',')|$($d.Instancia)" | Should BeExactly "$($caso.S)=$($caso.E)"
+        }
+    }
+
+    It "si contesta: un puerto que escucha, si; uno cerrado, no; se prueban en orden hasta que uno conteste" {
+        $l = New-Object System.Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0); $l.Start()
+        $puerto = $l.LocalEndpoint.Port
+        try { Test-PhpPuertoAbierto -Servidor '127.0.0.1' -Puerto $puerto | Should Be $true }
+        finally { $l.Stop() }
+        # Cerrado: Windows reintenta unos 2 s en 127.0.0.1 antes de rechazarlo.
+        Test-PhpPuertoAbierto -Servidor '127.0.0.1' -Puerto $puerto -TimeoutMs 5000 | Should Be $false
+        $probados = New-Object System.Collections.ArrayList
+        $probar = { param($s, $p) [void]$probados.Add("${s}:$p"); $p -eq 1433 }.GetNewClosure()
+        $a = Test-PhpConexionAlcanzable -Servidor 'srv' -Motores @('pgsql', 'sqlsrv', 'mysql') -Probar $probar
+        "$($a.EnPuerto)|$($probados -join ',')" | Should Be '1433|srv:5432,srv:1433'
+        $n = Test-PhpConexionAlcanzable -Servidor 'srv' -Puerto '5432' -Probar { $false }
+        "[$($n.EnPuerto)]" | Should Be '[]'
+    }
+
+    It "antes de escribir: las que se van a escribir y tienen servidor, con su host y su puerto como quedaran; los tipos de base, de su codigo (sin lo comentado)" {
+        $p = Proyecto 'conexiones-alcance' $config
+        [IO.File]::WriteAllText((Join-Path $p 'Db.php'), "<?php`n`$a = new PDO(`"pgsql:host={`$h}`");`n// `$b = new PDO('sqlsrv:server=x');`n")
+        (@(Get-PhpMotoresDelCodigo -Proyecto $p) -join ',') | Should Be 'pgsql'
+        $c = Get-PhpConexionesDelProyecto -Proyecto $p
+        $secciones = @($c.Secciones) + @([PSCustomObject]@{ Nombre = 'nuevo'; Campos = $PhpConexionCampos; Valores = [ordered]@{} }) + @([PSCustomObject]@{ Nombre = 'otra'; Campos = $PhpConexionCampos; Valores = [ordered]@{ host = 'viejo.ejemplo.com'; port = '1433' } })
+        $valores = @{ db = [ordered]@{ host = '10.1.1.1' }; bodega = [ordered]@{ dbname = 'b' }; nuevo = [ordered]@{ host = 'h,1450' }; otra = [ordered]@{ host = 'nuevo.ejemplo.com' } }
+        $probados = New-Object System.Collections.ArrayList
+        $r = @(Test-PhpConexionesAEscribir -Secciones $secciones -Valores $valores -Motores @('pgsql') -Probar ({ param($s, $pp) [void]$probados.Add("${s}:$pp"); $s -eq 'h' }.GetNewClosure()))
+        (@($r | ForEach-Object { "$($_.Seccion) $($_.Servidor) [$($_.EnPuerto)]" }) -join ' | ') | Should Be 'db 10.1.1.1 [] | nuevo h [1450] | otra nuevo.ejemplo.com []'
+        ($probados -join ',') | Should Be '10.1.1.1:5432,h:1450,nuevo.ejemplo.com:1433'
+        $t = Get-Content -LiteralPath (Resolve-KitScript -Nombre 'Set-PhpVariables.ps1') -Raw
+        $t.IndexOf('foreach ($alcance in @(Test-PhpConexionesAEscribir -Secciones $secciones -Valores $valores') | Should BeLessThan $t.IndexOf("Read-KitSiNo '  Escribirlo?")
+        $t.IndexOf('foreach ($alcance in @(Test-PhpConexionesAEscribir') | Should BeGreaterThan $t.IndexOf('$resumen | ForEach-Object')
+    }
+
     It "la 99 avisa, antes de levantarlas, de las conexiones que faltan o estan sin datos; ni de la interfaz ni de las que ya no existen" {
         $p = Proyecto 'conexiones-avisos' $config
         $plan = @(
