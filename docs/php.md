@@ -1036,6 +1036,7 @@ levantan **todos de golpe**, cada uno en su ventana:
 .\bin\start\Start-PhpServicios.bat -Agregar -Path C:\proyectos\api-dos -Puerto 8082
 .\bin\start\Start-PhpServicios.bat                 levantarlos todos
 .\bin\start\Start-PhpServicios.bat -Lista          cuales hay, con que PHP, y cuales estan en marcha
+.\bin\start\Start-PhpServicios.bat -Estado         todo de cada uno (abajo): vendor, repositorios, conexiones...
 .\bin\start\Start-PhpServicios.bat -Parar          pararlos
 ```
 
@@ -1045,8 +1046,8 @@ Cada ventana es la **84 de siempre** (`Start-PhpServer`), asi que cada servicio 
 lleva en el titulo el puerto y el proyecto, para distinguirlas. Antes de abrir nada dice
 de cada uno con que PHP ira (de la interfaz, "archivos estaticos": el servidor de PHP la
 sirve tal cual y su version no cuenta), y si su puerto ya esta ocupado (ya levantado: no
-se abre otra vez) o su carpeta ya no existe. Pon el **puerto de produccion** de cada uno, si lo
-sabes: asi el frontal no cambia.
+se abre otra vez) o su carpeta ya no existe. Pon el **puerto de produccion** de cada
+uno, si lo sabes: asi el frontal no cambia.
 
 Despues de abrir las ventanas **espera a que cada uno responda** (15 s como mucho entre
 todos) y lo dice: abrir la ventana no es que arranque. El que no responde cuenta como
@@ -1084,6 +1085,39 @@ para cambiarlo: la 99 y `s` (`-CambiarServidor`). `-Desapuntar` deshace todo.
 
 Comprobado con una interfaz de verdad (AngularJS compilada, unas 50 APIs en su
 configuracion): cambia solo las 3 de este equipo, y el servidor del kit la sirve entera.
+
+**El estado del sistema, todo junto** (la 99 y `e`, o `-Estado`). Lo que se sabe de cada
+servicio estaba repartido entre la 82, la 83, la 97, la 98 y la 99; aqui sale junto, y
+cada cosa dice con que opcion se arregla. No cambia nada:
+
+```
+  :8081   C:\proyectos\api-uno
+         PHP 8.4.1, el que pide su composer.json (^8.1).
+         Levantado (php -S del kit).
+         vendor NO coincide con su composer.lock: le faltan 1 (acme/dos). Vuelve a instalar con la 82.
+         Repositorio repo.ejemplo.com responde.
+         Conexiones sin datos en su config.json: db (password). La 97 y b.
+  :8000   C:\proyectos\web\dist  [interfaz]
+         Archivos estaticos (el servidor de PHP los sirve tal cual).
+         Parado.
+         1 direcciones de tus APIs de este equipo aun van a su servidor: al levantarla, la 99 las cambia.
+         Las demas APIs (47 direcciones) van a 10.0.0.5.
+```
+
+- **Su PHP** y por que ese (el fijado con la 96, el que pide su `composer.json` o el mas
+  reciente), y si esta **levantado**: por el kit, o su puerto lo usa otro programa (y la
+  99 no podria levantarlo ahi).
+- **Su `vendor`**, contra su `composer.lock`: si le faltan paquetes o tiene otra version
+  (alguien actualizo el `composer.lock` y aqui no se volvio a instalar: la 82).
+- **Sus repositorios privados**, probados como la 98 `p`: si responden y si tu credencial
+  vale. Va a la red; cada repositorio se prueba una vez aunque lo usen varias APIs.
+- **Sus conexiones** a base de datos: las que su codigo usa y su `config.json` no tiene, y
+  las que estan sin datos (la 97 y `b`).
+- **Codigo adaptado por el kit** que sigue sin deshacer (la 83 en una API, la 99 en la
+  interfaz): para no subirlo sin querer.
+- De **la interfaz**: cuantas direcciones van ya a este equipo, cuantas de tus APIs aun
+  van a su servidor y a que servidor van las demas (y a cual pasaran, si se lo dijiste a
+  la 99).
 
 ## Variables de entorno de un proyecto (97)
 

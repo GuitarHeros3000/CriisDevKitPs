@@ -32,6 +32,12 @@
 .PARAMETER Lista
     Los sistemas y sus servicios: carpeta, puerto, PHP (la interfaz, "archivos
     estaticos") y si ya estan en marcha.
+.PARAMETER Estado
+    El estado del sistema, todo junto y por servicio: su PHP y por que ese, si
+    esta levantado (y si es el kit u otro programa), si su vendor coincide con
+    su composer.lock, si sus repositorios privados responden (como la 98 -Probar:
+    va a la red), si le faltan conexiones en su config.json, si tiene codigo
+    adaptado por el kit y, de la interfaz, a donde llama. No cambia nada.
 .PARAMETER Parar
     Cierra los servicios del sistema que esten levantados.
 .PARAMETER Interfaz
@@ -58,6 +64,8 @@
 .EXAMPLE
     .\Start-PhpServicios.ps1 -Lista
 .EXAMPLE
+    .\Start-PhpServicios.ps1 -Estado
+.EXAMPLE
     .\Start-PhpServicios.ps1 -Parar
 #>
 #Requires -Version 5.1
@@ -74,6 +82,8 @@ param(
     [switch]$Quitar,
 
     [switch]$Lista,
+
+    [switch]$Estado,
 
     [switch]$Parar,
 
@@ -120,7 +130,7 @@ if ($Agregar -or $Quitar) {
 if (-not $sistemas.Count) {
     Write-Log "Todavia no hay servicios apuntados. Agrega cada uno con su puerto:" "WARN"
     Write-Log "  .\bin\start\Start-PhpServicios.bat -Agregar -Path <carpeta> -Puerto <numero>"
-    exit $(if ($Lista) { 0 } else { 1 })
+    exit $(if ($Lista -or $Estado) { 0 } else { 1 })
 }
 
 function Write-PhpServiciosPlan {
@@ -141,6 +151,18 @@ if ($Lista) {
     exit 0
 }
 
+# Todo lo de cada servicio junto (estaba repartido entre la 82, 83, 97, 98 y 99).
+if ($Estado) {
+    foreach ($s in $(if ($nombre) { @($nombre) } else { $sistemas })) {
+        $servicios = @(Get-PhpSistemaEstado -Sistema $s)
+        if (-not $servicios.Count) { Write-Log "No hay ningun servicio en '$s'. Los que hay: $($sistemas -join ', ')" "ERROR"; exit 1 }
+        Write-Host "Sistema '$s':" -ForegroundColor Yellow
+        foreach ($l in @(Format-PhpSistemaEstado -Servicios $servicios)) { Write-Host $l.Texto -ForegroundColor $l.Color }
+        Write-Host ""
+    }
+    exit 0
+}
+
 $cual = Resolve-PhpSistema -Nombre $nombre -Sistemas $sistemas
 if ($cual.Error) { Write-Log $cual.Error "ERROR"; exit 1 }
 $nombre = $cual.Nombre
@@ -148,11 +170,8 @@ $plan =@(Get-PhpServiciosPlan -Sistema $nombre)
 if (-not $plan.Count) { Write-Log "No hay ningun servicio en '$nombre'. Los que hay: $($sistemas -join ', ')" "ERROR"; exit 1 }
 
 if ($Parar) {
-    $procesos = @(Get-CimInstance Win32_Process -Filter "Name='php.exe' OR Name='powershell.exe'" | ForEach-Object {
-        [PSCustomObject]@{ ProcessId = $_.ProcessId; ParentProcessId = $_.ParentProcessId; Name = $_.Name; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine }
-    })
     # (No $parar: en PowerShell es el parametro -Parar.)
-    $enMarcha = Get-PhpServidoresParaParar -Procesos $procesos -Puertos @($plan | ForEach-Object { $_.Puerto })
+    $enMarcha = Get-PhpServidoresParaParar -Procesos (Get-PhpProcesos) -Puertos @($plan | ForEach-Object { $_.Puerto })
     if (-not @($enMarcha.Php).Count) { Write-Log "Ninguno de '$nombre' estaba levantado por el kit." "SUCCESS"; exit 0 }
     foreach ($p in @($enMarcha.Php) + @($enMarcha.Ventanas)) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
     foreach ($p in @($enMarcha.Php)) {
