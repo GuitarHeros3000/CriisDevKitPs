@@ -673,10 +673,12 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 64; R = @('') }
             @{ N = 64; R = @('s');              E = '-Completo' }
             @{ N = 65 }
+            # Las acciones de una opcion: por su numero (Intro = la 1) o por su letra de antes.
             @{ N = 66; R = @('') }
             @{ N = 66; R = @('v', '');          E = '-Video' }
             @{ N = 66; R = @('V', '10');        E = '-Video|-Segundos|10' }
-            @{ N = 66; R = @('v', 'diez');      E = '-Video' }
+            @{ N = 66; R = @('2', 'diez');      E = '-Video' }
+            @{ N = 66; R = @('3');              E = 'CANCELA'; Aviso = "'3' no es ninguna: del 1 al 2" }
             @{ N = 67; R = @('');               E = 'CANCELA' }
             @{ N = 67; R = @('"miapp://producto/42"'); E = '-Url|miapp://producto/42' }
             @{ N = 68; R = @('zz');             E = 'CANCELA'; Aviso = '.' }
@@ -684,27 +686,34 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 68; R = @('10');             E = '-Bateria|15' }
             @{ N = 68; R = @('g', '19.4326,-99.1332'); E = '-Ubicacion|19.4326,-99.1332' }
             @{ N = 68; R = @('g', '');          E = 'CANCELA' }
-            @{ N = 69; R = @('');               E = 'CANCELA' }
+            # La app, escrita (como antes) o despues; 'd' = solo sus datos.
+            @{ N = 69; R = @('', '');           E = 'CANCELA' }
             @{ N = 69; R = @('com.a.b');        E = '-Desinstalar|-Paquete|com.a.b' }
+            @{ N = 69; R = @('1', 'com.a.b');   E = '-Desinstalar|-Paquete|com.a.b' }
             @{ N = 69; R = @('d com.a.b');      E = '-Limpiar|-Paquete|com.a.b' }
-            @{ N = 69; R = @('d');              E = 'CANCELA'; Aviso = 'Falta la app' }
+            @{ N = 69; R = @('2', 'com.a.b');   E = '-Limpiar|-Paquete|com.a.b' }
+            @{ N = 69; R = @('d', '');          E = 'CANCELA' }
             # 'l': de la lista de las instaladas en el telefono.
             @{ N = 69; R = @('l');              E = '-Desinstalar|-Paquete|com.elegida.app' }
             @{ N = 69; R = @('d l');            E = '-Limpiar|-Paquete|com.elegida.app' }
-            @{ N = 70; R = @('');               E = 'CANCELA' }
+            @{ N = 69; R = @('2', 'l');         E = '-Limpiar|-Paquete|com.elegida.app' }
+            @{ N = 70; R = @('', '');           E = 'CANCELA' }
             @{ N = 70; R = @('s');              E = '-Shell' }
+            @{ N = 70; R = @('2');              E = '-Shell' }
             # Intro: a Descargas\CriisDevKit-Android (como las capturas a Imagenes), no a la carpeta del kit.
             @{ N = 70; R = @('/sdcard/x.txt', ''); E = "-Remoto|/sdcard/x.txt|-Local|$(Get-AndroidCarpetaTraidos)" }
-            @{ N = 70; R = @('/sdcard/x.txt', '"C:\d d"'); E = '-Remoto|/sdcard/x.txt|-Local|C:\d d' }
-            # La 71, por su numero en la lista (o por su nombre).
+            @{ N = 70; R = @('', '/sdcard/x.txt', '"C:\d d"'); E = '-Remoto|/sdcard/x.txt|-Local|C:\d d' }
+            # La 71, por su numero en la lista (o por su nombre), detras o despues.
             @{ N = 71; R = @('') }
             @{ N = 71; R = @('b 2');            Avds = @('kit-api26', 'kit-api34'); E = '-Borrar|kit-api34' }
             @{ N = 71; R = @('borrar KIT-API26'); Avds = @('kit-api26', 'kit-api34'); E = '-Borrar|kit-api26' }
+            @{ N = 71; R = @('2', '1');         Avds = @('kit-api26', 'kit-api34'); E = '-Borrar|kit-api26' }
             @{ N = 71; R = @('r 1', '2048');    Avds = @('kit-api26', 'kit-api34'); E = '-Rehacer|kit-api26|-Ram|2048' }
             @{ N = 71; R = @('r kit-api34', ''); Avds = @('kit-api26', 'kit-api34'); E = '-Rehacer|kit-api34' }
+            @{ N = 71; R = @('3', 'kit-api34', '1024'); Avds = @('kit-api26', 'kit-api34'); E = '-Rehacer|kit-api34|-Ram|1024' }
             @{ N = 71; R = @('b 3');            Avds = @('kit-api26', 'kit-api34'); E = 'CANCELA'; Aviso = "'3' no es ninguno de la lista \(del 1 al 2\)" }
-            @{ N = 71; R = @('b');              Avds = @('kit-api26');              E = 'CANCELA'; Aviso = 'Falta cual: b 1' }
-            @{ N = 71; R = @('x 1');            Avds = @('kit-api26');              E = 'CANCELA'; Aviso = "'x' no es ninguna" }
+            @{ N = 71; R = @('b', '');          Avds = @('kit-api26');              E = 'CANCELA' }
+            @{ N = 71; R = @('x 1');            Avds = @('kit-api26');              E = 'CANCELA'; Aviso = "'x 1' no es ninguna: del 1 al 3" }
             @{ N = 71; R = @('b 1');                                                E = 'CANCELA'; Aviso = 'no hay ningun telefono virtual' }
             @{ N = 72; R = @('');               E = 'CANCELA' }
             @{ N = 72; R = @('"C:\a b.apk"');   E = '-Apk|C:\a b.apk' }
@@ -737,23 +746,30 @@ public static class EcoMenu { public static void Main(string[] a) {
             # (Intro no ejecuta nada). Con la de la ultima vez, en Php.Tests.
             @{ N = 82; R = @('', '');           E = 'CANCELA' }
             @{ N = 82; R = @('', 'C:\p');       E = '-Path|C:\p' }
+            # Uno nuevo: el framework escrito aqui mismo (como antes) o despues.
             @{ N = 82; R = @('Laravel', '"C:\n n"'); E = '-Nuevo|laravel|-Path|C:\n n' }
+            @{ N = 82; R = @('5', 'Symfony', 'C:\n'); E = '-Nuevo|symfony|-Path|C:\n' }
             @{ N = 82; R = @('laravel', '');    E = 'CANCELA' }
             # c = con una copia de paquetes (y la carpeta del proyecto); sin = sin la recordada.
             @{ N = 82; R = @('C', '"C:\otro\vendor"', 'C:\p'); E = '-Copia|C:\otro\vendor|-Path|C:\p' }
             @{ N = 82; R = @('c', '');          E = 'CANCELA' }
             @{ N = 82; R = @('c', 'C:\v', '');  E = 'CANCELA' }
             @{ N = 82; R = @('SIN', 'C:\p');    E = '-SinCopia|-Path|C:\p' }
+            @{ N = 82; R = @('3', 'C:\p');      E = '-SinCopia|-Path|C:\p' }
             @{ N = 82; R = @('p', 'C:\p');      E = '-Preguntar|-Path|C:\p' }
-            # La 83 empieza por la carpeta: pedia un Intro de mas para revisarlo.
-            @{ N = 83; R = @('');               E = 'CANCELA' }
-            @{ N = 83; R = @('C:\p', 'n', '');  E = '-Path|C:\p' }
-            @{ N = 83; R = @('C:\p', '', '');   E = '-Path|C:\p|-Audit' }
-            # d en vez de la carpeta = deshacer lo que el kit adapto en su codigo (y despues, la carpeta).
-            @{ N = 83; R = @('D', 'C:\p');      E = '-Deshacer|-Path|C:\p' }
-            @{ N = 83; R = @('d', '');          E = 'CANCELA' }
+            @{ N = 82; R = @('9');              E = 'CANCELA'; Aviso = "'9' no es ninguna: del 1 al 5" }
+            # La 83: revisarlo es Intro y la carpeta (las dos preguntas de si o no de
+            # antes son acciones). La carpeta escrita aqui mismo tambien vale.
+            @{ N = 83; R = @('', '');           E = 'CANCELA' }
+            @{ N = 83; R = @('', 'C:\p');       E = '-Path|C:\p|-Audit' }
+            @{ N = 83; R = @('"C:\mi p"');      E = '-Path|C:\mi p|-Audit' }
+            @{ N = 83; R = @('2', 'C:\p');      E = '-Path|C:\p' }
             # Poner las que falten cambia el PHP: no por defecto.
-            @{ N = 83; R = @('C:\p', 'n', 's'); E = '-Path|C:\p|-Arreglar' }
+            @{ N = 83; R = @('3', 'C:\p');      E = '-Path|C:\p|-Audit|-Arreglar' }
+            # d = deshacer lo que el kit adapto en su codigo (y despues, la carpeta).
+            @{ N = 83; R = @('D', 'C:\p');      E = '-Deshacer|-Path|C:\p' }
+            @{ N = 83; R = @('4', 'C:\p');      E = '-Deshacer|-Path|C:\p' }
+            @{ N = 83; R = @('d', '');          E = 'CANCELA' }
             @{ N = 84; R = @('');               E = 'CANCELA' }
             @{ N = 84; R = @('C:\p', '');       E = '-Path|C:\p' }
             @{ N = 84; R = @('C:\p', '8080');   E = '-Path|C:\p|-Puerto|8080' }
@@ -780,51 +796,66 @@ public static class EcoMenu { public static void Main(string[] a) {
             @{ N = 93 }
             @{ N = 94; R = @('') }
             @{ N = 94; R = @('P');              E = '-Parar' }
+            @{ N = 94; R = @('6');              E = '-Parar' }
             @{ N = 94; R = @('c');              E = '-Consola' }
             @{ N = 94; R = @('b', '');          E = 'CANCELA' }
             @{ N = 94; R = @('b', 'C:\p', '');  E = '-CrearBase|-Path|C:\p|-EscribirEnv' }
-            @{ N = 94; R = @('b', 'C:\p', 'n'); E = '-CrearBase|-Path|C:\p' }
+            @{ N = 94; R = @('2', 'C:\p', 'n'); E = '-CrearBase|-Path|C:\p' }
             @{ N = 94; R = @('e', 'C:\p');      E = '-Exportar|-Path|C:\p' }
             @{ N = 94; R = @('I', '"C:\d d\v.sql"', 'C:\p'); E = '-Importar|C:\d d\v.sql|-Path|C:\p' }
             @{ N = 94; R = @('i', '');          E = 'CANCELA' }
-            @{ N = 94; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, b, c, e, i o p" }
-            # Con un PHP no pregunta en cual; con varios, Intro es el mas reciente.
-            @{ N = 95; R = @('phalcon', '');    Php = @('8.3');        E = '-Nombre|phalcon' }
-            @{ N = 95; R = @('Phalcon', '5.9.3', '', ''); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Version|5.9.3|-PhpVersion|8.4' }
-        @{ N = 95; R = @('phalcon', '5.9.3', '"C:\proy\mi api"'); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Version|5.9.3|-Path|C:\proy\mi api' }
-            @{ N = 95; R = @('pdo_pgsql', '', '8.3'); Php = @('8.4', '8.3'); E = '-Nombre|pdo_pgsql|-PhpVersion|8.3' }
+            @{ N = 94; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: del 1 al 6" }
+            # Con un PHP no pregunta en cual; con varios, Intro es el mas reciente. La
+            # extension, escrita aqui mismo (como antes) o despues.
+            @{ N = 95; R = @('phalcon');        Php = @('8.3');        E = '-Nombre|phalcon' }
+            @{ N = 95; R = @('', 'Phalcon');    Php = @('8.3');        E = '-Nombre|phalcon' }
+            @{ N = 95; R = @('2', 'Phalcon', '5.9.3', '', ''); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Version|5.9.3|-PhpVersion|8.4' }
+            @{ N = 95; R = @('2 phalcon', '5.9.3', '"C:\proy\mi api"'); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Version|5.9.3|-Path|C:\proy\mi api' }
+            @{ N = 95; R = @('pdo_pgsql', '8.3'); Php = @('8.4', '8.3'); E = '-Nombre|pdo_pgsql|-PhpVersion|8.3' }
             @{ N = 95; R = @('q phalcon', '8.3'); Php = @('8.3', '8.4'); E = '-Nombre|phalcon|-Quitar|-PhpVersion|8.3' }
+            @{ N = 95; R = @('4', 'phalcon');   Php = @('8.3');        E = '-Nombre|phalcon|-Quitar' }
             @{ N = 95; R = @('l');              Php = @('8.3');        E = '-Lista' }
-            @{ N = 95; R = @('') ;              Php = @('8.3');        E = 'CANCELA' }
+            @{ N = 95; R = @('', '');           Php = @('8.3');        E = 'CANCELA' }
             @{ N = 95; R = @('php-cs');         Php = @('8.3');        E = 'CANCELA'; Aviso = "'php-cs' no es un nombre de extension" }
-            @{ N = 95; R = @('phalcon', 'cinco'); Php = @('8.3');      E = 'CANCELA'; Aviso = "'cinco' no es una version" }
-            @{ N = 95; R = @('phalcon', '');    Php = @();             E = 'CANCELA'; Aviso = 'No hay PHP instalado' }
-            @{ N = 95; R = @('phalcon', '', '7.4'); Php = @('8.3', '8.4'); E = 'CANCELA'; Aviso = 'No hay PHP 7.4 instalado' }
-            # Intro = ver con cual trabaja; una linea = fijarla; q = quitarla.
-            @{ N = 96; R = @('');               Php = @('8.3', '8.4'); E = 'CANCELA' }
-            @{ N = 96; R = @('C:\p', '');       Php = @('8.3', '8.4'); E = '-Path|C:\p' }
-            @{ N = 96; R = @('C:\p', '8.3');    Php = @('8.3', '8.4'); E = '-Path|C:\p|-Version|8.3' }
-            @{ N = 96; R = @('C:\p', 'Q');      Php = @('8.3');        E = '-Path|C:\p|-Quitar' }
-            @{ N = 96; R = @('C:\p', 'ocho');   Php = @('8.3');        E = 'CANCELA'; Aviso = "'ocho' no es una linea de PHP" }
+            @{ N = 95; R = @('2', 'phalcon', 'cinco'); Php = @('8.3'); E = 'CANCELA'; Aviso = "'cinco' no es una version" }
+            @{ N = 95; R = @('2', 'phalcon', ''); Php = @('8.3');      E = 'CANCELA' }
+            @{ N = 95; R = @('phalcon');        Php = @();             E = 'CANCELA'; Aviso = 'No hay PHP instalado' }
+            @{ N = 95; R = @('phalcon', '7.4'); Php = @('8.3', '8.4'); E = 'CANCELA'; Aviso = 'No hay PHP 7.4 instalado' }
+            # Intro = ver con cual trabaja; fijarle una (la linea, escrita aqui mismo o despues); q = quitarla.
+            @{ N = 96; R = @('', '');           Php = @('8.3', '8.4'); E = 'CANCELA' }
+            @{ N = 96; R = @('', 'C:\p');       Php = @('8.3', '8.4'); E = '-Path|C:\p' }
+            @{ N = 96; R = @('8.3', 'C:\p');    Php = @('8.3', '8.4'); E = '-Path|C:\p|-Version|8.3' }
+            @{ N = 96; R = @('2', 'C:\p', '8.4'); Php = @('8.3', '8.4'); E = '-Path|C:\p|-Version|8.4' }
+            @{ N = 96; R = @('Q', 'C:\p');      Php = @('8.3');        E = '-Path|C:\p|-Quitar' }
+            # Mal escrita aqui mismo, no llega a pedir la carpeta.
+            @{ N = 96; R = @('ocho');           Php = @('8.3');        E = 'CANCELA'; Aviso = "'ocho' no es una linea de PHP" }
+            @{ N = 96; R = @('2', 'C:\p', 'ocho'); Php = @('8.3');     E = 'CANCELA'; Aviso = "'ocho' no es una linea de PHP" }
             # Intro = ver las suyas; un nombre = darle valor (lo pregunta el comando); c = cifrada; q = quitarla.
-            @{ N = 97; R = @('');               E = 'CANCELA' }
-            @{ N = 97; R = @('C:\p', '');       E = '-Path|C:\p' }
-            @{ N = 97; R = @('C:\p', 'APP_CONFIG'); E = '-Path|C:\p|-Nombre|APP_CONFIG' }
-            @{ N = 97; R = @('C:\p', 'q APP_CONFIG'); E = '-Path|C:\p|-Nombre|APP_CONFIG|-Quitar' }
-            @{ N = 97; R = @('C:\p', 'C MI_DATO'); E = '-Path|C:\p|-Nombre|MI_DATO|-Secreta' }
-            @{ N = 97; R = @('C:\p', 'L');      E = '-Path|C:\p|-Lista' }
+            @{ N = 97; R = @('', '');           E = 'CANCELA' }
+            @{ N = 97; R = @('', 'C:\p');       E = '-Path|C:\p' }
+            @{ N = 97; R = @('APP_CONFIG', 'C:\p'); E = '-Path|C:\p|-Nombre|APP_CONFIG' }
+            @{ N = 97; R = @('2', 'C:\p', 'APP_CONFIG'); E = '-Path|C:\p|-Nombre|APP_CONFIG' }
+            @{ N = 97; R = @('q APP_CONFIG', 'C:\p'); E = '-Path|C:\p|-Nombre|APP_CONFIG|-Quitar' }
+            @{ N = 97; R = @('C MI_DATO', 'C:\p'); E = '-Path|C:\p|-Nombre|MI_DATO|-Secreta' }
+            # Las de todos los proyectos: sin pedir la carpeta.
+            @{ N = 97; R = @('L');              E = '-Lista' }
             # b = sus conexiones a base de datos (su config.json); b d = como estaba.
-            @{ N = 97; R = @('C:\p', 'B');      E = '-Path|C:\p|-Conexiones' }
-            @{ N = 97; R = @('C:\p', 'b d');    E = '-Path|C:\p|-Conexiones|-Deshacer' }
-            @{ N = 97; R = @('C:\p', 'APP-CONFIG'); E = 'CANCELA'; Aviso = "'APP-CONFIG' no vale como nombre de variable" }
-            @{ N = 97; R = @('C:\p', 'q PATH'); E = 'CANCELA'; Aviso = "'PATH' no vale como nombre de variable" }
+            @{ N = 97; R = @('B', 'C:\p');      E = '-Path|C:\p|-Conexiones' }
+            @{ N = 97; R = @('b d', 'C:\p');    E = '-Path|C:\p|-Conexiones|-Deshacer' }
+            @{ N = 97; R = @('7', 'C:\p');      E = '-Path|C:\p|-Conexiones|-Deshacer' }
+            # Mal escrita aqui mismo, no llega a pedir la carpeta.
+            @{ N = 97; R = @('APP-CONFIG');     E = 'CANCELA'; Aviso = "'APP-CONFIG' no vale como nombre de variable" }
+            @{ N = 97; R = @('q PATH');         E = 'CANCELA'; Aviso = "'PATH' no vale como nombre de variable" }
+            @{ N = 97; R = @('4', 'C:\p', 'PATH'); E = 'CANCELA'; Aviso = "'PATH' no vale como nombre de variable" }
             # Intro = las del proyecto; un servidor o su URL = darle credenciales; github; q; l; i.
             @{ N = 98; R = @('', '');           E = 'CANCELA' }
             @{ N = 98; R = @('', 'C:\p');       E = '-Path|C:\p' }
             @{ N = 98; R = @('https://Nexus.Ejemplo.com:443/repository/composer/'); E = '-Servidor|Nexus.Ejemplo.com:443' }
+            @{ N = 98; R = @('3', 'repo.ejemplo.com'); E = '-Servidor|repo.ejemplo.com' }
             @{ N = 98; R = @('q nexus.ejemplo.com'); E = '-Servidor|nexus.ejemplo.com|-Quitar' }
             @{ N = 98; R = @('github');         E = '-Tipo|github' }
             @{ N = 98; R = @('q github');       E = '-Tipo|github|-Quitar' }
+            @{ N = 98; R = @('6', 'github');    E = '-Tipo|github|-Quitar' }
             @{ N = 98; R = @('L');              E = '-Lista' }
             @{ N = 98; R = @('i');              E = '-Importar' }
             # p = probar los del proyecto (la carpeta hace falta).
@@ -834,19 +865,23 @@ public static class EcoMenu { public static void Main(string[] a) {
             # Intro = levantarlos; a = agregar (carpeta y puerto); q; l; p.
             @{ N = 99; R = @('') }
             @{ N = 99; R = @('L');              E = '-Lista' }
+            @{ N = 99; R = @('3');              E = '-Lista' }
             @{ N = 99; R = @('p');              E = '-Parar' }
             @{ N = 99; R = @('q', 'C:\p');      E = '-Quitar|-Path|C:\p' }
             @{ N = 99; R = @('a', 'C:\p', '8081', ''); E = '-Agregar|-Path|C:\p|-Puerto|8081' }
             # La interfaz: la web que llama a las APIs; d = dejarla como estaba.
-            @{ N = 99; R = @('a', 'C:\web\dist', '8000', 's'); E = '-Agregar|-Path|C:\web\dist|-Puerto|8000|-Interfaz' }
+            @{ N = 99; R = @('4', 'C:\web\dist', '8000', 's'); E = '-Agregar|-Path|C:\web\dist|-Puerto|8000|-Interfaz' }
             @{ N = 99; R = @('D');              E = '-Desapuntar' }
             @{ N = 99; R = @('s');              E = '-CambiarServidor' }
+            @{ N = 99; R = @('8');              E = '-CambiarServidor' }
             # e = el estado de cada servicio, todo junto.
             @{ N = 99; R = @('E');              E = '-Estado' }
+            @{ N = 99; R = @('2');              E = '-Estado' }
             @{ N = 99; R = @('estado');         E = '-Estado' }
             @{ N = 99; R = @('a', 'C:\p', '');  E = 'CANCELA'; Aviso = 'Falta el puerto' }
             @{ N = 99; R = @('a', '');          E = 'CANCELA' }
-            @{ N = 99; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: Intro, a, q, l, p, d, s o e" }
+            @{ N = 99; R = @('x');              E = 'CANCELA'; Aviso = "'x' no es ninguna: del 1 al 8" }
+            @{ N = 99; R = @('0');              E = 'CANCELA'; Aviso = "'0' no es ninguna: del 1 al 8" }
         )
         # Cada Setup del catalogo: Intro es la ultima version, sin argumentos.
         $casos += @($Ops | Where-Object { $_.Grupo -eq 'INSTALAR' } | ForEach-Object { @{ N = $_.Num; R = @('') } })
@@ -952,14 +987,68 @@ public static class EcoMenu { public static void Main(string[] a) {
         }
     }
 
-    # La 83 empezaba por "Intro para revisarlo, o d": un Intro de mas. Ahora pide
-    # la carpeta de primeras, y la pregunta dice que 'd' deshace.
-    Context "la pregunta de la carpeta, con lo que se puede escribir" {
-        Mock Read-Host { $script:Preguntado = "$Prompt"; 'C:\p' }
-        It "Read-CarpetaPhp pregunta con el texto que le da la opcion; la 83, con el de la d" {
-            @(Read-CarpetaPhp -Prompt 'Carpeta del proyecto (o d para deshacer lo adaptado)')[1] | Should Be 'C:\p'
-            $script:Preguntado | Should Match 'o d para deshacer lo adaptado'
-            (Get-TextoDelMenu) | Should Match "Read-CarpetaPhp -Prompt 'Carpeta del proyecto \(o d para deshacer lo adaptado\)'"
+    # Cada opcion con varias acciones las ensena numeradas; Intro = la 1. Las
+    # letras de antes siguen valiendo y salen en gris: los mensajes del kit las
+    # nombran ("la 99 y d").
+    Context "las acciones de una opcion (Read-Accion)" {
+        Mock Write-Host { $script:Pintado += ,@("$Object", "$ForegroundColor", [bool]$NoNewline) }
+        Mock Read-Host { $script:Preguntado = "$Prompt"; $script:Contesta }
+        $acciones = @(
+            New-Accion 'Ver'
+            New-Accion 'Una cosa mas larga' -Letras 'u', 'una' -Hacer { param($Resto) "una|$Resto" }
+            New-Accion 'Otra' -Letras 'o' -Hacer { param($Resto) "otra|$Resto" }
+            New-Accion 'Otra entera' -Letras 'o x' -Hacer { param($Resto) "otra entera|$Resto" }
+        )
+        function Elige { param($Texto, $Lista = $acciones) $script:Pintado = @(); $script:Contesta = $Texto; @(Read-Accion -Acciones $Lista) -join ',' }
+
+        It "la lista: numeradas, a la misma columna; [Intro] en la primera y la letra de antes en gris; Intro = 1" {
+            Elige '' | Should BeExactly ''
+            $lineas = @(); $l = ''
+            foreach ($p in $script:Pintado) { $l += $(if ($p[1] -eq 'DarkGray') { "{gris}$($p[0])" } else { $p[0] }); if (-not $p[2]) { $lineas += $l; $l = '' } }
+            ($lineas -join "`n") | Should BeExactly (@(
+                ''
+                '    1  Ver               {gris}   [Intro]'
+                '    2  Una cosa mas larga{gris}   (u)'
+                '    3  Otra              {gris}   (o)'
+                '    4  Otra entera       {gris}   (o x)'
+            ) -join "`n")
+            $script:Preguntado | Should BeExactly '   Que hacer [1]'
+        }
+
+        It "por su numero o su letra (sin mirar mayusculas); lo de detras va a la accion; la frase entera antes que su primera palabra" {
+            Elige '2' | Should BeExactly 'una|'
+            Elige '2 algo mas' | Should BeExactly 'una|algo mas'
+            Elige 'U' | Should BeExactly 'una|'
+            Elige 'una phalcon' | Should BeExactly 'una|phalcon'
+            Elige 'o' | Should BeExactly 'otra|'
+            # La frase entera es la letra: no le queda nada detras ('x' no es su resto).
+            Elige 'O X' | Should BeExactly 'otra entera|'
+            Elige 'o y' | Should BeExactly 'otra|y'
+        }
+
+        It "lo que no es ninguna no ejecuta nada y dice cuales hay; con una -Libre, lo demas es para ella" {
+            foreach ($t in 'x', '5', '0', '-1', 'x 2') {
+                { Elige $t } | Should Throw
+                ($script:Pintado | Where-Object { $_[1] -eq 'Yellow' } | ForEach-Object { $_[0] }) -join '' | Should BeExactly "   '$t' no es ninguna: del 1 al 4 (Intro = 1)."
+            }
+            $libre = @((New-Accion 'Ver'), (New-Accion 'Escrito' -Libre -Hacer { param($Resto) "libre|$Resto" }), (New-Accion 'Quitar' -Letras 'q' -Hacer { param($Resto) "q|$Resto" }))
+            Elige 'APP_CONFIG' $libre | Should BeExactly 'libre|APP_CONFIG'
+            Elige 'C:\mi carpeta' $libre | Should BeExactly 'libre|C:\mi carpeta'
+            Elige 'q APP_CONFIG' $libre | Should BeExactly 'q|APP_CONFIG'
+            # Un numero que no esta no es para la libre.
+            { Elige '7' $libre } | Should Throw
+        }
+
+        # Lo que hace cada accion se ejecuta desde Read-Accion y ve las variables
+        # de la opcion por su nombre ($paquete en la 69, $avds en la 71): las de
+        # Read-Accion no pueden llamarse como esas.
+        It "sus variables empiezan por accion (y no tapan las de la opcion)" {
+            $f = (Get-Command Read-Accion).ScriptBlock.Ast
+            $asignadas = @($f.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true) | ForEach-Object { $_.Left.VariablePath.UserPath }) + @($f.FindAll({ param($n) $n -is [System.Management.Automation.Language.ForStatementAst] }, $true) | ForEach-Object { $_.Initializer.Left.VariablePath.UserPath })
+            @($asignadas | Select-Object -Unique).Count | Should BeGreaterThan 5
+            @($asignadas | Where-Object { $_ -cnotmatch '^accion[A-Z]' }) -join ',' | Should Be ''
+            $paquete = 'de la opcion'
+            Elige '2' @((New-Accion 'Ver'), (New-Accion 'Usar' -Hacer { $paquete })) | Should BeExactly 'de la opcion'
         }
     }
 }
@@ -1111,14 +1200,15 @@ Describe "Menu: la 69 propone la app del ultimo proyecto" {
     Mock Read-Host { $script:Preguntas += "$Prompt"; $r = @($script:Respuestas)[0]; $script:Respuestas = @($script:Respuestas | Select-Object -Skip 1); "$r" }
     Mock Write-Host { }
     Mock Get-AndroidPaqueteDelProyecto { 'com.ultimo.app' }
-    function Pregunta69 { param([string]$Contesta) $script:Respuestas = @($Contesta); $script:Preguntas = @(); (@(& $op.Argumentos $op @{}) -join '|') }
+    function Pregunta69 { param([string[]]$Contesta) $script:Respuestas = @($Contesta); $script:Preguntas = @(); (@(& $op.Argumentos $op @{}) -join '|') }
 
-    It "Intro la quita, 'd' sola borra sus datos, y otra app sigue valiendo" {
-        Pregunta69 '' | Should Be '-Desinstalar|-Paquete|com.ultimo.app'
-        $script:Preguntas[0] | Should Match '\[com\.ultimo\.app\]$'
-        Pregunta69 'd' | Should Be '-Limpiar|-Paquete|com.ultimo.app'
+    It "Intro e Intro la quita, 'd' e Intro borra sus datos, y otra app sigue valiendo" {
+        Pregunta69 '', '' | Should Be '-Desinstalar|-Paquete|com.ultimo.app'
+        $script:Preguntas[1] | Should Match '\[com\.ultimo\.app\]$'
+        Pregunta69 'd', '' | Should Be '-Limpiar|-Paquete|com.ultimo.app'
         Pregunta69 'd com.otra.app' | Should Be '-Limpiar|-Paquete|com.otra.app'
         Pregunta69 'com.otra.app' | Should Be '-Desinstalar|-Paquete|com.otra.app'
+        @($script:Respuestas).Count | Should Be 0
     }
 }
 

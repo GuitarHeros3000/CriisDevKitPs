@@ -55,7 +55,13 @@ lo que propondra Intro en sus opciones, para no compilar el que no era.
 Una letra abre su grupo, y dentro Intro vuelve. **Un numero va directo a su opcion
 desde cualquier pantalla**: quien ya sabe que el registro de Android es la 63 no tiene
 que pasar por el grupo. Los numeros van seguidos dentro de cada grupo (Android del 60 al
-77, PHP del 80 al 94) y en el orden en que se usan.
+77, PHP del 80 al 99) y en el orden en que se usan.
+
+**Una opcion que hace varias cosas las ensena numeradas** (la 99: levantarlos, ver su
+estado, la lista, agregar uno...). Intro es la 1, la de siempre, y despues pregunta lo
+que falte, de una en una. Las letras de antes siguen valiendo y salen en gris al lado
+(`e` en la 99, `d` en la 83); lo que se escribe detras no se vuelve a preguntar
+(`q phalcon` en la 95, `4 phalcon`).
 
 La `r` **repite la ultima opcion con las mismas respuestas**: compilar, mirar el
 registro, volver a compilar... sin contestar otra vez. Las pantallas la ofrecen en cuanto
