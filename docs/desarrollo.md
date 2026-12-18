@@ -216,6 +216,26 @@ Explorador), `Read-SiNo` (NO por defecto), `Read-Numero`, `Read-CarpetaPhp` y
 `Stop-Pregunta 'por que'` hace lo mismo desde cualquier punto. `Invoke-Opcion` no
 sabe de ninguna opcion: solo pregunta lo que dice la fila y llama al `.bat`.
 
+Una opcion que hace **varias cosas** las ensena numeradas con `Read-Accion`: una
+`New-Accion` por cada una, con su texto, las letras con que se elegia antes (siguen
+valiendo y salen en gris: los mensajes del kit dicen "la 99 y d") y lo que pregunta.
+La primera es la de Intro. Lo que se escribe detras del numero o de la letra le llega
+como `$Resto` (`q phalcon`), y una con `-Libre` recibe ademas lo que no es ninguna (el
+nombre de una variable en la 97). Nada de letras nuevas a mano en una pregunta: cada
+opcion las tenia a su manera.
+
+```powershell
+Read-Accion @(
+    New-Accion 'Ver las que puso el kit'
+    New-Accion 'Quitar una' -Letras 'q', 'quitar' -Hacer { param($Resto) '-Nombre', (& $extension $Resto), '-Quitar' }
+)
+```
+
+**Los numeros de un grupo se acaban** (PHP usa del 80 al 99) y no se reutilizan
+(`Get-OpcionesRetiradas`). Lo nuevo entra como una accion de la opcion de su tema, como
+el estado del sistema en la 99; solo un tema que no tenga sitio en ninguna llevaria un
+numero nuevo, y seria la 100.
+
 Si el comando trabaja con un telefono **ya abierto** (el registro, una captura...), la
 fila lleva `-Telefono`: sin ninguno, el menu ofrece abrir el emulador antes de
 preguntar nada, en vez de dejar que el comando falle. Una prueba exige que lo lleve

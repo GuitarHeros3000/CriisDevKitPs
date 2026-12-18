@@ -161,13 +161,14 @@ function Get-Opciones {
     }
     $ops += Nueva 65 'ANDROID' 'El telefono'  'Abrir el telefono'                       'Start-AndroidEmulator.bat' 'emulador avd'
     $ops += Nueva 66 'ANDROID' 'El telefono'  'Captura o video de la pantalla'          'Start-AndroidCapture.bat'  'screenshot foto video screenrecord' -Telefono {
-        Write-Ayuda "Intro = una foto; 'v' = grabar un video."
-        $r = Read-Texto -Prompt 'Foto [Intro] o video (v)'
-        if ($r -and $r.ToLower().StartsWith('v')) {
-            '-Video'
-            $s = Read-Numero -Prompt 'Segundos de video [30]'
-            if ($s) { '-Segundos', $s }
-        }
+        Read-Accion @(
+            New-Accion 'Una foto de la pantalla'
+            New-Accion 'Un video de la pantalla' -Letras 'v', 'video' -Hacer {
+                '-Video'
+                $s = Read-Numero -Prompt 'Segundos de video [30]'
+                if ($s) { '-Segundos', $s }
+            }
+        )
     }
     $ops += Nueva 67 'ANDROID' 'El telefono'  'Abrir un enlace en la app (deep link)'   'Start-AndroidLink.bat'     'deep link intent url' -Telefono {
         Write-Ayuda 'Se abre con la app del ultimo proyecto compilado.' 'Te dice que pantalla lo abrio y cuanto tardo, o si nadie lo abre (el intent-filter no encaja).'
@@ -175,41 +176,50 @@ function Get-Opciones {
     }
     $ops += Nueva 68 'ANDROID' 'El telefono'  'Ajustes del telefono para probar'        'Start-AndroidSettings.bat' 'tema oscuro dark idioma letra avion animaciones red' -Telefono { Read-OpcionAjustesAndroid }
     $ops += Nueva 69 'ANDROID' 'El telefono'  'Quitar la app o borrar sus datos'        'Start-AndroidEmulator.bat' 'desinstalar uninstall borrar datos clear' -Telefono {
-        # La del ultimo proyecto por defecto, como en la 60: Intro y listo. O de
-        # la lista del telefono: 'l' (quitarla) o 'd l' (solo sus datos).
-        $paquete = Get-AndroidPaqueteDelProyecto
-        $r = Read-PaqueteAndroid -PorDefecto $paquete -Prompt "App que quitar (o 'd' y la app para solo borrar datos)" -Ayuda @('El nombre de la app es su paquete (com.empresa.app).', "Pon 'd' delante para solo borrar sus datos (la deja como recien instalada, sin quitarla): 'd' sola, los de la del ultimo proyecto.")
-        $t = @($r -split '\s+', 2)
-        if ($t[0] -in @('d', 'datos', 'limpiar')) {
-            $p = if ($t.Count -ge 2) { Resolve-PaqueteElegido -Texto $t[1].Trim() } else { $paquete }
-            if (-not $p) { Stop-Pregunta "Falta la app: d com.empresa.app" }
-            return @('-Limpiar', '-Paquete', $p)
-        }
-        '-Desinstalar', '-Paquete', $r
+        # La app: la del ultimo proyecto por defecto, como en la 60, o de la lista
+        # del telefono ('l'). Escrita detras ('d com.empresa.app'), no se pregunta.
+        $app = { param($Resto) if ($Resto) { Resolve-PaqueteElegido -Texto $Resto } else { Read-PaqueteAndroid -Ayuda 'El nombre de la app es su paquete (com.empresa.app).' } }
+        Read-Accion @(
+            New-Accion 'Quitar la app' -Libre -Hacer { param($Resto) '-Desinstalar', '-Paquete', (& $app $Resto) }
+            New-Accion 'Borrar solo sus datos (como recien instalada)' -Letras 'd', 'datos', 'limpiar' -Hacer { param($Resto) '-Limpiar', '-Paquete', (& $app $Resto) }
+        )
     }
     $ops += Nueva 70 'ANDROID' 'El telefono'  'Traer un archivo del telefono (o shell)' 'Start-AndroidPull.bat'     'pull adb shell' -Telefono {
-        Write-Ayuda 'Da la ruta del archivo EN EL TELEFONO (p. ej. /sdcard/Download/x.txt), o de la carpeta de' 'tu app (p. ej. /data/data/com.empresa.app/databases/app.db, si es de depuracion).' "Escribe 's' para abrir en su lugar un shell de adb en el telefono."
-        $r = Read-Texto -Prompt "Ruta en el telefono (o 's' para shell)" -Obligatoria
-        if ($r -in @('s', 'shell')) { return '-Shell' }
-        '-Remoto', $r
-        $d = Read-Ruta -Prompt 'Carpeta del PC donde dejarlo' -PorDefecto (Get-AndroidCarpetaTraidos)
-        if ($d) { '-Local', $d }
+        Read-Accion @(
+            # La ruta tambien vale escrita aqui mismo, como antes.
+            New-Accion 'Traer un archivo del telefono' -Libre -Hacer {
+                param($Resto)
+                if (-not $Resto) {
+                    Write-Ayuda 'La ruta EN EL TELEFONO (p. ej. /sdcard/Download/x.txt), o la de un archivo de' 'tu app (p. ej. /data/data/com.empresa.app/databases/app.db, si es de depuracion).'
+                    $Resto = Read-Texto -Prompt 'Ruta en el telefono' -Obligatoria
+                }
+                '-Remoto', $Resto
+                $d = Read-Ruta -Prompt 'Carpeta del PC donde dejarlo' -PorDefecto (Get-AndroidCarpetaTraidos)
+                if ($d) { '-Local', $d }
+            }
+            New-Accion 'Abrir un shell de adb en el telefono' -Letras 's', 'shell' -Hacer { '-Shell' }
+        )
     }
     $ops += Nueva 71 'ANDROID' 'El telefono'  'Gestionar los telefonos virtuales'       'Start-AndroidPhones.bat'   'avd emulador ram' {
         # Por su numero en la lista (o por su nombre): escribir "kit-api34" exacto
         # era facil de errar, y el error salia despues, en el comando.
         $avds = @(Get-AndroidAvds)
-        if ($avds.Count) { Write-Host ""; for ($i = 0; $i -lt $avds.Count; $i++) { Write-Host ("    {0,2}  {1}" -f ($i + 1), $avds[$i]) } }
-        Write-Ayuda 'Intro = verlos con su RAM, su pantalla y su Android.' 'b y su numero = borrarlo;  r y su numero = rehacerlo con otra RAM (vale tambien su nombre).'
-        $t = @("$(Read-Texto -Prompt 'Opcion')" -split '\s+', 2)
-        if (-not $t[0]) { return }
-        if ($t[0] -notin @('b', 'borrar', 'r', 'rehacer')) { Stop-Pregunta "'$($t[0])' no es ninguna: Intro, b y su numero, o r y su numero." }
-        if ($t.Count -lt 2) { Stop-Pregunta "Falta cual: $($t[0]) 1" }
-        $avd = Resolve-TelefonoVirtual -Texto $t[1].Trim() -Lista $avds
-        if ($t[0] -in @('b', 'borrar')) { return @('-Borrar', $avd) }
-        '-Rehacer', $avd
-        $ram = Read-Numero -Prompt 'RAM en MB [la que tenga]'
-        if ($ram) { '-Ram', $ram }
+        if ($avds.Count) {
+            Write-Ayuda 'Tus telefonos virtuales:'
+            for ($i = 0; $i -lt $avds.Count; $i++) { Write-Host ("    {0,2}  {1}" -f ($i + 1), $avds[$i]) }
+        }
+        # Cual: escrito detras ('b 2', 'r kit-api34') o, si no, se pregunta.
+        $cual = { param($Resto) Resolve-TelefonoVirtual -Lista $avds -Texto $(if ($Resto) { $Resto } else { Read-Texto -Prompt 'Cual (su numero en la lista, o su nombre)' -Obligatoria }) }
+        Read-Accion @(
+            New-Accion 'Verlos con su RAM, su pantalla y su Android'
+            New-Accion 'Borrar uno' -Letras 'b', 'borrar' -Hacer { param($Resto) '-Borrar', (& $cual $Resto) }
+            New-Accion 'Rehacer uno con otra RAM' -Letras 'r', 'rehacer' -Hacer {
+                param($Resto)
+                '-Rehacer', (& $cual $Resto)
+                $ram = Read-Numero -Prompt 'RAM en MB [la que tenga]'
+                if ($ram) { '-Ram', $ram }
+            }
+        )
     }
     $ops += Nueva 72 'ANDROID' 'APK y Gradle' 'Inspeccionar una APK (sin instalar)'     'Start-AndroidApkInfo.bat'  'aapt manifest permisos version' {
         # Por defecto, la ultima que se compilo del ultimo proyecto.
@@ -256,22 +266,31 @@ function Get-Opciones {
     # 'c': lo que no se puede bajar (un Nexus que no responde) sale de la carpeta
     # vendor de otro equipo. Se recuerda: la proxima vez, Intro ya la usa.
     $ops += Nueva 82 'PHP' 'El proyecto'      'Preparar un proyecto (composer)'              'Start-PhpProject.bat' 'composer install laravel symfony slim nuevo copia vendor nexus vulnerables' {
-        Write-Ayuda "Intro = 'composer install' en un proyecto que ya tiene composer.json." "'c' = instalarlo con una copia de paquetes (la carpeta vendor de otro equipo), para lo que no se puede" "bajar; se recuerda, y la proxima vez Intro ya la usa. 'sin' = esta vez sin ella. 'p' = volver a preguntar lo que contestaste la otra vez." 'O escribe un framework para empezar uno nuevo: laravel, symfony o slim.'
-        $r = Read-Texto -Prompt 'Framework para uno nuevo, c, sin, p, o Intro para instalar dependencias'
-        if (-not $r) { return (Read-CarpetaPhp) }
-        if ($r -eq 'c') { return @('-Copia', (Read-Ruta -Prompt 'Copia de paquetes (la carpeta vendor, o la que la tiene)' -Obligatoria)) + @(Read-CarpetaPhp) }
-        if ($r -eq 'sin') { return @('-SinCopia') + @(Read-CarpetaPhp) }
-        if ($r -eq 'p') { return @('-Preguntar') + @(Read-CarpetaPhp) }
-        '-Nuevo', $r.ToLower(), '-Path', (Read-Ruta -Prompt 'Carpeta NUEVA del proyecto' -Obligatoria)
+        Write-Ayuda 'La copia de paquetes es la carpeta vendor de otro equipo, para lo que no se puede bajar (un Nexus que' 'no responde). Se recuerda: la proxima vez, instalar ya la usa.'
+        Read-Accion @(
+            New-Accion 'Instalar sus dependencias (composer install)' -Hacer { Read-CarpetaPhp }
+            New-Accion 'Instalarlas con una copia de paquetes' -Letras 'c' -Hacer { '-Copia', (Read-Ruta -Prompt 'Copia de paquetes (la carpeta vendor, o la que la tiene)' -Obligatoria); Read-CarpetaPhp }
+            New-Accion 'Instalarlas esta vez sin la copia' -Letras 'sin' -Hacer { '-SinCopia'; Read-CarpetaPhp }
+            New-Accion 'Volver a preguntar lo que contestaste' -Letras 'p' -Hacer { '-Preguntar'; Read-CarpetaPhp }
+            # El framework tambien vale escrito aqui mismo, como antes ('laravel').
+            New-Accion 'Empezar uno nuevo (laravel, symfony o slim)' -Libre -Hacer {
+                param($Resto)
+                $f = if ($Resto) { $Resto } else { Read-Texto -Prompt 'Framework (laravel, symfony o slim)' -Obligatoria }
+                '-Nuevo', $f.ToLower(), '-Path', (Read-Ruta -Prompt 'Carpeta NUEVA del proyecto' -Obligatoria)
+            }
+        )
     }
     $ops += Nueva 83 'PHP' 'El proyecto'      'Revisar el proyecto (extensiones, seguridad)' 'Start-PhpCheck.bat'   'extensiones ext requisitos composer.json composer.lock audit vulnerabilidades cve adaptar phalcon dblib deshacer' {
-        Write-Ayuda 'Revisa la version de PHP y las extensiones que necesita el proyecto (su composer.json, sus dependencias' 'y su codigo) y, si quieres, si alguna dependencia tiene una vulnerabilidad conocida. Si su codigo se puede' 'adaptar a este equipo (de Phalcon 4 a 5, de dblib a sqlsrv), ensena cada cambio y pregunta.' "'d' en vez de la carpeta = deshacer lo que el kit adapto en su codigo."
-        # La carpeta, de primeras (lo normal es revisarlo): 'd' ahi mismo, deshacer.
-        $c = @(Read-CarpetaPhp -Prompt 'Carpeta del proyecto (o d para deshacer lo adaptado)')
-        if ($c[1] -eq 'd') { return @('-Deshacer') + @(Read-CarpetaPhp) }
-        $c
-        if (Read-SiNo -Prompt 'Buscar tambien vulnerabilidades conocidas (composer audit, va a la red)?' -SiPorDefecto) { '-Audit' }
-        if (Read-SiNo -Prompt 'Y poner las extensiones que falten (las de PHP se activan; las demas, como Phalcon, se bajan)?') { '-Arreglar' }
+        Write-Ayuda 'Revisa la version de PHP y las extensiones que necesita el proyecto (su composer.json, sus dependencias' 'y su codigo). Si su codigo se puede adaptar a este equipo (de Phalcon 4 a 5, de dblib a sqlsrv), ensena' 'cada cambio y pregunta. Poner las que falten cambia tu PHP: las de PHP se activan; Phalcon y las demas, se bajan.'
+        # Lo que eran dos preguntas de si o no (buscar vulnerabilidades, poner las
+        # que falten), en la lista: revisarlo es Intro y la carpeta, nada mas. La
+        # carpeta tambien vale escrita aqui mismo, como antes.
+        Read-Accion @(
+            New-Accion 'Revisarlo y buscar vulnerabilidades (va a la red)' -Libre -Hacer { param($Resto) Read-CarpetaPhp -Escrita $Resto; '-Audit' }
+            New-Accion 'Revisarlo sin ir a la red' -Hacer { Read-CarpetaPhp }
+            New-Accion 'Revisarlo y poner las extensiones que falten' -Hacer { Read-CarpetaPhp; '-Audit'; '-Arreglar' }
+            New-Accion 'Deshacer lo que el kit adapto en su codigo' -Letras 'd' -Hacer { '-Deshacer'; Read-CarpetaPhp }
+        )
     }
     $ops += Nueva 84 'PHP' 'El proyecto'      'Servidor web de desarrollo (php -S)'          'Start-PhpServer.bat'  'servidor web localhost' {
         Write-Ayuda "La carpeta del proyecto PHP. Si tiene 'public', sirve esa (Laravel/Symfony)." 'Se abre en http://localhost:PUERTO; para el servidor con Ctrl+C.'
@@ -323,111 +342,134 @@ function Get-Opciones {
     }
     $ops += Nueva 93 'PHP' 'La base de datos' 'Instalar MariaDB (sin admin)'                'Setup-MariaDB.bat'    'mariadb mysql base de datos bd sql instalar'
     $ops += Nueva 94 'PHP' 'La base de datos' 'MariaDB: arrancar, parar, crear una base'     'Start-MariaDB.bat'    'mariadb mysql base de datos bd sql arrancar parar consola' {
-        Write-Ayuda 'Intro = arrancarla (si no lo esta) y ver como esta y que bases hay.' 'b = crear la base de un proyecto (con su usuario y lo del .env);  c = su consola;  p = pararla.' 'e = copiar la base de un proyecto a un .sql;  i = cargar un .sql en ella (antes guarda una copia).'
-        $e = "$(Read-Texto -Prompt 'Que hacer')".ToLowerInvariant()
-        if (-not $e) { return }
-        if ($e -in @('p', 'parar')) { return '-Parar' }
-        if ($e -in @('c', 'consola')) { return '-Consola' }
-        if ($e -in @('b', 'base', 'crear')) {
-            '-CrearBase'; Read-CarpetaPhp
-            if (Read-SiNo -Prompt 'Escribir la conexion en el .env del proyecto (guarda antes una copia del que hay)?' -SiPorDefecto) { '-EscribirEnv' }
-            return
-        }
-        if ($e -in @('e', 'exportar')) { '-Exportar'; Read-CarpetaPhp; return }
-        if ($e -in @('i', 'importar')) { '-Importar', (Read-Ruta -Prompt 'El .sql que cargar' -Obligatoria); Read-CarpetaPhp; return }
-        Stop-Pregunta "'$e' no es ninguna: Intro, b, c, e, i o p."
+        Read-Accion @(
+            New-Accion 'Arrancarla (si no lo esta) y ver como esta y que bases hay'
+            New-Accion 'Crear la base de un proyecto (con su usuario)' -Letras 'b', 'base', 'crear' -Hacer {
+                '-CrearBase'; Read-CarpetaPhp
+                if (Read-SiNo -Prompt 'Escribir la conexion en el .env del proyecto (guarda antes una copia del que hay)?' -SiPorDefecto) { '-EscribirEnv' }
+            }
+            New-Accion 'Su consola' -Letras 'c', 'consola' -Hacer { '-Consola' }
+            New-Accion 'Copiar la base de un proyecto a un .sql' -Letras 'e', 'exportar' -Hacer { '-Exportar'; Read-CarpetaPhp }
+            New-Accion 'Cargar un .sql en ella (antes guarda una copia)' -Letras 'i', 'importar' -Hacer { '-Importar', (Read-Ruta -Prompt 'El .sql que cargar' -Obligatoria); Read-CarpetaPhp }
+            New-Accion 'Pararla' -Letras 'p', 'parar' -Hacer { '-Parar' }
+        )
     }
     # Las extensiones que no vienen con PHP (Phalcon...) son de una linea de PHP:
     # con varias instaladas, se pregunta en cual (Read-LineaPhpInstalada).
     $ops += Nueva 95 'PHP' 'Instalar y abrir' 'Extensiones (Phalcon, pdo_pgsql...)'          'Setup-PhpExtension.bat' 'extension extensiones phalcon pecl apcu pgsql postgres postgresql dll' {
-        Write-Ayuda 'Una extension que no viene con PHP (phalcon, redis, apcu...): la que encaja con tu PHP.' "O una que viene apagada (pdo_pgsql, gd): solo la activa. 'l' = las que puso el kit; 'q phalcon' = quitarla."
-        $r = Read-Texto -Prompt 'Extension' -Obligatoria
-        if ($r -in @('l', 'lista')) { return @('-Lista') }
-        $quitar = $r -match '^q\s+(\S+)$'
-        if ($quitar) { $r = $Matches[1] }
-        $r = $r.ToLowerInvariant()
-        if (-not (Test-PhpExtensionNombre -Nombre $r)) { Stop-Pregunta "'$r' no es un nombre de extension (como phalcon o pdo_pgsql)." }
-        $a = @('-Nombre', $r)
-        if ($quitar) { $a += '-Quitar' }
-        else {
-            $v = Read-Texto -Prompt 'Version (Intro = la mas nueva que haya para tu PHP)'
-            if ($v) {
+        Write-Ayuda 'Una extension que no viene con PHP (phalcon, redis, apcu...): la que encaja con tu PHP.' 'O una que viene apagada (pdo_pgsql, gd): solo la activa.'
+        # Su nombre: escrito aqui mismo, como antes ('phalcon', 'q phalcon'), o se pregunta.
+        $extension = {
+            param($Resto)
+            $n = $(if ($Resto) { $Resto } else { Read-Texto -Prompt 'Extension' -Obligatoria }).ToLowerInvariant()
+            if (-not (Test-PhpExtensionNombre -Nombre $n)) { Stop-Pregunta "'$n' no es un nombre de extension (como phalcon o pdo_pgsql)." }
+            $n
+        }
+        Read-Accion @(
+            New-Accion 'Poner o activar una (la mas nueva para tu PHP)' -Libre -Hacer { param($Resto) '-Nombre', (& $extension $Resto); Read-LineaPhpInstalada }
+            New-Accion 'Poner una version concreta (y fijarla)' -Hacer {
+                param($Resto)
+                $a = @('-Nombre', (& $extension $Resto))
+                $v = Read-Texto -Prompt 'Version (como 5.9.3)' -Obligatoria
                 if ($v -notmatch '^\d+(\.\d+)+$') { Stop-Pregunta "'$v' no es una version (como 5.9.3)." }
                 $a += @('-Version', $v)
                 # Fijada para un proyecto: en su PHP, y la 83 la vigila.
                 $p = Read-Ruta -Prompt 'Fijarla para un proyecto (su carpeta; Intro = no)'
                 if ($p) { return ($a + @('-Path', $p)) }
+                $a + @(Read-LineaPhpInstalada)
             }
-        }
-        $a + @(Read-LineaPhpInstalada)
+            New-Accion 'Ver las que puso el kit' -Letras 'l', 'lista' -Hacer { '-Lista' }
+            New-Accion 'Quitar una' -Letras 'q', 'quitar' -Hacer { param($Resto) '-Nombre', (& $extension $Resto), '-Quitar'; Read-LineaPhpInstalada }
+        )
     }
     # Un proyecto que no dice su version de PHP (o la dice mal) iba siempre con la
     # mas reciente: aqui se fija la suya, sin tocar su composer.json.
     $ops += Nueva 96 'PHP' 'El proyecto'      'Version de PHP de un proyecto (fijarla)'      'Use-PhpVersion.bat'   'version linea fijar php-version composer' {
-        Read-CarpetaPhp
-        $lineas = @(Get-InstalledPhp | ForEach-Object { $_.Name -replace '^php-', '' } | Sort-Object { [version]$_ } -Descending)
-        Write-Ayuda "Intro = ver con cual trabaja y por que. Una linea instalada ($(if ($lineas.Count) { $lineas -join ', ' } else { 'ninguna todavia' })) = fijarla para este proyecto; 'q' = quitar la fijada."
-        $r = Read-Texto -Prompt 'Version'
-        if (-not $r) { return }
-        if ($r -in @('q', 'quitar')) { '-Quitar'; return }
-        if ($r -notmatch '^\d+\.\d+$') { Stop-Pregunta "'$r' no es una linea de PHP (como 8.3)." }
-        '-Version', $r
+        Read-Accion @(
+            New-Accion 'Ver con cual trabaja, y por que' -Hacer { Read-CarpetaPhp }
+            # La linea tambien vale escrita aqui mismo ('8.3'): se mira antes de pedir la carpeta.
+            New-Accion 'Fijarle una version' -Libre -Hacer {
+                param($Resto)
+                if ($Resto -and $Resto -notmatch '^\d+\.\d+$') { Stop-Pregunta "'$Resto' no es una linea de PHP (como 8.3)." }
+                Read-CarpetaPhp
+                if (-not $Resto) {
+                    $lineas = @(Get-InstalledPhp | ForEach-Object { $_.Name -replace '^php-', '' } | Sort-Object { [version]$_ } -Descending)
+                    $Resto = Read-Texto -Prompt "Version ($(if ($lineas.Count) { $lineas -join ', ' } else { 'ninguna instalada todavia' }))" -Obligatoria
+                    if ($Resto -notmatch '^\d+\.\d+$') { Stop-Pregunta "'$Resto' no es una linea de PHP (como 8.3)." }
+                }
+                '-Version', $Resto
+            }
+            New-Accion 'Quitarle la fijada' -Letras 'q', 'quitar' -Hacer { Read-CarpetaPhp; '-Quitar' }
+        )
     }
     # Lo que la app lee con getenv() (la ruta de su config, sus claves), fuera de
     # su repositorio. El valor lo pregunta el propio comando: una clave, sin que se vea.
     $ops += Nueva 97 'PHP' 'El proyecto'      'Variables de entorno de un proyecto'          'Set-PhpVariables.bat' 'variables entorno env getenv setenv config clave secreto' {
-        Read-CarpetaPhp
-        Write-Ayuda "Intro = ver las suyas. Un NOMBRE = darle valor (lo pregunta; las claves, cifradas y sin que se vean)." "'c NOMBRE' = guardarla cifrada aunque no lo parezca; 'q NOMBRE' = quitarla; 'l' = las de todos los proyectos." "'b' = sus conexiones a base de datos (su config.json: servidor, puerto, base, usuario y clave); 'b d' = su config.json como estaba."
-        $r = Read-Texto -Prompt 'Variable'
-        if (-not $r) { return }
-        if ($r -match '^b(\s+d)?$') { return @('-Conexiones') + @($(if ($Matches[1]) { '-Deshacer' })) }
-        if ($r -in @('l', 'lista')) { return @('-Lista') }
-        $a = @()
-        if ($r -match '^([cq])\s+(\S+)$') { $a += $(if ($Matches[1] -eq 'q') { '-Quitar' } else { '-Secreta' }); $r = $Matches[2] }
-        if (-not (Test-PhpVariableNombre -Nombre $r)) { Stop-Pregunta "'$r' no vale como nombre de variable (letras, numeros y _, como APP_CONFIG)." }
-        @('-Nombre', $r) + $a
+        # Una variable: su nombre escrito aqui mismo, como antes ('APP_CONFIG', 'q
+        # APP_CONFIG': se mira antes de pedir la carpeta), o se pregunta despues de ella.
+        $variable = {
+            param($Resto, [string[]]$Mas = @())
+            $valida = { param($n) if (-not (Test-PhpVariableNombre -Nombre $n)) { Stop-Pregunta "'$n' no vale como nombre de variable (letras, numeros y _, como APP_CONFIG)." } }
+            if ($Resto) { & $valida $Resto }
+            Read-CarpetaPhp
+            $n = if ($Resto) { $Resto } else { Read-Texto -Prompt 'Nombre de la variable (como APP_CONFIG)' -Obligatoria }
+            & $valida $n
+            @('-Nombre', $n) + $Mas
+        }
+        Read-Accion @(
+            New-Accion 'Ver las suyas' -Hacer { Read-CarpetaPhp }
+            New-Accion 'Darle valor a una (las claves, cifradas)' -Libre -Hacer { param($Resto) & $variable $Resto }
+            New-Accion 'Guardar una cifrada aunque no lo parezca' -Letras 'c' -Hacer { param($Resto) & $variable $Resto '-Secreta' }
+            New-Accion 'Quitar una' -Letras 'q', 'quitar' -Hacer { param($Resto) & $variable $Resto '-Quitar' }
+            New-Accion 'Ver las de todos los proyectos' -Letras 'l', 'lista' -Hacer { '-Lista' }
+            New-Accion 'Sus conexiones a base de datos (su config.json)' -Letras 'b' -Hacer { Read-CarpetaPhp; '-Conexiones' }
+            New-Accion 'Su config.json como estaba' -Letras 'b d' -Hacer { Read-CarpetaPhp; '-Conexiones'; '-Deshacer' }
+        )
     }
     # Las de un Nexus o un GitLab de la empresa: cifradas, fuera de Php\. La clave la
     # pregunta el propio comando, sin que se vea (aqui saldria en la linea que se ejecuta).
     $ops += Nueva 98 'PHP' 'El proyecto'      'Credenciales de Composer (repos privados)'    'Set-ComposerAuth.bat' 'credenciales usuario clave token nexus gitlab github privado auth.json 401 403 probar responde curl' {
-        Write-Ayuda "Intro = las que pide un proyecto (las que falten, las pregunta). Un servidor (o la URL de su composer.json) = darle usuario y clave." "'p' = probar los repositorios privados del proyecto (si responden, si las credenciales valen y si tienen lo suyo)." "'github' = un token de GitHub; 'q servidor' = quitarla; 'l' = las guardadas; 'i' = cifrar las que Composer guardo en claro."
-        $r = Read-Texto -Prompt 'Servidor'
-        if (-not $r) { return (Read-CarpetaPhp) }
-        if ($r -in @('p', 'probar')) { return @('-Probar') + @(Read-CarpetaPhp) }
-        if ($r -in @('l', 'lista')) { return @('-Lista') }
-        if ($r -in @('i', 'importar')) { return @('-Importar') }
-        $quitar = $r -match '^q\s+(\S+)$'
-        if ($quitar) { $r = $Matches[1] }
-        if ($r -eq 'github') { $a = @('-Tipo', 'github') }
-        else {
-            $s = ConvertTo-ComposerServidor -Texto $r
-            if (-not $s) { Stop-Pregunta "'$r' no es un servidor (como repo.empresa.com, o la URL de su composer.json)." }
-            $a = @('-Servidor', $s)
+        # Un servidor: escrito aqui mismo, como antes (la URL de su composer.json, 'q
+        # servidor'), o se pregunta. 'github' es el token de GitHub.
+        $servidor = {
+            param($Resto)
+            $t = if ($Resto) { $Resto } else { Read-Texto -Prompt 'Servidor (o la URL de su composer.json)' -Obligatoria }
+            if ($t -eq 'github') { return @('-Tipo', 'github') }
+            $s = ConvertTo-ComposerServidor -Texto $t
+            if (-not $s) { Stop-Pregunta "'$t' no es un servidor (como repo.empresa.com, o la URL de su composer.json)." }
+            '-Servidor', $s
         }
-        if ($quitar) { $a += '-Quitar' }
-        $a
+        Read-Accion @(
+            New-Accion 'Las que pide un proyecto (pregunta las que falten)' -Hacer { Read-CarpetaPhp }
+            New-Accion 'Probar los repositorios privados de un proyecto' -Letras 'p', 'probar' -Hacer { '-Probar'; Read-CarpetaPhp }
+            New-Accion 'Darle usuario y clave a un servidor' -Libre -Hacer { param($Resto) & $servidor $Resto }
+            New-Accion 'Un token de GitHub' -Letras 'github' -Hacer { '-Tipo', 'github' }
+            New-Accion 'Ver las guardadas' -Letras 'l', 'lista' -Hacer { '-Lista' }
+            New-Accion 'Quitar una (de un servidor, o la de github)' -Letras 'q', 'quitar' -Hacer { param($Resto) & $servidor $Resto; '-Quitar' }
+            New-Accion 'Cifrar las que Composer guardo en claro' -Letras 'i', 'importar' -Hacer { '-Importar' }
+        )
     }
     # Un sistema de varios servicios (las APIs de un mismo frontal): todos a la vez,
     # cada uno en su ventana, con su PHP y su puerto (la 84 de siempre, por dentro).
     $ops += Nueva 99 'PHP' 'El proyecto'      'Varios servicios a la vez (un sistema)'       'Start-PhpServicios.bat' 'servicios sistema varios apis microservicios levantar todos puertos interfaz frontal web estado' {
-        Write-Ayuda 'Intro = levantarlos todos (cada uno en su ventana, con su PHP y su puerto; la interfaz, en el navegador).' "a = agregar un proyecto (o la interfaz: la web que llama a las APIs), con su puerto;  q = quitar uno;" "l = la lista (y cuales estan en marcha);  p = pararlos;  d = la interfaz como estaba (que vuelva a llamar a su servidor);" "s = levantarlos preguntando otra vez a que servidor van las APIs de la interfaz que no estan en este equipo;" "e = el estado de cada uno, todo junto (PHP, vendor, repositorios, conexiones, codigo adaptado, a donde llama la interfaz)."
-        $e = "$(Read-Texto -Prompt 'Que hacer')".ToLowerInvariant()
-        if (-not $e) { return }
-        if ($e -in @('s', 'servidor')) { return '-CambiarServidor' }
-        if ($e -in @('l', 'lista')) { return '-Lista' }
-        if ($e -in @('e', 'estado')) { return '-Estado' }
-        if ($e -in @('p', 'parar')) { return '-Parar' }
-        if ($e -in @('d', 'deshacer')) { return '-Desapuntar' }
-        if ($e -in @('q', 'quitar')) { '-Quitar'; Read-CarpetaPhp; return }
-        if ($e -in @('a', 'agregar')) {
-            '-Agregar'; Read-CarpetaPhp
-            $p = Read-Numero -Prompt 'Su puerto (el de produccion, si lo sabes)'
-            if (-not $p) { Stop-Pregunta 'Falta el puerto (un numero).' }
-            '-Puerto', $p
-            if (Read-SiNo -Prompt 'Es la interfaz (la web que llama a las APIs)?') { '-Interfaz' }
-            return
-        }
-        Stop-Pregunta "'$e' no es ninguna: Intro, a, q, l, p, d, s o e."
+        Write-Ayuda 'Cada uno en su ventana, con su PHP y su puerto; la interfaz (la web que llama a las APIs), en el navegador.'
+        Read-Accion @(
+            New-Accion 'Levantarlos todos'
+            New-Accion 'El estado de cada uno, todo junto' -Letras 'e', 'estado' -Hacer { '-Estado' }
+            New-Accion 'La lista (y cuales estan en marcha)' -Letras 'l', 'lista' -Hacer { '-Lista' }
+            New-Accion 'Agregar un proyecto, o la interfaz' -Letras 'a', 'agregar' -Hacer {
+                '-Agregar'; Read-CarpetaPhp
+                $p = Read-Numero -Prompt 'Su puerto (el de produccion, si lo sabes)'
+                if (-not $p) { Stop-Pregunta 'Falta el puerto (un numero).' }
+                '-Puerto', $p
+                if (Read-SiNo -Prompt 'Es la interfaz (la web que llama a las APIs)?') { '-Interfaz' }
+            }
+            New-Accion 'Quitar uno' -Letras 'q', 'quitar' -Hacer { '-Quitar'; Read-CarpetaPhp }
+            New-Accion 'Pararlos' -Letras 'p', 'parar' -Hacer { '-Parar' }
+            New-Accion 'La interfaz como estaba (que llame a su servidor)' -Letras 'd', 'deshacer' -Hacer { '-Desapuntar' }
+            # Las APIs de la interfaz que no estan en este equipo: a que servidor van.
+            New-Accion 'Levantarlos preguntando otra vez el servidor' -Letras 's', 'servidor' -Hacer { '-CambiarServidor' }
+        )
     }
 
     return $ops

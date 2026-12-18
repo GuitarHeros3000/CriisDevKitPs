@@ -285,8 +285,8 @@ Necesita 6 extension(es):
 ```
 
 Asi se ve **antes** de un `composer install`, en vez de descubrirlo con un error a medio
-camino. Solo lee, salvo con **`-Arreglar`** (en el menu se pregunta, con **no** por
-defecto): entonces pone las que falten, como la 95: las que vienen con PHP (`pdo_pgsql`,
+camino. Solo lee, salvo con **`-Arreglar`** (en el menu, la accion 3, no la de Intro):
+entonces pone las que falten, como la 95: las que vienen con PHP (`pdo_pgsql`,
 `gd`) se activan, y las demas (Phalcon, `pdo_sqlsrv`) se bajan.
 
 Mira tambien la **version de PHP que acepta cada dependencia** (su `composer.lock`): si
@@ -354,8 +354,8 @@ Se puede adaptar su codigo a este equipo, solo en tu copia (no lo subas):
 .\bin\start\Start-PhpCheck.bat -Path C:\proyectos\mi-api -Deshacer    dejarlo como estaba
 ```
 
-En el menu, la 83 lo pregunta; para deshacer, la 83 y `d` donde pide la carpeta (despues
-pide cual).
+En el menu, la 83 lo pregunta; para deshacer, la 83 y `4` (o `d`, como antes), y despues
+la carpeta.
 
 - **Solo cambios mecanicos** de nombre: `Phalcon\Di` es `Phalcon\Di\Di`, `Phalcon\Loader`
   es `Phalcon\Autoload\Loader`, y `registerNamespaces`, `registerDirs`,
@@ -395,7 +395,8 @@ clonado). De cada una dice el paquete, que es, su CVE, a que versiones afecta y 
 enlace, y como actualizarlo; cada paquete afectado cuenta como problema (codigo 1). Un
 paquete abandonado se dice, con su sustituto, pero no cuenta. Va a la red (los avisos de
 seguridad de Packagist): si no llega, lo dice sin darlo por problema del proyecto. En el
-menu se pregunta, con **si** por defecto.
+menu va en la accion de Intro (la 1); la 2 revisa sin ir a la red y la 3 pone ademas las
+extensiones que falten (`-Arreglar`).
 
 Con **`-Outdated`** ademas lista las dependencias con version nueva (`composer outdated`,
 solo informativo). Eso si va a la red (consulta Packagist) y necesita el proyecto con

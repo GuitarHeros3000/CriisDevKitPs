@@ -132,10 +132,71 @@ function Read-CarpetaPhp {
         ciclo de trabajo es volver a la opcion y darle a Intro. Sin ella, hay que
         darla: vacio era "la carpeta actual", y desde el menu esa es la del kit
         (la 85 dejaba alli un .vscode\launch.json, la 94 creaba una base con su
-        nombre). -Prompt, si la opcion dice algo mas (la 83: "o d para deshacer").
+        nombre). -Escrita, si ya se dio (la 83: la carpeta en vez de que hacer):
+        no se pregunta.
     #>
-    param([string]$Prompt = 'Carpeta del proyecto')
-    return @('-Path', (Read-Ruta -Prompt $Prompt -PorDefecto (Get-PhpLastProject) -Obligatoria))
+    param([string]$Escrita)
+    if ($Escrita) { return @('-Path', $Escrita.Trim().Trim('"').Trim()) }
+    return @('-Path', (Read-Ruta -Prompt 'Carpeta del proyecto' -PorDefecto (Get-PhpLastProject) -Obligatoria))
+}
+
+function New-Accion {
+    <#
+        Una de las acciones de una opcion (Read-Accion): su Texto en la lista, las
+        Letras con que se elegia antes (siguen valiendo) y Hacer, lo que pregunta
+        y devuelve los argumentos. Hacer recibe lo escrito detras del numero o de
+        la letra ('q phalcon' -> 'phalcon'), para no preguntarlo. Con -Libre recibe
+        tambien lo que no es un numero ni una letra, como se escribia antes: el
+        nombre de una variable en la 97, un servidor en la 98.
+    #>
+    param([Parameter(Mandatory=$true, Position=0)][string]$Texto, [string[]]$Letras = @(), [scriptblock]$Hacer = {}, [switch]$Libre)
+    return [PSCustomObject]@{ Texto = $Texto; Letras = @($Letras); Hacer = $Hacer; Libre = [bool]$Libre }
+}
+
+function Read-Accion {
+    <#
+        Que hacer en una opcion que hace varias cosas: sus -Acciones (New-Accion)
+        en una lista numerada; Intro = la primera, la de siempre. Despues la
+        elegida pregunta lo que le falte, de una en una.
+
+        Antes cada opcion tenia sus letras, cada una a su manera (la 99 a q l p d
+        s; la 95 'q phalcon'; la 83 'd' en vez de la carpeta). Siguen valiendo, y
+        salen en gris al lado de su accion: los mensajes del kit las nombran ("la
+        99 y d"). Lo que no es ninguna deja la opcion sin ejecutar, diciendo
+        cuales hay.
+    #>
+    param([Parameter(Mandatory=$true)][object[]]$Acciones)
+    # Nombres "accion...": Hacer se ejecuta desde aqui y ve las variables de la
+    # opcion por su nombre (el $paquete de la 69, los $avds de la 71); si se
+    # llamaran igual que estas, veria estas.
+    $accionAncho = (@($Acciones | ForEach-Object { $_.Texto.Length }) | Measure-Object -Maximum).Maximum
+    Write-Host ""
+    for ($accionI = 0; $accionI -lt $Acciones.Count; $accionI++) {
+        $accionDe = $Acciones[$accionI]
+        $accionMarca = if ($accionI -eq 0) { '[Intro]' } elseif (@($accionDe.Letras).Count) { "($(@($accionDe.Letras)[0]))" } else { '' }
+        Write-Host ("    {0}  {1}" -f ($accionI + 1), $accionDe.Texto.PadRight($accionAncho)) -NoNewline
+        Write-Host "   $accionMarca" -ForegroundColor DarkGray
+    }
+    $accionTexto = Read-Texto -Prompt 'Que hacer' -PorDefecto '1'
+    $accionPartes = @($accionTexto -split '\s+', 2)
+    $accionResto = if ($accionPartes.Count -gt 1) { $accionPartes[1] } else { '' }
+    $accionN = 0
+    $accionElegida = $null
+    if ([int]::TryParse($accionPartes[0], [ref]$accionN)) {
+        if ($accionN -ge 1 -and $accionN -le $Acciones.Count) { $accionElegida = $Acciones[$accionN - 1] }
+    }
+    else {
+        # Entera primero ('b d' en la 97 es otra que 'b'); si no, su primera palabra.
+        $accionElegida = @($Acciones | Where-Object { @($_.Letras) -contains $accionTexto })[0]
+        if ($accionElegida) { $accionResto = '' }
+        else { $accionElegida = @($Acciones | Where-Object { @($_.Letras) -contains $accionPartes[0] })[0] }
+        if (-not $accionElegida) {
+            $accionElegida = @($Acciones | Where-Object { $_.Libre })[0]
+            $accionResto = $accionTexto
+        }
+    }
+    if (-not $accionElegida) { Stop-Pregunta "'$accionTexto' no es ninguna: del 1 al $($Acciones.Count) (Intro = 1)." }
+    return (& $accionElegida.Hacer $accionResto)
 }
 
 function Read-LineaPhpInstalada {

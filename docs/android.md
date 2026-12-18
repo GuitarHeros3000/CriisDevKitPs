@@ -755,8 +755,9 @@ Permisos de com.empresa.app en emulator-5554:
 **La app, en el menu (69, 76 y 77)**: Intro es la del ultimo proyecto que compilaste;
 se puede escribir su paquete (`com.empresa.app`), o `l` para **elegirla de una lista**
 de las instaladas en el telefono (las tuyas, no las del sistema: `pm list packages
--3`), por numero. Sirve sin proyecto, o para una que te pasaron como APK. En la 69, `d l`
-borra los datos de una de la lista.
+-3`), por numero. Sirve sin proyecto, o para una que te pasaron como APK. La 69 pregunta
+antes que hacer (1 quitarla, Intro; 2 borrar solo sus datos) y despues la app; en una
+linea sigue valiendo como antes: `d l` borra los datos de una de la lista.
 
 ### Medir la app (77)
 
@@ -912,9 +913,10 @@ Borrar un telefono no toca el SDK ni la imagen de Android (esa la comparten). Re
 lo recrea sobre su misma imagen con la RAM/tamano que le des (o los que tenia) y arranca
 de cero la primera vez. Si esta abierto, hay que cerrarlo antes.
 
-En el menu se eligen **por su numero**: la 71 los ensena numerados, y `b 2` borra el 2 o
-`r 1` rehace el 1 (su nombre tambien vale). Un numero o una letra que no esta se dice
-ahi mismo, sin ejecutar nada.
+En el menu se eligen **por su numero**: la 71 los ensena numerados y despues que hacer
+(1 verlos, Intro; 2 borrar uno; 3 rehacerlo), y pregunta cual. En una linea sigue
+valiendo como antes: `b 2` borra el 2 y `r 1` rehace el 1 (su nombre tambien vale). Un
+numero o una letra que no esta se dice ahi mismo, sin ejecutar nada.
 
 ## A mano, desde la consola
 
