@@ -149,6 +149,15 @@ if ($failed -gt 0) {
     exit 1
 }
 
+# En el CI (.github\workflows) hay todo lo que piden, PHP incluido: alli una
+# saltada es que falta algo en el runner, y no puede pasar por probada.
+if ($saltadas -gt 0 -and $env:CRIISDEVKIT_SIN_SALTADAS) {
+    Write-KitTitulo "$saltadas PRUEBA(S) SALTADA(S), Y AQUI NO PUEDE SALTARSE NINGUNA" -Color Red
+    Write-Host "  CRIISDEVKIT_SIN_SALTADAS: les falta algo de esta maquina (ver docs\desarrollo.md, 'Pruebas que se saltan')." -ForegroundColor Yellow
+    Write-Host ""
+    exit 1
+}
+
 Write-KitTitulo "$passed pruebas OK" -Color Green
 # Las que necesitan algo que esta maquina no tiene (un php.exe, las del router
 # del servidor): no fallan, pero se dice, para que no pasen por probadas.

@@ -48,8 +48,14 @@ jobs:
           }
           Write-Host "Etiqueta $tag = KitVersion $v"
 
+      # La suite entera: tambien las que necesitan un php.exe (ver pruebas.yml).
+      - name: Un PHP del kit, para las pruebas que lo necesitan
+        uses: ./.github/actions/php-del-kit
+
       - name: Suite del kit
         shell: powershell
+        env:
+          CRIISDEVKIT_SIN_SALTADAS: "1"
         run: .\bin\kit\Run-Tests.bat
 
       # git archive y no comprimir la carpeta: solo lo que esta en el
