@@ -83,6 +83,10 @@ $ComposerCopiasArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\composer-copia
 # versiones con avisos de seguridad (vulnerables). carpeta<TAB>clave<TAB>valor.
 $ComposerRespuestasArchivo = Join-Path $env:LOCALAPPDATA 'CriisDevKit\composer-respuestas.txt'
 $ComposerCopiaJson     = 'composer.criisdevkit-copia.json'
+# Packagist, al que preguntan la 82 (si un paquete de una copia esta alli) y la 98
+# (-Probar, de referencia). CRIISDEVKIT_PACKAGIST lo cambia, para las pruebas del kit:
+# un servidor de mentira (ninguna prueba sale a la red).
+$ComposerPackagistUrl = if ($env:CRIISDEVKIT_PACKAGIST) { $env:CRIISDEVKIT_PACKAGIST.Trim().TrimEnd('/') } else { 'https://repo.packagist.org' }
 
 # Los servicios de un sistema (Start-PhpServicios, opcion 99): varios proyectos que
 # se levantan a la vez, cada uno en su puerto. sistema<TAB>carpeta<TAB>puerto.

@@ -131,18 +131,25 @@ if ($Probar) {
     Write-Host ""
     $repos = @(Get-ComposerRepositoriosPrivados -Proyecto $carpeta)
     if (-not $repos.Count) { Write-Log "Su composer.json no usa repositorios privados: nada que probar." "SUCCESS"; exit 0 }
+    # Packagist primero, de referencia: si tampoco llegas a el, el problema no es
+    # solo el repositorio privado.
+    $pk = Test-ComposerRepositorio -Url $ComposerPackagistUrl
+    $pkNombre = ([Uri]$ComposerPackagistUrl).Authority
+    if ($pk.Responde) { Write-Host "Packagist ($pkNombre): responde (HTTP $($pk.Codigo))" -ForegroundColor Green }
+    else { Write-Host "Packagist ($pkNombre): NO responde. $($pk.Fallo.Que)." -ForegroundColor Red }
+    Write-Host ""
     # Lo de la casa: lo que pide y no esta en Packagist (es lo que tiene que dar un
-    # repositorio privado). Si Packagist no responde, se mira todo lo que pide.
+    # repositorio privado), preguntado a la vez. Sin Packagist, todo lo que pide.
     $pedidos = @(Get-ComposerPaquetesPedidos -Json ([IO.File]::ReadAllText((Join-Path $carpeta 'composer.json'))))
-    $deLaCasa = @(); $sinPackagist = $false
-    foreach ($n in $pedidos) {
-        $esta = if ($sinPackagist) { $null } else { Test-ComposerEnPackagist -Nombre $n }
-        if ($null -eq $esta) { $sinPackagist = $true }
-        if ($esta -ne $true) { $deLaCasa += $n }
+    $deLaCasa = @($pedidos)
+    if ($pk.Responde -and $pedidos.Count) {
+        $en = Test-ComposerEnPackagistVarios -Nombres $pedidos
+        $deLaCasa = @($pedidos | Where-Object { $en[$_.ToLowerInvariant()] -ne $true })
+        if (@($en.Values | Where-Object { $null -eq $_ }).Count) { Write-Log "Packagist no respondio por algunos: se miran en cada repositorio." "WARN"; Write-Host "" }
     }
-    if ($sinPackagist) { Write-Log "Packagist no respondio: se mira en cada repositorio todo lo que pide el proyecto." "WARN"; Write-Host "" }
     $mal = 0
-    foreach ($e in @(Test-ComposerRepositoriosDelProyecto -Proyecto $carpeta -Paquetes $deLaCasa)) {
+    $probados = @(Test-ComposerRepositoriosDelProyecto -Proyecto $carpeta -Paquetes $deLaCasa)
+    foreach ($e in $probados) {
         $r = $e.Repo; $p = $e.Prueba
         Write-Host "$($r.Servidor) ($($r.Tipo)):  $($r.Url)" -ForegroundColor Yellow
         if ($e.NoDescifrada) { Write-Host "  No pude descifrar su credencial (de otro usuario de Windows u otro equipo): vuelve a darla con la 98." -ForegroundColor Yellow }
@@ -164,6 +171,10 @@ if ($Probar) {
         if ($r.Git) { Write-Host "  (un vcs es un paquete: si entra, Composer lo lee, con git)" -ForegroundColor DarkGray }
         Write-Host ""
     }
+    # Que quiere decir, con Packagist de referencia.
+    if (-not $pk.Responde) { $mal++ }
+    $diagnostico = Get-ComposerDiagnosticoRed -Packagist $pk -Repos $probados
+    if ($diagnostico) { Write-Host $diagnostico -ForegroundColor Yellow; Write-Host "" }
     if ($mal) { Write-Log "$mal problema(s). Si un repositorio no responde y tienes la carpeta vendor de otro equipo:  .\bin\start\Start-PhpProject.bat -Path `"$carpeta`" -Copia <esa carpeta>" "WARN" }
     else { Write-Log "Todo responde, y con lo que hace falta." "SUCCESS" }
     exit $(if ($mal) { 1 } else { 0 })
